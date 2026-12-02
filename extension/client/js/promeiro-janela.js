@@ -23,7 +23,7 @@ Entregue; o nome só na dica), Preencher templates, Abrir projeto e Entreguei (s
     responde, "Projeto criado: …" ou "Abrindo: …";
   - a arte: um clique na bolinha marca ou desmarca (só quem está na Produção); o fogo: um clique sobe um nível (manda
     o nível pedido, à prova de repetição), menos na Entregue;
-  - Entreguei com artes por marcar avisa quais faltam, com "Entregar assim mesmo" e "Cancelar";
+  - Entreguei entrega e pronto, sem perguntar das artes por marcar (Entregue vale como pronto: jmbillard/TEXTAO#382);
   - a caixinha: o que aconteceu, o Desfazer (pegar, entregar e voltar) e o × na ponta direita.
 
 Sem rede (jmbillard/TEXTAO#150), todas as ações (pegar, marcar a arte, o fogo, entregar, voltar e desfazer) vão para a
@@ -69,7 +69,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		producao: null, // a Produção aberta, como o PROMeiro mandou
 		lendoProducao: false,
 		naoExiste: false,
-		falta: null, // o id da Produção com o aviso das artes que faltam (o Entreguei)
 		caixa: null, // a caixinha: { n, texto, sub, desfaz: { acao, producao, antes }, atencao, sempre }
 		ocupado: false, // uma ação a caminho do PROMeiro: os botões esperam
 		semRede: false, // a última leitura não chegou ao PROMeiro (a lista e a Produção à vista continuam)
@@ -310,26 +309,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		return '<footer class="pr-pe">' + bts.join('') + '</footer>';
 	}
 
-	// o Entreguei com artes por marcar: quais faltam, com "Entregar assim mesmo" e "Cancelar"
-	function avisoFalta(p) {
-		if (S.falta !== p.id) return '';
-
-		var f = faltam(p);
-		var dis = S.ocupado ? ' disabled' : '';
-
-		return '<div class="pr-falta" role="alert"><p class="pr-falta-texto">' + (f.length === 1 ? 'Falta marcar 1 arte no checklist:' : 'Faltam marcar ' + f.length + ' artes no checklist:') + '</p><ul class="pr-falta-artes">' + f.map(function (n) {
-			return '<li>' + esc(n) + '</li>';
-		}).join('') + '</ul><span class="pr-falta-botoes"><button type="button" class="botao assim-mesmo" data-acao="assim-mesmo"' + dis + '>Entregar assim mesmo</button><button type="button" class="botao" data-acao="cancelar-falta">Cancelar</button></span></div>';
-	}
-
-	function faltam(p) {
-		return (p.artes instanceof Array ? p.artes : []).filter(function (a) {
-			return !a.feita;
-		}).map(function (a) {
-			return a.nome;
-		});
-	}
-
 	// a caixinha: o que aconteceu, o Desfazer (quando cabe) e o × na ponta direita
 	function caixinha() {
 		var c = S.caixa;
@@ -374,7 +353,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			(artes.length ? '<ol class="artes">' + artes.map(function (a, k) {
 				return arte(a, k, marca, classifica);
 			}).join('') + '</ol>' : '<p class="pr-nada">sem artes no roteiro</p>') +
-			'</div></div>' + avisoFalta(p) + pe(p);
+			'</div></div>' + pe(p);
 	}
 
 	// redesenha a janela (a rolagem da lista fica onde estava). anima: a parte que acabou de abrir entra suave
@@ -410,10 +389,10 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		}
 	}
 
-	// a caixinha fica logo acima do pé da Produção (ou do aviso das artes que faltam), que pode quebrar em duas linhas
+	// a caixinha fica logo acima do pé da Produção, que pode quebrar em duas linhas
 	function placeCaixa() {
 		var box = $('pr-caixa');
-		var acima = document.querySelector('.pr-falta') || document.querySelector('.pr-pe');
+		var acima = document.querySelector('.pr-pe');
 		var top = acima && acima.getClientRects().length ? acima.getBoundingClientRect().top : 0;
 
 		box.style.bottom = top ? Math.max(16, Math.round(window.innerHeight - top + 8)) + 'px' : '';
@@ -545,7 +524,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 
 	function open(pid) {
 		S.menu = false;
-		S.falta = null;
 		S.aberta = pid;
 		S.producao = S.otimista[pid] && S.naFila[pid] ? S.otimista[pid] : S.lidas[pid] || null;
 		S.naoExiste = false;
@@ -560,7 +538,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		S.aberta = null;
 		S.producao = null;
 		S.naoExiste = false;
-		S.falta = null;
 		render('lista');
 
 		var b = document.querySelector('.prod-card');
@@ -606,7 +583,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			S.producao = producao;
 			S.comVoce[producao.id] = !!producao.comVoce;
 		}
-		if (S.falta && (!aberta() || !faltam(aberta()).length)) S.falta = null;
 		render();
 		load();
 	}
@@ -615,7 +591,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	function semChave(r) {
 		S.estado = r.estado === 'pendente' ? 'pendente' : 'lendo';
 		S.caixa = null;
-		S.falta = null;
 		render();
 		load(true);
 	}
@@ -929,7 +904,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 
 			a.feita = feita;
 			a.marcada = feita ? { por: S.designer } : null;
-			if (S.falta && !faltam(p).length) S.falta = null;
 			render();
 
 			if (feito(await PAD_PROMEIRO.windowAction('arte', { producao: p.id, arte: a.nome, feita: feita }, { claq: p.claquete }), p.id) !== 'guardado') return;
@@ -957,20 +931,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		});
 	}
 
-	// Entreguei: com artes por marcar, o aviso das que faltam; sem, entrega
-	function entreguei() {
-		var p = aberta();
-
-		if (!p) return;
-		if (faltam(p).length) {
-			S.falta = p.id;
-
-			return render();
-		}
-
-		return entregar();
-	}
-
+	// Entreguei: entrega e pronto, mesmo com artes por marcar (Entregue vale como pronto, jmbillard/TEXTAO#382)
 	function entregar() {
 		var p = aberta();
 
@@ -982,7 +943,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			var f = feito(r, p.id);
 
 			if (!f) return;
-			S.falta = null;
 			if (f === 'guardado') guardar(p, { etapa: 'entregue' });
 			caixa(p.claquete + ' foi entregue.', f === 'guardado' ? SEM_REDE : '', { acao: r.acao, producao: p.id, antes: antes }, f === 'guardado');
 		});
@@ -1064,11 +1024,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		} else if (a === 'fogo') {
 			return subirFogo(Number(el.getAttribute('data-k')));
 		} else if (a === 'entreguei') {
-			return entreguei();
-		} else if (a === 'assim-mesmo') {
 			return entregar();
-		} else if (a === 'cancelar-falta') {
-			S.falta = null;
 		} else if (a === 'devolver') {
 			return devolver();
 		} else if (a === 'desfazer') {
@@ -1113,10 +1069,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 
 		if (e.key !== 'Escape') return;
 
-		if (S.falta) {
-			S.falta = null;
-			render();
-		} else if (S.menu) {
+		if (S.menu) {
 			S.menu = false;
 			render();
 			if ($('pr-praca')) $('pr-praca').focus();

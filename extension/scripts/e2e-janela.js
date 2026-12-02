@@ -18,15 +18,15 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
   - os botões (#149), contra as rotas do PROMeiro de teste e o Trello de mentira: a chave pendente não age; Abrir
     projeto pega a Produção (o aviso) e O PROJETISTA (aberta aqui pelo teste, como o Padeiro abre no After) cria
     o projeto ou abre o .aep do card, e a caixinha diz qual; Preencher templates pega e A FORMA abre na busca da
-    atração; marcar e desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei com as artes que faltam
-    (Cancelar, Entregar assim mesmo); a seta ← volta para a Entrada; o Desfazer (entregar e pegar); a caixinha com o
-    × na ponta direita; e o que chegou ao Trello de mentira;
+    atração; marcar e desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar,
+    mesmo com artes por marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
+    Desfazer (entregar e pegar); a caixinha com o × na ponta direita; e o que chegou ao Trello de mentira;
   - sem rede (#150): cada ação (pegar, marcar a arte, o fogo, entregar, voltar e desfazer) entra na fila com o
     identificador e a hora, a janela atualiza na hora, a caixinha diz "Sem rede: vai quando a rede voltar." e o topo
     conta as guardadas ("Dora · 4"); o Desfazer tira da fila a que ainda não foi e enfileira o desfazer da que já foi;
     com a rede de volta, a fila vai em ordem (o que chegou ao PROMeiro, com a hora certa, e ao Trello de mentira), a
     repetida não duplica e a recusada de vez (409) sai da fila e aparece na caixinha;
-  - as capturas (claro e escuro, estreita e larga, pendente, o pé, a caixinha e o "falta") na pasta CAPTURAS (sem
+  - as capturas (claro e escuro, estreita e larga, pendente, o pé e a caixinha) na pasta CAPTURAS (sem
     ela, nenhuma).
 
   PROMEIRO=/caminho/do/TEXTAO CAPTURAS=/uma/pasta NODE_PATH=$(npm root -g) node extension/scripts/e2e-janela.js
@@ -352,7 +352,7 @@ async function caixinha(page) {
 
 // a ação terminou: nenhum botão esperando a resposta
 async function quieta(page) {
-	await page.waitForFunction(() => !document.querySelector('.pr-pe [disabled], .pr-caixa [disabled], .pr-falta [disabled]') && document.querySelector('.pr-folha h2'));
+	await page.waitForFunction(() => !document.querySelector('.pr-pe [disabled], .pr-caixa [disabled]') && document.querySelector('.pr-folha h2'));
 	await page.waitForTimeout(150);
 }
 
@@ -605,24 +605,18 @@ async function capturar(page, nome) {
 		assert.equal((await promeiro.producao(host.guardada.chave, show)).artes[1].fogo, 3);
 		passo('o fogo: cada clique sobe um nível (vela, fogueira, incêndio) e o PROMeiro grava');
 
-		// 12. Entreguei com artes por marcar: quais faltam; Cancelar; Entregar assim mesmo
+		// 12. Entreguei com artes por marcar (AMANHÃ, DOMINGO): entrega direto, sem perguntar (Entregue vale como pronto,
+		// jmbillard/TEXTAO#382)
 		await page.click('.pr-pe [data-acao="entreguei"]');
-		await page.waitForSelector('.pr-falta');
-		assert.equal(await texto(page.locator('.pr-falta')), 'Faltam marcar 2 artes no checklist: AMANHÃ DOMINGO Entregar assim mesmo Cancelar');
-		await capturar(page, 'falta-largo-claro');
-		await page.click('.pr-falta [data-acao="cancelar-falta"]');
-		assert.equal(await page.locator('.pr-falta').count(), 0, 'Cancelar fecha o aviso');
-		assert.equal((await promeiro.producao(host.guardada.chave, show)).etapa, 'produzindo', 'nada foi entregue');
-		await page.click('.pr-pe [data-acao="entreguei"]');
-		await page.click('.pr-falta [data-acao="assim-mesmo"]');
 		await quieta(page);
+		assert.equal(await page.locator('.pr-falta, [data-acao="assim-mesmo"]').count(), 0, 'nenhuma pergunta sobre as artes');
 		assert.equal(await caixinha(page), 'SHOW DA NOITE 20/12 SP foi entregue. Desfazer ×');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
 		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto'], 'a Entregue: sem o Entreguei');
 		assert.equal(await page.locator('.artes .b[data-acao], .artes button.cx').count(), 0, 'a Entregue: as artes e o fogo não mudam');
 		assert.deepEqual(promeiro.escritas().slice(1), ['PUT /cards/' + card(1) + ' saidaSP'], 'o card foi para a saída da praça');
 		await capturar(page, 'entregue-largo-claro');
-		passo('Entreguei: avisa as que faltam (AMANHÃ, DOMINGO); Cancelar não entrega; "Entregar assim mesmo" entrega e o card vai para a saída');
+		passo('Entreguei com artes por marcar (AMANHÃ, DOMINGO): entrega sem perguntar e o card vai para a saída');
 
 		// 13. o Desfazer da entrega
 		await page.click('.pr-caixa-desfazer');
@@ -719,7 +713,7 @@ async function capturar(page, nome) {
 		assert.deepEqual(page.errors, []);
 		passo('só quem está na Produção marca as artes e vê o Entreguei (a do Rui não muda)');
 
-		// 19. estreita, claro e escuro: o pé, o aviso do que falta e a caixinha
+		// 19. estreita, claro e escuro: o pé e a caixinha
 		for (const escuro of [false, true]) {
 			const estreito = await contexto(browser, promeiro, { largura: 320, escuro });
 			const h = await guardarAChave(estreito);
@@ -734,16 +728,11 @@ async function capturar(page, nome) {
 			await quieta(page);
 			assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'estreita: o pé não passa da largura');
 			await capturar(page, 'producao-pe-estreito-' + tema);
-			await page.click('.pr-pe [data-acao="entreguei"]');
-			await page.waitForSelector('.pr-falta');
-			assert.equal(await texto(page.locator('.pr-falta-artes')), 'CARTÃO');
-			await capturar(page, 'falta-estreito-' + tema);
-			await page.click('.pr-falta [data-acao="cancelar-falta"]');
 			await page.locator('.artes li:nth-child(2) .b').click();
 			await quieta(page);
 			await page.click('.pr-pe [data-acao="entreguei"]');
 			await quieta(page);
-			assert.equal(await caixinha(page), 'FESTA NA PRACA 20/12 SP foi entregue. Desfazer ×', 'nada faltando: entrega direto');
+			assert.equal(await caixinha(page), 'FESTA NA PRACA 20/12 SP foi entregue. Desfazer ×', 'entrega direto');
 			const c = await page.locator('.pr-caixa-in').boundingBox();
 			const x = await page.locator('.pr-caixa-fechar').boundingBox();
 			const pe1 = await page.locator('.pr-pe').boundingBox();
@@ -756,7 +745,7 @@ async function capturar(page, nome) {
 			assert.deepEqual(page.errors, []);
 			await estreito.close();
 		}
-		passo('estreita (320 px), claro e escuro: o pé, o aviso do que falta e a caixinha acima do pé, com o × na ponta direita');
+		passo('estreita (320 px), claro e escuro: o pé e a caixinha acima do pé, com o × na ponta direita');
 
 		assert.deepEqual(promeiro.escritas().slice(6), ['PUT /cards/' + card(3) + ' saidaSP', 'PUT /cards/' + card(3) + ' entradaSP', 'PUT /cards/' + card(3) + ' saidaSP', 'PUT /cards/' + card(3) + ' entradaSP'], 'no Trello: só as entregas e os Desfazer da FESTA');
 		// 20. sem rede de todo (#150): pegar, marcar, o fogo e entregar vão para a fila; a janela atualiza na hora
@@ -797,7 +786,6 @@ async function capturar(page, nome) {
 		assert.equal(await fogoDe(3), 'fogo n3');
 		assert.equal(await caixinha(page), 'DOMINGO: complexidade ALTA. Sem rede: vai quando a rede voltar. ×');
 		await page.click('.pr-pe [data-acao="entreguei"]');
-		await page.click('.pr-falta [data-acao="assim-mesmo"]');
 		await quieta(page);
 		assert.equal(await caixinha(page), 'SHOW DA NOITE 20/12 SP foi entregue. Sem rede: vai quando a rede voltar. Desfazer ×');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
@@ -813,7 +801,6 @@ async function capturar(page, nome) {
 		await topoDiz(page, 'Dora · 3');
 		assert.deepEqual(fila(), ['aviso SHOW', 'arte AMANHÃ SHOW', 'fogo DOMINGO SHOW']);
 		await page.click('.pr-pe [data-acao="entreguei"]');
-		await page.click('.pr-falta [data-acao="assim-mesmo"]');
 		await quieta(page);
 		await topoDiz(page, 'Dora · 4');
 

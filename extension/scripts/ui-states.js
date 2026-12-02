@@ -371,14 +371,7 @@ const CHECKS = [
 		await p.locator('.prod-card').first().click();
 		await p.waitForTimeout(800);
 	}],
-	// os botões (#149): o aviso das artes que faltam (Entreguei) e a caixinha (Abrir projeto pegou a Produção)
-	['promeiro: entreguei com arte faltando', 'promeiro.html?mock=janela', async (p) => {
-		await p.click('.pr-aba[data-v="produzindo"]');
-		await p.locator('.prod-card', { hasText: 'NOITE DE JAZZ' }).click();
-		await p.waitForSelector('.pr-pe [data-acao="entreguei"]');
-		await p.click('.pr-pe [data-acao="entreguei"]');
-		await p.waitForSelector('.pr-falta');
-	}],
+	// os botões (#149): a caixinha (Abrir projeto pegou a Produção)
 	['promeiro: caixinha', 'promeiro.html?mock=janela', async (p) => {
 		await p.locator('.prod-card', { hasText: 'DOMINGAO' }).click();
 		await p.waitForSelector('.pr-pe [data-acao="projeto"]');
