@@ -24,6 +24,39 @@ const { CLIENT, CHECKS, windowSize, prepareContext } = require('./ui-states');
 const MAX_GAP = 24; // respiro máximo para contar como "no canto"
 const SKEW = 3; // diferença máxima entre o respiro de cima e o do lado
 const TOLERANCE = 2.5; // px de folga na conta
+const SETTLE_MS = 3000; // a espera máxima pelas animações finitas
+
+// roda na página: as animações param antes da medida (o tamanho e o raio de um elemento animado mudam a cada
+// quadro, e a conta dava um resultado diferente a cada rodada): as finitas terminam (espera até maxMs; a que não
+// termina vai para o fim) e as infinitas (o forno do carregando: bk-rise, bk-oven…) param no começo
+async function settleAnimations(maxMs) {
+	const all = document.getAnimations();
+	const finite = all.filter(function (a) {
+		return isFinite(a.effect && a.effect.getComputedTiming().endTime);
+	});
+
+	all.forEach(function (a) {
+		if (finite.indexOf(a) >= 0) return;
+		a.pause();
+		a.currentTime = 0;
+	});
+	await Promise.race([
+		Promise.all(finite.map(function (a) {
+			return a.finished.catch(function () {});
+		})),
+		new Promise(function (ok) {
+			setTimeout(ok, maxMs);
+		})
+	]);
+	finite.forEach(function (a) {
+		if (a.playState !== 'finished' && a.playState !== 'idle') a.finish();
+	});
+	await new Promise(function (ok) {
+		requestAnimationFrame(function () {
+			requestAnimationFrame(ok);
+		});
+	});
+}
 
 // roda na página: os pares de cantos fora da conta
 function findCorners(opts) {
@@ -144,6 +177,8 @@ function findCorners(opts) {
 		} catch (err) {
 			errors.push('passo: ' + err.message.split('\n')[0]);
 		}
+
+		await page.evaluate(settleAnimations, SETTLE_MS);
 
 		const bad = await page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
 
