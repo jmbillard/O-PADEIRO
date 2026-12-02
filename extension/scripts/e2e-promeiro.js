@@ -30,6 +30,9 @@ Nada sai para a rede. Confere:
 
   PROMEIRO=/caminho/do/TEXTAO NODE_PATH=$(npm root -g) node extension/scripts/e2e-promeiro.js
 
+O PROMeiro de teste sobe no modo de teste (`teste: true` no criarApp, o mesmo do NODE_ENV=test): é ele que aceita o
+cabeçalho do Access sem o JWT (jmbillard/TEXTAO#213); não precisa de NODE_ENV=test no comando.
+
 Sem PROMEIRO, procura o TEXTAO ao lado desta pasta do Padeiro; para, dizendo o motivo, quando a pasta não é um
 PROMeiro ou o checkout está atrás da branch que segue (pasta-do-promeiro.js). Precisa do Playwright com o Chromium
 (nunca `playwright install`: o que já está na máquina) e do Node 22 (o servidor do PROMeiro lê TypeScript). Nomes,
@@ -107,7 +110,7 @@ async function subirPromeiro() {
 	};
 	const db = abrirBanco(path.join(pasta, 'promeiro.db'));
 	const trello = trelloFalso();
-	const app = criarApp({ db, env, buscarNoTeable: teable, abrirPg: teable.abrirPg, buscarNoGitHub: semRede, trello: (e, deps) => criarTrello(e, { ...deps, buscar: trello.buscar }), cadastros: (e) => criarCadastros(e, { buscar: teable }) });
+	const app = criarApp({ db, env, teste: true, buscarNoTeable: teable, abrirPg: teable.abrirPg, buscarNoGitHub: semRede, trello: (e, deps) => criarTrello(e, { ...deps, buscar: trello.buscar }), cadastros: (e) => criarCadastros(e, { buscar: teable }) });
 	await app.releituraPronta;
 	await app.pessoasProntas;
 	// a cópia do pôster do Filme de Teste guardada pelo PROMeiro (#142): um PNG de 1 pixel

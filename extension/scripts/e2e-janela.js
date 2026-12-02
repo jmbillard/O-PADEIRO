@@ -31,6 +31,9 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
 
   PROMEIRO=/caminho/do/TEXTAO CAPTURAS=/uma/pasta NODE_PATH=$(npm root -g) node extension/scripts/e2e-janela.js
 
+O PROMeiro de teste sobe no modo de teste (`teste: true` no criarApp, o mesmo do NODE_ENV=test): é ele que aceita o
+cabeçalho do Access sem o JWT (jmbillard/TEXTAO#213); não precisa de NODE_ENV=test no comando.
+
 Sem PROMEIRO, procura o TEXTAO ao lado desta pasta do Padeiro; para, dizendo o motivo, quando a pasta não é um
 PROMeiro ou o checkout está atrás da branch que segue (pasta-do-promeiro.js). O painel vem de um servidor de teste, por
 http, e não do disco. Precisa do Playwright com o Chromium (nunca `playwright install`: o que já está na máquina) e
@@ -145,6 +148,7 @@ async function subirPromeiro() {
 	const app = criarApp({
 		db,
 		env,
+		teste: true, // o modo de teste: o cabeçalho do Access sem o JWT vale (jmbillard/TEXTAO#213)
 		buscarNoTeable: teable,
 		abrirPg: teable.abrirPg,
 		buscarNoGitHub: semRede,
