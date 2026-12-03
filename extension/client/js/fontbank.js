@@ -286,7 +286,8 @@ Estado de cada fonte (check):
 
 					font.inProject = !!(there && md5Cache[font.location] && there.size === md5Cache[font.location].size);
 				}
-				font.state = (bank && !font.inBank) || !font.inProject ? 'up' : 'ok';
+				// só conta o que falta num destino ligado (a configuração: copiar para o banco, para a pasta do projeto)
+				font.state = (bank && info.copyToBank !== false && !font.inBank) || (info.copyToProject !== false && !font.inProject) ? 'up' : 'ok';
 			} else {
 				font.state = font.bankFile ? 'install' : 'nofile';
 			}
@@ -312,7 +313,7 @@ Estado de cada fonte (check):
 
 		if (!font.location) return;
 
-		if (projectFonts && !font.inProject) {
+		if (projectFonts && info.copyToProject !== false && !font.inProject) {
 			await mkdirs(projectFonts);
 
 			await copy(font.location, nodePath.join(projectFonts, projectName(font, font.ext)));
@@ -320,14 +321,14 @@ Estado de cada fonte (check):
 
 		// o banco ainda não existe (o padrão, BANCO DE FONTES ao lado da extensão, na primeira vez): é criado no primeiro
 		// envio, só se a pasta de cima existe (a rede está lá; nunca uma pasta solta num volume desmontado)
-		if (bank && !checked.bankOk && !font.inBank && fs.existsSync(nodePath.dirname(bank))) {
+		if (bank && info.copyToBank !== false && !checked.bankOk && !font.inBank && fs.existsSync(nodePath.dirname(bank))) {
 			try {
 				await mkdirs(bank);
 				checked.bankOk = fs.existsSync(bank);
 			} catch (err) { }
 		}
 
-		if (bank && checked.bankOk && !font.inBank) {
+		if (bank && info.copyToBank !== false && checked.bankOk && !font.inBank) {
 			var file = entryFile(bank, font.name);
 			var entry = (await readEntry(bank, font.name)) || { name: font.name, family: font.family, style: font.style, versions: [] };
 			var has = function (e) {

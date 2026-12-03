@@ -188,17 +188,22 @@
 			<!-- aba FONTES: o banco de fontes (a pasta na rede) -->
 			<div class="cfg-pane prods-log" id="pane-fonts" role="tabpanel" hidden>
 				<p class="cfg-title prods-section-title">banco de fontes</p>
-				<p class="cfg-hint">as fontes dos projetos abertos vão sozinhas para esta pasta e para a pasta de fontes do projeto, em segundo plano. o botão <b>fontes</b> da barra instala as que faltam a partir dela.</p>
+				<p class="cfg-hint">as fontes dos projetos abertos são copiadas sozinhas, em segundo plano, para esta pasta e para a pasta de fontes do projeto (cada destino tem o seu switch). o botão <b>fontes</b> da barra instala as que faltam a partir dela.</p>
 				<div class="cfg-path"><input type="text" class="cfg-input" id="fonts-bank" placeholder="pasta do banco na rede" spellcheck="false" autocomplete="off" aria-label="Pasta do banco de fontes"><button type="button" class="mini-button" id="fonts-bank-pick" title="escolher a pasta" aria-label="escolher a pasta do banco"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
 				<label class="cfg-switch fonts-switch">
-					<input type="checkbox" id="fonts-upload">
+					<input type="checkbox" id="fonts-copy-to-bank">
 					<span class="cfg-switch-track"></span>
-					<span class="cfg-switch-label">enviar as fontes dos projetos abertos</span>
+					<span class="cfg-switch-label">copiar as fontes para o banco</span>
+				</label>
+				<label class="cfg-switch fonts-switch">
+					<input type="checkbox" id="fonts-copy-to-project">
+					<span class="cfg-switch-track"></span>
+					<span class="cfg-switch-label">copiar as fontes para a pasta do projeto</span>
 				</label>
 				<p class="cfg-hint" id="fonts-count"></p>
 
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
-				<p class="cfg-hint">desligado, as fontes deste computador não vão para o banco (instalar a partir dele continua valendo).</p>
+				<p class="cfg-hint">desligado, as fontes deste computador não são copiadas para o banco nem para a pasta do projeto (instalar a partir do banco continua valendo).</p>
 				<label class="cfg-switch">
 					<input type="checkbox" id="deste-computador-fonts">
 					<span class="cfg-switch-track"></span>

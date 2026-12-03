@@ -47,7 +47,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		linksDesteComputador: [], // aba LINKS: os deste computador (gravados à parte, fora do arquivo da rede)
 		linksDesteComputadorSnapshot: '[]',
 		desteComputador: { user: '', projects: '', outputs: '', render: { 'final': '', preview: '' }, productions: [], log: true, localMode: false, fontsUpload: true, fontsCheck: true, search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true } }, // aba DESTE COMPUTADOR
-		fonts: { bank: '', upload: true }, // aba FONTES (o banco de fontes da equipe)
+		fonts: { bank: '', copyToBank: true, copyToProject: true }, // aba FONTES (o banco de fontes da equipe)
 		desteComputadorSnapshot: '',
 		defaultUser: '',
 		tab: 'prods'
@@ -446,7 +446,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	function fontsForSave() {
-		return { bank: state.fonts.bank.trim(), upload: !!state.fonts.upload };
+		return { bank: state.fonts.bank.trim(), copyToBank: !!state.fonts.copyToBank, copyToProject: !!state.fonts.copyToProject };
 	}
 
 	function coletarForSave() {
@@ -3592,7 +3592,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 	function setFonts(f) {
 		f = f || {};
-		state.fonts = { bank: f.bank || '', upload: f.upload !== false };
+		state.fonts = { bank: f.bank || '', copyToBank: f.copyToBank !== false, copyToProject: f.copyToProject !== false };
 		state.defaultBank = f.defaultBank || '';
 		renderFonts();
 	}
@@ -3602,7 +3602,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		// vazio: o banco padrão, a pasta BANCO DE FONTES ao lado da extensão na rede
 		$('fonts-bank').placeholder = state.defaultBank ? state.defaultBank + ' (padrão)' : 'pasta do banco na rede';
 		$('fonts-bank').title = state.fonts.bank || (state.defaultBank ? 'vazio: o padrão, ' + state.defaultBank : '');
-		$('fonts-upload').checked = state.fonts.upload;
+		$('fonts-copy-to-bank').checked = state.fonts.copyToBank;
+		$('fonts-copy-to-project').checked = state.fonts.copyToProject;
 		countBank();
 	}
 
@@ -3660,8 +3661,12 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			renderFonts();
 			updateDirty();
 		});
-		$('fonts-upload').addEventListener('change', function () {
-			state.fonts.upload = this.checked;
+		$('fonts-copy-to-bank').addEventListener('change', function () {
+			state.fonts.copyToBank = this.checked;
+			updateDirty();
+		});
+		$('fonts-copy-to-project').addEventListener('change', function () {
+			state.fonts.copyToProject = this.checked;
 			updateDirty();
 		});
 	}

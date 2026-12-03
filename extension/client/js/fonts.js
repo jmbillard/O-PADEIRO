@@ -142,7 +142,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	async function uploadPending(checked) {
 		var info = state.info;
 
-		if (state.uploading || !FB.available() || !info.upload || !info.uploadDesteComputador) return;
+		if (state.uploading || !FB.available() || !info.uploadDesteComputador) return;
 
 		var pending = checked.fonts.filter(function (f) {
 			return f.state === 'up';

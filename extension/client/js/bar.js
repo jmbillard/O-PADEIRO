@@ -1285,7 +1285,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (count[k]) parts.push(count[k] + ' ' + FONT_LABELS[k]);
 		});
 		if (info.bank && !checked.bankOk) parts.push('banco fora do ar');
-		if (count.up && !(info.upload && info.uploadDesteComputador)) parts.push('envio desligado');
+		if (count.up && !info.uploadDesteComputador) parts.push('envio desligado');
 
 		return parts.length ? '!# Fontes:\n' + parts.map(function (p) {
 			return '! ' + p;
@@ -1319,7 +1319,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				paintFontsDot(bad ? 'missing' : 'ok', fontsSummary(checked, info));
 
 				// o envio: uma fonte por vez, até não faltar nenhuma
-				if (info.upload && info.uploadDesteComputador) {
+				if (info.uploadDesteComputador) {
 					var pending = checked.fonts.filter(function (f) {
 						return f.state === 'up';
 					});
