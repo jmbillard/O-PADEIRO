@@ -87,14 +87,15 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 
 ## 📍 fontes
 
-a aba **fontes** (🌐 equipe) aponta o **[banco de fontes](fontes.md#-banco-de-fontes)**: a pasta da equipe na rede para onde vão as fontes dos projetos abertos e de onde o botão **Fontes** da barra instala as que faltam.
+a aba **fontes** (🌐 equipe) aponta o **[banco de fontes](fontes.md#-banco-de-fontes)**: a pasta da equipe na rede para onde são copiadas as fontes dos projetos abertos e de onde o botão **Fontes** da barra instala as que faltam.
 
 - **banco de fontes** → a pasta do banco na rede (digite o caminho ou escolha na pastinha ao lado). vazia, vale a **padrão**, `BANCO DE FONTES`, no mesmo nível da pasta `extension` do padeiro na rede (o campo mostra qual). embaixo, quantas fontes o banco já tem, ou o aviso de que a pasta não está acessível agora.
-- **enviar as fontes dos projetos abertos** → ligada (o padrão), as fontes de cada projeto aberto vão sozinhas, em segundo plano, para o banco e para a pasta de fontes do projeto. desligada, nenhum computador envia; instalar a partir do banco continua valendo.
+- **copiar as fontes para o banco** → ligada (o padrão), as fontes de cada projeto aberto são copiadas sozinhas, em segundo plano, para o banco. desligada, nenhum computador copia para o banco; instalar a partir dele continua valendo.
+- **copiar as fontes para a pasta do projeto** → ligada (o padrão), as fontes de cada projeto aberto são copiadas sozinhas, em segundo plano, para a pasta de fontes do projeto. desligada, nenhum computador copia para a pasta.
 
 **👤 deste computador** (embaixo, só suas):
 
-- **enviar as fontes deste computador** → desligada, as fontes deste computador não vão para o banco (instalar a partir dele continua valendo).
+- **enviar as fontes deste computador** → desligada, as fontes deste computador não são copiadas para o banco nem para a pasta do projeto (instalar a partir do banco continua valendo).
 - **conferir as fontes sozinho** → ligada, a barra confere as fontes do projeto (a bolinha e o envio) quando ele é aberto ou salvo; desligada, só no clique em **Fontes**.
 
 > 🚩 *obs:* o que o banco guarda e como cada fonte é registrada está em [O TIPÓGRAFO · banco de fontes](fontes.md#-banco-de-fontes).

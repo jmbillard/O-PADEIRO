@@ -1284,8 +1284,8 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		Object.keys(FONT_LABELS).forEach(function (k) {
 			if (count[k]) parts.push(count[k] + ' ' + FONT_LABELS[k]);
 		});
-		if (info.bank && !checked.bankOk) parts.push('banco fora do ar');
-		if (count.up && !(info.upload && info.uploadDesteComputador)) parts.push('envio desligado');
+		if (info.bank && info.copyToBank !== false && !checked.bankOk) parts.push('banco fora do ar');
+		if (count.up && !info.uploadDesteComputador) parts.push('envio desligado');
 
 		return parts.length ? '!# Fontes:\n' + parts.map(function (p) {
 			return '! ' + p;
@@ -1314,12 +1314,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				var checked = await PAD_FONTBANK.check(info);
 				var bad = checked.fonts.some(function (f) {
 					return f.state !== 'ok';
-				}) || (info.bank && !checked.bankOk);
+				}) || (info.bank && info.copyToBank !== false && !checked.bankOk);
 
 				paintFontsDot(bad ? 'missing' : 'ok', fontsSummary(checked, info));
 
 				// o envio: uma fonte por vez, até não faltar nenhuma
-				if (info.upload && info.uploadDesteComputador) {
+				if (info.uploadDesteComputador) {
 					var pending = checked.fonts.filter(function (f) {
 						return f.state === 'up';
 					});
@@ -1339,7 +1339,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 						checked = await PAD_FONTBANK.check(info);
 						bad = checked.fonts.some(function (f) {
 							return f.state !== 'ok';
-						}) || (info.bank && !checked.bankOk);
+						}) || (info.bank && info.copyToBank !== false && !checked.bankOk);
 						paintFontsDot(bad ? 'missing' : 'ok', fontsSummary(checked, info));
 					}
 				}

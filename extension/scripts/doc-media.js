@@ -163,7 +163,7 @@ async function type(p, text, ms) {
 
 // as fontes do projeto com arquivos deste computador (a prévia aparece escrita na própria fonte)
 const DOC_FONTS = `(() => {
-	window.PAD_MOCK_FONTS = { supported: true, bank: '/Volumes/VFX/BANCO DE FONTES', upload: true, uploadDesteComputador: true, projectFonts: '/Volumes/VFX/PROGRAMAS/DOMINGAO/02 ARQUIVOS/FONTS', project: 'DOMINGAO COM HUCK SERVICO.aep', user: 'JMBILLARD', machine: 'MAC',
+	window.PAD_MOCK_FONTS = { supported: true, bank: '/Volumes/VFX/BANCO DE FONTES', copyToBank: true, copyToProject: true, uploadDesteComputador: true, projectFonts: '/Volumes/VFX/PROGRAMAS/DOMINGAO/02 ARQUIVOS/FONTS', project: 'DOMINGAO COM HUCK SERVICO.aep', user: 'JMBILLARD', machine: 'MAC',
 		fonts: [
 			{ name: 'Inter-Bold', family: 'Inter', style: 'Bold', location: '/usr/share/fonts/opentype/inter/Inter-Bold.otf', missing: false, layers: 4, state: 'ok' },
 			{ name: 'JetBrainsMono-Medium', family: 'JetBrains Mono', style: 'Medium', location: '/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Medium.ttf', missing: false, layers: 2, state: 'up' },

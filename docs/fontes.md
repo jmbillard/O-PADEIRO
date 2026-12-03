@@ -18,7 +18,7 @@ a pasta do banco fica na [configuração > fontes](producoes.md). com o campo va
 
 - **o envio** → enquanto a barra está aberta, as fontes usadas no projeto aberto que ainda não estão no banco (ou na pasta de fontes do projeto) são copiadas, uma por vez. vale para todas: as instaladas, as do sistema e as do Adobe Fonts.
 - **outra versão** → um arquivo diferente com o mesmo nome PostScript vai ao lado, com a data no nome (`GloboSans-Bold@20261106-1402.otf`): nada é sobrescrito, e a mais recente é a que instala.
-- **neste computador** → dá para desligar o envio das fontes deste computador (configuração > fontes, embaixo). instalar a partir do banco continua valendo.
+- **neste computador** → dá para desligar o envio das fontes deste computador (configuração > fontes, embaixo). a equipe também escolhe os destinos: copiar para o banco e copiar para a pasta do projeto, cada um com o seu switch (configuração > fontes, em cima). instalar a partir do banco continua valendo.
 - nada sobe em massa: o banco cresce com as fontes dos projetos que são abertos.
 
 <br>

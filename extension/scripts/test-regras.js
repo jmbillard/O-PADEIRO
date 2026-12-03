@@ -840,7 +840,7 @@ REGRAS.push({
 			eq(api.ler(memoria(), 'aparencia'), { mode: 'light', background: 'gradient', accent: '#5184f8', gradientStart: '#67b7ff', gradientEnd: '#5649e9', font: 'inter', logo: '' });
 			eq(api.ler(memoria(), 'coletar').folders.length, 11);
 			eq(api.ler(memoria(), 'coletar').folders[0], { name: '01_PROJETOS', parent: '', contents: ['projeto'] });
-			eq(api.ler(memoria(), 'bancoDeFontes'), { bank: '', upload: true });
+			eq(api.ler(memoria(), 'bancoDeFontes'), { bank: '', copyToBank: true, copyToProject: true });
 		});
 
 		// campos faltando ou inválidos: limpo
@@ -893,7 +893,14 @@ REGRAS.push({
 			eq(api.ler(memoria({ [EQUIPE]: { COLETAR: { folders: [{ name: ' 01  PROJ ', contents: ['projeto'] }, { name: 'IMGS', parent: '01 proj', contents: ['imagens', ''] }], saveAfter: true } } }), 'coletar'),
 				{ folders: [{ name: '01 PROJ', parent: '', contents: ['projeto'] }, { name: 'IMGS', parent: '01 PROJ', contents: ['imagens'] }] });
 			lancaErro(function () { api.gravar(memoria(), { coletar: { folders: [{ name: 'A', contents: ['x'] }] } }); }, /^#PAD_094 - coletar: tipo desconhecido/);
-			eq(api.ler(memoria({ [EQUIPE]: { FONTS: { bank: ' \\\\srv\\FONTES\\ ', upload: false } } }), 'bancoDeFontes'), { bank: '//srv/FONTES', upload: false });
+			eq(api.ler(memoria({ [EQUIPE]: { FONTS: { bank: ' \\\\srv\\FONTES\\ ', upload: false } } }), 'bancoDeFontes'), { bank: '//srv/FONTES', copyToBank: false, copyToProject: false });
+			// os dois switches novos valem; só um desligado não mexe no outro; o antigo é só lido
+			eq(api.ler(memoria({ [EQUIPE]: { FONTS: { copyToBank: false, copyToProject: true, upload: false } } }), 'bancoDeFontes'), { bank: '', copyToBank: false, copyToProject: true });
+			eq(api.ler(memoria({ [EQUIPE]: { FONTS: { copyToProject: false } } }), 'bancoDeFontes'), { bank: '', copyToBank: true, copyToProject: false });
+			const mem = memoria({ [EQUIPE]: { FONTS: { bank: '/b', upload: false } } });
+			api.gravar(mem, { bancoDeFontes: api.ler(mem, 'bancoDeFontes') });
+			eq(api.ler(mem, 'bancoDeFontes'), { bank: '/b', copyToBank: false, copyToProject: false });
+			eq(Object.keys(mem.ler(EQUIPE).FONTS).sort(), ['bank', 'copyToBank', 'copyToProject']);
 		});
 
 		// nomes antigos: lidos, e a gravação seguinte só com o novo

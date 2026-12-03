@@ -792,8 +792,10 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// banco de fontes ('FONTS'): { bank, upload }. bank '' = a pasta BANCO DE FONTES ao lado da pasta 'extension'
-	// na rede (o host sabe qual é); upload false: as fontes não vão para o banco
+	// banco de fontes ('FONTS'): { bank, copyToBank, copyToProject }. bank '' = a pasta BANCO DE FONTES ao lado da pasta
+	// 'extension' na rede (o host sabe qual é); copyToBank false: as fontes dos projetos abertos não são copiadas para o
+	// banco; copyToProject false: não são copiadas para a pasta de fontes do projeto. 'upload' (o nome antigo, um só
+	// switch para os dois destinos): lido quando o novo não existe; a gravação seguinte grava só os novos
 	// ---------------------------------------------------------------------------------------------------------
 
 	// um caminho digitado: barras normais, sem barra no fim
@@ -804,7 +806,11 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	function limparBancoDeFontes(o) {
 		o = o || {};
 
-		return { bank: caminho(o.bank || ''), upload: o.upload !== false };
+		return {
+			bank: caminho(o.bank || ''),
+			copyToBank: (o.copyToBank != null ? o.copyToBank : o.upload) !== false,
+			copyToProject: (o.copyToProject != null ? o.copyToProject : o.upload) !== false
+		};
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -1049,7 +1055,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'aparencia', onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
 		// antigos: a chave com o nome antigo (o termo evitado pelo glossário), lida por compatibilidade
 		{ nome: 'coletar', onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
-		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', upload: true }; }, limpar: limparBancoDeFontes },
+		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
 		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: 'https://workflows.jmbillard.com/webhook/projeto' }; }, limpar: limparWebhookDoProjeto },
 

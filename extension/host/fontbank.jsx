@@ -10,7 +10,7 @@ barra (o Node, sem travar o After Effects): o host só diz quais fontes o projet
 e onde fica a pasta de fontes do projeto; instala as que faltam (do banco) e troca uma fonte por outra no
 projeto inteiro.
 
-'FONTS' no O_PADEIRO_GLOBAL_config.json (a seção bancoDeFontes da tabela de seções): { bank: '<pasta>', upload: true }.
+'FONTS' no O_PADEIRO_GLOBAL_config.json (a seção bancoDeFontes da tabela de seções): { bank: '<pasta>', copyToBank: true, copyToProject: true }.
 sem 'bank', o banco é a pasta BANCO DE FONTES no mesmo nível da pasta 'extension' na rede (ao lado do código do padeiro
 e da configuração). deste computador (configuração > DESTE COMPUTADOR):
 fontsUpload (a seção fontesNoBanco; false: as fontes deste computador não vão para o banco) e fontsCheck (a
@@ -31,7 +31,7 @@ function padDefaultFontBank() {
 	}
 }
 
-// → { bank (o da configuração, '' = o padrão), upload, defaultBank } (a seção bancoDeFontes da tabela de seções)
+// → { bank (o da configuração, '' = o padrão), copyToBank, copyToProject, defaultBank } (a seção bancoDeFontes da tabela de seções)
 function padReadFonts() {
 	var out = padLerSecao('bancoDeFontes');
 
@@ -69,8 +69,8 @@ function padProjectFontsFolder(mount) {
 }
 
 // As fontes usadas no projeto aberto e onde ficam as pastas. leve o bastante para a barra chamar de tempos
-// em tempos. → { supported, fonts: [{ name, family, style, location, missing, layers }], bank, upload,
-//   uploadDesteComputador, projectFonts, project, user, machine }
+// em tempos. → { supported, fonts: [{ name, family, style, location, missing, layers }], bank, copyToBank,
+//   copyToProject, uploadDesteComputador, projectFonts, project, user, machine }
 PADX.fontsProject = function () {
 	var cfg = padReadFonts();
 	var out = {
@@ -78,7 +78,8 @@ PADX.fontsProject = function () {
 		fonts: [],
 		bank: padFontBankPath(cfg) ? padResolvedPath(padPath(padFontBankPath(cfg))) : '', // a barra lê de tempos em tempos: nunca monta
 		bankDisplay: padFontBankPath(cfg),
-		upload: cfg.upload,
+		copyToBank: cfg.copyToBank,
+		copyToProject: cfg.copyToProject,
 		uploadDesteComputador: padLerSecao('fontesNoBanco'), // configuração > FONTES, neste computador
 		projectFonts: '',
 		project: app.project.file ? decodeURI(app.project.file.name) : '',
