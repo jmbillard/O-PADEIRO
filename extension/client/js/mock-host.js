@@ -1584,6 +1584,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['ESTREIA', 'FINAL', 'SEMIFINAL'],
 				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS/FINAL': ['2025'],
 				'CHEF DE ALTO NIVEL': ['REPESCAGEM'],
+				// o output da atração nova dos testes de tela (ui-states.js): as subpastas da lista do output
+				'OUT/PROGRAMAS/TESTE NOVO': ['CHAMADAS', 'VINHETAS', '01_PROJETOS'],
 				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026': ['CHAMADAS', 'DANÇA DOS FAMOSOS', 'VIRADA'],
 				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['SEMANA 1', 'SEMANA 2'],
 				// a organização nova (PROJETOS/…/{atracao}/{ano}): os quadros de outro ano viram exemplos

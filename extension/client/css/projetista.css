@@ -1425,6 +1425,11 @@ body.project-page {
   border-top: 1px solid var(--border);
 }
 
+/* o campo do output aberto (o clique no caminho) fica no lugar da linha */
+#claq-out .out-row[hidden] {
+  display: none;
+}
+
 /* o caminho do output com o mesmo hover do caminho do projeto (.wz-path) */
 #claq-out .out-card {
   flex: 1;

@@ -199,6 +199,23 @@ const CHECKS = [
 		await p.click('#claq-path');
 		await p.waitForTimeout(1200);
 	}],
+	// o clique no caminho do output abre a lista: as subpastas, a pasta com o o que é e outra pasta…
+	['projeto: lista do output', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.click('#out-card');
+		await p.waitForTimeout(800);
+	}],
+	// outra pasta… na lista do output: o navegador de pastas (respondido aqui) troca a pasta de output
+	['projeto: output em outra pasta', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTPUT EXEMPLO';
+		});
+		await p.click('#out-card');
+		await p.waitForTimeout(800);
+		await p.locator('#out-list .combo-item', { hasText: 'outra pasta' }).first().click();
+		await p.waitForTimeout(800);
+	}],
 	// o projeto sem tipo: o nome digitado e a pasta escolhida em outra pasta…
 	['projeto: sem tipo', 'projetista.html', async (p) => {
 		await p.evaluate(() => {
