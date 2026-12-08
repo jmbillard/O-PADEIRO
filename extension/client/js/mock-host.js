@@ -2316,6 +2316,16 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { count: back, missing: errors.length, religados: 0, errors: errors, folder: u.folder, undo: window.PAD_MOCK_FILES_UNDO };
 		},
 
+		// as pastas que existem no modo de teste: as de cima dos tipos de projeto (ui-states.js) e a de exemplo; os testes
+		// põem outras em window.PAD_MOCK_PASTAS. a conta é a mesma do host (regras/pasta-mais-proxima.js)
+		pastaMaisProxima: function (a) {
+			var pastas = window.PAD_MOCK_PASTAS || ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/OUT', '/Volumes/OUT/PROGRAMAS', '/Volumes/EXEMPLO'];
+
+			return { path: window.PAD_PASTA_MAIS_PROXIMA.achar(a.path, function (p) {
+				return pastas.indexOf(p) >= 0;
+			}) };
+		},
+
 		openFolder: function (a) {
 			(window.PAD_MOCK_OPENED = window.PAD_MOCK_OPENED || []).push(a.path);
 

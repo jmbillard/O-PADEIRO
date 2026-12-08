@@ -221,44 +221,43 @@ projetos com o nome certo).
 
 	// as pastas de um nível: com o Node, ele lê e o host só converte o caminho e tira as que não entram na lista (nada
 	// de ler a rede no host, que trava o After). sem o Node (o navegador de teste), o host lê. nunca monta
-	async function readFolders(path, plain) {
+	async function readFolders(path) {
 		var fs = nodeFsOk();
 
 		if (fs) {
-			var conv = await call('projectFolders', { path: path, plain: !!plain, list: false });
+			var conv = await call('projectFolders', { path: path, list: false });
 
 			if (conv.listed === false) {
 				var dirs = await nodeDirs(fs, conv.rootFs);
-				var res = dirs.names.length ? await call('projectFolders', { path: path, plain: !!plain, names: dirs.names }) : { root: conv.root, rootName: conv.rootName, folders: [] };
+				var res = dirs.names.length ? await call('projectFolders', { path: path, names: dirs.names }) : { root: conv.root, rootName: conv.rootName, folders: [] };
 
 				return Object.assign({}, res, { exists: dirs.exists, slow: !!dirs.slow });
 			}
 		}
 
-		return call('projectFolders', { path: path, plain: !!plain });
+		return call('projectFolders', { path: path });
 	}
 
-	// as pastas de um nível (lidas na hora, uma vez por caminho). plain: o output (sem tirar a estrutura do coletar)
-	async function listFolders(path, plain) {
+	// as pastas de um nível (lidas na hora, uma vez por caminho)
+	async function listFolders(path) {
 		var cache = state.folderCache || (state.folderCache = {});
-		var key = (plain ? 'p|' : 'a|') + path;
 
-		if (!cache[key]) {
+		if (!cache[path]) {
 			try {
-				cache[key] = await readFolders(path, plain);
-				if (cache[key].slow) {
-					var slow = cache[key];
+				cache[path] = await readFolders(path);
+				if (cache[path].slow) {
+					var slow = cache[path];
 
-					delete cache[key]; // a rede lenta: lê de novo da próxima vez
+					delete cache[path]; // a rede lenta: lê de novo da próxima vez
 					return slow;
 				}
 			} catch (err) {
-				cache[key] = { root: '', rootName: '', exists: false, folders: [] };
+				cache[path] = { root: '', rootName: '', exists: false, folders: [] };
 				status(err.message, 'error');
 			}
 		}
 
-		return cache[key];
+		return cache[path];
 	}
 
 	function matchFolders(list, text) {
@@ -283,8 +282,8 @@ projetos com o nome certo).
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
 	// → { base (a pasta de partida), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
 	//     shown (as que batem com last), segs [{ name, isNew }] (com last), path (o destino, com last) }
-	async function walkPath(base, parts, last, plain) {
-		var info = await listFolders(base, plain);
+	async function walkPath(base, parts, last) {
+		var info = await listFolders(base);
 		var here = info.root || base;
 		var hereName = info.rootName || here.split(/[\\\/]/).pop();
 		var segs = [];
@@ -299,7 +298,7 @@ projetos com o nome certo).
 			if (hit) {
 				here = hit.path;
 				segs.push({ name: hit.name, isNew: false });
-				info = await listFolders(here, plain);
+				info = await listFolders(here);
 			} else {
 				here = joinPath(here, folderName(name));
 				segs.push({ name: folderName(name), isNew: true });
@@ -480,7 +479,7 @@ projetos com o nome certo).
 						return m.path === flow.attr.path;
 					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
 					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
-					flow.walk = flow.attr ? await walkPath(flow.attr.path, p.levels, p.last, false) : null;
+					flow.walk = flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
 					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
 					if (flow.walk && !p.levels.length) flow.walk.examples = await quadroExamples(flow.attr, flow.walk.info ? flow.walk.info.folders : []);
 					if (seq !== state.lookupSeq) return;
@@ -1988,7 +1987,7 @@ projetos com o nome certo).
 		pick.standardPath = pick.path;
 		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
 
-		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], chosen: true });
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [] });
 	}
 
 	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
@@ -2069,10 +2068,6 @@ projetos com o nome certo).
 			state.outBaseFrom = pick.out || '';
 			state.outCustom = '';
 			state.outSkip = !pick.out;
-			state.outEditing = false;
-			state.outOpen = false;
-			$('out-in').value = '';
-			state.outWalk = null;
 		}
 		renderDest();
 		planCriar();
@@ -2135,7 +2130,6 @@ projetos com o nome certo).
 			head = cut.slice(0, -1).join('/');
 		}
 		destLine(top, head, segs, plan.projectsName);
-		top.appendChild(el('small', 'wz-path-edit', 'mudar'));
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
 		$('claq-path-row').hidden = false;
 		node.hidden = true;
@@ -2151,13 +2145,26 @@ projetos com o nome certo).
 		return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 	}
 
-	// o clique no caminho: o navegador de pastas, aberto na de agora. a escolhida passa a ser a pasta do projeto (o
-	// nome do .aep e o output ficam); a pasta do padrão de novo volta ao padrão
-	function choosePath() {
-		var pick = flow.pick;
-		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', state.plan ? state.plan.root : pick.path);
+	// a pasta onde o navegador de pastas abre: a do caminho ou, se ela ainda não existe, a mais perto que existe
+	// subindo pelo caminho (o host confere: regras/pasta-mais-proxima.js)
+	async function nearestFolder(path) {
+		if (!path) return '';
 
-		if (!picked) return;
+		try {
+			return (await call('pastaMaisProxima', { path: path })).path || path;
+		} catch (err) {
+			return path;
+		}
+	}
+
+	// o clique no caminho: o navegador de pastas, aberto na pasta do caminho. a escolhida passa a ser a pasta do
+	// projeto (o nome do .aep e o output ficam); a pasta do padrão de novo volta ao padrão. trocar a atração, as
+	// pastas abaixo dela ou o ano também volta ao padrão
+	async function choosePath() {
+		var pick = flow.pick;
+		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', await nearestFolder(state.plan ? state.plan.root : pick.path));
+
+		if (!picked || pick !== flow.pick) return;
 		state.pathCustom = pathKey(picked) === pathKey(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
 		updatePick();
 	}
@@ -2330,11 +2337,6 @@ projetos com o nome certo).
 		box.hidden = !attr;
 		if (!attr) return;
 
-		if (flow.pick.chosen) box.appendChild(ruleChip(FOLDER_SVG, 'pasta', 'trocada', 'a pasta do projeto foi trocada: clique para voltar à do padrão', true, function () {
-			state.pathCustom = null;
-			updatePick();
-		}));
-
 		if (attr.isFilm) {
 			var prod = Number(attr.prodYear || attr.year) || 0;
 			var fy = Number(attr.year) || 0;
@@ -2385,7 +2387,7 @@ projetos com o nome certo).
 
 		state.pickKey = null;
 		if (flow.attr && p.deep && flow.walk) {
-			flow.walk = await walkPath(flow.attr.path, p.levels, p.last, false);
+			flow.walk = await walkPath(flow.attr.path, p.levels, p.last);
 		}
 		updatePick();
 	}
@@ -2718,165 +2720,41 @@ projetos com o nome certo).
 		}
 	}
 
-	/* ---------- o output: a pasta da atração e, com barras, as subpastas ---------- */
+	/* ---------- o output: a pasta da atração, ou a escolhida no navegador de pastas ---------- */
 
-	// a pasta de partida: a escolhida no navegador ou a da atração (o caminho já montado no volume, do plano)
+	// a pasta de output: a escolhida no navegador ou a da atração (o caminho já montado no volume, do plano)
 	function outBase() {
 		return state.outCustom || fillWhat(state.plan && state.plan.output) || '';
 	}
 
-	function outParts() {
-		var parts = $('out-in').value.replace(/^\s*\/+/, '').split('/');
-
-		return { levels: parts.slice(0, -1), last: parts[parts.length - 1].trim(), parts: parts };
-	}
-
-	function outLookup(open) {
-		clearTimeout(state.outTimer);
-
-		var seq = state.outSeq = (state.outSeq || 0) + 1;
-		var base = outBase();
-
-		state.outOpen = open !== false;
-		if (!base || state.outSkip) {
-			state.outWalk = null;
-			return renderOut();
-		}
-
-		state.outTimer = setTimeout(async function () {
-			var o = outParts();
-			var walk = await walkPath(base, o.levels, o.last, true);
-
-			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
-			state.outWalk = walk;
-
-			// escolhida na lista: sem pastas dentro, a barra sai e volta o cartão
-			if (state.outAutoSettle) {
-				state.outAutoSettle = false;
-				if (!o.last && !(walk.info && walk.info.folders.length)) {
-					$('out-in').value = $('out-in').value.replace(/\/+\s*$/, '');
-					return outEdit(false);
-				}
-			}
-			renderOut();
-		}, 60);
-	}
-
-	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, volta
-	// o cartão. Tab (keepOpen): completa com a barra e fica aberto
-	function outEnterLevel(name, keepOpen) {
-		var o = outParts();
-
-		$('out-in').value = (o.levels.length ? o.parts.slice(0, -1).join('/') + '/' : '') + name + '/';
-		$('out-in').focus();
-		state.outAutoSettle = !keepOpen;
-		outLookup(true);
-	}
-
+	// a linha do output: o caminho (o clique escolhe outra pasta) e o × ao lado (sem output); apagada sem output
 	function renderOut() {
-		var list = $('out-list');
-		var combo = $('out-combo');
-		var base = outBase();
-		var o = outParts();
-		var walk = state.outWalk;
-		var open = !!state.outOpen && !!flow.pick;
-		var hint = '';
-
-		$('out-in').disabled = !flow.pick;
-		$('out-in').placeholder = !flow.pick ? 'a pasta de output da atração' : state.outSkip ? 'sem output · clique para escolher' : base ? 'subpasta (opcional) · / para descer' : 'escolha a pasta de output';
-
-		ATR.resize(list, function () {
-			list.textContent = '';
-			if (!open) return;
-
-			if (base && !state.outSkip) {
-				if (walk) hint = levelRows(list, walk, o.last, outEnterLevel, outEnterLevel);
-				else list.appendChild(ATR.group('procurando as pastas…'));
-
-				// a subpasta com o o que é (…/2026/SERVICO), de um clique
-				var what = folderName(flow.what);
-
-				if (what && !o.last && !o.levels.length) list.appendChild(ATR.row(PLUS_SVG, 'pasta com o o que é', what, false, function () {
-					outEnterLevel(what);
-				}));
-				list.appendChild(ATR.sep());
-			}
-			list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'navegador de pastas', false, function () {
-				var picked = PAD_BRIDGE.pickFolder('Pasta de output do projeto', base);
-
-				if (!picked) return;
-				state.outCustom = picked;
-				state.outSkip = false;
-				$('out-in').value = '';
-				outLookup(true);
-			}));
-			list.appendChild(ATR.row(SKIP_SVG, 'sem output', 'pular', state.outSkip, function () {
-				state.outSkip = true;
-				$('out-in').value = '';
-				state.outWalk = null;
-				outEdit(false);
-			}));
-		});
-		list.hidden = !open;
-		combo.classList.toggle('is-open', open);
-		if (open && hint) list.appendChild(el('p', 'combo-group', hint));
-
-		// mudando: o campo e a linha do destino; senão, o cartão com o escolhido
-		var editing = !!state.outEditing && !!flow.pick;
-		var dest = $('out-dest');
-		var segs = walk && (o.last || o.levels.length) ? walk.segs : [];
-
-		$('out-card').hidden = editing;
-		combo.hidden = !editing;
-		dest.hidden = !editing;
-
-		if (!flow.pick) hintLine(dest, '');
-		else if (state.outSkip) hintLine(dest, 'sem pasta de output (dá para escolher depois, no editor)');
-		else if (!base) hintLine(dest, 'a atração não tem pasta de output: escolha uma (outra pasta…) ou pule');
-		else destLine(dest, base, segs);
-
-		renderOutCard(base, segs);
-	}
-
-	// o cartão do output: a pasta escolhida (e as subpastas), o caminho embaixo e o "mudar"; apagado sem output
-	function renderOutCard(base, segs) {
 		var card = $('out-card');
+		var base = outBase();
 		var muted = !flow.pick || state.outSkip || !base;
-		var title = !flow.pick ? 'a pasta de output da atração' : state.outSkip ? 'sem output' : !base ? 'sem pasta de output' : [base.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop()].concat(segs.map(function (seg) {
-			return seg.name;
-		})).join(' / ');
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma, ou pule' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
-			return '/' + seg.name;
-		}).join('');
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/');
 
 		card.classList.toggle('is-muted', muted);
 		card.disabled = !flow.pick;
 		$('out-card-icon').innerHTML = muted && flow.pick ? SKIP_SVG : OUTPUT_SVG;
-		$('out-card-title').textContent = title;
 		$('out-card-path').textContent = '\u200E' + path + '\u200E';
-		card.title = muted ? 'escolher a pasta de output' : path;
+		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
+		$('out-skip').hidden = muted;
 	}
 
-	// abre o campo do output (com a lista) e fecha de volta para o cartão
-	function outEdit(on) {
-		state.outEditing = on;
-		state.outOpen = on;
+	// o clique no output: o navegador de pastas, aberto na pasta do output (ou na mais perto que existe)
+	async function chooseOutput() {
+		var picked = PAD_BRIDGE.pickFolder('Pasta de output do projeto', await nearestFolder(outBase() || (flow.pick && flow.pick.out)));
+
+		if (!picked) return;
+		state.outCustom = picked;
+		state.outSkip = false;
 		renderOut();
-		if (on) {
-			var input = $('out-in');
-
-			input.focus();
-			input.setSelectionRange(input.value.length, input.value.length);
-			outLookup(true);
-		}
 	}
 
-	// o output que vai para o projeto: a pasta de partida + as subpastas (as novas são criadas)
+	// o output que vai para o projeto (a pasta nova é criada)
 	function outTarget() {
-		var o = outParts();
-
 		if (state.outSkip || !outBase()) return { output: '', outputCreate: false };
-		if (state.outWalk && (o.last || o.levels.length)) return { output: state.outWalk.path, outputCreate: true };
 
 		return { output: outBase(), outputCreate: true };
 	}
@@ -3503,7 +3381,7 @@ projetos com o nome certo).
 				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
 					return m.path === state.edAttr.path;
 				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
-				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last, false) : null;
+				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last) : null;
 				if (seq !== state.edSeq) return;
 				if (state.edAutoSettle) {
 					state.edAutoSettle = false;
@@ -3797,12 +3675,9 @@ projetos com o nome certo).
 		state.pathCustom = null;
 		state.outCustom = '';
 		state.outSkip = false;
-		state.outWalk = null;
-		state.outOpen = false;
 		state.editorKey = null;
 		$('claq').value = typed || '';
 		$('arq-what').value = '';
-		$('out-in').value = '';
 		renderAttractions();
 		updatePick();
 		show('claquete');
@@ -3963,12 +3838,6 @@ projetos com o nome certo).
 		comboKeys('claq', 'atr-list', claqComplete, function () {
 			return !!state.lookupBusy;
 		});
-		comboKeys('out-in', 'out-list', function () {
-			if (!state.outWalk || !state.outWalk.shown.length) return false;
-			outEnterLevel(state.outWalk.shown[0].name, true);
-
-			return true;
-		});
 		comboKeys('ed-atracao', 'ed-atr-list', function () {
 			var p = edParts();
 
@@ -4062,40 +3931,10 @@ projetos com o nome certo).
 			else create();
 		});
 
-		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
-		$('out-in').addEventListener('input', function () {
-			outLookup(true);
-		});
-		$('out-in').addEventListener('focus', function () {
-			if (state.outSkip) {
-				state.outSkip = false;
-				$('out-dest').textContent = '';
-			}
-			outLookup(true);
-		});
-		// saindo do campo (ou Enter, ou Esc): fica o digitado e volta o cartão
-		$('out-in').addEventListener('blur', function () {
-			setTimeout(function () {
-				if ($('out-combo').contains(document.activeElement) || !state.outEditing) return;
-				outEdit(false);
-			}, 150);
-		});
-		onEnter('out-in', function () {
-			$('out-in').value = $('out-in').value.replace(/\/+\s*$/, '');
-			outLookup(false);
-			outEdit(false);
-		});
-		$('out-in').addEventListener('keydown', function (e) {
-			if (e.key !== 'Escape') return;
-			e.preventDefault();
-			outEdit(false);
-		});
-		$('out-card').addEventListener('click', function () {
-			outEdit(true);
-			// a lista do output abre no fim da tela: sobe para as últimas opções (outra pasta…, sem output) aparecerem
-			setTimeout(function () {
-				if (!$('out-list').hidden) clearFooter($('out-list'));
-			}, 380);
+		$('out-card').addEventListener('click', chooseOutput);
+		$('out-skip').addEventListener('click', function () {
+			state.outSkip = true;
+			renderOut();
 		});
 
 		$('criar-go').addEventListener('click', function () {

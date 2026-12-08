@@ -970,6 +970,18 @@ PADX.projectPlan = function (a) {
 	};
 };
 
+// A pasta onde o navegador de pastas abre (o clique no caminho do projeto ou do output): a do caminho ou, se ela ainda
+// não existe, a mais próxima que existe subindo pelo caminho (regras/pasta-mais-proxima.js). nunca monta; cada pasta
+// é conferida pela lista da mãe (padListedFolder). a: { path } → { path } ('' se nada do caminho existe)
+PADX.pastaMaisProxima = function (a) {
+	var path = a.path ? padResolvedPath(padPath(padCleanSpaces(a.path))) : '';
+	var found = PAD_PASTA_MAIS_PROXIMA.achar(path, function (p) {
+		return /^(\/|[A-Za-z]:\/|\/\/[^\/]+\/[^\/]+)$/.test(p) ? new Folder(p).exists : padListedFolder(p);
+	});
+
+	return { path: found ? padDisplayPath(found) : '' };
+};
+
 // Abre um projeto que já está na pasta (a lista JÁ NA PASTA do projeto novo).
 // a: { path, atracao, quadro, tipo, pasta, card } → { file, opened, envio }
 // envio: o aviso ao n8n de todo .aep aberto pelo JÁ NA PASTA (o registro do projeto e, com o card, o designer no

@@ -65,13 +65,11 @@ async function projectTo(page, screen) {
 	await page.waitForTimeout(500);
 	if (screen === 'nova') return;
 
-	// o resto da tela: Enter cria no chip em realce (a lista recolhe), o que é e a lista do output aberta
+	// o resto da tela: Enter cria no chip em realce (a lista recolhe), o o que é e o output
 	await page.press('#claq', 'Enter');
 	await page.waitForTimeout(1000);
 	await page.fill('#arq-what', 'vt');
 	await page.waitForTimeout(600);
-	await page.click('#out-card');
-	await page.waitForTimeout(400);
 }
 
 async function openTemplate(page) {
@@ -192,10 +190,9 @@ const CHECKS = [
 		await p.waitForTimeout(400);
 	}],
 	['projeto: o que é e output', 'projetista.html', (p) => projectTo(p, 'criar')],
-	// a pasta do projeto trocada no clique do caminho (o navegador de pastas respondido aqui): o chip "pasta · trocada"
+	// a pasta do projeto trocada no clique do caminho (o navegador de pastas respondido aqui)
 	['projeto: pasta trocada', 'projetista.html', async (p) => {
 		await projectTo(p, 'criar');
-		await p.press('#out-in', 'Escape');
 		await p.evaluate(() => {
 			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTRA PASTA';
 		});

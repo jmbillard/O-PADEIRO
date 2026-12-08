@@ -1799,6 +1799,62 @@ REGRAS.push({
 
 // ---------------------------------------------------------------------------------------------------------------
 
+// as pastas que existem num disco de mentira, e as perguntas feitas a ele (na ordem)
+function discoDeMentira(pastas) {
+	const perguntas = [];
+
+	return {
+		perguntas: perguntas,
+		existe: function (p) {
+			perguntas.push(p);
+
+			return pastas.indexOf(p) >= 0;
+		}
+	};
+}
+
+REGRAS.push({
+	arquivo: 'pasta-mais-proxima.js',
+	global: 'PAD_PASTA_MAIS_PROXIMA',
+	titulo: 'a pasta mais próxima que existe (onde o navegador de pastas abre)',
+	casos: function (api) {
+		const MAC = ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/VFX/PROGRAMAS/EXEMPLO'];
+
+		test('a pasta que existe: ela mesma', function () {
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/EXEMPLO', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS/EXEMPLO');
+		});
+
+		test('a pasta que ainda não existe: a mãe, a avó… a primeira que existe subindo pelo caminho', function () {
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/EXEMPLO/2026', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS/EXEMPLO');
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/NOVA/2026/01 PROJETOS', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS');
+			eq(api.achar('/Volumes/OUT/ENTREGAS/NOVA/', discoDeMentira(MAC).existe), '/Volumes');
+		});
+
+		test('pergunta de cima para baixo e para na primeira que não existe (nunca pela filha de uma que não existe)', function () {
+			const d = discoDeMentira(MAC);
+
+			api.achar('/Volumes/VFX/PROGRAMAS/NOVA/2026/01 PROJETOS', d.existe);
+			eq(d.perguntas, ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/VFX/PROGRAMAS/NOVA']);
+		});
+
+		test('Windows: a letra e o caminho de rede, com as barras normais', function () {
+			eq(api.achar('K:\\PROGRAMAS\\NOVA\\2026', discoDeMentira(['K:/', 'K:/PROGRAMAS']).existe), 'K:/PROGRAMAS');
+			eq(api.achar('\\\\srv\\VFX\\PROGRAMAS\\NOVA', discoDeMentira(['//srv/VFX', '//srv/VFX/PROGRAMAS']).existe), '//srv/VFX/PROGRAMAS');
+		});
+
+		test('nada existe, ou o caminho é vazio ou relativo: vazio', function () {
+			eq(api.achar('//srv/VFX/PROGRAMAS', discoDeMentira([]).existe), '');
+			eq(api.achar('', discoDeMentira(MAC).existe), '');
+			eq(api.achar('PROGRAMAS/NOVA', discoDeMentira(MAC).existe), '');
+		});
+	},
+	es3: function (g) {
+		eq(g.achar('/Volumes/VFX/PROGRAMAS/NOVA', function (p) {
+			return p !== '/Volumes/VFX/PROGRAMAS/NOVA';
+		}), '/Volumes/VFX/PROGRAMAS');
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 
