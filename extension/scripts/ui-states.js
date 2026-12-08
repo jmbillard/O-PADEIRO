@@ -192,6 +192,26 @@ const CHECKS = [
 		await p.waitForTimeout(400);
 	}],
 	['projeto: o que é e output', 'projetista.html', (p) => projectTo(p, 'criar')],
+	// a pasta do projeto trocada no clique do caminho (o navegador de pastas respondido aqui): o chip "pasta · trocada"
+	['projeto: pasta trocada', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.press('#out-in', 'Escape');
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTRA PASTA';
+		});
+		await p.click('#claq-path');
+		await p.waitForTimeout(1200);
+	}],
+	// o projeto sem tipo: o nome digitado e a pasta escolhida em outra pasta…
+	['projeto: sem tipo', 'projetista.html', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/PROJETOS LIVRES';
+		});
+		await p.fill('#claq', 'PROJETO LIVRE');
+		await p.waitForTimeout(800);
+		await p.locator('#atr-list .combo-item', { hasText: 'outra pasta' }).first().click();
+		await p.waitForTimeout(1500);
+	}],
 	['projeto: pastas da atração', 'projetista.html', async (p) => {
 		await p.fill('#claq', 'domingao com huck/');
 		await p.waitForTimeout(1000);

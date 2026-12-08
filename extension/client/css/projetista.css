@@ -1040,11 +1040,24 @@ body.project-page {
 }
 
 /* =========================================================
-   a pasta do projeto, em cima (logo abaixo do título): o caminho numa linha, que abre a pasta no clique
+   a pasta do projeto, em cima (logo abaixo do título): o caminho numa linha, que troca a pasta no clique, e a seta
+   que abre a pasta
    ========================================================= */
+.wz-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.wz-path-row[hidden] {
+  display: none;
+}
+
 .wz-path {
   display: flex;
   min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 8px;
   margin: -4px -6px;
@@ -1089,21 +1102,50 @@ body.project-page {
   color: var(--text-primary);
 }
 
-.wz-path .wz-path-open {
-  width: 13px;
-  height: 13px;
-  stroke: currentcolor;
-  stroke-width: 2;
-  opacity: 0.6;
+.wz-path-edit {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 0.66rem;
+  font-weight: 800;
 }
 
-.wz-path:not(:disabled):hover {
-  background: rgb(var(--accent-rgb) / 10%);
+.wz-path:hover .wz-path-edit {
   color: var(--text-primary);
 }
 
-.wz-path:disabled {
-  cursor: default;
+.wz-path-open {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.wz-path-open[hidden] {
+  display: none;
+}
+
+.wz-path-open svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.wz-path:hover,
+.wz-path-open:hover {
+  background: rgb(var(--accent-rgb) / 10%);
+  color: var(--text-primary);
 }
 
 /* =========================================================

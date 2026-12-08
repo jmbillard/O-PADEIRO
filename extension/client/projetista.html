@@ -23,8 +23,11 @@
 				<p class="wz-title">PASTA DO PROJETO</p>
 				<div class="wz-meta" id="criar-meta"></div>
 			</div>
-			<!-- a pasta do projeto (com a atração escolhida): o clique abre a pasta -->
-			<button type="button" class="wz-path" id="claq-path" hidden></button>
+			<!-- a pasta do projeto (com a atração escolhida): o clique troca a pasta; a seta ao lado abre a que já existe -->
+			<div class="wz-path-row" id="claq-path-row" hidden>
+				<button type="button" class="wz-path" id="claq-path"></button>
+				<button type="button" class="wz-path-open" id="claq-path-open" title="abrir a pasta" aria-label="abrir a pasta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button>
+			</div>
 			<!-- as regras automáticas em chips trocáveis: o ano do projeto, o ano do filme, o mês do tipo fixo -->
 			<div class="wz-rules" id="claq-rules" hidden></div>
 			<!-- a busca e a lista na mesma caixa (a lista com busca, js/attractions.js) -->

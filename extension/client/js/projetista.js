@@ -23,7 +23,9 @@ projetos com o nome certo).
 	var call = PAD_BRIDGE.call;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/projeto.md';
-	var LOOKUP_MS = 90; // espera depois da última tecla para procurar a atração (a busca é na memória)
+	// espera depois da última tecla para procurar a atração: digitando direto, a lista não muda a cada letra (só na
+	// pausa); a busca é na memória e volta logo
+	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
 	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
 	var PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
@@ -136,16 +138,19 @@ projetos com o nome certo).
 	var LIST_MAX = ATR.LIST_MAX; // quantas atrações aparecem (as mesmas do seletor; as outras ficam de fora)
 	var LEVEL_MAX = 6; // quantas pastas de um nível aparecem
 
-	// a estrutura animada (só com o campo vazio: digitando, o resto da tela ocupa o lugar)
+	// a estrutura animada (só com o campo vazio: digitando, o resto da tela ocupa o lugar). na primeira letra, a
+	// estrutura fica até a lista abrir: o o que é e o output não aparecem e somem enquanto a busca não volta
 	async function showShape() {
 		var box = $('claq-shape');
 		var empty = !$('claq').value.trim();
+		var waiting = !empty && $('atr-list').hidden && !state.claqClosed && !flow.pick;
 
 		$('claq-clear').hidden = !$('claq').value; // o × aparece com algo digitado
 
-		box.hidden = !empty;
-		$('claq-rest').hidden = empty;
-		$('claq-out').hidden = empty;
+		box.hidden = !empty && !waiting;
+		$('claq-rest').hidden = empty || waiting;
+		$('claq-out').hidden = empty || waiting;
+		if (waiting) return;
 		if (!empty) return PAD_SHAPE_ANIM.stop(box);
 		if (box._saTimer) return;
 
@@ -1325,10 +1330,12 @@ projetos com o nome certo).
 	function renderAttractions() {
 		renderAttractionList();
 		$('sc-claquete').classList.toggle('is-choosing', !$('atr-list').hidden && !!$('claq').value.trim());
+		if ($('claq').value.trim()) showShape(); // a busca voltou: a estrutura sai e a lista entra no lugar
 	}
 
 	function renderAttractionList() {
-		var list = $('atr-list');
+		var panel = $('atr-list');
+		var list = el('div'); // a lista nova, montada fora da tela (embaixo, só entra no lugar da aberta se mudou)
 		var p = claqParts();
 		var hint = '';
 		var closed = state.claqClosed; // fechada: depois do Enter
@@ -1336,14 +1343,12 @@ projetos com o nome certo).
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
 
 		if (!flow.claquete || closed) {
-			list.hidden = true;
+			panel.hidden = true;
 			$('claq-hint').textContent = '';
 			return;
 		}
 
-		ATR.resize(list, function () {
-			list.textContent = '';
-
+		(function () {
 			if (p.deep) {
 				if (!flow.attr) {
 					// mais de uma atração com esse nome: escolher qual (as pastas aparecem depois)
@@ -1353,7 +1358,7 @@ projetos com o nome certo).
 					found.forEach(function (match) {
 						list.appendChild(ATR.row(matchIcon(match), match.name.toUpperCase(), match.tipo || '', false, function () {
 							if (match.noBase) return asNew(match);
-							$('claq').value = match.name.toUpperCase() + '/' + p.parts.slice(1).join('/');
+							$('claq').value = match.name.toUpperCase() + '/' + claqParts().parts.slice(1).join('/'); // o campo de agora (a lista pode ser a de antes)
 							flow.attr = match;
 							lookup();
 						}, match.display));
@@ -1386,7 +1391,7 @@ projetos com o nome certo).
 				nova: pickNovaTipo,
 				tail: function () {
 					// sem tipos de projeto na configuração, a atração nova é outra pasta (e, com a barra, a pasta nova dentro)
-					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'navegador de pastas', false, pickOtherFolder));
+					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'sem tipo · escolha a pasta', false, pickOtherFolder));
 				}
 			});
 
@@ -1397,8 +1402,13 @@ projetos com o nome certo).
 				(list.querySelector('.tipo-chip') || other).classList.add('is-hover');
 			}
 			hint = ''; // sem frase de ajuda: a lista já diz o que achou
+		})();
+		// a mesma lista de antes (a busca de novo, com o mesmo resultado) fica como está: nada é redesenhado
+		if (list.innerHTML !== panel.innerHTML) ATR.resize(panel, function () {
+			panel.textContent = '';
+			while (list.firstChild) panel.appendChild(list.firstChild);
 		});
-		list.hidden = false;
+		panel.hidden = false;
 		$('claq-hint').textContent = hint;
 	}
 
@@ -1706,15 +1716,17 @@ projetos com o nome certo).
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	// outra pasta…: o navegador de pastas. a escolhida vira o começo do caminho, como uma atração: com a barra, as
-	// pastas dela
+	// outra pasta… (o projeto sem tipo): o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
+	// nome dele (o .aep é ele + o o que é); sem nome digitado, o da pasta. o campo recolhe e segue para o o que é (com
+	// a barra, as pastas dela)
 	function pickOtherFolder() {
 		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto');
 
 		if (!picked) return $('claq').focus();
 
-		var name = picked.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop();
+		var name = claqParts().first || picked.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop();
 
+		state.settleAll = true;
 		enterAttraction({ name: name, path: picked, display: picked, out: '', tipo: 'outra pasta', isCustom: true });
 	}
 
@@ -1966,7 +1978,21 @@ projetos com o nome certo).
 
 	/* ---------- o destino: a atração (a achada, a nova dos chips ou outra pasta) e as pastas ---------- */
 
+	// o destino, com a pasta do projeto trocada no clique do caminho (state.pathCustom), enquanto o resto da escolha
+	// for o mesmo
 	function currentPick() {
+		var pick = standardPick();
+
+		if (!pick) return null;
+		pick.standardKey = [pick.name, pick.path, pick.quadro].join('|');
+		pick.standardPath = pick.path;
+		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
+
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], chosen: true });
+	}
+
+	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
+	function standardPick() {
 		var p = claqParts();
 
 		if (p.deep && flow.attr && flow.walk) {
@@ -2088,9 +2114,10 @@ projetos com o nome certo).
 		var pick = flow.pick;
 		var plan = state.plan;
 
-		var top = $('claq-path'); // com o destino conferido, o caminho fica em cima, logo abaixo do título (e abre a pasta)
+		var top = $('claq-path'); // com o destino conferido, o caminho fica em cima, logo abaixo do título (o clique troca a pasta)
+		var openBtn = $('claq-path-open');
 
-		top.hidden = true;
+		$('claq-path-row').hidden = true;
 		node.hidden = false;
 		if (!flow.claquete) return hintLine(node, '');
 		if (!pick) return hintLine(node, '');
@@ -2108,19 +2135,32 @@ projetos com o nome certo).
 			head = cut.slice(0, -1).join('/');
 		}
 		destLine(top, head, segs, plan.projectsName);
-		top.hidden = false;
+		top.appendChild(el('small', 'wz-path-edit', 'mudar'));
+		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
+		$('claq-path-row').hidden = false;
 		node.hidden = true;
 
-		// a pasta que já existe abre no clique (a de projetos ou, sem ela ainda, a da estrutura)
+		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
 		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : '';
 
-		top.disabled = !open;
-		top.dataset.open = open;
-		top.title = open ? 'abrir a pasta: ' + top.title : top.title + ' (ainda não existe: é criada com o projeto)';
-		if (open) top.insertAdjacentHTML('beforeend', OPEN_SVG);
+		openBtn.hidden = !open;
+		openBtn.dataset.open = open;
 	}
 
-	var OPEN_SVG = '<svg class="wz-path-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
+	function pathKey(path) {
+		return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+	}
+
+	// o clique no caminho: o navegador de pastas, aberto na de agora. a escolhida passa a ser a pasta do projeto (o
+	// nome do .aep e o output ficam); a pasta do padrão de novo volta ao padrão
+	function choosePath() {
+		var pick = flow.pick;
+		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', state.plan ? state.plan.root : pick.path);
+
+		if (!picked) return;
+		state.pathCustom = pathKey(picked) === pathKey(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
+		updatePick();
+	}
 
 	// o nome do .aep e se ele já existe, sem perguntar ao After: o último nível (ou a atração) + o que é (a mesma
 	// conta do host); a lista dos .aep da pasta veio no plano. digitar o o que é não chama o host (ele lê a rede e
@@ -2289,6 +2329,11 @@ projetos com o nome certo).
 		box.textContent = '';
 		box.hidden = !attr;
 		if (!attr) return;
+
+		if (flow.pick.chosen) box.appendChild(ruleChip(FOLDER_SVG, 'pasta', 'trocada', 'a pasta do projeto foi trocada: clique para voltar à do padrão', true, function () {
+			state.pathCustom = null;
+			updatePick();
+		}));
 
 		if (attr.isFilm) {
 			var prod = Number(attr.prodYear || attr.year) || 0;
@@ -3749,6 +3794,7 @@ projetos com o nome certo).
 		state.pickKey = null;
 		state.plan = null;
 		state.outBaseFrom = null;
+		state.pathCustom = null;
 		state.outCustom = '';
 		state.outSkip = false;
 		state.outWalk = null;
@@ -4056,7 +4102,8 @@ projetos com o nome certo).
 			if (state.openFile) openPicked();
 			else create();
 		});
-		$('claq-path').addEventListener('click', function () {
+		$('claq-path').addEventListener('click', choosePath);
+		$('claq-path-open').addEventListener('click', function () {
 			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
 				status(err.message, 'error');
 			});
