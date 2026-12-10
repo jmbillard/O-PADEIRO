@@ -51,13 +51,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		}
 	}
 
-	// baixa o índice do webhook pelo Node do painel (sem travar o After Effects) e troca a cópia. um download por vez.
+	// baixa o índice pelo Node do painel (sem travar o After Effects) e troca a cópia: do PROMeiro, com a chave ligada
+	// (#143), ou do webhook (js/search-index.js decide). um download por vez.
 	function refreshIndex(fs) {
 		if (source.refreshing) return source.refreshing;
 
 		var info = source.info;
 
-		source.refreshing = SEARCH_INDEX.download(info.url).then(function (text) {
+		source.refreshing = SEARCH_INDEX.downloadTeam(info).then(function (text) {
 			SEARCH_INDEX.unwrap(JSON.parse(text)); // confere antes de trocar a cópia
 			SEARCH_INDEX.writeCopy(fs, info, text);
 		}).finally(function () {
@@ -286,9 +287,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	}
 
 	/* ---------------------------------------------------------------
-	   os filmes recentes: os criados na base nos últimos dias (o webhook dos filmes, searchInfo.films). O PROJETISTA
-	   mostra com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (sem
-	   travar o After); sem o Node (navegador de teste), o host responde.
+	   os filmes recentes: os criados na base nos últimos dias. com a chave do Padeiro, do PROMeiro (js/promeiro.js,
+	   jmbillard/TEXTAO#142, no mesmo formato); sem ela, do webhook dos filmes (searchInfo.films). O PROJETISTA mostra
+	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (sem travar o
+	   After); sem o Node (navegador de teste), o host responde.
 	   → [{ name, year, exib, sessao, poster }]
 	   --------------------------------------------------------------- */
 
@@ -429,11 +431,18 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		films.loading = (async function () {
 			if (!source.info) source.info = await call('searchInfo');
 
+			// com a chave do Padeiro, os do PROMeiro (jmbillard/TEXTAO#142); sem ela, ou com o PROMeiro fora do ar, o webhook
 			var data = null;
 
-			if (nodeFs() && source.info.films) data = await fetchJson(source.info.films);
+			if (window.PAD_PROMEIRO) {
+				data = await PAD_PROMEIRO.films().catch(function () {
+					return null;
+				});
+			}
+
+			if (!data && nodeFs() && source.info.films) data = await fetchJson(source.info.films);
 			// sem o Node ou sem o endereço: só o modo de teste tem filmes (o host não tem projectFilmsRecent)
-			else if (window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectFilmsRecent', {})).data;
+			else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectFilmsRecent', {})).data;
 
 			films.list = parseFilms(data);
 			films.at = Date.now();
@@ -456,19 +465,97 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   → [{ claq, red, ed, des (o designer), st (o status: PRODUZINDO, EM APROVAÇÃO…), card, at, time, atr, fil, words }]
 	   --------------------------------------------------------------- */
 
-	function recentCards(list) {
+	// open: a lista das Produções do PROMeiro (só as em Entrada e Produzindo): todas valem, sem o limite dos 7 dias e
+	// também sem a data de entrada (o PROMeiro já deixou de fora as entregues)
+	function recentCards(list, open) {
 		var since = Date.now() - CARD_DAYS * 86400000;
 
 		return (list || []).filter(function (c) {
 			var at = c && c.at ? Date.parse(String(c.at)) : NaN;
 
-			return c && c.claq && !c.fim && !isNaN(at) && at >= since && at <= Date.now() + 86400000;
+			if (!c || !c.claq || c.fim) return false;
+
+			return open || (!isNaN(at) && at >= since && at <= Date.now() + 86400000);
 		}).map(function (c) {
-			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), at: String(c.at), time: Date.parse(String(c.at)), atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, words: aepName(c.claq).split(' ').filter(Boolean) };
+			var time = c.at ? Date.parse(String(c.at)) : NaN;
+
+			// producao: a Produção do PROMeiro (o aviso do Padeiro volta com ela); '' no card do webhook
+			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
 		}).sort(function (a, b) {
 			return b.time - a.time; // o mais novo primeiro
 		});
 	}
+
+	/* ---------------------------------------------------------------
+	   as Produções do PROMeiro no lugar dos cards do webhook (jmbillard/TEXTAO#140): com a chave do Padeiro ligada, o
+	   grupo NO TRELLO mostra as Produções em Entrada e Produzindo (js/promeiro.js). sem a chave, com ela pendente ou
+	   com o PROMeiro fora do ar, continuam os cards do webhook do n8n. lida ao abrir a janela e de novo a cada minuto,
+	   em segundo plano (a busca não espera mais que um instante por ela).
+	   --------------------------------------------------------------- */
+
+	// films: as Produções de filme ('fil'): no NO TRELLO, como os cards de filme do webhook (O PROJETISTA liga cada uma
+	// ao filme pelo card); aqui, também para o aviso do filme escolhido em FILMES, sem o card (#141)
+	var fromPromeiro = { cards: null, films: null, at: 0, loading: null };
+	var PROMEIRO_FRESH = 60000;
+	var PROMEIRO_WAIT = 1500; // quanto a busca espera pela primeira leitura
+
+	function refreshPromeiro() {
+		if (!window.PAD_PROMEIRO) return Promise.resolve(null);
+		if (fromPromeiro.loading) return fromPromeiro.loading;
+		if (fromPromeiro.at && Date.now() - fromPromeiro.at < PROMEIRO_FRESH) return Promise.resolve(fromPromeiro.cards);
+
+		fromPromeiro.loading = PAD_PROMEIRO.productions().then(function (list) {
+			fromPromeiro.cards = list ? recentCards(list, true) : null;
+			fromPromeiro.films = list ? list.filter(function (c) {
+				return c && c.fil && c.producao;
+			}) : null;
+			fromPromeiro.at = Date.now();
+
+			return fromPromeiro.cards;
+		}).catch(function () {
+			return null;
+		}).finally(function () {
+			fromPromeiro.loading = null;
+		});
+
+		return fromPromeiro.loading;
+	}
+
+	// os cards que valem agora: os do PROMeiro (lidos), senão os do webhook. espera um instante pela leitura em curso
+	async function currentCards() {
+		var pending = refreshPromeiro();
+
+		await Promise.race([pending, new Promise(function (resolve) {
+			setTimeout(resolve, PROMEIRO_WAIT);
+		})]);
+
+		// o card da Produção sem a atração ligada: pela claquete, como os do índice (guessCardAttractions)
+		if (fromPromeiro.cards && source.list) guessCardAttractions(fromPromeiro.cards, source.list);
+
+		return fromPromeiro.cards || source.cards;
+	}
+
+	// a Produção do filme (o aviso do Padeiro ao abrir ou criar o projeto do filme, jmbillard/TEXTAO#141): a do PROMeiro
+	// com o título do filme na atração ou no começo da claquete → o id dela, ou '' (sem a chave ligada, fora do ar ou
+	// sem Produção). não espera mais que um instante pela lista
+	async function filmProduction(name) {
+		var key = aepName(name);
+
+		if (!key) return '';
+
+		await Promise.race([refreshPromeiro(), new Promise(function (resolve) {
+			setTimeout(resolve, PROMEIRO_WAIT);
+		})]);
+
+		var hit = (fromPromeiro.films || []).filter(function (c) {
+			return aepName(c.atr || '') === key || (aepName(c.claq || '') + ' ').indexOf(key + ' ') === 0;
+		})[0];
+
+		return hit ? String(hit.producao) : '';
+	}
+
+	// a janela abriu: já pede a lista (a primeira busca não espera a rede)
+	if (window.PAD_PROMEIRO) refreshPromeiro();
 
 	// o card mais novo de uma atração → { claq, red, ed, card, at, more } ou null. o card ligado a uma atração no banco
 	// ('atr') vale só para ela (Fut Fem Amis → AMISTOSOS DA SELECAO FEMININA, não FUTEBOL); o card sem vínculo, pelas
@@ -487,8 +574,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		if (!hits.length) return null;
 
 		// all: todos os cards dela (o mais novo primeiro): O PROJETISTA mostra um por linha (o prêmio, com um card para cada peça)
-		return { claq: hits[0].claq, red: hits[0].red, ed: hits[0].ed, card: hits[0].card, at: hits[0].at, more: hits.length - 1, all: hits.map(function (h) {
-			return { claq: h.claq, red: h.red, ed: h.ed, card: h.card, at: h.at };
+		return { claq: hits[0].claq, red: hits[0].red, ed: hits[0].ed, card: hits[0].card, at: hits[0].at, producao: hits[0].producao, more: hits.length - 1, all: hits.map(function (h) {
+			return { claq: h.claq, red: h.red, ed: h.ed, card: h.card, at: h.at, producao: h.producao };
 		}) };
 	}
 
@@ -540,15 +627,17 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		var list = await candidates();
 
 		if (!list) {
-			// navegador de teste (ou sem o Node): o host responde; os cards passam pelo mesmo filtro dos do índice
+			// navegador de teste (ou sem o Node): o host responde; os cards passam pelo mesmo filtro dos do índice (com a
+			// chave do PROMeiro ligada, as Produções dele no lugar dos cards: withPromeiroCards)
 			var res = await call('projectLookup', { claquete: claq });
 
 			await hostCopyNote();
 
-			return { claquete: res.claquete, matches: res.matches || [], cards: recentCards(res.cards) };
+			return withPromeiroCards({ claquete: res.claquete, matches: res.matches || [], cards: recentCards(res.cards) });
 		}
 
 		var local = SEARCH_INDEX.choice(source.info) === 'indiceLocal';
+		var cards = local ? [] : await currentCards();
 		var words = aepName(claq).split(' ').filter(Boolean);
 		var found = [];
 
@@ -559,13 +648,13 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				score = Math.max(score, scoreAny(k, words));
 			});
 
-			if (score) found.push({ it: it, score: score, card: local || it.isFilm ? null : cardFor(it, source.cards) });
+			if (score) found.push({ it: it, score: score, card: local || it.isFilm ? null : cardFor(it, cards) });
 		});
 
 		// pela claquete dos cards novos: o card ligado a uma atração no banco traz ela, mesmo que o nome dela não bata com
 		// o digitado (fut → o card FUT FEM AMIS 29/11 → AMISTÓSOS DA SELEÇÃO FEMININA, ao lado do FUTEBOL)
 		if (!local) {
-			(source.cards || []).forEach(function (c) {
+			(cards || []).forEach(function (c) {
 				if (!c.atr || c.fil || !scoreAny(wordKey(c.claq), words)) return;
 
 				var it = list.filter(function (x) {
@@ -579,7 +668,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				})[0];
 
 				if (had) had.viaCard = true;
-				else found.push({ it: it, score: 1000, card: cardFor(it, source.cards), viaCard: true });
+				else found.push({ it: it, score: 1000, card: cardFor(it, cards), viaCard: true });
 			});
 		}
 
@@ -608,7 +697,36 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			return { name: f.it.name, tipo: local ? 'PASTAS' : f.it.isFilm ? 'FILME' + (f.it.year ? ' · ' + f.it.year : '') : f.it.cat || 'ATRAÇÕES', path: f.it.path, out: f.it.out || '', display: displayPath(f.it.path), score: f.score, isFilm: !!f.it.isFilm, year: f.it.year || '', trello: f.card };
 		});
 
-		return { claquete: aepName(claq), matches: matches, cards: local ? [] : source.cards || [] };
+		return { claquete: aepName(claq), matches: matches, cards: cards || [] };
+	}
+
+	// a resposta do host (sem o Node do painel: o navegador de teste) com os cards do PROMeiro no lugar dos dela, quando
+	// a chave está ligada: o card de cada atração pelo nome e pelos padrões dela, como no índice
+	async function withPromeiroCards(res) {
+		var cards = await currentCards();
+
+		if (!cards || cards === source.cards) return res;
+
+		var list = res.matches.filter(function (m) {
+			return !m.isFilm;
+		}).map(function (m) {
+			return { name: m.name, match: m, keys: [wordKey(m.name)].concat((m.patterns || []).map(wordKey)).filter(function (k) {
+				return k.f;
+			}) };
+		});
+
+		// a Produção sem a atração ligada: pela claquete, com as atrações que o host achou (como no índice)
+		guessCardAttractions(cards, list);
+		list.forEach(function (it) {
+			it.match.trello = cardFor(it, cards);
+		});
+
+		res.matches.sort(function (a, b) {
+			return (b.trello ? 1 : 0) - (a.trello ? 1 : 0);
+		});
+		res.cards = cards;
+
+		return res;
 	}
 
 	// Os tipos de projeto (configuração > TIPOS DE PROJETO): o caminho de cada um, com tokens. o que não pode ser
@@ -1142,6 +1260,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepName: aepName,
 		aepFileName: aepFileName,
 		recentFilms: recentFilms,
+		filmProduction: filmProduction,
 		posterSrc: posterSrc,
 		nodeFs: nodeFs,
 		displayPath: displayPath,

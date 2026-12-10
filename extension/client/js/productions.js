@@ -33,6 +33,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		links: [], // aba LINKS: [{ name, url, icon }] (icon vazio = favicon do site)
 		tiposDeProjeto: { tipos: [] }, // aba TIPOS DE PROJETO: os tipos da atração nova [{ name, path e output (com tokens), icon }]
 		webhookDoProjeto: { url: '' }, // aba TIPOS DE PROJETO: o webhook do projeto (o cadastro da atração nova; vazio: nada é enviado)
+		promeiro: { url: '' }, // aba BUSCAR: o endereço do PROMeiro (a seção 'promeiro'; vazio: nada fala com ele)
 		coletar: { folders: [] }, // aba COLETAR (folders: { name, parent, contents })
 		bar: { items: [], hidden: [] }, // aba LAYOUT: a ordem da barra ('divider' entre os grupos) e as escondidas
 		appearance: null, // aba APARÊNCIA: o tema (a janela mostra a prévia enquanto edita)
@@ -445,6 +446,10 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return { url: state.webhookDoProjeto.url.trim() };
 	}
 
+	function promeiroForSave() {
+		return { url: state.promeiro.url.trim().replace(/\/+$/, '') };
+	}
+
 	function fontsForSave() {
 		return { bank: state.fonts.bank.trim(), copyToBank: !!state.fonts.copyToBank, copyToProject: !!state.fonts.copyToProject };
 	}
@@ -470,7 +475,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	function currentSnapshot() {
-		return JSON.stringify({ list: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave() });
+		return JSON.stringify({ list: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave() });
 	}
 
 	// os links pessoais têm o próprio estado salvo (não dependem da lista da rede)
@@ -827,6 +832,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		renderRename();
 		renderOrganize();
 		renderSearch();
+		renderPromeiroUrl();
 		renderLinks();
 		renderAppearance();
 		renderTiposDeProjeto();
@@ -2518,6 +2524,79 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		renderSearch();
 	}
 
+	/* =========================================================
+	   O PROMeiro (aba BUSCAR): o endereço, da equipe (a seção 'promeiro', regras/configuracao.js), e, deste
+	   computador, o estado da chave do Padeiro (jmbillard/TEXTAO#140)
+	   ========================================================= */
+
+	var promeiroShown = null; // o endereço do PROMeiro do último estado mostrado
+
+	function setPromeiro(p) {
+		var before = promeiroShown;
+
+		state.promeiro = { url: (p && p.url) || '' };
+		$('search-promeiro').classList.remove('has-error');
+		renderPromeiroUrl();
+		// o endereço salvo mudou (ou a aba abriu): o estado da chave é lido de novo
+		if (before !== state.promeiro.url) renderPromeiro(before !== null);
+		promeiroShown = state.promeiro.url;
+	}
+
+	function renderPromeiroUrl() {
+		var input = $('search-promeiro');
+
+		if (input.value !== state.promeiro.url) input.value = state.promeiro.url;
+		input.disabled = !state.available;
+	}
+
+	// a validação da tabela de seções (regras/configuracao.js), a mesma do host → a mensagem (#PAD_124) ou null
+	function validatePromeiro() {
+		var problem = null;
+
+		try {
+			window.PAD_CONFIGURACAO.limpar('promeiro', promeiroForSave());
+		} catch (err) {
+			problem = err.message;
+		}
+
+		$('search-promeiro').classList.toggle('has-error', !!problem);
+
+		return problem;
+	}
+
+	function bindPromeiro() {
+		$('search-promeiro').addEventListener('input', function () {
+			state.promeiro.url = this.value;
+			this.classList.remove('has-error');
+			updateDirty();
+		});
+	}
+
+	// a chave do Padeiro deste computador no PROMeiro (js/promeiro.js): pendente, ligada, fora do ar ou sem endereço.
+	// abrir a configuração com o endereço já salvo também pede a chave, se ainda não há uma
+	function renderPromeiro(force) {
+		var box = $('deste-computador-promeiro');
+
+		if (!box || !window.PAD_PROMEIRO) return;
+
+		box.textContent = '';
+		box.appendChild(document.createTextNode('conferindo…'));
+
+		PAD_PROMEIRO.state(force).then(function (s) {
+			var text = PAD_PROMEIRO.describe(s);
+			var cut = text.indexOf(':');
+
+			box.textContent = '';
+			box.dataset.state = s.estado;
+			if (s.estado === 'pendente' || s.estado === 'ligada') {
+				box.appendChild(el('b', 'promeiro-state', text.slice(0, cut)));
+				box.appendChild(document.createTextNode(text.slice(cut)));
+			} else {
+				box.appendChild(document.createTextNode(text));
+			}
+		});
+	}
+
 	function renderSearch() {
 		var hook = $('search-webhook');
 		var list = $('caminhos-fixos-list');
@@ -4192,6 +4271,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		if (/#PAD_088/.test(message)) return 'appearance';
 		if (/#PAD_089/.test(message)) return 'tipos-de-projeto';
 		if (/#PAD_094/.test(message)) return 'coletar';
+		if (/#PAD_124/.test(message)) return 'search'; // o endereço do PROMeiro
 		if (/#PAD_098/.test(message)) return 'prods-computador'; // produção deste computador (aba templates, embaixo)
 
 		return null;
@@ -4228,6 +4308,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			setLinks(res.links);
 			setTiposDeProjeto(res.tiposDeProjeto);
 			setWebhookDoProjeto(res.webhookDoProjeto);
+			setPromeiro(res.promeiro);
 			setColetar(res.coletar);
 			setBar(res.bar);
 			setAppearance(res.appearance);
@@ -4327,12 +4408,20 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			return toast('error', webhookProblem);
 		}
 
+		var promeiroProblem = validatePromeiro();
+
+		if (promeiroProblem) {
+			showTab('search');
+			$('search-promeiro').focus();
+			return toast('error', promeiroProblem);
+		}
+
 		state.saving = true;
 		$('btn-save').disabled = true;
 		$('btn-save').classList.add('is-busy');
 
 		try {
-			var res = await call('saveProductions', { productions: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave(), stamp: state.stamp });
+			var res = await call('saveProductions', { productions: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave(), stamp: state.stamp });
 
 			state.stamp = res.stamp;
 			if (res.log) setLog(res.log);
@@ -4343,6 +4432,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			if (res.links) setLinks(res.links);
 			if (res.tiposDeProjeto) setTiposDeProjeto(res.tiposDeProjeto);
 			if (res.webhookDoProjeto) setWebhookDoProjeto(res.webhookDoProjeto);
+			if (res.promeiro) setPromeiro(res.promeiro);
 			if (res.coletar) setColetar(res.coletar);
 			if (res.bar) setBar(res.bar);
 			setAppearance(res.appearance || state.team.appearance);
@@ -4471,6 +4561,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		bindRename();
 		bindOrganize();
 		bindSearch();
+		bindPromeiro();
 		bindLinks();
 		bindAppearance();
 		bindTiposDeProjeto();

@@ -330,6 +330,36 @@ local.
 **Índice local**:
 O índice montado por um computador com as pastas que ele escolheu, no lugar do índice da busca.
 
+### PROMeiro
+
+**PROMeiro**:
+A ferramenta da equipe que recebe os roteiros e manda as Produções para o Trello. O endereço dele fica na configuração
+da equipe (aba BUSCAR); vazio, nada fala com ele e tudo continua pelo n8n.
+
+**Chave do Padeiro**:
+O que identifica este computador no PROMeiro: pedida sozinha na primeira vez (o login, o nome do computador, o sistema
+e a sigla), guardada na configuração deste computador (`computador_promeiro.json`, na pasta de dados), **pendente**
+até um administrador ligar a um designer. Ligada, o grupo NO TRELLO vem das Produções do PROMeiro; pendente, revogada
+ou sem rede, do webhook.
+_Avoid_: senha, token (para a chave)
+
+**Aviso do Padeiro**:
+O que o Padeiro manda ao PROMeiro quando o projeto é aberto ou criado pelo card ou pela Produção do NO TRELLO, ou por
+um filme: o PROMeiro faz o mesmo que o **Peguei** (o designer da chave entra no card e na Produção). Leva a hora da
+abertura e um identificador, para o repetido não gravar de novo. Só com a chave ligada; o webhook do projeto (o n8n)
+continua a ir, com ou sem a chave.
+_Avoid_: webhook do projeto (para o aviso: é a rota do n8n)
+
+**Fila dos avisos**:
+Os avisos do Padeiro (e as ações da janela PROMeiro · produções) ainda não entregues, no `promeiro-fila.json` da pasta
+de dados: o aviso entra nela primeiro e sai quando o PROMeiro responde. Sem rede, ou com o PROMeiro fora do ar, fica e
+vai de novo ao abrir a barra ou O PROJETISTA e, com a barra aberta, a cada 3 minutos.
+_Avoid_: pendências (para a fila)
+
+**Janela PROMeiro · produções**:
+O painel acoplável com as Produções do PROMeiro dentro do After, no visual do PROMeiro: a lista (Entrada, Produzindo,
+Minhas) e a Produção aberta, com Abrir projeto, Preencher templates, as artes, o fogo e Entreguei.
+
 ### Apelidos
 
 | ferramenta / janela | apelido |

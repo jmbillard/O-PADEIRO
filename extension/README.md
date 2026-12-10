@@ -8,7 +8,7 @@ a extensão é um pacote **CEP** (Common Extensibility Platform) para o After Ef
 
 ## 📍 os painéis
 
-todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo host. a barra é um painel acoplável (`<Type>Panel</Type>`); as outras ferramentas são janelas que não acoplam (`<Type>Modeless</Type>`).
+todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo host. a barra e a janela PROMeiro · produções são painéis acopláveis (`<Type>Panel</Type>`); as outras ferramentas são janelas que não acoplam (`<Type>Modeless</Type>`). a PROMeiro · produções tem o visual do PROMeiro (`css/promeiro.css`, com as fontes dele em `client/fonts/promeiro/`, licença OFL), e não o do Padeiro.
 
 | painel (menu `Window` > `Extensions`) | id | página | script | porta de depuração |
 | --- | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo 
 | O CONTRARREGRA | `com.jmbillard.opadeiro.labels` | `labels.html` | `js/labels.js` | 8098 |
 | O ARQUIVISTA | `com.jmbillard.opadeiro.files` | `files.html` | `js/files.js` | 8099 |
 | A FORMINHA | `com.jmbillard.opadeiro.light` | `light.html` | `js/light.js` | 8100 |
+| PROMeiro · produções | `com.jmbillard.opadeiro.promeiro` | `promeiro.html` | `js/promeiro-janela.js` | 8101 |
 
 os ids seguem o glossário: a janela de projeto é `projetista`, o criador de templates é `confeiteiro` e a janela do coletar é `catador`. id que muda de nome é outra janela para o After: o instalador tira as antigas (a lista `OLD_IDS` em `INSTALAR O PADEIRO.jsx`) e o que o After guardava delas (tamanho e posição) volta ao padrão. o `<Size>` de cada janela no manifest é o tamanho recomendado, o mesmo da tabela de tamanhos do [README principal](../README.md#-a-turma); as checagens de interface (`scripts/check-*.js`) abrem cada tela nele (`windowSize` em `scripts/ui-states.js`).
 
@@ -38,7 +39,7 @@ O-PADEIRO/
 ├─ O_PADEIRO_GLOBAL_config.json         → lista de produções COMPARTILHADA pela equipe
 ├─ docs/images/                  → imagens da documentação
 └─ extension/
-   ├─ CSXS/manifest.xml          → os 13 painéis (os ids, as páginas e o tamanho padrão de cada janela)
+   ├─ CSXS/manifest.xml          → os 14 painéis (os ids, as páginas e o tamanho padrão de cada janela)
    ├─ .debug                     → portas de depuração (CEF)
    ├─ loader/stub.html           → modelo da página instalada em cada computador (abre a página da rede)
    ├─ client/                    → painéis (HTML / CSS / JS)
@@ -51,6 +52,7 @@ O-PADEIRO/
    │  ├─ css/icons.css           → animações dos ícones das ferramentas (barra e abas da configuração)
    │  ├─ icons/                  → a biblioteca de ícones (seletor dos tipos e das produções): nome.svg ou nome.json (Lottie), a ordem em icons.json, o retrato _snapshot.js (modo de teste)
    │  ├─ lib/                    → bibliotecas de terceiros (lottie_light.min.js, licença MIT)
+   │  ├─ fonts/promeiro/         → as fontes do PROMeiro (Inter, Newsreader, IBM Plex Mono, Caveat; licença OFL), só da janela PROMeiro · produções
    │  └─ js/
    │     ├─ bridge.js            → ponte com o host (PAD_BRIDGE.call), diálogos de arquivo, abrir / fechar painéis
    │     ├─ keys.js              → teclado comum (setas, Esc, Ctrl/Cmd+F / S) e registerKeyEventsInterest
@@ -61,7 +63,9 @@ O-PADEIRO/
    │     ├─ search-index.js      → o índice da busca no painel, dividido pelo acessorista e pela janela de projeto: qual índice usar, a cópia e o download (PAD_SEARCH_INDEX)
    │     ├─ util.js              → biblioteca de ícones (lê a pasta icons/), lixeira, forninho, URLs de arquivo
    │     ├─ icons.js             → os ícones das ferramentas da barra (barra e configuração), lidos da pasta icons/ (barra-<nome>.svg)
-   │     ├─ mock-host.js         → host de mentira, para abrir os painéis no navegador
+   │     ├─ mock-host.js         → host de mentira, para abrir os painéis no navegador (com um PROMeiro de mentira: ?mock=janela)
+   │     ├─ promeiro.js          → a conversa com o PROMeiro pelo Node do painel: a chave do Padeiro, as Produções, o aviso e a fila (PAD_PROMEIRO)
+   │     ├─ promeiro-janela.js   → a janela PROMeiro · produções
    │     └─ <painel>.js          → lógica de cada painel
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
@@ -70,12 +74,13 @@ O-PADEIRO/
    │  ├─ api.jsx                 → PADX_call e os métodos da barra e dos templates
    │  ├─ finder.jsx              → O ACESSORISTA e o conversor
    │  ├─ productions.jsx         → lista de produções (gravação com conferência de conflito)
+   │  ├─ promeiro.jsx            → o PROMeiro: a chave do Padeiro (a seção chaveDoPromeiro), a fila dos avisos e das ações e os pedidos da janela PROMeiro · produções
    │  ├─ confeiteiro.jsx         → criador de templates
    │  ├─ fontbank.jsx            → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto)
    │  ├─ project.jsx             → janela de projeto (dados no XMP, retranca, salvar na pasta da retranca)
    │  ├─ coletar.jsx             → botão COLETAR (cópia dos arquivos e das sequências para a pasta do projeto)
    │  └─ lib/                    → funções de apoio (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template.js, as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
-   └─ scripts/                   → instaladores de desenvolvimento (install-mac.sh, install-win.ps1), as checagens de UI (check-corners.js, check-footers.js, check-focus-crop.js e check-scroll-corners.js, com as telas em ui-states.js), a do glossário (check-glossario.js), o teste das regras (test-regras.js), o dos scripts de template (test-scripts-de-template.js: as funções globais do padeiro antigo que os _script.js chamam), o do preenchimento (test-preenchimento.js: o fillBegin, o fillStep e o fillFinish num modelo do projeto do After) e a do ternário (check-ternary.js), o retrato da pasta de ícones para o modo de teste (build-icons.js) e as imagens da documentação (doc-media.js)
+   └─ scripts/                   → instaladores de desenvolvimento (install-mac.sh, install-win.ps1), as checagens de UI (check-corners.js, check-footers.js, check-focus-crop.js e check-scroll-corners.js, com as telas em ui-states.js), a do glossário (check-glossario.js), o teste das regras (test-regras.js), o dos scripts de template (test-scripts-de-template.js: as funções globais do padeiro antigo que os _script.js chamam), o do preenchimento (test-preenchimento.js: o fillBegin, o fillStep e o fillFinish num modelo do projeto do After) e a do ternário (check-ternary.js), os de ponta a ponta com um PROMeiro de teste (e2e-promeiro.js e e2e-janela.js, com PROMEIRO=/caminho/do/TEXTAO), o retrato da pasta de ícones para o modo de teste (build-icons.js) e as imagens da documentação (doc-media.js)
 ```
 
 <br>

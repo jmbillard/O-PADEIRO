@@ -5,7 +5,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 const { windowSize } = require('./ui-states');
 
-const PAGES = ['index.html', 'productions.html', 'projetista.html', 'fonts.html', 'catador.html', 'finder.html', 'confeiteiro.html', 'files.html', 'light.html', 'converter.html', 'labels.html', 'versioner.html'];
+const PAGES = ['index.html', 'productions.html', 'projetista.html', 'fonts.html', 'catador.html', 'finder.html', 'confeiteiro.html', 'files.html', 'light.html', 'converter.html', 'labels.html', 'versioner.html', 'promeiro.html?mock=janela'];
 
 function scan() {
 	var out = [];

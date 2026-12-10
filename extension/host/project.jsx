@@ -970,6 +970,18 @@ PADX.projectPlan = function (a) {
 	};
 };
 
+// A pasta onde o navegador de pastas abre (o clique no caminho do projeto ou do output): a do caminho ou, se ela ainda
+// não existe, a mais próxima que existe subindo pelo caminho (regras/pasta-mais-proxima.js). nunca monta; cada pasta
+// é conferida pela lista da mãe (padListedFolder). a: { path } → { path } ('' se nada do caminho existe)
+PADX.pastaMaisProxima = function (a) {
+	var path = a.path ? padResolvedPath(padPath(padCleanSpaces(a.path))) : '';
+	var found = PAD_PASTA_MAIS_PROXIMA.achar(path, function (p) {
+		return /^(\/|[A-Za-z]:\/|\/\/[^\/]+\/[^\/]+)$/.test(p) ? new Folder(p).exists : padListedFolder(p);
+	});
+
+	return { path: found ? padDisplayPath(found) : '' };
+};
+
 // Abre um projeto que já está na pasta (a lista JÁ NA PASTA do projeto novo).
 // a: { path, atracao, quadro, tipo, pasta, card } → { file, opened, envio }
 // envio: o aviso ao n8n de todo .aep aberto pelo JÁ NA PASTA (o registro do projeto e, com o card, o designer no
@@ -1109,12 +1121,15 @@ PADX.projectCreate = function (a) {
 // PASTA) ou 'alterado' (projectSave: o Alterar ligando o projeto a um card); a regra decide se envia (fora do
 // modo local e com a URL na configuração da equipe, aba TIPOS DE PROJETO). a: { atracao, quadro, tipo, atracaoNova,
 // card, filme } (a janela de projeto manda; filme: { ano }, só no filme). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
-// projeto (ADR 0001). Um erro aqui não desfaz o que foi feito: null
+// projeto (ADR 0001). Com o endereço do PROMeiro na configuração (aba BUSCAR), o envio é montado mesmo sem a URL do
+// n8n: com a chave ligada, O PROJETISTA manda ao PROMeiro (jmbillard/TEXTAO#144). Um erro aqui não desfaz o que foi
+// feito: null
 function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 	try {
 		return PAD_WEBHOOK_DO_PROJETO.envio({
 			momento: momento,
 			url: padLerSecao('webhookDoProjeto').url,
+			promeiro: padPromeiroUrl() != '',
 			modoLocal: padLocalMode(),
 			versao: PADX_VERSION,
 			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },

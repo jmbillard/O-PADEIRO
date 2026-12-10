@@ -65,13 +65,11 @@ async function projectTo(page, screen) {
 	await page.waitForTimeout(500);
 	if (screen === 'nova') return;
 
-	// o resto da tela: Enter cria no chip em realce (a lista recolhe), o que é e a lista do output aberta
+	// o resto da tela: Enter cria no chip em realce (a lista recolhe), o o que é e o output
 	await page.press('#claq', 'Enter');
 	await page.waitForTimeout(1000);
 	await page.fill('#arq-what', 'vt');
 	await page.waitForTimeout(600);
-	await page.click('#out-card');
-	await page.waitForTimeout(400);
 }
 
 async function openTemplate(page) {
@@ -192,6 +190,42 @@ const CHECKS = [
 		await p.waitForTimeout(400);
 	}],
 	['projeto: o que é e output', 'projetista.html', (p) => projectTo(p, 'criar')],
+	// a pasta do projeto trocada no clique do caminho (o navegador de pastas respondido aqui)
+	['projeto: pasta trocada', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTRA PASTA';
+		});
+		await p.click('#claq-path');
+		await p.waitForTimeout(1200);
+	}],
+	// o clique no caminho do output abre a lista: as subpastas, a pasta com o o que é e outra pasta…
+	['projeto: lista do output', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.click('#out-card');
+		await p.waitForTimeout(800);
+	}],
+	// outra pasta… na lista do output: o navegador de pastas (respondido aqui) troca a pasta de output
+	['projeto: output em outra pasta', 'projetista.html', async (p) => {
+		await projectTo(p, 'criar');
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTPUT EXEMPLO';
+		});
+		await p.click('#out-card');
+		await p.waitForTimeout(800);
+		await p.locator('#out-list .combo-item', { hasText: 'outra pasta' }).first().click();
+		await p.waitForTimeout(800);
+	}],
+	// o projeto sem tipo: o nome digitado e a pasta escolhida em outra pasta…
+	['projeto: sem tipo', 'projetista.html', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/PROJETOS LIVRES';
+		});
+		await p.fill('#claq', 'PROJETO LIVRE');
+		await p.waitForTimeout(800);
+		await p.locator('#atr-list .combo-item', { hasText: 'outra pasta' }).first().click();
+		await p.waitForTimeout(1500);
+	}],
 	['projeto: pastas da atração', 'projetista.html', async (p) => {
 		await p.fill('#claq', 'domingao com huck/');
 		await p.waitForTimeout(1000);
@@ -359,6 +393,39 @@ const CHECKS = [
 		await p.fill('#claq', 'dom');
 		await p.waitForTimeout(800);
 	}],
+	// a janela PROMeiro · produções (jmbillard/TEXTAO#148), com o PROMeiro de mentira do mock: a lista, o menu da praça,
+	// a Produção aberta (a viewport das checagens é larga: lista e Produção lado a lado) e a chave pendente
+	['promeiro: lista', 'promeiro.html?mock=janela'],
+	['promeiro: menu da praça', 'promeiro.html?mock=janela', async (p) => {
+		await p.click('#pr-praca');
+		await p.waitForTimeout(300);
+	}],
+	['promeiro: produção aberta', 'promeiro.html?mock=janela', async (p) => {
+		await p.click('.pr-aba[data-v="produzindo"]');
+		await p.locator('.prod-card').first().click();
+		await p.waitForTimeout(800);
+	}],
+	// os botões (#149): a caixinha (Abrir projeto pegou a Produção)
+	['promeiro: caixinha', 'promeiro.html?mock=janela', async (p) => {
+		await p.locator('.prod-card', { hasText: 'DOMINGAO' }).click();
+		await p.waitForSelector('.pr-pe [data-acao="projeto"]');
+		await p.click('.pr-pe [data-acao="projeto"]');
+		await p.waitForSelector('.pr-caixa-in');
+		await p.waitForTimeout(400);
+	}],
+	// sem rede (#150): a arte marcada vai para a fila, a caixinha diz e o topo conta as guardadas
+	['promeiro: sem rede', 'promeiro.html?mock=janela', async (p) => {
+		await p.click('.pr-aba[data-v="produzindo"]');
+		await p.locator('.prod-card', { hasText: 'NOITE DE JAZZ' }).click();
+		await p.waitForSelector('.pr-pe [data-acao="entreguei"]');
+		await p.evaluate(() => {
+			window.PAD_MOCK_SEM_REDE = true;
+		});
+		await p.locator('.artes li:nth-child(2) .b').click();
+		await p.waitForSelector('.pr-caixa-in');
+		await p.waitForTimeout(400);
+	}],
+	['promeiro: chave pendente', 'promeiro.html?mock=janelapendente'],
 	['editor de config', 'index.html', async (p) => {
 		await openTemplate(p);
 		const edit = p.locator('[title*="editar config"]').first();

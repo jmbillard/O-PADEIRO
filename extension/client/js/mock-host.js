@@ -68,6 +68,137 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// o fim do coletar com arquivos ausentes (?mock=fail): o aviso amarelo d'O CATADOR e da barra (coletar.jsx)
 	var MOCK_COLETAR_WARNINGS = ['#PAD_093 - 12 arquivos ausentes (não coletados): Screenshot 2026-11-23 at 15.39.02.png, sumiu.mov, logo antigo.ai, fundo.psd, trilha.wav e mais 7.'];
 
+	// o endereço do PROMeiro de teste (a seção 'promeiro' da configuração da equipe, na aba BUSCAR; sem nada guardado,
+	// o que o teste do PROMeiro põe em 'pad.mock.promeiroUrl': mockSemente). na janela PROMeiro · produções com
+	// '?mock=janela' (ou 'janelapendente'), um PROMeiro de mentira, aqui mesmo (abaixo)
+	var MOCK_JANELA = /^janela/.test(mode);
+
+	function mockPromeiroUrl() {
+		if (MOCK_JANELA) return 'http://promeiro.teste';
+
+		return mockLer('promeiro').url;
+	}
+
+	// o PROMeiro de mentira da janela PROMeiro · produções (jmbillard/TEXTAO#148): as rotas do Padeiro que a janela lê,
+	// com a chave ligada à designer de teste ('?mock=janela') ou pendente ('?mock=janelapendente'). js/promeiro.js
+	// pergunta a ele no lugar da rede. claquetes e nomes inventados
+	if (MOCK_JANELA) {
+		var JANELA_PENDENTE = mode === 'janelapendente';
+		var JANELA_LISTA = [
+			{ producao: 'pJan1', claq: 'DOMINGAO 29/11 SP', atr: 'Domingão com Huck', card: 'cJan1', praca: 'SP', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' },
+			{ producao: 'pJan2', claq: 'VERAO NA ORLA 01/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem pasta' },
+			{ producao: 'pJan3', claq: 'PRAIA LIMPA 02/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem atração' },
+			{ producao: 'pJan4', claq: 'NOITE DE JAZZ 28/11 SP', atr: 'Noite de Jazz', card: 'cJan4', praca: 'SP', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
+			{ producao: 'pJan5', claq: 'BAILE DA ILHA 30/11 RJ', atr: 'Baile da Ilha', card: 'cJan5', praca: 'RJ', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
+			{ producao: 'pJan6', claq: 'CARNAVAL 03/12 RJ', praca: 'RJ', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' }
+		];
+		var JANELA_ARTES = [
+			{ nome: 'LETTERING ABERTURA', fogo: 3, feita: true, marcada: { por: 'Dora Teste', em: '2026-11-27T10:00:00.000Z' } },
+			{ nome: 'RODAPÉ CONVIDADO', fogo: 1, feita: false, marcada: null },
+			{ nome: 'CARTÃO FINAL', fogo: 2, feita: false, marcada: null }
+		];
+		var JANELA_COM_DORA = { pJan4: true };
+
+		// cada Produção como o PROMeiro de mentira guarda (as ações da janela, #149, mudam aqui)
+		var JANELA = {};
+
+		JANELA_LISTA.forEach(function (p) {
+			var artes = p.producao === 'pJan4' || p.producao === 'pJan1' ? JANELA_ARTES : [{ nome: 'LETTERING', fogo: 1, feita: false, marcada: null }, { nome: 'CARTÃO', fogo: 1, feita: false, marcada: null }];
+
+			JANELA[p.producao] = { etapa: p.etapa, designers: JANELA_COM_DORA[p.producao] ? ['Dora Teste'] : [], artes: JSON.parse(JSON.stringify(artes)), ultima: null };
+		});
+
+		var janelaProducao = function (p) {
+			var j = JANELA[p.producao];
+
+			return {
+				id: p.producao, praca: p.praca, etapa: j.etapa, claquete: p.claq, versao: p.producao === 'pJan4' ? '(AH)' : '(PNAH)', pronto: p.pronto, estado: p.estado,
+				designers: j.designers.slice(), comVoce: j.designers.indexOf('Dora Teste') >= 0, artes: JSON.parse(JSON.stringify(j.artes)),
+				contagem: { feitas: j.artes.filter(function (a) { return a.feita; }).length, total: j.artes.length }
+			};
+		};
+
+		// as ações (a última de cada Produção desfaz): o pegar (aviso), a arte, o fogo, entregar e voltar
+		var janelaAcao = function (rota, p, body) {
+			var j = JANELA[p.producao];
+			var antes = { etapa: j.etapa, designers: j.designers.slice() };
+			var comDora = j.designers.indexOf('Dora Teste') >= 0;
+			var arte = body.arte ? j.artes.filter(function (a) { return a.nome === body.arte; })[0] : null;
+
+			if (rota === 'aviso') {
+				if (j.etapa === 'entrada') j.etapa = 'produzindo';
+				if (!comDora && j.etapa !== 'entregue') j.designers.push('Dora Teste');
+			} else if (rota === 'arte') {
+				if (!comDora) return { status: 403, body: { erro: 'Só quem está na Produção marca as artes dela.' } };
+				if (!arte) return { status: 404, body: { erro: 'Essa arte não está na Produção.' } };
+				arte.feita = !!body.feita;
+				arte.marcada = arte.feita ? { por: 'Dora Teste', em: new Date().toISOString() } : null;
+
+				return null;
+			} else if (rota === 'fogo') {
+				if (!arte) return { status: 404, body: { erro: 'Essa arte não está na Produção.' } };
+				arte.fogo = body.nivel || (arte.fogo === 3 ? 1 : arte.fogo + 1);
+
+				return null;
+			} else if (rota === 'entregar') {
+				if (j.etapa === 'entregue') return { status: 409, body: { erro: 'Essa Produção já está em Entregue.' } };
+				j.etapa = 'entregue';
+			} else if (rota === 'voltar') {
+				if (j.etapa === 'produzindo' && !comDora) return { status: 403, body: { erro: 'Só quem está na Produção volta com ela para a Entrada.' } };
+				j.designers = j.designers.filter(function (d) { return d !== 'Dora Teste'; });
+				if (j.etapa === 'entregue' || !j.designers.length) j.etapa = 'entrada';
+			} else if (rota === 'desfazer') {
+				if (!j.ultima) return { status: 409, body: { erro: 'Não há ação sua para desfazer nesta Produção.' } };
+				j.etapa = j.ultima.etapa;
+				j.designers = j.ultima.designers;
+				j.ultima = null;
+
+				return null;
+			}
+
+			j.ultima = antes;
+
+			return null;
+		};
+
+		window.PAD_MOCK_PROMEIRO = function (method, path, key, body) {
+			var json = function (status, body) {
+				return { status: status, body: body };
+			};
+
+			// sem rede (#150, ui-states.js: window.PAD_MOCK_SEM_REDE = true): nada chega
+			if (window.PAD_MOCK_SEM_REDE) throw new Error('sem rede (modo de teste)');
+			var one = /^\/api\/padeiro\/producoes\/([^/]+)$/.exec(path);
+			var rota = method === 'POST' ? (/^\/api\/padeiro\/(aviso|arte|fogo|entregar|voltar|desfazer)$/.exec(path) || [])[1] : '';
+
+			if (path === '/api/padeiro/eu') return json(200, { estado: JANELA_PENDENTE ? 'pendente' : 'ligada', designer: JANELA_PENDENTE ? null : { nome: 'Dora Teste' } });
+			if (JANELA_PENDENTE) return json(403, { erro: 'A chave do Padeiro está aguardando um administrador do PROMeiro ligar ao designer.', estado: 'pendente' });
+			if (path === '/api/padeiro/producoes') return json(200, { trello: JANELA_LISTA.filter(function (x) {
+				return JANELA[x.producao].etapa !== 'entregue';
+			}).map(function (x) {
+				return Object.assign({}, x, { etapa: JANELA[x.producao].etapa });
+			}) });
+
+			var id = one ? decodeURIComponent(one[1]) : rota && body ? String(body.producao || '') : '';
+			var p = JANELA_LISTA.filter(function (x) {
+				return x.producao === id;
+			})[0];
+
+			if (!p) return json(404, { erro: 'Essa Produção não está mais aberta no PROMeiro.' });
+
+			if (rota) {
+				var recusa = janelaAcao(rota, p, body || {});
+
+				if (recusa) return recusa;
+				if (rota === 'aviso') return json(200, { producao: p.producao, etapa: JANELA[p.producao].etapa, designers: JANELA[p.producao].designers, eventos: ['etapa', 'designer-entrou'], trello: [] });
+
+				return json(200, { feito: { eventos: [rota], trello: [] }, producao: janelaProducao(p) });
+			}
+
+			return json(200, { producao: janelaProducao(p) });
+		};
+	}
+
 	function wait(ms) {
 		return new Promise(function (resolve) {
 			setTimeout(resolve, ms);
@@ -144,7 +275,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// adaptador da tabela de seções. Sem nada guardado, o arquivo da equipe começa com a semente abaixo (com a barra, o
 	// banco de fontes, a aparência e os tipos de projeto da equipe que o host de teste guardava antes em 'pad.mock.bar',
 	// 'pad.mock.fonts', 'pad.mock.appearance' e 'pad.mock.tiposDeProjeto' (antes 'pad.mock.project'), se houver; as
-	// capturas de tela põem os tipos de projeto em 'pad.mock.tiposDeProjeto')
+	// capturas de tela põem os tipos de projeto em 'pad.mock.tiposDeProjeto'; os testes do PROMeiro põem o endereço
+	// dele em 'pad.mock.promeiroUrl')
 	function mockSemente() {
 		var bar = mockAntigo('pad.mock.bar');
 		var fonts = mockAntigo('pad.mock.fonts');
@@ -213,6 +345,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		if (fonts) doc.FONTS = fonts;
 		if (appearance) doc.APPEARANCE = appearance;
 		if (tiposDeProjeto) doc.TIPOS_DE_PROJETO = tiposDeProjeto;
+		if (localStorage.getItem('pad.mock.promeiroUrl')) doc.PROMEIRO = { url: localStorage.getItem('pad.mock.promeiroUrl') };
 
 		return doc;
 	}
@@ -287,14 +420,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	var MOCK_LOGIN = 'JMBILLARD';
 
 	// o envio ao webhook do projeto, como o padEnvioDoProjeto do host (regras/webhook-do-projeto.js): momento 'criado',
-	// 'aberto' ou 'alterado'; a regra decide se envia (fora do modo local, com a URL). a: { atracao, quadro, tipo,
-	// atracaoNova, card, filme }
+	// 'aberto' ou 'alterado'; a regra decide se envia (fora do modo local, com a URL ou o endereço do PROMeiro). a:
+	// { atracao, quadro, tipo, atracaoNova, card, filme }
 	function mockEnvio(momento, a, pasta, output, aep) {
 		var regra = window.PAD_WEBHOOK_DO_PROJETO;
 
 		return regra ? regra.envio({
 			momento: momento,
 			url: mockLer('webhookDoProjeto').url,
+			promeiro: !!mockPromeiroUrl(),
 			modoLocal: api.searchInfo().local,
 			versao: api.ping().version,
 			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },
@@ -424,6 +558,29 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		]);
 	}
 
+	// os dados de uma ação da janela PROMeiro · produções na fila (host/promeiro.jsx padPromeiroActionData)
+	function mockActionData(d) {
+		var out = {};
+
+		if (!d || typeof d !== 'object') return out;
+		if (d.arte != null) out.arte = String(d.arte);
+		if (d.feita === true || d.feita === false) out.feita = d.feita;
+		if ([1, 2, 3].indexOf(d.nivel) >= 0) out.nivel = d.nivel;
+		if (d.desfaz != null) out.desfaz = String(d.desfaz);
+
+		return out;
+	}
+
+	// lê (sem list) ou grava as ações recusadas de vez
+	async function mockRefused(list) {
+		if (window.padMockPromeiroRecusadas) return (await window.padMockPromeiroRecusadas(list)) || [];
+		if (list === undefined) return JSON.parse(localStorage.getItem('pad.mock.promeiroRecusadas') || 'null') || [];
+		if (!list.length) localStorage.removeItem('pad.mock.promeiroRecusadas');
+		else localStorage.setItem('pad.mock.promeiroRecusadas', JSON.stringify(list));
+
+		return list;
+	}
+
 	var api = {
 		ping: function () {
 			return { app: 'After Effects (mock)', build: '24.0x1', os: 'Mac', version: '2.0 RC2', network: mode !== 'nonet' };
@@ -451,6 +608,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				links: mockLer('links'),
 				tiposDeProjeto: mockLer('tiposDeProjeto'),
 				webhookDoProjeto: mockLer('webhookDoProjeto'),
+				promeiro: mockLer('promeiro'),
 				coletar: mockLer('coletar'),
 				fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')),
 				bar: mockLer('barra'),
@@ -480,6 +638,122 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			window.PAD_CONFIGURACAO.gravar(mockAdaptador, { aparenciaDesteComputador: a.appearance, barraDesteComputador: a.bar });
 
 			return mockPrefs();
+		},
+
+		// o PROMeiro (host/promeiro.jsx): o endereço da configuração da equipe (a seção 'promeiro', na aba BUSCAR) e a
+		// chave guardada neste computador (aqui, no localStorage). o login, o computador e o sistema são de mentira
+		// (o teste do PROMeiro, scripts/e2e-promeiro.js, troca o localStorage pelo padMockPromeiro: o arquivo do host,
+		// do lado de fora do navegador, que não perde nada entre uma janela e outra)
+		promeiroInfo: async function () {
+			var url = mockPromeiroUrl();
+
+			// a janela PROMeiro · produções no modo de teste: a chave já pedida (o PROMeiro de mentira diz o estado)
+			if (MOCK_JANELA) return { url: url, usuario: 'designer.teste', computador: 'MAC-TESTE-01', sistema: 'macOS 15.1', sigla: 'DORA', chave: 'chave-de-teste', estado: '', designer: '', conferido: '', local: false };
+
+			var saved = (window.padMockPromeiro ? await window.padMockPromeiro() : JSON.parse(localStorage.getItem('pad.mock.promeiro') || 'null')) || {};
+			var same = !!url && saved.url === url && !!saved.chave;
+
+			return { url: url, usuario: 'designer.teste', computador: 'MAC-TESTE-01', sistema: 'macOS 15.1', sigla: mockLer('sigla') || MOCK_LOGIN, chave: same ? saved.chave : '', estado: same ? saved.estado || '' : '', designer: same ? saved.designer || '' : '', conferido: same ? saved.conferido || '' : '', local: !!mockLer('modoLocal') };
+		},
+
+		promeiroSave: async function (a) {
+			if (MOCK_JANELA) return api.promeiroInfo();
+
+			var data = a.chave ? { url: a.url, chave: a.chave, estado: a.estado || '', designer: a.designer || '', conferido: new Date().toISOString() } : null;
+
+			if (window.padMockPromeiro) await window.padMockPromeiro(data || {});
+			else if (!data) localStorage.removeItem('pad.mock.promeiro');
+			else localStorage.setItem('pad.mock.promeiro', JSON.stringify(data));
+
+			return api.promeiroInfo();
+		},
+
+		// a fila dos avisos do Padeiro (host/promeiro.jsx, o promeiro-fila.json): aqui, no localStorage (o teste do
+		// PROMeiro troca pelo padMockPromeiroFila, a memória do teste, como a chave)
+		promeiroQueue: async function () {
+			var list = window.padMockPromeiroFila ? await window.padMockPromeiroFila() : JSON.parse(localStorage.getItem('pad.mock.promeiroFila') || 'null');
+
+			return { itens: list || [] };
+		},
+
+		promeiroQueueWrite: async function (list) {
+			if (window.padMockPromeiroFila) await window.padMockPromeiroFila(list);
+			else if (!list.length) localStorage.removeItem('pad.mock.promeiroFila');
+			else localStorage.setItem('pad.mock.promeiroFila', JSON.stringify(list));
+		},
+
+		promeiroQueueAdd: async function (a) {
+			var url = mockPromeiroUrl();
+			var list = (await api.promeiroQueue()).itens;
+			var item = { aviso: String(a.aviso || ''), abertoEm: String(a.abertoEm || '') || new Date().toISOString(), producao: String(a.producao || ''), card: String(a.card || ''), filme: String(a.filme || ''), url: url };
+
+			// as ações da janela PROMeiro · produções (#150): a rota, os dados dela e a claquete
+			if (a.rota) {
+				if (!/^(aviso|arte|fogo|entregar|voltar|desfazer)$/.test(String(a.rota))) return { queued: false, itens: list.length };
+				item.rota = String(a.rota);
+				item.dados = mockActionData(a.dados);
+				item.claq = String(a.claq || '');
+			}
+
+			if (!url || !/^[\w.:-]{1,100}$/.test(item.aviso) || !(item.producao || item.card || item.filme)) return { queued: false, itens: list.length };
+			if (list.some(function (x) {
+				return x.aviso === item.aviso;
+			})) return { queued: true, itens: list.length };
+
+			list.push(item);
+			await api.promeiroQueueWrite(list.slice(-100));
+
+			return { queued: true, itens: Math.min(list.length, 100) };
+		},
+
+		promeiroQueueDrop: async function (a) {
+			var gone = (a && a.avisos) || [];
+			var old = (await api.promeiroQueue()).itens;
+			var list = old.filter(function (x) {
+				return gone.indexOf(x.aviso) < 0;
+			});
+
+			await api.promeiroQueueWrite(list);
+
+			if (a && a.recusadas && a.recusadas.length) {
+				var refused = (await mockRefused()).concat(a.recusadas.map(function (x) {
+					return { acao: String(x.acao || ''), rota: String(x.rota || ''), producao: String(x.producao || ''), claq: String(x.claq || ''), dados: mockActionData(x.dados), status: Number(x.status) || 0, erro: String(x.erro || ''), em: new Date().toISOString() };
+				}));
+
+				await mockRefused(refused.slice(-20));
+			}
+
+			return { itens: list.length, tirados: old.length - list.length };
+		},
+
+		// as ações da janela recusadas de vez (host/promeiro.jsx, o promeiro-recusadas.json): aqui, no localStorage (o
+		// teste da janela troca pelo padMockPromeiroRecusadas, a memória do teste)
+		promeiroRecusadas: async function (a) {
+			var list = await mockRefused();
+
+			if (a && a.limpar) await mockRefused([]);
+
+			return { itens: list };
+		},
+
+		// os pedidos da janela PROMeiro · produções às outras janelas (host/promeiro.jsx, promeiro-pedido-<para>.json):
+		// aqui, no localStorage (o teste da janela, scripts/e2e-janela.js, troca pelo padMockPedido: o arquivo do host,
+		// do lado de fora do navegador, que uma janela vê na hora em que a outra grava)
+		promeiroPedir: async function (a) {
+			var stamp = Date.now();
+			var data = { stamp: stamp, dados: a.dados || {} };
+
+			if (!/^[a-z-]{1,20}$/.test(String(a.para || ''))) throw new Error('#PAD_123 - pedido da janela PROMeiro sem destino: ' + a.para);
+			if (window.padMockPedido) await window.padMockPedido(a.para, data);
+			else localStorage.setItem('pad.mock.pedido.' + a.para, JSON.stringify(data));
+
+			return { stamp: stamp };
+		},
+
+		promeiroPedido: async function (a) {
+			var data = (window.padMockPedido ? await window.padMockPedido(a.para) : JSON.parse(localStorage.getItem('pad.mock.pedido.' + a.para) || 'null')) || { stamp: 0, dados: {} };
+
+			return { stamp: data.stamp, dados: data.dados, now: Date.now() };
 		},
 
 		prefsDesteComputador: function () {
@@ -564,7 +838,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			mockAdaptador.gravar(equipe, doc);
 			window.PAD_MOCK_LIST.stamp += 1000;
 
-			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, log: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
+			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, log: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
 		},
 
 		// TARJA DUPLA tem duas fontes faltando (até "instalar")
@@ -1310,6 +1584,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['ESTREIA', 'FINAL', 'SEMIFINAL'],
 				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS/FINAL': ['2025'],
 				'CHEF DE ALTO NIVEL': ['REPESCAGEM'],
+				// o output da atração nova dos testes de tela (ui-states.js): as subpastas da lista do output
+				'OUT/PROGRAMAS/TESTE NOVO': ['CHAMADAS', 'VINHETAS', '01_PROJETOS'],
 				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026': ['CHAMADAS', 'DANÇA DOS FAMOSOS', 'VIRADA'],
 				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['SEMANA 1', 'SEMANA 2'],
 				// a organização nova (PROJETOS/…/{atracao}/{ano}): os quadros de outro ano viram exemplos
@@ -1401,6 +1677,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ name: 'Quem Ama Cuida', pat: ['QUEM AMA'], path: V + '/NOVELAS/QUEM AMA CUIDA/01PROJETOS' },
 				{ name: 'Tela Quente', pat: ['TELA', 'TELA QUENTE'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS', film: true },
 				{ name: 'Sessão da Tarde', pat: ['S TARDE', 'STARDE'], path: V + '/INSTITUCIONAL/ON AIR 2021/01PROJETOS' },
+				// as da janela PROMeiro · produções (scripts/e2e-janela.js): uma sem projeto ainda, outra com o .aep do card
+				{ name: 'Show da Noite', pat: ['SHOW DA NOITE'], path: V + '/SHOWS/SHOW DA NOITE/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/SHOW DA NOITE' },
+				{ name: 'Festa na Praça', pat: ['FESTA NA PRACA'], path: V + '/SHOWS/FESTA NA PRACA/01 PROJETOS' },
 				{ name: 'O Mentiroso', pat: ['MENTIROSO'], path: '', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_M_/O MENTIROSO', isFilm: true, year: '1997' }
 			];
 			var key = function (t) {
@@ -1448,7 +1727,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (!score && cards.some(function (c) {
 					return c.atr && key(c.atr) === key(m.name) && hits(c.claq);
 				})) score = 1;
-				if (score) out.push({ name: m.name, path: m.path, out: m.out || '', display: m.path, film: !!m.film, isFilm: !!m.isFilm, tipo: m.isFilm ? 'FILME · ' + m.year : '', score: score, trello: m.isFilm ? null : cardOf(m) });
+				if (score) out.push({ name: m.name, path: m.path, out: m.out || '', display: m.path, film: !!m.film, isFilm: !!m.isFilm, tipo: m.isFilm ? 'FILME · ' + m.year : '', score: score, trello: m.isFilm ? null : cardOf(m), patterns: m.pat });
 			});
 			out.sort(function (x, y) {
 				return y.score - x.score;
@@ -1499,6 +1778,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			] : /FLORES DE ACO/.test(root) ? [
 				{ name: 'FLORES DE ACO (1989) CHAMADA', modified: now - 4 * 24 * H },
 				{ name: 'FLORES DE ACO (1989) SERVICO', sub: 'VERSOES', modified: now - 4 * 24 * H - H }
+			] : !film && /FESTA NA PRACA/.test(root) ? [
+				// o .aep do card da Produção (a janela PROMeiro abre ele)
+				{ name: 'FESTA NA PRACA ABERTURA', modified: now - 4 * H }
 			] : !film && /MOOD MENSAL/.test(root) ? [
 				// o mood do mês já começado (o card do Trello abre ele)
 				{ name: 'JANEIRO NA GLOBO', modified: now - 3 * H }
@@ -2034,6 +2316,16 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			window.PAD_MOCK_FILES_UNDO = left.length ? { count: left.length, folder: u.folder, when: u.when, ops: left } : null;
 
 			return { count: back, missing: errors.length, religados: 0, errors: errors, folder: u.folder, undo: window.PAD_MOCK_FILES_UNDO };
+		},
+
+		// as pastas que existem no modo de teste: as de cima dos tipos de projeto (ui-states.js) e a de exemplo; os testes
+		// põem outras em window.PAD_MOCK_PASTAS. a conta é a mesma do host (regras/pasta-mais-proxima.js)
+		pastaMaisProxima: function (a) {
+			var pastas = window.PAD_MOCK_PASTAS || ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/OUT', '/Volumes/OUT/PROGRAMAS', '/Volumes/EXEMPLO'];
+
+			return { path: window.PAD_PASTA_MAIS_PROXIMA.achar(a.path, function (p) {
+				return pastas.indexOf(p) >= 0;
+			}) };
 		},
 
 		openFolder: function (a) {

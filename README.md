@@ -517,6 +517,10 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_116` | a forminha: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
 | `#PAD_117` | arquivos: a lista (.csv) não pôde ser gravada no lugar escolhido |
 | `#PAD_118` | arquivos: a pasta escolhida no ARQUIVISTA não foi encontrada |
+| `#PAD_121` | PROMeiro · produções: o PROMeiro não respondeu (sem rede, fora do ar, ou o caminho do Padeiro sem o Bypass do Access); a janela tenta de novo sozinha |
+| `#PAD_122` | PROMeiro · produções: a Produção aberta não está mais aberta no PROMeiro (arquivada) |
+| `#PAD_123` | PROMeiro · produções: o pedido a outra janela (abrir o projeto, os templates) veio sem destino |
+| `#PAD_124` | configuração: endereço do PROMeiro inválido (comece com http:// ou https://, sem espaços, aspas, `?` nem `#`) |
 | `#PAD_112` | projeto: o `.aep` marcado na lista d'O PROJETISTA não foi encontrado (apagado ou movido) |
 | `#PAD_111` | migrar: a pasta não pode ser migrada (pasta do sistema, raiz de um volume, a pasta de um tipo de projeto inteiro, fora das pastas de projetos, ou com projetos de outros programas, como Cinema 4D, Max e Premiere, que perderiam os arquivos: use o Coletar, que copia) |
 | `#PAD_113` | render: nenhuma comp selecionada no painel Project nem aberta |

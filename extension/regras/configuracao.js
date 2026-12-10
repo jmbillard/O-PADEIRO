@@ -24,7 +24,8 @@ regravado inteiro a cada gravação, com todas as seções dele limpas e só ela
 O módulo não acessa disco: recebe um adaptador que lê e grava um documento (um objeto) pelo nome do arquivo:
   { ler: function (arquivo) → objeto ou null (pode lançar), gravar: function (arquivo, objeto) }
 A configuração da equipe fica num arquivo na rede (EQUIPE); a deste computador, em arquivos da pasta de dados do
-usuário (COMPUTADOR, PERSONALIZADO e LINKS_DESTE_COMPUTADOR).
+usuário (COMPUTADOR, PERSONALIZADO, LINKS_DESTE_COMPUTADOR e
+PROMEIRO_DESTE_COMPUTADOR).
 O host tem o adaptador com os arquivos (host/productions.jsx), o host de teste o do localStorage (client/js/mock-host.js)
 e o teste em Node um em memória. O JSON fica com o adaptador.
 
@@ -897,6 +898,51 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
+	// o PROMeiro ('PROMEIRO', aba BUSCAR; jmbillard/TEXTAO#140): { url }
+	//   url → o endereço do PROMeiro, só a raiz (o painel acrescenta /api/padeiro/…), sem a barra no fim. vazio (o
+	//         padrão): nada fala com o PROMeiro e o NO TRELLO, o aviso e o resto seguem pelo n8n
+	// ---------------------------------------------------------------------------------------------------------
+
+	var URL_DO_PROMEIRO = /^https?:\/\/[^\s"'`$\;&|<>?#]+$/i;
+
+	function limparPromeiro(o) {
+		var url = trim(o && o.url).replace(/\/+$/, '');
+
+		if (url && !URL_DO_PROMEIRO.test(url)) {
+			throw new Error('#PAD_124 - promeiro: endereço do PROMeiro inválido (comece com http:// ou https://, sem espaços, aspas, ? nem #; vazio: nada fala com o PROMeiro).');
+		}
+
+		return { url: url };
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// a chave do Padeiro deste computador no PROMeiro ('computador_promeiro.json', na pasta de dados; antes
+	// 'promeiro.json', sem a chave CHAVE: o host lê o antigo, host/promeiro.jsx). { url, chave, estado, designer,
+	// conferido }; sem chave, a seção sai do arquivo (padrão null)
+	//   url       → o endereço do PROMeiro em que a chave foi pedida (outro endereço na configuração: a chave não vale)
+	//   chave     → a chave do Padeiro (às claras só aqui; o PROMeiro guarda só o hash)
+	//   estado    → o último estado lido do PROMeiro: pendente, ligada ou revogada
+	//   designer  → o nome do designer ligado à chave (quando ligada)
+	//   conferido → quando o estado foi lido (ISO)
+	// ---------------------------------------------------------------------------------------------------------
+
+	function limparChaveDoPromeiro(o) {
+		o = o && typeof o == 'object' ? o : {};
+
+		var chave = trim(o.chave);
+
+		if (!chave) return null;
+
+		return {
+			url: trim(o.url).replace(/\/+$/, ''),
+			chave: chave.substring(0, 200),
+			estado: /^(pendente|ligada|revogada)$/.test(trim(o.estado)) ? trim(o.estado) : '',
+			designer: trim(o.designer).substring(0, 120),
+			conferido: trim(o.conferido).substring(0, 40)
+		};
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
 	// deste computador ('computador_config.json', antes 'machine_config.json', na pasta de dados do usuário)
 	//   designer    → a sigla do designer (antes 'user') ({designer} nos caminhos dos tipos de projeto, antes {usuario}); vazia: a do login
 	//   projects    → a pasta dos projetos neste computador (a atração nova vai para ela quando a do tipo não
@@ -914,6 +960,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	var COMPUTADOR = 'computador_config.json';
 	var PERSONALIZADO = 'computador_personalizado.json'; // a aparência e a barra deste computador: só as personalizadas
 	var LINKS_DESTE_COMPUTADOR = 'computador_links.json';
+	var PROMEIRO_DESTE_COMPUTADOR = 'computador_promeiro.json'; // a chave do Padeiro no PROMeiro
 	// os arquivos de antes de cada arquivo deste computador (arquivo novo → [antigos], na ordem de leitura), lidos
 	// enquanto o novo não existe; a gravação seguinte grava o novo e deixa o antigo no lugar (apagar fica para depois
 	// do beta). Os nomes de antes do #45 e, da sigla, o project_user.json, ainda mais antigo (só com 'user')
@@ -1024,7 +1071,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	var CAMPOS_DO_PAINEL = {
 		productions: 'producoes', drives: 'mapaDeDrives', rename: 'regraDoRenomear', organize: 'organizar', search: 'buscaDeCaminhos', links: 'links',
 		bar: 'barra', log: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
-		webhookDoProjeto: 'webhookDoProjeto'
+		webhookDoProjeto: 'webhookDoProjeto', promeiro: 'promeiro'
 	};
 
 	// { campo do painel: valor } → { seção: valor }, só com os campos que vieram (sem as produções: a lista vazia, que
@@ -1058,6 +1105,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
 		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: 'https://workflows.jmbillard.com/webhook/projeto' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'promeiro', onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
@@ -1076,7 +1124,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'linksDesteComputador', onde: 'computador', arquivo: LINKS_DESTE_COMPUTADOR, chave: 'LINKS', padrao: function () { return []; }, limpar: limparLinks },
 		// sem a personalizada (padrão null): vale a da equipe
 		{ nome: 'aparenciaDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'APPEARANCE', padrao: vazio, limpar: limparAparencia },
-		{ nome: 'barraDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'BAR', padrao: vazio, limpar: limparBarra }
+		{ nome: 'barraDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'BAR', padrao: vazio, limpar: limparBarra },
+		// sem a chave (padrão null): o painel pede uma ao PROMeiro (js/promeiro.js)
+		{ nome: 'chaveDoPromeiro', onde: 'computador', arquivo: PROMEIRO_DESTE_COMPUTADOR, chave: 'CHAVE', padrao: vazio, limpar: limparChaveDoPromeiro }
 	];
 
 	// os arquivos antigos de cada seção: os do arquivo dela, no mapa por arquivo (ARQUIVOS_ANTIGOS, acima)
@@ -1277,7 +1327,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		return {
 			secao: secao, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
 			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais,
-			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
+			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
 	}
 

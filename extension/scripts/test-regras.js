@@ -1080,6 +1080,42 @@ REGRAS.push({
 			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'ftp://x' } } }), 'webhookDoProjeto'), { url: 'https://workflows.jmbillard.com/webhook/projeto' });
 		});
 
+		// jmbillard/TEXTAO#140 e #164: o endereço do PROMeiro (aba BUSCAR, da equipe) e a chave do Padeiro (deste computador)
+		test('promeiro: na tabela (PROMEIRO da equipe); o padrão é vazio (nada fala com o PROMeiro); tira a barra do fim', function () {
+			const s = api.secao('promeiro');
+			const m = memoria({ [EQUIPE]: { SEARCH: { url: 'https://a/b' } } });
+
+			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' PROMEIRO');
+			eq(api.ler(memoria(), 'promeiro'), { url: '' });
+			eq(api.secoesDoPainel({ promeiro: { url: 'https://p.exemplo.com' } }), { producoes: [], promeiro: { url: 'https://p.exemplo.com' } });
+			eq(api.limpar('promeiro', { url: ' https://p.exemplo.com/// ' }), { url: 'https://p.exemplo.com' });
+			eq(api.limpar('promeiro', null), { url: '' });
+			api.gravar(m, { promeiro: { url: 'http://localhost:8080' } });
+			eq(m.doc(EQUIPE), { SEARCH: { url: 'https://a/b' }, PROMEIRO: { url: 'http://localhost:8080' } });
+		});
+
+		test('promeiro: recusa o endereço inválido ao salvar (#PAD_124: sem espaços, aspas, ? nem #); lido, vira o padrão', function () {
+			['ftp://x', 'p.exemplo.com', 'https://a b', 'https://a/"b"', 'https://a/?x=1', 'https://a/#b', 'https://a/$(x)'].forEach(function (url) {
+				lancaErro(function () { api.limpar('promeiro', { url: url }); }, /^#PAD_124 - promeiro: endereço do PROMeiro inválido/);
+			});
+			eq(api.ler(memoria({ [EQUIPE]: { PROMEIRO: { url: 'ftp://x' } } }), 'promeiro'), { url: '' });
+		});
+
+		test('chave do PROMeiro: deste computador (computador_promeiro.json, CHAVE); sem chave, null e sai do arquivo', function () {
+			const s = api.secao('chaveDoPromeiro');
+			const m = memoria();
+			const arquivo = api.PROMEIRO_DESTE_COMPUTADOR;
+
+			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'computador computador_promeiro.json CHAVE');
+			eq(api.ler(m, 'chaveDoPromeiro'), null);
+			api.gravar(m, { chaveDoPromeiro: { url: 'https://p/', chave: ' abc ', estado: 'pendente', designer: '', conferido: '2026-11-27T10:00:00Z', outro: 1 } });
+			eq(m.doc(arquivo), { CHAVE: { url: 'https://p', chave: 'abc', estado: 'pendente', designer: '', conferido: '2026-11-27T10:00:00Z' } });
+			eq(api.limpar('chaveDoPromeiro', { chave: 'x', estado: 'qualquer' }).estado, '');
+			eq(api.limpar('chaveDoPromeiro', { chave: '' }), null);
+			api.gravar(m, { chaveDoPromeiro: null });
+			eq(m.doc(arquivo), {});
+		});
+
 		test('o token {designer} (a sigla do designer) vale nos caminhos; {usuario}, o nome antigo, continua aceito', function () {
 			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: '/a/{atracao}', file: '{atracao} {designer}' }] }).tipos[0].file, '{atracao} {designer}');
 			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: '/a/{atracao}', file: '{atracao} {usuario}' }] }).tipos[0].file, '{atracao} {usuario}');
@@ -1366,6 +1402,19 @@ REGRAS.push({
 		test('sem a URL do webhook do projeto (vazia, o padrão): não envia', function () {
 			eq(api.envio(situacao({ url: '' })), null);
 			eq(api.envio(situacao({ url: '   ' })), null);
+		});
+
+		// jmbillard/TEXTAO#144: com a chave ligada, O PROJETISTA manda ao PROMeiro (o mesmo corpo), no lugar do n8n
+		test('com o endereço do PROMeiro: monta o envio mesmo sem a URL do n8n (url vazia); no modo local, nada', function () {
+			const e = api.envio(situacao({ url: '', promeiro: true }));
+
+			eq(e.url, '');
+			eq(e.corpo, api.envio(situacao()).corpo);
+			eq(api.envio(situacao({ url: '  ', promeiro: true })).url, '');
+			eq(api.envio(situacao({ promeiro: true })).url, URL_DO_PROJETO);
+			eq(api.envio(situacao({ url: '', promeiro: true, modoLocal: true })), null);
+			eq(api.envio(situacao({ url: '', promeiro: 'sim' })), null);
+			eq(api.envio(situacao({ url: '', promeiro: true, momento: 'alterado' })), null);
 		});
 
 		// #50: a atração escolhida por um card do Trello. o card só vai no envio (ADR 0001)
@@ -1756,6 +1805,62 @@ REGRAS.push({
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+
+// as pastas que existem num disco de mentira, e as perguntas feitas a ele (na ordem)
+function discoDeMentira(pastas) {
+	const perguntas = [];
+
+	return {
+		perguntas: perguntas,
+		existe: function (p) {
+			perguntas.push(p);
+
+			return pastas.indexOf(p) >= 0;
+		}
+	};
+}
+
+REGRAS.push({
+	arquivo: 'pasta-mais-proxima.js',
+	global: 'PAD_PASTA_MAIS_PROXIMA',
+	titulo: 'a pasta mais próxima que existe (onde o navegador de pastas abre)',
+	casos: function (api) {
+		const MAC = ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/VFX/PROGRAMAS/EXEMPLO'];
+
+		test('a pasta que existe: ela mesma', function () {
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/EXEMPLO', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS/EXEMPLO');
+		});
+
+		test('a pasta que ainda não existe: a mãe, a avó… a primeira que existe subindo pelo caminho', function () {
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/EXEMPLO/2026', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS/EXEMPLO');
+			eq(api.achar('/Volumes/VFX/PROGRAMAS/NOVA/2026/01 PROJETOS', discoDeMentira(MAC).existe), '/Volumes/VFX/PROGRAMAS');
+			eq(api.achar('/Volumes/OUT/ENTREGAS/NOVA/', discoDeMentira(MAC).existe), '/Volumes');
+		});
+
+		test('pergunta de cima para baixo e para na primeira que não existe (nunca pela filha de uma que não existe)', function () {
+			const d = discoDeMentira(MAC);
+
+			api.achar('/Volumes/VFX/PROGRAMAS/NOVA/2026/01 PROJETOS', d.existe);
+			eq(d.perguntas, ['/', '/Volumes', '/Volumes/VFX', '/Volumes/VFX/PROGRAMAS', '/Volumes/VFX/PROGRAMAS/NOVA']);
+		});
+
+		test('Windows: a letra e o caminho de rede, com as barras normais', function () {
+			eq(api.achar('K:\\PROGRAMAS\\NOVA\\2026', discoDeMentira(['K:/', 'K:/PROGRAMAS']).existe), 'K:/PROGRAMAS');
+			eq(api.achar('\\\\srv\\VFX\\PROGRAMAS\\NOVA', discoDeMentira(['//srv/VFX', '//srv/VFX/PROGRAMAS']).existe), '//srv/VFX/PROGRAMAS');
+		});
+
+		test('nada existe, ou o caminho é vazio ou relativo: vazio', function () {
+			eq(api.achar('//srv/VFX/PROGRAMAS', discoDeMentira([]).existe), '');
+			eq(api.achar('', discoDeMentira(MAC).existe), '');
+			eq(api.achar('PROGRAMAS/NOVA', discoDeMentira(MAC).existe), '');
+		});
+	},
+	es3: function (g) {
+		eq(g.achar('/Volumes/VFX/PROGRAMAS/NOVA', function (p) {
+			return p !== '/Volumes/VFX/PROGRAMAS/NOVA';
+		}), '/Volumes/VFX/PROGRAMAS');
+	}
+});
 
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);

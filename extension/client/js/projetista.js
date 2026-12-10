@@ -23,7 +23,9 @@ projetos com o nome certo).
 	var call = PAD_BRIDGE.call;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/projeto.md';
-	var LOOKUP_MS = 90; // espera depois da última tecla para procurar a atração (a busca é na memória)
+	// espera depois da última tecla para procurar a atração: digitando direto, a lista não muda a cada letra (só na
+	// pausa); a busca é na memória e volta logo
+	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
 	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
 	var PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
@@ -136,16 +138,19 @@ projetos com o nome certo).
 	var LIST_MAX = ATR.LIST_MAX; // quantas atrações aparecem (as mesmas do seletor; as outras ficam de fora)
 	var LEVEL_MAX = 6; // quantas pastas de um nível aparecem
 
-	// a estrutura animada (só com o campo vazio: digitando, o resto da tela ocupa o lugar)
+	// a estrutura animada (só com o campo vazio: digitando, o resto da tela ocupa o lugar). na primeira letra, a
+	// estrutura fica até a lista abrir: o o que é e o output não aparecem e somem enquanto a busca não volta
 	async function showShape() {
 		var box = $('claq-shape');
 		var empty = !$('claq').value.trim();
+		var waiting = !empty && $('atr-list').hidden && !state.claqClosed && !flow.pick;
 
 		$('claq-clear').hidden = !$('claq').value; // o × aparece com algo digitado
 
-		box.hidden = !empty;
-		$('claq-rest').hidden = empty;
-		$('claq-out').hidden = empty;
+		box.hidden = !empty && !waiting;
+		$('claq-rest').hidden = empty || waiting;
+		$('claq-out').hidden = empty || waiting;
+		if (waiting) return;
 		if (!empty) return PAD_SHAPE_ANIM.stop(box);
 		if (box._saTimer) return;
 
@@ -475,7 +480,7 @@ projetos com o nome certo).
 						return m.path === flow.attr.path;
 					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
 					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
-					flow.walk = flow.attr ? await walkPath(flow.attr.path, p.levels, p.last, false) : null;
+					flow.walk = flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
 					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
 					if (flow.walk && !p.levels.length) flow.walk.examples = await quadroExamples(flow.attr, flow.walk.info ? flow.walk.info.folders : []);
 					if (seq !== state.lookupSeq) return;
@@ -1325,10 +1330,12 @@ projetos com o nome certo).
 	function renderAttractions() {
 		renderAttractionList();
 		$('sc-claquete').classList.toggle('is-choosing', !$('atr-list').hidden && !!$('claq').value.trim());
+		if ($('claq').value.trim()) showShape(); // a busca voltou: a estrutura sai e a lista entra no lugar
 	}
 
 	function renderAttractionList() {
-		var list = $('atr-list');
+		var panel = $('atr-list');
+		var list = el('div'); // a lista nova, montada fora da tela (embaixo, só entra no lugar da aberta se mudou)
 		var p = claqParts();
 		var hint = '';
 		var closed = state.claqClosed; // fechada: depois do Enter
@@ -1336,14 +1343,12 @@ projetos com o nome certo).
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
 
 		if (!flow.claquete || closed) {
-			list.hidden = true;
+			panel.hidden = true;
 			$('claq-hint').textContent = '';
 			return;
 		}
 
-		ATR.resize(list, function () {
-			list.textContent = '';
-
+		(function () {
 			if (p.deep) {
 				if (!flow.attr) {
 					// mais de uma atração com esse nome: escolher qual (as pastas aparecem depois)
@@ -1353,7 +1358,7 @@ projetos com o nome certo).
 					found.forEach(function (match) {
 						list.appendChild(ATR.row(matchIcon(match), match.name.toUpperCase(), match.tipo || '', false, function () {
 							if (match.noBase) return asNew(match);
-							$('claq').value = match.name.toUpperCase() + '/' + p.parts.slice(1).join('/');
+							$('claq').value = match.name.toUpperCase() + '/' + claqParts().parts.slice(1).join('/'); // o campo de agora (a lista pode ser a de antes)
 							flow.attr = match;
 							lookup();
 						}, match.display));
@@ -1386,7 +1391,7 @@ projetos com o nome certo).
 				nova: pickNovaTipo,
 				tail: function () {
 					// sem tipos de projeto na configuração, a atração nova é outra pasta (e, com a barra, a pasta nova dentro)
-					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'navegador de pastas', false, pickOtherFolder));
+					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'sem tipo · escolha a pasta', false, pickOtherFolder));
 				}
 			});
 
@@ -1397,8 +1402,13 @@ projetos com o nome certo).
 				(list.querySelector('.tipo-chip') || other).classList.add('is-hover');
 			}
 			hint = ''; // sem frase de ajuda: a lista já diz o que achou
+		})();
+		// a mesma lista de antes (a busca de novo, com o mesmo resultado) fica como está: nada é redesenhado
+		if (list.innerHTML !== panel.innerHTML) ATR.resize(panel, function () {
+			panel.textContent = '';
+			while (list.firstChild) panel.appendChild(list.firstChild);
 		});
-		list.hidden = false;
+		panel.hidden = false;
 		$('claq-hint').textContent = hint;
 	}
 
@@ -1706,15 +1716,17 @@ projetos com o nome certo).
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	// outra pasta…: o navegador de pastas. a escolhida vira o começo do caminho, como uma atração: com a barra, as
-	// pastas dela
+	// outra pasta… (o projeto sem tipo): o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
+	// nome dele (o .aep é ele + o o que é); sem nome digitado, o da pasta. o campo recolhe e segue para o o que é (com
+	// a barra, as pastas dela)
 	function pickOtherFolder() {
 		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto');
 
 		if (!picked) return $('claq').focus();
 
-		var name = picked.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop();
+		var name = claqParts().first || picked.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop();
 
+		state.settleAll = true;
 		enterAttraction({ name: name, path: picked, display: picked, out: '', tipo: 'outra pasta', isCustom: true });
 	}
 
@@ -1966,7 +1978,21 @@ projetos com o nome certo).
 
 	/* ---------- o destino: a atração (a achada, a nova dos chips ou outra pasta) e as pastas ---------- */
 
+	// o destino, com a pasta do projeto trocada no clique do caminho (state.pathCustom), enquanto o resto da escolha
+	// for o mesmo
 	function currentPick() {
+		var pick = standardPick();
+
+		if (!pick) return null;
+		pick.standardKey = [pick.name, pick.path, pick.quadro].join('|');
+		pick.standardPath = pick.path;
+		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
+
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [] });
+	}
+
+	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
+	function standardPick() {
 		var p = claqParts();
 
 		if (p.deep && flow.attr && flow.walk) {
@@ -2088,9 +2114,10 @@ projetos com o nome certo).
 		var pick = flow.pick;
 		var plan = state.plan;
 
-		var top = $('claq-path'); // com o destino conferido, o caminho fica em cima, logo abaixo do título (e abre a pasta)
+		var top = $('claq-path'); // com o destino conferido, o caminho fica em cima, logo abaixo do título (o clique troca a pasta)
+		var openBtn = $('claq-path-open');
 
-		top.hidden = true;
+		$('claq-path-row').hidden = true;
 		node.hidden = false;
 		if (!flow.claquete) return hintLine(node, '');
 		if (!pick) return hintLine(node, '');
@@ -2108,19 +2135,44 @@ projetos com o nome certo).
 			head = cut.slice(0, -1).join('/');
 		}
 		destLine(top, head, segs, plan.projectsName);
-		top.hidden = false;
+		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
+		$('claq-path-row').hidden = false;
 		node.hidden = true;
 
-		// a pasta que já existe abre no clique (a de projetos ou, sem ela ainda, a da estrutura)
+		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
 		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : '';
 
-		top.disabled = !open;
-		top.dataset.open = open;
-		top.title = open ? 'abrir a pasta: ' + top.title : top.title + ' (ainda não existe: é criada com o projeto)';
-		if (open) top.insertAdjacentHTML('beforeend', OPEN_SVG);
+		openBtn.hidden = !open;
+		openBtn.dataset.open = open;
 	}
 
-	var OPEN_SVG = '<svg class="wz-path-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
+	function pathKey(path) {
+		return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+	}
+
+	// a pasta onde o navegador de pastas abre: a do caminho ou, se ela ainda não existe, a mais perto que existe
+	// subindo pelo caminho (o host confere: regras/pasta-mais-proxima.js)
+	async function nearestFolder(path) {
+		if (!path) return '';
+
+		try {
+			return (await call('pastaMaisProxima', { path: path })).path || path;
+		} catch (err) {
+			return path;
+		}
+	}
+
+	// o clique no caminho: o navegador de pastas, aberto na pasta do caminho. a escolhida passa a ser a pasta do
+	// projeto (o nome do .aep e o output ficam); a pasta do padrão de novo volta ao padrão. trocar a atração, as
+	// pastas abaixo dela ou o ano também volta ao padrão
+	async function choosePath() {
+		var pick = flow.pick;
+		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', await nearestFolder(state.plan ? state.plan.root : pick.path));
+
+		if (!picked || pick !== flow.pick) return;
+		state.pathCustom = pathKey(picked) === pathKey(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
+		updatePick();
+	}
 
 	// o nome do .aep e se ele já existe, sem perguntar ao After: o último nível (ou a atração) + o que é (a mesma
 	// conta do host); a lista dos .aep da pasta veio no plano. digitar o o que é não chama o host (ele lê a rede e
@@ -2225,6 +2277,7 @@ projetos com o nome certo).
 				}
 				localFile(plan);
 				renderPlan(plan);
+				followPedido();
 			} catch (err) {
 				if (!stale()) status(err.message, 'error');
 			}
@@ -2339,7 +2392,7 @@ projetos com o nome certo).
 
 		state.pickKey = null;
 		if (flow.attr && p.deep && flow.walk) {
-			flow.walk = await walkPath(flow.attr.path, p.levels, p.last, false);
+			flow.walk = await walkPath(flow.attr.path, p.levels, p.last);
 		}
 		updatePick();
 	}
@@ -2504,11 +2557,141 @@ projetos com o nome certo).
 
 	var FILE_ROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 
+	/* ---------- o aviso do Padeiro (jmbillard/TEXTAO#141) ---------- */
+
+	// o que avisa o PROMeiro ao abrir ou criar o projeto: o card do NO TRELLO escolhido (state.card: a Produção do
+	// PROMeiro, ou o card do webhook) ou o filme. pego antes de a janela recomeçar; null quando não veio por nenhum
+	// deles. o card vale enquanto o campo for a atração dele (lookup: clearCard)
+	function avisoTarget() {
+		var c = state.card;
+		var pedido = state.avisoPedido;
+
+		if (!flow.pick) return null;
+		// pela janela PROMeiro · produções: ela já pegou a Produção (o aviso foi de lá)
+		if (pedido && aepName(flow.pick.name) === pedido.attr) return null;
+		if (c && (c.producao || c.card)) return { producao: c.producao || '', card: c.card || '' };
+		if (flow.attr && flow.attr.isFilm && aepName(flow.attr.name) === aepName(flow.pick.name)) return { film: flow.attr.name };
+
+		return null;
+	}
+
+	// o aviso vai para a fila deste computador e de lá ao PROMeiro (js/promeiro.js): sem rede, fica para depois. o
+	// filme acha a Produção dele na lista do PROMeiro (sem ela, nada). nunca dá erro na tela nem segura a janela. sem
+	// a chave ligada, nada sai. o webhook do projeto (startEnvio) é outra coisa: com a chave ligada, também vai ao
+	// PROMeiro, no lugar do n8n (jmbillard/TEXTAO#144)
+	async function avisar(target) {
+		state.avisoPedido = null;
+		if (!target || !window.PAD_PROMEIRO) return;
+
+		try {
+			if (target.film) {
+				var producao = await ATR.filmProduction(target.film);
+
+				if (!producao) return;
+				target = { producao: producao };
+			}
+			await PAD_PROMEIRO.notify(target);
+		} catch (err) { }
+	}
+
+	/* ---------- o pedido da janela PROMeiro · produções (jmbillard/TEXTAO#149) ---------- */
+
+	// Abrir projeto, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-projeto.json) o que o
+	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
+	// do card. Achado um .aep só, abre; sem ele, cria. A resposta volta pelo host (projeto-feito): o arquivo, se foi
+	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
+	// digitada e a pessoa termina aqui (pendente)
+	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
+	var pedidoVisto = 0;
+
+	async function watchPedido(initial) {
+		if (document.hidden && !initial) return;
+
+		var req;
+
+		try {
+			req = await call('promeiroPedido', { para: 'projeto' });
+		} catch (err) {
+			return;
+		}
+
+		if (!req.stamp || req.stamp <= pedidoVisto) return;
+		pedidoVisto = req.stamp;
+		if (initial && req.now - req.stamp > PEDIDO_TTL) return;
+
+		await fromPromeiro(req.stamp, req.dados || {});
+	}
+
+	async function fromPromeiro(stamp, d) {
+		var pedido = { stamp: stamp, producao: String(d.producao || '') };
+		var claq = String(d.claq || '');
+
+		state.pedido = null;
+		if (state.busy) return answerPedido(pedido, { erro: 'O PROJETISTA está ocupado: tente de novo.' });
+		// o projeto aberto ainda não foi lido (a janela acabou de abrir): lê antes, para a leitura não recomeçar a tela
+		if (!state.current) await refresh(true);
+
+		startManualNew('');
+
+		var res = null;
+
+		try {
+			res = await searchAll(claq);
+		} catch (err) { }
+
+		var matches = (res && res.matches) || [];
+		// o card da Produção na lista (o mesmo do NO TRELLO) ou, fora dela, um card com o que a janela mandou
+		var c = ((res && res.cards) || []).filter(function (x) {
+			return (pedido.producao && x.producao === pedido.producao) || (d.card && x.card === d.card);
+		})[0] || { claq: claq, red: '', ed: '', des: '', st: '', card: String(d.card || ''), at: '', time: 0, atr: d.atr ? aepName(d.atr) : '', fil: !!d.filme, producao: pedido.producao, words: aepName(claq).split(' ').filter(Boolean) };
+		var target = cardTarget(c, matches);
+
+		if (target.kind !== 'skip') {
+			state.lookupSeq++; // a busca de antes (do campo vazio) não vale mais
+			await pickCard(c, target);
+		}
+
+		if (target.kind === 'skip' || state.cardNova || !flow.attr) {
+			if (target.kind === 'skip') {
+				clearCard();
+				$('claq').value = claq;
+				lookup();
+			}
+
+			return answerPedido(pedido, { pendente: target.kind === 'skip' ? 'o filme: escolha na lista dos filmes.' : 'a atração da claquete não foi achada: escolha o tipo da atração nova.' });
+		}
+
+		state.avisoPedido = { attr: aepName(flow.attr.name) };
+		pedido.attr = aepName(flow.attr.name);
+		state.pedido = pedido;
+	}
+
+	// o plano da atração do pedido chegou: abre o .aep do card ou cria
+	function followPedido() {
+		var pedido = state.pedido;
+
+		if (!pedido || !flow.pick || aepName(flow.pick.name) !== pedido.attr || state.busy) return;
+
+		state.pedido = null;
+		if (state.openFile) openPicked(pedido);
+		else create(undefined, pedido);
+	}
+
+	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente }
+	function answerPedido(pedido, r) {
+		if (!pedido) return;
+
+		call('promeiroPedir', { para: 'projeto-feito', dados: Object.assign({ pedido: pedido.stamp, producao: pedido.producao }, r) }).catch(function () { });
+	}
+
 	// abre o projeto marcado na lista e encerra o fluxo (o After pergunta se salva o que está aberto). escolhido por um
 	// card: o host devolve o envio ao webhook do projeto (o designer no card, momento aberto), que sai em segundo plano
-	// depois de abrir; a janela fecha depois dos avisos
-	async function openPicked() {
+	// depois de abrir; a janela fecha depois dos avisos. pedido: o da janela PROMeiro · produções, que recebe a resposta
+	async function openPicked(pedido) {
 		if (state.busy || !state.openFile || !state.plan) return;
+
+		var target = avisoTarget();
+		var file = state.openFile;
 
 		state.busy = true;
 		$('criar-go').disabled = true;
@@ -2522,6 +2705,8 @@ projetos com o nome certo).
 			var sending = startEnvio(res);
 
 			status('projeto aberto: ' + state.openFile, 'success');
+			answerPedido(pedido, { arquivo: file, criado: false });
+			await avisar(target);
 			$('criar-go').textContent = 'Aberto';
 			state.openFile = '';
 			setTimeout(async function () {
@@ -2536,6 +2721,7 @@ projetos com o nome certo).
 			$('criar-go').disabled = false;
 			$('criar-go').textContent = 'Abrir projeto';
 			status(err.message, 'error');
+			answerPedido(pedido, { erro: PAD_UTIL.errorText(err.message) });
 		}
 	}
 
@@ -2571,7 +2757,7 @@ projetos com o nome certo).
 			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
 
-			// escolhida na lista: sem pastas dentro, a barra sai e volta o cartão
+			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
 			if (state.outAutoSettle) {
 				state.outAutoSettle = false;
 				if (!o.last && !(walk.info && walk.info.folders.length)) {
@@ -2584,13 +2770,24 @@ projetos com o nome certo).
 	}
 
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, volta
-	// o cartão. Tab (keepOpen): completa com a barra e fica aberto
+	// a linha do output. Tab (keepOpen): completa com a barra e fica aberto
 	function outEnterLevel(name, keepOpen) {
 		var o = outParts();
 
 		$('out-in').value = (o.levels.length ? o.parts.slice(0, -1).join('/') + '/' : '') + name + '/';
 		$('out-in').focus();
 		state.outAutoSettle = !keepOpen;
+		outLookup(true);
+	}
+
+	// "outra pasta…": o navegador de pastas, aberto na pasta do output (ou na mais perto que existe)
+	async function chooseOutput() {
+		var picked = PAD_BRIDGE.pickFolder('Pasta de output do projeto', await nearestFolder(outBase() || (flow.pick && flow.pick.out)));
+
+		if (!picked) return;
+		state.outCustom = picked;
+		state.outSkip = false;
+		$('out-in').value = '';
 		outLookup(true);
 	}
 
@@ -2604,13 +2801,13 @@ projetos com o nome certo).
 		var hint = '';
 
 		$('out-in').disabled = !flow.pick;
-		$('out-in').placeholder = !flow.pick ? 'a pasta de output da atração' : state.outSkip ? 'sem output · clique para escolher' : base ? 'subpasta (opcional) · / para descer' : 'escolha a pasta de output';
+		$('out-in').placeholder = base ? 'subpasta (opcional) · / para descer' : 'escolha a pasta de output';
 
 		ATR.resize(list, function () {
 			list.textContent = '';
 			if (!open) return;
 
-			if (base && !state.outSkip) {
+			if (base) {
 				if (walk) hint = levelRows(list, walk, o.last, outEnterLevel, outEnterLevel);
 				else list.appendChild(ATR.group('procurando as pastas…'));
 
@@ -2622,63 +2819,43 @@ projetos com o nome certo).
 				}));
 				list.appendChild(ATR.sep());
 			}
-			list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'navegador de pastas', false, function () {
-				var picked = PAD_BRIDGE.pickFolder('Pasta de output do projeto', base);
-
-				if (!picked) return;
-				state.outCustom = picked;
-				state.outSkip = false;
-				$('out-in').value = '';
-				outLookup(true);
-			}));
-			list.appendChild(ATR.row(SKIP_SVG, 'sem output', 'pular', state.outSkip, function () {
-				state.outSkip = true;
-				$('out-in').value = '';
-				state.outWalk = null;
-				outEdit(false);
-			}));
+			list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'navegador de pastas', false, chooseOutput));
 		});
 		list.hidden = !open;
 		combo.classList.toggle('is-open', open);
 		if (open && hint) list.appendChild(el('p', 'combo-group', hint));
 
-		// mudando: o campo e a linha do destino; senão, o cartão com o escolhido
+		// mudando: o campo e a linha do destino; senão, a linha com o escolhido
 		var editing = !!state.outEditing && !!flow.pick;
 		var dest = $('out-dest');
 		var segs = walk && (o.last || o.levels.length) ? walk.segs : [];
 
-		$('out-card').hidden = editing;
+		$('out-row').hidden = editing;
 		combo.hidden = !editing;
 		dest.hidden = !editing;
-
-		if (!flow.pick) hintLine(dest, '');
-		else if (state.outSkip) hintLine(dest, 'sem pasta de output (dá para escolher depois, no editor)');
-		else if (!base) hintLine(dest, 'a atração não tem pasta de output: escolha uma (outra pasta…) ou pule');
+		if (!base) hintLine(dest, 'a atração não tem pasta de output: escolha uma (outra pasta…)');
 		else destLine(dest, base, segs);
 
-		renderOutCard(base, segs);
+		renderOutRow(base, segs);
 	}
 
-	// o cartão do output: a pasta escolhida (e as subpastas), o caminho embaixo e o "mudar"; apagado sem output
-	function renderOutCard(base, segs) {
+	// a linha do output: o caminho (o clique abre a lista) e o × ao lado (sem output); apagada sem output
+	function renderOutRow(base, segs) {
 		var card = $('out-card');
 		var muted = !flow.pick || state.outSkip || !base;
-		var title = !flow.pick ? 'a pasta de output da atração' : state.outSkip ? 'sem output' : !base ? 'sem pasta de output' : [base.replace(/[\\\/]+$/, '').split(/[\\\/]/).pop()].concat(segs.map(function (seg) {
-			return seg.name;
-		})).join(' / ');
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma, ou pule' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
 			return '/' + seg.name;
 		}).join('');
 
 		card.classList.toggle('is-muted', muted);
 		card.disabled = !flow.pick;
 		$('out-card-icon').innerHTML = muted && flow.pick ? SKIP_SVG : OUTPUT_SVG;
-		$('out-card-title').textContent = title;
 		$('out-card-path').textContent = '\u200E' + path + '\u200E';
-		card.title = muted ? 'escolher a pasta de output' : path;
+		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
+		$('out-skip').hidden = muted;
 	}
 
-	// abre o campo do output (com a lista) e fecha de volta para o cartão
+	// abre o campo do output (com a lista) e fecha de volta para a linha
 	function outEdit(on) {
 		state.outEditing = on;
 		state.outOpen = on;
@@ -2725,7 +2902,10 @@ projetos com o nome certo).
 		return c && c.card ? { id: String(c.card), claquete: String(c.claq || '') } : null;
 	}
 
-	/* ---------- o webhook do projeto: o registro, a atração nova e o card no n8n (docs/webhook-projeto.md) ---------- */
+	/* ---------- o webhook do projeto: o registro, a atração nova e o card no n8n (docs/webhook-projeto.md) ----------
+	   com a chave do Padeiro ligada, o mesmo envio vai ao PROMeiro (POST /api/padeiro/projeto, js/promeiro.js), no
+	   lugar do n8n, com a mesma resposta (jmbillard/TEXTAO#144); sem ela, ou com o PROMeiro recusando a chave ou fora
+	   do ar, o n8n, como antes */
 
 	var WEBHOOK = window.PAD_WEBHOOK_DO_PROJETO; // o envio e os avisos (regras/webhook-do-projeto.js)
 	var WEBHOOK_TIMEOUT = 8000; // ms: o n8n que não responde nisso vira o aviso amarelo
@@ -2756,9 +2936,28 @@ projetos com o nome certo).
 		});
 	}
 
-	// envia em segundo plano: o Node do painel primeiro; sem ele, o curl do host (o plano B, ADR 0003) → a resposta
-	// (o texto) ou null (sem resposta)
+	// o envio sem para onde ir: sem a chave ligada e sem a URL do n8n (nenhum aviso)
+	var NADA_ENVIADO = {};
+
+	// envia em segundo plano: com a chave ligada, ao PROMeiro (#144); senão (ou se ele não der), ao n8n, pelo Node do
+	// painel primeiro e, sem ele, pelo curl do host (o plano B, ADR 0003) → a resposta (o objeto ou o texto), null
+	// (sem resposta) ou NADA_ENVIADO
 	async function sendEnvio(envio) {
+		var doPromeiro = null;
+
+		if (window.PAD_PROMEIRO) {
+			try {
+				doPromeiro = await PAD_PROMEIRO.project(envio.corpo);
+			} catch (err) {
+				doPromeiro = { falhou: true };
+			}
+
+			if (doPromeiro && doPromeiro.resposta) return doPromeiro.resposta;
+		}
+
+		// sem a URL do n8n: o PROMeiro que não respondeu vira o aviso amarelo; sem a chave ligada, nada foi enviado
+		if (!envio.url) return doPromeiro ? null : NADA_ENVIADO;
+
 		try {
 			if (ATR.nodeFs && ATR.nodeFs()) return await postJson(envio.url, envio.corpo);
 
@@ -2773,7 +2972,11 @@ projetos com o nome certo).
 	// o envio e a resposta virando os avisos → { avisos, copiaVelha }. a atração entrou no banco: a cópia do índice fica
 	// velha (a próxima busca baixa o índice de novo e já a acha). nunca rejeita
 	async function webhookDoProjeto(envio) {
-		var lido = WEBHOOK.avisos(await sendEnvio(envio), envio);
+		var resposta = await sendEnvio(envio);
+
+		if (resposta === NADA_ENVIADO) return { avisos: [], copiaVelha: false };
+
+		var lido = WEBHOOK.avisos(resposta, envio);
 		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
 
 		if (lido.copiaVelha && fs) {
@@ -2821,7 +3024,7 @@ projetos com o nome certo).
 		});
 	}
 
-	async function create(args) {
+	async function create(args, pedido) {
 		if (state.busy) return;
 		if (!flow.pick) {
 			status('#PAD_090 - escolha a atração do projeto.', 'error');
@@ -2839,6 +3042,7 @@ projetos com o nome certo).
 				setTimeout(resolve, 300);
 			});
 
+			var target = avisoTarget();
 			var cargs = args || createArgs();
 
 			await PAD_BRIDGE.prepararMontagem([cargs.path, cargs.output]);
@@ -2853,7 +3057,9 @@ projetos com o nome certo).
 			// onde não dá para fechar (o navegador de teste), a janela vira o editor do projeto criado
 			done = true;
 			status('projeto criado: ' + res.file.split(/[\\\/]/).pop(), 'success');
+			answerPedido(pedido, { arquivo: res.file.split(/[\\\/]/).pop(), criado: true });
 			$('criar-go').textContent = 'Criado';
+			await avisar(target);
 			setTimeout(async function () {
 				await waitAvisos(sending);
 				PAD_BRIDGE.closePanel();
@@ -2863,6 +3069,7 @@ projetos com o nome certo).
 			}, 1300);
 		} catch (err) {
 			status(err.message, 'error');
+			answerPedido(pedido, { erro: PAD_UTIL.errorText(err.message) });
 		} finally {
 			if (!done) {
 				state.busy = false;
@@ -3294,7 +3501,7 @@ projetos com o nome certo).
 				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
 					return m.path === state.edAttr.path;
 				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
-				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last, false) : null;
+				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last) : null;
 				if (seq !== state.edSeq) return;
 				if (state.edAutoSettle) {
 					state.edAutoSettle = false;
@@ -3572,6 +3779,7 @@ projetos com o nome certo).
 	}
 
 	function startWizard(typed) {
+		state.avisoPedido = null;
 		flow.matches = [];
 		flow.pick = null;
 		flow.attr = null;
@@ -3584,6 +3792,7 @@ projetos com o nome certo).
 		state.pickKey = null;
 		state.plan = null;
 		state.outBaseFrom = null;
+		state.pathCustom = null;
 		state.outCustom = '';
 		state.outSkip = false;
 		state.outWalk = null;
@@ -3719,6 +3928,11 @@ projetos com o nome certo).
 	}
 
 	function init() {
+		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
+		if (window.PAD_PROMEIRO) setTimeout(function () {
+			PAD_PROMEIRO.flush();
+		}, 2000);
+
 		// setas e Tab nas listas (antes dos Enter dos campos)
 		var claqComplete = function () {
 			var p = claqParts();
@@ -3851,13 +4065,10 @@ projetos com o nome certo).
 			outLookup(true);
 		});
 		$('out-in').addEventListener('focus', function () {
-			if (state.outSkip) {
-				state.outSkip = false;
-				$('out-dest').textContent = '';
-			}
+			state.outSkip = false;
 			outLookup(true);
 		});
-		// saindo do campo (ou Enter, ou Esc): fica o digitado e volta o cartão
+		// saindo do campo (ou Enter, ou Esc): fica o digitado e volta a linha do output
 		$('out-in').addEventListener('blur', function () {
 			setTimeout(function () {
 				if ($('out-combo').contains(document.activeElement) || !state.outEditing) return;
@@ -3876,17 +4087,24 @@ projetos com o nome certo).
 		});
 		$('out-card').addEventListener('click', function () {
 			outEdit(true);
-			// a lista do output abre no fim da tela: sobe para as últimas opções (outra pasta…, sem output) aparecerem
+			// a lista do output abre no fim da tela: sobe para a última opção (outra pasta…) aparecer
 			setTimeout(function () {
 				if (!$('out-list').hidden) clearFooter($('out-list'));
 			}, 380);
+		});
+		$('out-skip').addEventListener('click', function () {
+			state.outSkip = true;
+			$('out-in').value = '';
+			state.outWalk = null;
+			renderOut();
 		});
 
 		$('criar-go').addEventListener('click', function () {
 			if (state.openFile) openPicked();
 			else create();
 		});
-		$('claq-path').addEventListener('click', function () {
+		$('claq-path').addEventListener('click', choosePath);
+		$('claq-path-open').addEventListener('click', function () {
 			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
 				status(err.message, 'error');
 			});
@@ -3965,6 +4183,15 @@ projetos com o nome certo).
 		}, 1500);
 		window.addEventListener('focus', function () {
 			refresh();
+		});
+
+		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
+		setTimeout(function () {
+			watchPedido(true);
+		}, 300);
+		setInterval(watchPedido, 1000);
+		window.addEventListener('focus', function () {
+			watchPedido();
 		});
 	}
 

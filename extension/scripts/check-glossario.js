@@ -29,7 +29,7 @@ código citado entre crases). No meio do texto, um nome de código (colado por _
 { … } de uma linha) conta como código. Isso só importa para os termos de SO_NO_TEXTO, abaixo: os outros são
 procurados nos dois.
 
-Além disso, as exceções declaradas abaixo (SENTIDO_GERAL, SO_NO_TEXTO, EXPRESSOES_PERMITIDAS e COMPATIBILIDADE),
+Além disso, as exceções declaradas abaixo (SENTIDO_GERAL, SO_NO_TEXTO, EXPRESSOES_PERMITIDAS, COMPATIBILIDADE e DE_FORA),
 poucas e comentadas uma a uma. O próprio GLOSSARY.md não é lido (é ele que cita os termos), nem esta checagem.
 
 uso: node extension/scripts/check-glossario.js           (sai com 1 se achar algum termo evitado)
@@ -108,6 +108,14 @@ const EXPRESSOES_PERMITIDAS = {
 // com o nome antigo (barra-collect é o barra-coletar, client/js/util.js), que as produções e os tipos já salvos usam.
 const COMPATIBILIDADE = ['antigos', 'camposAntigos', 'arquivosAntigos', 'OLD_IDS', 'TOKENS_ANTIGOS', 'ICONES_ANTIGOS'];
 const COMENTARIO_DE_COMPATIBILIDADE = /(\/\/|\/\*|#).*(nome antigo|nomes antigos|compatibilidade|ids antigos|chave antiga|chaves antigas)/i;
+
+// Os nomes que são de outro sistema, num arquivo só: o termo evitado vale naquele arquivo. { arquivo: { termo: o porquê } }
+const DE_FORA = {
+	// a coluna 'categoria' da tabela de atrações do PROMeiro (o Teable de teste do e2e): o servidor do PROMeiro a lê
+	// pelo nome (o tipo da atração, no vocabulário dele), e o nome não é do Padeiro
+	'extension/scripts/e2e-janela.js': { categoria: 'a coluna categoria das atrações do PROMeiro de teste' },
+	'extension/scripts/e2e-promeiro.js': { categoria: 'a coluna categoria das atrações do PROMeiro de teste (o índice do buscar, jmbillard/TEXTAO#143)' }
+};
 
 // fora da busca: as bibliotecas de terceiros, os ícones e imagens, e esta checagem (que cita os termos)
 const FORA = /(^|\/)(node_modules|client\/lib)(\/|$)|check-glossario\.js$|\.(svg|png|jpe?g|gif|ico|ttf|otf|woff2?|aep|aet|mp4|mov|zip|debug)$/i;
@@ -517,6 +525,7 @@ function procurar(termos) {
 
 					if (t.soNoTexto && (!p.texto || nome(p, pos, fim))) continue;
 					if (permitida(t, pos, fim) || compatibilidade(n)) continue;
+					if (DE_FORA[rel] && DE_FORA[rel][t.termo]) continue;
 					achados.push({ termo: t, arquivo: rel, linha: n + 1, texto: linhas[n].trim() });
 				}
 			});

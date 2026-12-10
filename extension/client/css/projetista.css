@@ -685,26 +685,6 @@ body.project-page {
   gap: 3px;
 }
 
-.out-card-title {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-}
-
-.out-card-title b {
-  overflow: hidden;
-  min-width: 0;
-  font-size: 0.86rem;
-  font-weight: 800;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.out-card.is-muted .out-card-title b {
-  color: var(--text-tertiary);
-}
-
 /* o caminho corta pelo começo (o fim é o que muda) */
 .out-card-text small {
   overflow: hidden;
@@ -714,24 +694,6 @@ body.project-page {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.out-card-edit {
-  flex: 0 0 auto;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--text-secondary);
-  font-size: 0.68rem;
-  font-weight: 800;
-}
-
-.out-card:hover:not(:disabled) .out-card-edit {
-  color: var(--text-primary);
-}
-
-.out-card:disabled .out-card-edit {
-  visibility: hidden;
 }
 
 /* as seções do projeto novo (o que é, output) separadas: um respiro a mais antes de cada título */
@@ -1040,11 +1002,24 @@ body.project-page {
 }
 
 /* =========================================================
-   a pasta do projeto, em cima (logo abaixo do título): o caminho numa linha, que abre a pasta no clique
+   a pasta do projeto, em cima (logo abaixo do título): o caminho numa linha, que troca a pasta no clique, e a seta
+   que abre a pasta. o botão pequeno ao lado do caminho vale também para o × do output
    ========================================================= */
+.wz-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.wz-path-row[hidden] {
+  display: none;
+}
+
 .wz-path {
   display: flex;
   min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 8px;
   margin: -4px -6px;
@@ -1089,21 +1064,39 @@ body.project-page {
   color: var(--text-primary);
 }
 
-.wz-path .wz-path-open {
+.wz-path-button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.wz-path-button[hidden] {
+  display: none;
+}
+
+.wz-path-button svg {
   width: 13px;
   height: 13px;
+  fill: none;
   stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-width: 2;
-  opacity: 0.6;
 }
 
-.wz-path:not(:disabled):hover {
+.wz-path:hover,
+.wz-path-button:hover {
   background: rgb(var(--accent-rgb) / 10%);
   color: var(--text-primary);
-}
-
-.wz-path:disabled {
-  cursor: default;
 }
 
 /* =========================================================
@@ -1418,18 +1411,38 @@ body.project-page {
   text-decoration: underline;
 }
 
-/* o output numa linha: "output …/caminho · mudar" (sem o cartão grande) */
+/* o output numa linha: "output …/caminho" e o × (sem o cartão grande) */
 #claq-out > .wz-title {
   display: none;
 }
 
-#claq-out .out-card {
-  gap: 8px;
-  padding: 10px 0 0;
-  border: 0;
+#claq-out .out-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
-  border-radius: 0;
+}
+
+/* o campo do output aberto (o clique no caminho) fica no lugar da linha */
+#claq-out .out-row[hidden] {
+  display: none;
+}
+
+/* o caminho do output com o mesmo hover do caminho do projeto (.wz-path) */
+#claq-out .out-card {
+  flex: 1;
+  gap: 8px;
+  margin: -4px 0 -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
+}
+
+#claq-out .out-card:hover:not(:disabled) {
+  background: rgb(var(--accent-rgb) / 10%);
 }
 
 #claq-out .out-card-icon svg {
@@ -1451,10 +1464,6 @@ body.project-page {
   font-weight: 700;
 }
 
-#claq-out .out-card-title {
-  display: none;
-}
-
 #claq-out .out-card-text small {
   color: var(--text-primary);
   font-size: 0.68rem;
@@ -1463,10 +1472,6 @@ body.project-page {
 
 #claq-out .out-card.is-muted .out-card-text small {
   color: var(--text-tertiary);
-}
-
-#claq-out .out-card-edit {
-  padding: 3px 9px;
 }
 
 #claq-out.wz-out {
