@@ -300,6 +300,10 @@ body.project-page {
 .ed-path .cfg-input {
   padding-right: 44px;
   cursor: default;
+  /* o caminho corta pelo começo, com … (a mesma regra do .wz-path e do .out-card-text) */
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 
 .ed-path .cfg-input::placeholder {

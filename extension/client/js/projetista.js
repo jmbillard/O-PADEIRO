@@ -3673,13 +3673,15 @@ projetos com o nome certo).
 		edFile();
 	}
 
-	// o caminho no campo, mostrando o fim (a parte que muda)
+	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
 	function pathValue(input, value) {
-		input.value = value;
+		input.value = value ? '\u200E' + value : ''; // sem caminho, o placeholder aparece
 		input.title = value;
-		requestAnimationFrame(function () {
-			input.scrollLeft = input.scrollWidth;
-		});
+	}
+
+	// o que está no campo, sem a marca (o fallback do salvamento lê o campo)
+	function pathOfInput(input) {
+		return input.value.replace(/\u200E/g, '');
 	}
 
 	// as pastas escolhidas só valem ao salvar
@@ -3728,9 +3730,9 @@ projetos com o nome certo).
 			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz o último nível + o que é.
 			// tipo e card: só para o envio ao webhook do projeto (o card escolhido na lista: o designer no card); o host
 			// não grava o card no projeto (ADR 0001)
-			await PAD_BRIDGE.prepararMontagem([state.edRoot || $('ed-root').value, state.edOutput]);
+			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || $('ed-root').value, output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
