@@ -1086,6 +1086,12 @@ body.project-page {
   color: var(--text-primary);
 }
 
+/* a pasta de projetos no fim do caminho (01 PROJETOS), mais clara que a raiz */
+.dest-tail {
+  font-style: normal;
+  opacity: 0.55;
+}
+
 /* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */
 .wz-path .wz-path-sign,
 .out-card .wz-path-sign {

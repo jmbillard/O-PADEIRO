@@ -393,7 +393,8 @@ projetos com o nome certo).
 			span.appendChild(document.createTextNode('/'));
 			span.appendChild(el('b', null, s.name));
 		});
-		if (tail) span.appendChild(document.createTextNode('/' + tail));
+		// a pasta de projetos do fim, mais clara: a pasta do projeto é a raiz, a que tem a estrutura dentro
+		if (tail) span.appendChild(el('i', 'dest-tail', '/' + tail));
 		node.appendChild(span);
 		node.title = String(base).replace(/\\/g, '/') + segs.map(function (s) {
 			return '/' + s.name;
@@ -2122,6 +2123,7 @@ projetos com o nome certo).
 		var openBtn = $('claq-path-open');
 
 		$('claq-path-row').hidden = true;
+		$('claq-title').textContent = 'ATRAÇÃO';
 		node.hidden = false;
 		if (!flow.claquete) return hintLine(node, '');
 		if (!pick) return hintLine(node, '');
@@ -2143,6 +2145,7 @@ projetos com o nome certo).
 		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		top.insertAdjacentHTML('beforeend', SIGN_SVG);
 		$('claq-path-row').hidden = false;
+		$('claq-title').textContent = 'PASTA DO PROJETO';
 		node.hidden = true;
 
 		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
