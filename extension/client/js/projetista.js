@@ -2890,7 +2890,7 @@ projetos com o nome certo).
 	function renderOutRow(base, segs) {
 		var card = $('out-card');
 		var muted = !flow.pick || state.outSkip || !base;
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
 			return '/' + seg.name;
 		}).join('');
 
