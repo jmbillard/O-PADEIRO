@@ -108,6 +108,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		treeStatus: 'loading', // loading | ok | missing | empty | error
 		templatesPath: '',
 		query: '',
+		pedidoAtracao: '', // a atração do Preencher templates da janela PROMeiro: filtra a lista até alguém digitar na busca
 		folderOverride: {}, // chave da pasta → aberta / fechada (escolha do designer)
 		selected: null, // nó do template selecionado
 		info: null, // retorno de templateInfo
@@ -724,7 +725,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 				var entry = listing.entries[i];
 
 				if (entry.type === 'item') {
-					node.children.push({ type: 'item', text: entry.name, uri: entry.uri, fsName: entry.fsName, created: entry.created || 0 });
+					node.children.push({ type: 'item', text: entry.name, uri: entry.uri, fsName: entry.fsName, created: entry.created || 0, atracao: entry.atracao || '' });
 					continue;
 				}
 
@@ -753,6 +754,43 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		return node.children.reduce(function (sum, child) {
 			return sum + countTemplates(child);
 		}, 0);
+	}
+
+	// Cópia de 'node' só com os templates da atração (a do _config.json de cada um)
+	function filterByAtracao(node, atracao) {
+		var children = [];
+
+		node.children.forEach(function (child) {
+			if (child.type !== 'node') {
+				if (child.atracao && searchText(child.atracao) === atracao) children.push(child);
+				return;
+			}
+
+			var filtered = filterByAtracao(child, atracao);
+
+			if (filtered.children.length > 0) children.push(filtered);
+		});
+
+		return { type: 'node', text: node.text, children: children };
+	}
+
+	// a linha do pedido da janela PROMeiro, em cima da lista: a atração e o que a lista mostra
+	function pedidoLine(text, showsAll) {
+		var line = el('p', 'picker-pedido', text);
+
+		if (!showsAll) {
+			var btn = el('button', 'picker-pedido-all', 'mostrar todos');
+
+			btn.type = 'button';
+			btn.addEventListener('click', function () {
+				state.pedidoAtracao = '';
+				renderTree();
+			});
+			line.appendChild(document.createTextNode(' · '));
+			line.appendChild(btn);
+		}
+
+		return line;
 	}
 
 	// Cópia de 'node' só com o que casa com a busca. Pasta que casa entra inteira.
@@ -1000,6 +1038,17 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		var query = searchText(state.query);
 		var data = query ? filterTree(state.tree, query) : state.tree;
+
+		// pelo Preencher templates da janela PROMeiro: os templates da atração; sem nenhum, a lista inteira (#65)
+		if (!query && state.pedidoAtracao) {
+			var daAtracao = filterByAtracao(state.tree, searchText(state.pedidoAtracao));
+
+			if (countTemplates(daAtracao)) {
+				data = daAtracao;
+				list.appendChild(pedidoLine('templates de ' + state.pedidoAtracao, false));
+			} else list.appendChild(pedidoLine('nenhum template de ' + state.pedidoAtracao + ': a lista mostra todos', true));
+		}
+
 		var found = countTemplates(data);
 
 		if (found === 0) {
@@ -2380,6 +2429,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		search.addEventListener('input', function () {
 			state.query = search.value;
+			if (search.value) state.pedidoAtracao = '';
 			$('search-clear').hidden = search.value === '';
 			renderTree();
 		});
@@ -2584,7 +2634,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	   ========================================================= */
 
 	// Preencher templates, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-templates.json)
-	// os templates da atração: a busca da lista fica com o nome dela (com um preenchimento em curso, nada muda)
+	// os templates da atração: a lista mostra os que têm a atração no config (com um preenchimento em curso, nada muda)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
 	var pedidoVisto = 0;
 
@@ -2608,7 +2658,9 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		if (!query || runIsOpen()) return;
 
-		search.value = query;
+		// a atração não vai para a busca, que só olha o nome dos templates e das pastas (#65)
+		state.pedidoAtracao = query;
+		search.value = '';
 		search.dispatchEvent(new Event('input'));
 	}
 

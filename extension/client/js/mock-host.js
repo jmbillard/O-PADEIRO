@@ -215,7 +215,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 	}
 
-	// a data de criação: dois templates novos (dos últimos 15 dias), o resto antigo
+	// a data de criação: dois templates novos (dos últimos 15 dias), o resto antigo; os dois com a atração Tela Quente
+	// no config (o Preencher templates da janela PROMeiro filtra por ela)
 	var DAY = 86400000;
 	var NEW = { 'TARJA JOGO': 2, 'CARTAO ENTREVISTADO': 6 };
 	var tpl = function (name, folder, extra) {
@@ -226,9 +227,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		type: 'node',
 		text: 'TEMPLATES PADEIRO',
 		children: [
-			{ type: 'node', text: 'TARJAS', children: [tpl('TARJA SIMPLES', 'TARJAS'), tpl('TARJA DUPLA', 'TARJAS'), tpl('TARJA JOGO', 'TARJAS')] },
+			{ type: 'node', text: 'TARJAS', children: [tpl('TARJA SIMPLES', 'TARJAS'), tpl('TARJA DUPLA', 'TARJAS'), tpl('TARJA JOGO', 'TARJAS', { atracao: 'Tela Quente' })] },
 			{ type: 'node', text: 'RODAPES / ESPORTES', children: [tpl('RODAPE PLACAR', 'RODAPES'), tpl('RODAPE ESCALACAO', 'RODAPES')] },
-			{ type: 'node', text: 'CARTOES', children: [tpl('CARTAO DE VISITA', 'CARTOES'), tpl('CARTAO ENTREVISTADO', 'CARTOES')] },
+			{ type: 'node', text: 'CARTOES', children: [tpl('CARTAO DE VISITA', 'CARTOES'), tpl('CARTAO ENTREVISTADO', 'CARTOES', { atracao: 'Tela Quente' })] },
 			tpl('LETTERING SOLTO', 'TEMPLATES PADEIRO'),
 			tpl('ASSINATURA JORNAL', 'TEMPLATES PADEIRO')
 		]
@@ -1344,7 +1345,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				path: a.path || a.uri,
 				name: node.text,
 				entries: node.children.map(function (child) {
-					return child.type === 'node' ? { type: 'folder', name: child.text, uri: child.__id } : { type: 'item', name: child.text, uri: child.uri, fsName: child.fsName, created: child.created };
+					return child.type === 'node' ? { type: 'folder', name: child.text, uri: child.__id } : { type: 'item', name: child.text, uri: child.uri, fsName: child.fsName, created: child.created, atracao: child.atracao || '' };
 				})
 			};
 		},

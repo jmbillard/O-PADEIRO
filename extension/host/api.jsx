@@ -848,6 +848,22 @@ PADX.openFolder = function (a) {
 
 */
 
+// A atração gravada no '_config.json' do template ('' sem config ou sem atração): o Preencher templates da janela
+// PROMeiro filtra a lista por ela (#65)
+function padTemplateAtracao(projectFile) {
+	var config = padTemplateFiles(projectFile).config;
+
+	if (!config.exists) return '';
+
+	try {
+		var cfg = JSON.parse(readFileContent(config));
+
+		return (cfg.atracao && String(cfg.atracao.name || '')) || '';
+	} catch (err) {
+		return '';
+	}
+}
+
 // Lista UMA pasta (sem descer nas subpastas), na ordem do sistema: { exists, path, name, entries }.
 // O painel percorre a árvore pasta a pasta, em chamadas curtas, para o After Effects não ficar
 // ocupado por muito tempo de uma vez (o painel continua animando e mostra o andamento).
@@ -876,7 +892,7 @@ PADX.listDir = function (a) {
 				created = (items[i].created || items[i].modified).getTime();
 			} catch (err) { }
 
-			entries.push({ type: 'item', name: name, uri: items[i].absoluteURI, fsName: items[i].fsName, created: created });
+			entries.push({ type: 'item', name: name, uri: items[i].absoluteURI, fsName: items[i].fsName, created: created, atracao: padTemplateAtracao(items[i]) });
 		}
 	}
 
