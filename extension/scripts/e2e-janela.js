@@ -18,9 +18,9 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
   - os botões (#149), contra as rotas do PROMeiro de teste e o Trello de mentira: a chave pendente não age; Abrir
     projeto pega a Produção (o aviso) e O PROJETISTA (aberta aqui pelo teste, como o Padeiro abre no After) cria
     o projeto ou abre o .aep do card, e a caixinha diz qual; O PROJETISTA reaberto logo depois não repete o pedido
-    atendido (#61); Preencher templates pega e A FORMA abre na busca da
-    atração; marcar e desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar,
-    mesmo com artes por marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
+    atendido (#61); Preencher templates pega e A FORMA abre nos templates da atração (sem nenhum, inteira); marcar e
+    desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar, mesmo com artes por
+    marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
     Desfazer (entregar e pegar); a caixinha com o × na ponta direita; e o que chegou ao Trello de mentira;
   - sem rede (#150): cada ação (pegar, marcar a arte, o fogo, entregar, voltar e desfazer) entra na fila com o
     identificador e a hora, a janela atualiza na hora, a caixinha diz "Sem rede: vai quando a rede voltar." e o topo
@@ -690,7 +690,11 @@ async function capturar(page, nome) {
 		forma.errors = [];
 		forma.on('pageerror', (err) => forma.errors.push(err.message));
 		await forma.goto(CLIENT + 'index.html');
-		await forma.waitForFunction(() => document.getElementById('search').value === 'Show da Noite', null, { timeout: 10000 });
+		// a lista abre pela atração do config (#65): nenhum template do mock tem Show da Noite, e ela abre inteira
+		await forma.waitForSelector('.picker-pedido', { timeout: 10000 });
+		assert.equal(await texto(forma.locator('.picker-pedido')), 'nenhum template de Show da Noite: a lista mostra todos');
+		assert.equal(await forma.inputValue('#search'), '', 'a atração não vai para a busca');
+		assert.equal(await texto(forma.locator('#picker-total')), '9 TEMPLATES');
 		assert.deepEqual(forma.errors, []);
 		await forma.close();
 		await page.bringToFront();
@@ -699,7 +703,7 @@ async function capturar(page, nome) {
 		assert.equal(await caixinha(page), 'Desfeito. ×');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTRADA', 'o Desfazer do pegar: de volta à Entrada');
 		assert.deepEqual(promeiro.escritas().slice(4), ['POST /cards/' + card(1) + '/idMembers membroDora', 'DELETE /cards/' + card(1) + '/idMembers/membroDora']);
-		passo('Preencher templates: pega a Produção e A FORMA abre com a busca "Show da Noite"; o Desfazer do pegar volta tudo');
+		passo('Preencher templates: pega a Produção e A FORMA abre com a lista inteira (nenhum template de Show da Noite); o Desfazer do pegar volta tudo');
 
 		// 16. Abrir projeto de quem já está na Produção: sem pegar de novo, O PROJETISTA abre o .aep do card
 		await aba(page, 'Minhas');
