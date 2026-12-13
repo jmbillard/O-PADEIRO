@@ -15,9 +15,10 @@ Uma versão compacta da tela de produções do PROMeiro, com o visual dele (css/
   - estreita (até 640 px), a lista ou a Produção; larga, as duas lado a lado;
   - só a chave ligada lê: com a pendente, a janela não mostra a lista, só o aviso de que falta o administrador ligar.
 
-Os botões (jmbillard/TEXTAO#149), no pé da Produção, na ordem do trabalho: a seta ← (voltar para a Entrada, só de quem
-está nela ou da Entregue; o nome só na dica), Abrir ou criar projeto, Preencher templates e Entreguei (só de quem está
-nela). O projeto fica em destaque até ser aberto ou criado; depois, o Entreguei:
+Os botões (jmbillard/TEXTAO#149), no pé da Produção, na ordem do trabalho: "Sair" (de quem está nela, em Produzindo) ou
+"Devolver à Entrada" (na Entregue), escritos porque mudam a Produção (a seta só navega), Abrir ou criar projeto,
+Preencher templates e Entreguei (só de quem está nela). O projeto fica em destaque até ser aberto ou criado; depois, o
+Entreguei:
   - o botão do projeto se chama "Abrir ou criar projeto" enquanto a janela não sabe se o .aep existe; depois da
     primeira resposta d'O PROJETISTA (enquanto a janela está aberta), "Abrir projeto";
   - quem não está na Produção vê os nomes que dizem que pegam: "Pegar e abrir ou criar" e "Pegar e preencher";
@@ -97,8 +98,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	var ic = {
 		voltar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
 		baixo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
-		check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-		entrada: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>'
+		check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 	};
 
 	var call = PAD_BRIDGE.call;
@@ -306,10 +306,9 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		return '<li class="' + (a.feita ? 'feita' : '') + '"><div class="arte-linha"><span class="b" title="' + esc(tip) + '"' + b + '><span class="num">' + (k + 1) + '</span>' + ic.check + '</span><span class="txt"><b>' + nome + '</b></span></div>' + cx + '</li>';
 	}
 
-	// o pé: a seta ← (voltar para a Entrada), o projeto, Preencher templates e Entreguei
+	// o pé: Sair ou Devolver à Entrada, o projeto, Preencher templates e Entreguei
 	function pe(p) {
 		var dis = S.ocupado ? ' disabled' : '';
-		var volta = '<button type="button" class="pr-volta" data-acao="devolver" title="voltar para a Entrada" aria-label="voltar para a Entrada"' + dis + '>' + ic.entrada + '</button>';
 		var bts = [];
 		var feito = S.projetos[p.id];
 		var pega = !p.comVoce && p.etapa !== 'entregue'; // na Entrada (ou na Produção de outro), os dois pegam
@@ -318,8 +317,9 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		if (feito) rotulo = 'Abrir projeto';
 		else if (pega) rotulo = 'Pegar e abrir ou criar';
 
-		if (p.comVoce && p.etapa === 'produzindo') bts.push(volta);
-		else if (p.etapa === 'entregue') bts.push(volta);
+		// a seta fica só para navegar: o que tira a pessoa da Produção ou a devolve tem o nome escrito
+		if (p.comVoce && p.etapa === 'produzindo') bts.push('<button type="button" class="pr-volta" data-acao="devolver" title="sair da Produção: sem ninguém nela, ela volta para a Entrada"' + dis + '>Sair</button>');
+		else if (p.etapa === 'entregue') bts.push('<button type="button" class="pr-volta" data-acao="devolver"' + dis + '>Devolver à Entrada</button>');
 
 		// a ordem do trabalho: o projeto, os templates e a entrega; o próximo passo fica em destaque
 		bts.push('<button type="button" class="botao' + (feito ? '' : ' primario') + '" data-acao="projeto"' + dis + '>' + rotulo + '</button>');
