@@ -15,10 +15,12 @@ Uma versão compacta da tela de produções do PROMeiro, com o visual dele (css/
   - estreita (até 640 px), a lista ou a Produção; larga, as duas lado a lado;
   - só a chave ligada lê: com a pendente, a janela não mostra a lista, só o aviso de que falta o administrador ligar.
 
-Os botões (jmbillard/TEXTAO#149), no pé da Produção: a seta ← (voltar para a Entrada, só de quem está nela ou da
-Entregue; o nome só na dica), Preencher templates, Abrir ou criar projeto e Entreguei (só de quem está nela):
+Os botões (jmbillard/TEXTAO#149), no pé da Produção, na ordem do trabalho: a seta ← (voltar para a Entrada, só de quem
+está nela ou da Entregue; o nome só na dica), Abrir ou criar projeto, Preencher templates e Entreguei (só de quem está
+nela). O projeto fica em destaque até ser aberto ou criado; depois, o Entreguei:
   - o botão do projeto se chama "Abrir ou criar projeto" enquanto a janela não sabe se o .aep existe; depois da
     primeira resposta d'O PROJETISTA (enquanto a janela está aberta), "Abrir projeto";
+  - quem não está na Produção vê os nomes que dizem que pegam: "Pegar e abrir ou criar" e "Pegar e preencher";
   - Abrir projeto e Preencher templates pegam a Produção (o aviso do Padeiro, js/promeiro.js take) e pedem a O
     PROJETISTA (abrir ou criar o projeto, como pelo card do NO TRELLO: js/projetista.js) ou à A FORMA (os templates da
     atração: js/app.js) pelo host (promeiroPedir). A caixinha diz "Você pegou a Produção" e, quando O PROJETISTA
@@ -304,18 +306,25 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		return '<li class="' + (a.feita ? 'feita' : '') + '"><div class="arte-linha"><span class="b" title="' + esc(tip) + '"' + b + '><span class="num">' + (k + 1) + '</span>' + ic.check + '</span><span class="txt"><b>' + nome + '</b></span></div>' + cx + '</li>';
 	}
 
-	// o pé: a seta ← (voltar para a Entrada), Preencher templates, Abrir projeto e Entreguei
+	// o pé: a seta ← (voltar para a Entrada), o projeto, Preencher templates e Entreguei
 	function pe(p) {
 		var dis = S.ocupado ? ' disabled' : '';
 		var volta = '<button type="button" class="pr-volta" data-acao="devolver" title="voltar para a Entrada" aria-label="voltar para a Entrada"' + dis + '>' + ic.entrada + '</button>';
 		var bts = [];
+		var feito = S.projetos[p.id];
+		var pega = !p.comVoce && p.etapa !== 'entregue'; // na Entrada (ou na Produção de outro), os dois pegam
+		var rotulo = 'Abrir ou criar projeto';
+
+		if (feito) rotulo = 'Abrir projeto';
+		else if (pega) rotulo = 'Pegar e abrir ou criar';
 
 		if (p.comVoce && p.etapa === 'produzindo') bts.push(volta);
 		else if (p.etapa === 'entregue') bts.push(volta);
 
-		bts.push('<button type="button" class="botao" data-acao="templates"' + dis + '>Preencher templates</button>');
-		bts.push('<button type="button" class="botao" data-acao="projeto"' + dis + '>' + (S.projetos[p.id] ? 'Abrir projeto' : 'Abrir ou criar projeto') + '</button>');
-		if (p.comVoce && p.etapa === 'produzindo') bts.push('<button type="button" class="botao primario" data-acao="entreguei"' + dis + '>Entreguei</button>');
+		// a ordem do trabalho: o projeto, os templates e a entrega; o próximo passo fica em destaque
+		bts.push('<button type="button" class="botao' + (feito ? '' : ' primario') + '" data-acao="projeto"' + dis + '>' + rotulo + '</button>');
+		bts.push('<button type="button" class="botao" data-acao="templates"' + dis + '>' + (pega ? 'Pegar e preencher' : 'Preencher templates') + '</button>');
+		if (p.comVoce && p.etapa === 'produzindo') bts.push('<button type="button" class="botao' + (feito ? ' primario' : '') + '" data-acao="entreguei"' + dis + '>Entreguei</button>');
 
 		return '<footer class="pr-pe">' + bts.join('') + '</footer>';
 	}
