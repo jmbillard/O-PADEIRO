@@ -1845,6 +1845,11 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		})[0];
 	}
 
+	// o nome de cada output do template na fila: "output" ou, com mais de um, "output 1", "output 2"
+	function outputLabel(i, count) {
+		return count > 1 ? 'output ' + (i + 1) : 'output';
+	}
+
 	function setItem(i, status, info) {
 		var item = runItem(i);
 		var li = item.node;
@@ -1865,13 +1870,13 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		if (info && info.meta != null) li.querySelector('.file-metadata').textContent = info.meta;
 		if (info && info.message != null) li.querySelector('.file-message').textContent = info.message;
 
-		// pastas de saída: uma por linha, com o ícone de pasta
+		// os outputs: um por linha, com o ícone de pasta e o nome antes (#72)
 		if (info && info.paths) {
 			var message = li.querySelector('.file-message');
 
 			message.textContent = '';
-			info.paths.forEach(function (path) {
-				message.appendChild(PAD_UTIL.pathLine(path));
+			info.paths.forEach(function (path, i, all) {
+				message.appendChild(PAD_UTIL.pathLine(path, null, outputLabel(i, all.length)));
 			});
 		}
 
@@ -2025,8 +2030,8 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var outputs = $('render-outputs');
 
 		outputs.textContent = '';
-		state.run.outputPath.forEach(function (path) {
-			outputs.appendChild(PAD_UTIL.pathLine(path, 'li'));
+		state.run.outputPath.forEach(function (path, i, all) {
+			outputs.appendChild(PAD_UTIL.pathLine(path, 'li', outputLabel(i, all.length)));
 		});
 
 		setProgress(state.run.total, state.run.total, 'Preenchimento concluído');

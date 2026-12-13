@@ -3230,6 +3230,14 @@ body.motion-ready .eyebrow {
   opacity: 0.8;
 }
 
+/* o nome do glossário antes do caminho ("output 1", "output 2") */
+.path-label {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-style: normal;
+  font-weight: 650;
+}
+
 .path-text {
   min-width: 0;
   overflow: hidden;

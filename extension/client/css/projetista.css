@@ -1003,6 +1003,14 @@ body.project-page {
   color: var(--text-primary);
 }
 
+/* o nome antes do caminho ("pasta do projeto", "output"), como na linha do output do projeto novo */
+.pd-path-label {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-style: normal;
+  font-weight: 650;
+}
+
 .pd-empty {
   margin: auto;
   padding: 0 24px;

@@ -3276,7 +3276,7 @@ projetos com o nome certo).
 
 	// um caminho, com o fim em destaque, e a seta à direita, que abre a pasta (o clique no caminho troca nas outras
 	// telas; aqui, só de leitura, não faz nada)
-	function pdPath(icon, path, open) {
+	function pdPath(icon, path, open, label) {
 		var row = el('div', 'pd-path-row');
 		var line = el('div', 'pd-path');
 		var go = el('button', 'wz-path-button');
@@ -3284,8 +3284,9 @@ projetos com o nome certo).
 		var cut = shown.replace(/\/+$/, '').lastIndexOf('/') + 1;
 		var span = el('span');
 
-		line.title = shown;
+		line.title = label + ': ' + shown;
 		line.innerHTML = icon;
+		line.appendChild(el('em', 'pd-path-label', label));
 		span.appendChild(document.createTextNode('\u200E' + shown.slice(0, cut)));
 		span.appendChild(el('b', null, shown.slice(cut)));
 		line.appendChild(span);
@@ -3395,10 +3396,10 @@ projetos com o nome certo).
 			} catch (err) {
 				status(err.message, 'error');
 			}
-		}));
+		}, 'pasta do projeto'));
 		if (cur.output) body.appendChild(pdPath(PD_OUT, cur.output, function () {
 			openOutput(cur.output);
-		}));
+		}, 'output'));
 		else body.appendChild(el('p', 'wz-hint', 'sem pasta de output'));
 	}
 
