@@ -216,14 +216,14 @@ const CHECKS = [
 		await p.locator('#out-list .combo-item', { hasText: 'outra pasta' }).first().click();
 		await p.waitForTimeout(800);
 	}],
-	// o projeto sem tipo: o nome digitado e a pasta escolhida em outra pasta…
+	// o projeto sem tipo: o nome digitado e a pasta escolhida no navegador de pastas
 	['projeto: sem tipo', 'projetista.html', async (p) => {
 		await p.evaluate(() => {
 			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/PROJETOS LIVRES';
 		});
 		await p.fill('#claq', 'PROJETO LIVRE');
 		await p.waitForTimeout(800);
-		await p.locator('#atr-list .combo-item', { hasText: 'outra pasta' }).first().click();
+		await p.locator('#atr-list .combo-item', { hasText: 'projeto sem tipo' }).first().click();
 		await p.waitForTimeout(1500);
 	}],
 	['projeto: pastas da atração', 'projetista.html', async (p) => {

@@ -7,7 +7,7 @@
 Projeto nunca salvo: uma tela, em três passos.
   1 QUAL ATRAÇÃO? → o campo busca no índice da busca e mostra, na mesma caixa, os grupos sempre nesta ordem: NO
             TRELLO (os cards, os do designer desta máquina primeiro), FILMES (a produzir primeiro), ATRAÇÕES, a NOVA
-            (os chips dos tipos) e outra pasta… (até 4 por grupo). as regras ficam num ponto só: pickGroups()
+            (os chips dos tipos) e projeto sem tipo… (até 4 por grupo). as regras ficam num ponto só: pickGroups()
   2 ONDE? → a pasta do projeto, com as regras automáticas em chips trocáveis (o ano, o ano do filme, o mês do tipo
             fixo); a cada barra (ATRAÇÃO/PASTA/…), as pastas daquele nível
   3 ABRIR OU CRIAR? → JÁ NA PASTA (os .aep da pasta de projetos e das subpastas dela; os do card em destaque) e o
@@ -133,7 +133,7 @@ projetos com o nome certo).
 
 	/* ---------------------------------------------------------------
 	   projeto novo, numa tela
-	   o caminho (ATRAÇÃO/PASTA/…): o começo busca a atração (ou uma nova, pelos chips, ou outra pasta); a cada barra, a lista
+	   o caminho (ATRAÇÃO/PASTA/…): o começo busca a atração (ou uma nova, pelos chips, ou o projeto sem tipo); a cada barra, a lista
 	   mostra as pastas daquele nível. o que é (o .aep é o último nível + isso) e o output (a pasta da atração e,
 	   com barras, as subpastas dela). Criar projeto cria as pastas novas, a estrutura e salva o .aep
 	   --------------------------------------------------------------- */
@@ -1384,7 +1384,7 @@ projetos com o nome certo).
 				return;
 			}
 
-			// sem a barra: os grupos (NO TRELLO, FILMES, ATRAÇÕES, a NOVA e outra pasta…); o clique entra na atração (a
+			// sem a barra: os grupos (NO TRELLO, FILMES, ATRAÇÕES, a NOVA e projeto sem tipo…); o clique entra na atração (a
 			// barra e as pastas dela)
 			var other = null;
 
@@ -1395,12 +1395,13 @@ projetos com o nome certo).
 				card: pickCard,
 				nova: pickNovaTipo,
 				tail: function () {
-					// sem tipos de projeto na configuração, a atração nova é outra pasta (e, com a barra, a pasta nova dentro)
-					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'sem tipo · escolha a pasta', false, pickOtherFolder));
+					// sem tipos de projeto na configuração, a atração nova é o projeto sem tipo (e, com a barra, a pasta
+					// nova dentro). "outra pasta…" fica só no output, onde troca a pasta
+					other = list.appendChild(ATR.row(FOLDER_SVG, 'projeto sem tipo…', 'escolha a pasta', false, pickOtherFolder));
 				}
 			});
 
-			// o Enter sem atração achada abriu os tipos: o primeiro chip (sem tipos, outra pasta…) fica em realce e o
+			// o Enter sem atração achada abriu os tipos: o primeiro chip (sem tipos, projeto sem tipo…) fica em realce e o
 			// Enter cria nele (as setas andam pelos outros)
 			if (state.novaFocus) {
 				state.novaFocus = false;
@@ -1426,7 +1427,7 @@ projetos com o nome certo).
 	//               do índice; fora os que já estão num card
 	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo; fora as que já estão num card
 	//   NOVA      → só os chips dos tipos
-	// e, no fim, o que a janela acrescenta (h.tail: outra pasta…). cada grupo mostra até LIST_MAX linhas e, se há
+	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
 	// → a ação da primeira linha (o Tab completa com ela), ou null
 	function pickGroups(list, text, res, h) {
@@ -1721,7 +1722,7 @@ projetos com o nome certo).
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	// outra pasta… (o projeto sem tipo): o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
+	// projeto sem tipo…: o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
 	// nome dele (o .aep é ele + o o que é); sem nome digitado, o da pasta. o campo recolhe e segue para o o que é (com
 	// a barra, as pastas dela)
 	function pickOtherFolder() {

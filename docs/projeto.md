@@ -19,7 +19,7 @@ abra pela gaveta **projeto** da barra, no botão **Iniciar** (`◖`); quando o p
 | ❶ | **o caminho**: a atração e, com barras, as pastas dela | ❶ | **atração** (com a mesma busca e as barras) |
 | ❷ | uma **atração achada** (pasta e output já conhecidos) | ❷ | **designer** (a sigla) |
 | ❸ | **nova atração**: os chips dos tipos (um clique cria nela, com o nome digitado) | ❸ | **o que é** (ex: SERVIÇO, CONVIDADO, AESP) |
-| ❹ | **outra pasta…**: o navegador de pastas | ❹ | o **nome do .aep** (o último nível + o que é) |
+| ❹ | **projeto sem tipo…**: o navegador de pastas | ❹ | o **nome do .aep** (o último nível + o que é) |
 | ❺ | **Criar projeto** | ❺ | **trocar a pasta**: leva o .aep e a estrutura |
 | | | ❻ | **pasta de output** |
 | | | ❼ | **Salvar** |
@@ -41,7 +41,7 @@ um campo só (**atração, filme ou caminho**), com o título **ATRAÇÃO**; o t
 2. **FILMES** → os filmes recentes que batem com o texto, com o pôster, o título com o ano de produção e a exibição: primeiro os **A PRODUZIR** (ainda sem pasta de projeto), a exibição mais próxima em cima; depois os que **JÁ TÊM PROJETO**, também pela exibição; por último, os filmes do índice que não estão entre os recentes.
 3. **ATRAÇÕES** → as do índice, com o ícone do tipo (o da [configuração > tipos de projeto](producoes.md#-tipos-de-projeto)). o **tipo fixo** (o tipo sem `{atracao}` no caminho, como MOOD MENSAL) entra aqui quando o texto bate com o nome dele.
 4. **NOVA** → só os **chips dos tipos**, cada um com o seu ícone: um clique cria a atração nova **direto no tipo**, com o texto digitado como nome. com o mouse num chip, a linha embaixo mostra o caminho que ele dá. o tipo escrito no começo (`vt reunião`) só **marca o chip**, que vem primeiro: o nome é sempre o texto todo (`VT REUNIAO` no tipo VT); `Enter` cria no tipo marcado.
-5. **outra pasta…** → o projeto **sem tipo**: o navegador de pastas. a pasta escolhida é a pasta do projeto e o texto digitado é o nome dele (o `.aep` é o nome + o o que é); com o campo vazio, vale o nome da pasta. o campo recolhe e segue para o o que é; o output começa vazio (o clique nele escolhe um). para criar do zero: digitar o nome → `Enter` → **outra pasta…** → o o que é → o output.
+5. **projeto sem tipo…** (com *escolha a pasta* ao lado) → o navegador de pastas. a pasta escolhida é a pasta do projeto e o texto digitado é o nome dele (o `.aep` é o nome + o o que é); com o campo vazio, vale o nome da pasta. o campo recolhe e segue para o o que é; o output começa vazio (o clique nele escolhe um). para criar do zero: digitar o nome → `Enter` → **projeto sem tipo…** → o o que é → o output. *(outra pasta… fica só na lista do output, onde troca a pasta)*
 
 cada grupo mostra **até 4 linhas**; com mais, uma linha discreta diz *+N outros: continue digitando*. as regras dos grupos (a ordem, o **seu**, o status, esconder a atração que tem card, o card de filme) ficam num ponto só, depois da busca (`pickGroups`, em `js/projetista.js`): valem igual com o índice de verdade (o Node do painel) e no modo de teste do navegador (o `projectLookup` do `mock-host.js`), e no **editor**.
 
