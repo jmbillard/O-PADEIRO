@@ -10,7 +10,7 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
 
   - a chave pendente: a janela pede a chave e não mostra a lista, só o aviso de que falta o administrador ligar;
   - ligada: a lista com as abas Entrada, Produzindo e Minhas e a contagem de cada uma; em cada Produção, só a claquete
-    e o estado ("pronto para abrir", "sem pasta", "sem atração");
+    e o estado ("pasta definida", "sem pasta", "sem atração");
   - a praça: o menu filtra a lista, e a escolhida fica lembrada ao abrir a janela de novo;
   - abrir a Produção (larga, ao lado da lista): a praça e a etapa, a claquete, a versão em código (AH), o estado, as
     artes com o número, a feita riscada e o fogo, e a contagem "1 de 2"; nada de horário de exibição;
@@ -405,10 +405,10 @@ async function capturar(page, nome) {
 		await page.waitForFunction(() => /Minhas\s*1/.test(document.querySelector('.pr-aba[data-v="minhas"]').textContent));
 		assert.deepEqual(await abas(page), ['Entrada 2', 'Produzindo 2', 'Minhas 1']);
 		assert.deepEqual(await cards(page), [
-			['SHOW DA NOITE 20/12 SP', 'pronto para abrir'],
+			['SHOW DA NOITE 20/12 SP', 'pasta definida'],
 			['PROGRAMA NOVO 21/12 SP', 'sem atração']
 		]);
-		assert.equal(await page.locator('.pr-pronto:not(.falta)').count(), 1, 'a bolinha cheia só no pronto para abrir');
+		assert.equal(await page.locator('.pr-pronto:not(.falta)').count(), 1, 'a bolinha cheia só na pasta definida');
 		await aba(page, 'Produzindo');
 		assert.deepEqual(await cards(page), [
 			['FESTA NA PRACA 20/12 SP', 'sem pasta'],
@@ -442,7 +442,7 @@ async function capturar(page, nome) {
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTRADA');
 		assert.equal(await texto(page.locator('.pr-folha h2')), 'SHOW DA NOITE 20/12 SP');
 		assert.equal(await texto(page.locator('.pr-versao')), '(AH)');
-		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'pronto para abrir');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'pasta definida');
 		assert.equal(await texto(page.locator('.pr-conta-artes small')), '0 de 3');
 		let artes = await page.locator('.artes li').evaluateAll((els) => els.map((e) => [e.querySelector('.num').textContent, e.querySelector('.txt').textContent, e.classList.contains('feita'), (e.querySelector('.fogo') || { className: { baseVal: '' } }).className.baseVal]));
 		assert.deepEqual(artes, [
@@ -452,7 +452,7 @@ async function capturar(page, nome) {
 		]);
 		assert.doesNotMatch(await texto(page.locator('.pr-folha')), /\d{1,2}h\d{2}|exibi/i, 'sem horário de exibição');
 		assert.equal(await page.locator('.pr-folha .pr-voltar:visible').count(), 0, 'larga: sem a seta (a lista está ao lado)');
-		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir projeto'], 'quem não está na Produção: só Preencher templates e Abrir projeto');
+		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir ou criar projeto'], 'quem não está na Produção: só Preencher templates e Abrir ou criar projeto (a janela ainda não sabe se o .aep existe)');
 		assert.equal(await page.locator('.artes .b[data-acao]').count(), 0, 'quem não está na Produção não marca as artes');
 		assert.equal(await page.locator('.artes button.cx').count(), 3, 'o fogo sobe com um clique (qualquer designer)');
 
@@ -664,11 +664,14 @@ async function capturar(page, nome) {
 		await aba(page, 'Minhas');
 		await page.locator('.prod-card', { hasText: 'FESTA NA PRACA' }).click();
 		await page.waitForFunction(() => /FESTA/.test((document.querySelector('.pr-folha h2') || {}).textContent || ''));
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir ou criar projeto', 'Entreguei']);
 		await page.click('.pr-pe [data-acao="projeto"]');
 		await page.waitForFunction(() => /^Abrindo:/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Abrindo: FESTA NA PRACA ABERTURA.aep ×', 'já estava com ela: sem "Você pegou" e sem o Desfazer');
 		assert.match(await proj.evaluate(() => window.PAD_MOCK_OPENED_FILE || ''), /FESTA NA PRACA\/01 PROJETOS\/FESTA NA PRACA ABERTURA\.aep$/);
 		assert.equal(promeiro.escritas().length, 6, 'nada novo no Trello');
+		await quieta(page);
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei'], 'O PROJETISTA respondeu: o .aep existe');
 		assert.deepEqual(proj.errors, []);
 		await proj.close();
 		passo('Abrir projeto de quem já está na Produção: O PROJETISTA abre o .aep do card ("Abrindo: FESTA NA PRACA ABERTURA.aep")');
@@ -713,7 +716,7 @@ async function capturar(page, nome) {
 		await page.locator('.artes li:nth-child(1) .b').click();
 		await page.waitForTimeout(300);
 		assert.equal(await texto(page.locator('.pr-conta-artes small')), '0 de 1', 'o clique não marca');
-		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir projeto']);
+		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir ou criar projeto']);
 		assert.deepEqual(page.errors, []);
 		passo('só quem está na Produção marca as artes e vê o Entreguei (a do Rui não muda)');
 
@@ -774,7 +777,7 @@ async function capturar(page, nome) {
 		await quieta(page);
 		assert.equal(await caixinha(page), 'Abrindo o projeto de SHOW DA NOITE 20/12 SP… Sem rede: vai quando a rede voltar. Desfazer ×');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO', 'pegou: a janela já mostra como se tivesse ido');
-		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei']);
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir ou criar projeto', 'Entreguei'], 'sem a resposta d\'O PROJETISTA, a janela não sabe se o .aep existe');
 		await topoDiz(page, 'Dora · 1');
 		assert.equal(await page.locator('.pr-col .prod-card', { hasText: 'SHOW DA NOITE' }).count(), 0, 'na lista, saiu da Entrada');
 		await aba(page, 'Produzindo');

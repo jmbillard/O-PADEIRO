@@ -7,8 +7,8 @@
 Uma versão compacta da tela de produções do PROMeiro, com o visual dele (css/promeiro.css).
 
   - a lista: a praça no topo (lembrada por designer, neste computador), as abas Entrada, Produzindo e Minhas, cada
-    uma com a contagem, e em cada Produção só a claquete e o estado: "pronto para abrir" (bolinha cheia), "sem pasta"
-    ou "sem atração" (bolinha vazada, em laranja);
+    uma com a contagem, e em cada Produção só a claquete e o estado: "pasta definida" (bolinha cheia: o PROMeiro tem
+    a pasta do projeto), "sem pasta" ou "sem atração" (bolinha vazada, em laranja);
   - a Produção aberta: a praça e a etapa, a claquete, a versão da chamada só como o código (AH), o estado e as artes
     (a bolinha laranja com o número, o nome, a feita riscada e o fogo da complexidade), com a contagem "1 de 3". A
     seta ← volta à lista (o nome só na dica). Sem horário de exibição;
@@ -16,7 +16,9 @@ Uma versão compacta da tela de produções do PROMeiro, com o visual dele (css/
   - só a chave ligada lê: com a pendente, a janela não mostra a lista, só o aviso de que falta o administrador ligar.
 
 Os botões (jmbillard/TEXTAO#149), no pé da Produção: a seta ← (voltar para a Entrada, só de quem está nela ou da
-Entregue; o nome só na dica), Preencher templates, Abrir projeto e Entreguei (só de quem está nela):
+Entregue; o nome só na dica), Preencher templates, Abrir ou criar projeto e Entreguei (só de quem está nela):
+  - o botão do projeto se chama "Abrir ou criar projeto" enquanto a janela não sabe se o .aep existe; depois da
+    primeira resposta d'O PROJETISTA (enquanto a janela está aberta), "Abrir projeto";
   - Abrir projeto e Preencher templates pegam a Produção (o aviso do Padeiro, js/promeiro.js take) e pedem a O
     PROJETISTA (abrir ou criar o projeto, como pelo card do NO TRELLO: js/projetista.js) ou à A FORMA (os templates da
     atração: js/app.js) pelo host (promeiroPedir). A caixinha diz "Você pegou a Produção" e, quando O PROJETISTA
@@ -76,7 +78,8 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		naFila: {}, // id → quantas ações da Produção estão na fila
 		otimista: {}, // id → a Produção como a janela mostra, com as ações guardadas (a leitura do PROMeiro espera a fila)
 		lidas: {}, // id → a última leitura de cada Produção (sem rede, a janela abre com ela)
-		semLeitura: false // sem rede, a Produção aberta nunca foi lida
+		semLeitura: false, // sem rede, a Produção aberta nunca foi lida
+		projetos: {} // id → { arquivo, criado }: o .aep que O PROJETISTA abriu ou criou, enquanto a janela está aberta
 	};
 
 	var PROJECT_PANEL_ID = 'com.jmbillard.opadeiro.projetista';
@@ -185,7 +188,8 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	/* ---------- o desenho ---------- */
 
 	function estadoDe(p) {
-		var texto = p.estado || (p.pronto ? 'pronto para abrir' : '');
+		// o PROMeiro diz "pronto para abrir", mas ele só sabe que a pasta do projeto está definida
+		var texto = p.pronto ? 'pasta definida' : p.estado || '';
 
 		if (!texto) return '';
 
@@ -303,7 +307,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		else if (p.etapa === 'entregue') bts.push(volta);
 
 		bts.push('<button type="button" class="botao" data-acao="templates"' + dis + '>Preencher templates</button>');
-		bts.push('<button type="button" class="botao" data-acao="projeto"' + dis + '>Abrir projeto</button>');
+		bts.push('<button type="button" class="botao" data-acao="projeto"' + dis + '>' + (S.projetos[p.id] ? 'Abrir projeto' : 'Abrir ou criar projeto') + '</button>');
 		if (p.comVoce && p.etapa === 'produzindo') bts.push('<button type="button" class="botao primario" data-acao="entreguei"' + dis + '>Entreguei</button>');
 
 		return '<footer class="pr-pe">' + bts.join('') + '</footer>';
@@ -835,12 +839,12 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			var n = caixa('Abrindo o projeto de ' + p.claquete + '…', pg.sub, pg.desfaz, pg.atencao);
 
 			mudou(null);
-			esperarProjeto(pedido.stamp, n, pg);
+			esperarProjeto(pedido.stamp, n, pg, p.id);
 		});
 	}
 
 	// a resposta d'O PROJETISTA (o .aep aberto ou criado): a caixinha diz qual
-	async function esperarProjeto(stamp, n, pg) {
+	async function esperarProjeto(stamp, n, pg, pid) {
 		var fim = Date.now() + PROJETO_ESPERA;
 
 		while (Date.now() < fim) {
@@ -859,6 +863,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			var d = r.dados;
 			var desfaz = S.caixa && S.caixa.n === n ? S.caixa.desfaz : pg.desfaz;
 
+			if (!d.erro && !d.pendente) S.projetos[pid] = { arquivo: d.arquivo, criado: !!d.criado };
 			if (d.erro) caixa('O projeto não abriu: ' + d.erro, pg.sub, desfaz, true);
 			else if (d.pendente) caixa('Escolha a atração n\'O PROJETISTA.', d.pendente, desfaz, true);
 			else caixa((d.criado ? 'Projeto criado: ' : 'Abrindo: ') + d.arquivo, pg.sub, desfaz, pg.atencao);
