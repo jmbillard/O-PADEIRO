@@ -846,6 +846,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	// a resposta d'O PROJETISTA (o .aep aberto ou criado): a caixinha diz qual
 	async function esperarProjeto(stamp, n, pg, pid) {
 		var fim = Date.now() + PROJETO_ESPERA;
+		var visto = 0;
 
 		while (Date.now() < fim) {
 			await new Promise(function (resolve) {
@@ -858,11 +859,18 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 				r = await call('promeiroPedido', { para: 'projeto-feito' });
 			} catch (err) { }
 
-			if (!r || !r.stamp || !r.dados || r.dados.pedido !== stamp) continue;
+			if (!r || !r.stamp || !r.dados || r.dados.pedido !== stamp || r.stamp === visto) continue;
+			visto = r.stamp;
 
 			var d = r.dados;
 			var desfaz = S.caixa && S.caixa.n === n ? S.caixa.desfaz : pg.desfaz;
 
+			// O PROJETISTA parou no o que é (ou no JÁ NA PASTA): a caixinha fica até a outra resposta, que pode demorar
+			if (d.termine) {
+				n = caixa('Termine n\'O PROJETISTA: ' + d.termine + '.', pg.sub, desfaz, false, true);
+				fim = Date.now() + PROJETO_ESPERA;
+				continue;
+			}
 			if (!d.erro && !d.pendente) S.projetos[pid] = { arquivo: d.arquivo, criado: !!d.criado };
 			if (d.erro) caixa('O projeto não abriu: ' + d.erro, pg.sub, desfaz, true);
 			else if (d.pendente) caixa('Escolha a atração n\'O PROJETISTA.', d.pendente, desfaz, true);

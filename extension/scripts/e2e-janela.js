@@ -17,7 +17,8 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
   - estreita (320 px): a lista ou a Produção, e a seta ← volta à lista;
   - os botões (#149), contra as rotas do PROMeiro de teste e o Trello de mentira: a chave pendente não age; Abrir
     projeto pega a Produção (o aviso) e O PROJETISTA (aberta aqui pelo teste, como o Padeiro abre no After) cria
-    o projeto ou abre o .aep do card, e a caixinha diz qual; Preencher templates pega e A FORMA abre na busca da
+    o projeto ou abre o .aep do card, e a caixinha diz qual; O PROJETISTA reaberto logo depois não repete o pedido
+    atendido (#61); Preencher templates pega e A FORMA abre na busca da
     atração; marcar e desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar,
     mesmo com artes por marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
     Desfazer (entregar e pegar); a caixinha com o × na ponta direita; e o que chegou ao Trello de mentira;
@@ -555,7 +556,7 @@ async function capturar(page, nome) {
 		await page.waitForSelector('.pr-caixa-in');
 		assert.equal(await caixinha(page), 'Abrindo o projeto de SHOW DA NOITE 20/12 SP… Você pegou a Produção. Desfazer ×');
 		// no After, o Padeiro abre O PROJETISTA; aqui, o teste
-		const proj = await largo.newPage();
+		let proj = await largo.newPage();
 		proj.errors = [];
 		proj.on('pageerror', (err) => proj.errors.push(err.message));
 		await proj.goto(CLIENT + 'projetista.html');
@@ -577,6 +578,31 @@ async function capturar(page, nome) {
 		assert.equal(await page.locator('.pr-caixa-in').count(), 0, 'o × fecha a caixinha');
 		assert.deepEqual(proj.errors, []);
 		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA cria; "Projeto criado: SHOW DA NOITE.aep", com o × na ponta direita');
+
+		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica em Alterar
+		// logo depois abre outro): o pedido atendido não age de novo (#61). Um pedido novo é atendido
+		for (let fim = Date.now() + 2000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
+		const pedido = host.pedidos.projeto;
+		const resposta = host.pedidos['projeto-feito'];
+		assert.equal(pedido.atendido, true, 'a resposta marcou o pedido como atendido');
+		await proj.close();
+		const proj2 = await largo.newPage();
+		proj2.errors = [];
+		proj2.on('pageerror', (err) => proj2.errors.push(err.message));
+		await proj2.goto(CLIENT + 'projetista.html');
+		await proj2.waitForTimeout(3000);
+		assert.equal(await proj2.evaluate(() => window.PAD_MOCK_CUR || null), null, 'a segunda janela não criou nem abriu nada');
+		assert.equal(host.pedidos['projeto-feito'], resposta, 'a segunda janela não respondeu de novo');
+		const novo = Date.now();
+		host.pedidos.projeto = { stamp: novo, dados: pedido.dados };
+		for (let fim = Date.now() + 20000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
+		assert.equal(host.pedidos.projeto.atendido, true, 'o pedido novo foi atendido');
+		assert.equal(host.pedidos['projeto-feito'].dados.pedido, novo);
+		assert.equal(host.pedidos['projeto-feito'].dados.criado, true);
+		assert.match(await proj2.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOW DA NOITE\.aep$/);
+		assert.deepEqual(proj2.errors, []);
+		proj = proj2;
+		passo('O PROJETISTA reaberto logo depois: o pedido atendido não cria de novo; um pedido novo é atendido');
 
 		// 10. marcar e desmarcar a arte: o nome riscado e a contagem
 		const arteB = (n) => page.locator('.artes li:nth-child(' + n + ') .b');
