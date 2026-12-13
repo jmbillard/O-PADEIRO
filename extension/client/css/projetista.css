@@ -296,10 +296,23 @@ body.project-page {
   opacity: 0.6;
 }
 
-/* editor: a pasta e o output no campo, com a pastinha (o mesmo padrão da configuração) */
+/* editor: a pasta e o output no campo, com a pastinha (o mesmo padrão da configuração); o clique no campo troca,
+   como a pastinha, e a seta fora do campo abre a pasta */
+.ed-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.ed-path-row > .ed-path {
+  min-width: 0;
+  flex: 1;
+}
+
 .ed-path .cfg-input {
   padding-right: 44px;
-  cursor: default;
+  cursor: pointer;
   /* o caminho corta pelo começo, com … (a mesma regra do .wz-path e do .out-card-text) */
   direction: rtl;
   text-align: left;
@@ -947,9 +960,18 @@ body.project-page {
   font-weight: 650;
 }
 
+.pd-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+/* o caminho só de leitura: quem abre a pasta é a seta ao lado */
 .pd-path {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -957,19 +979,8 @@ body.project-page {
   border-radius: 10px;
   background: none;
   color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
   font-size: 0.66rem;
   font-weight: 650;
-  text-align: left;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
-
-.pd-path:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-soft);
 }
 
 .pd-path svg {
@@ -1073,6 +1084,35 @@ body.project-page {
 
 .wz-path b {
   color: var(--text-primary);
+}
+
+/* a pasta de projetos no fim do caminho (01 PROJETOS), mais clara que a raiz */
+.dest-tail {
+  font-style: normal;
+  opacity: 0.55;
+}
+
+/* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */
+.wz-path .wz-path-sign,
+.out-card .wz-path-sign {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: stroke 160ms ease;
+}
+
+.wz-path:hover .wz-path-sign,
+.out-card:hover:not(:disabled) .wz-path-sign {
+  stroke: var(--text-primary);
+}
+
+.out-card:disabled .wz-path-sign {
+  display: none;
 }
 
 .wz-path-button {
