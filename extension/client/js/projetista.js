@@ -2600,7 +2600,8 @@ projetos com o nome certo).
 	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
 	// do card. Achado um .aep só, abre; sem ele, cria. A resposta volta pelo host (projeto-feito): o arquivo, se foi
 	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
-	// digitada e a pessoa termina aqui (pendente)
+	// digitada e a pessoa termina aqui (pendente). A resposta marca o pedido como atendido no host: a janela reaberta
+	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
 	var pedidoVisto = 0;
 
@@ -2617,7 +2618,7 @@ projetos com o nome certo).
 
 		if (!req.stamp || req.stamp <= pedidoVisto) return;
 		pedidoVisto = req.stamp;
-		if (initial && req.now - req.stamp > PEDIDO_TTL) return;
+		if (req.atendido || (initial && req.now - req.stamp > PEDIDO_TTL)) return;
 
 		await fromPromeiro(req.stamp, req.dados || {});
 	}
@@ -2681,7 +2682,7 @@ projetos com o nome certo).
 	function answerPedido(pedido, r) {
 		if (!pedido) return;
 
-		call('promeiroPedir', { para: 'projeto-feito', dados: Object.assign({ pedido: pedido.stamp, producao: pedido.producao }, r) }).catch(function () { });
+		call('promeiroPedir', { para: 'projeto-feito', atende: 'projeto', dados: Object.assign({ pedido: pedido.stamp, producao: pedido.producao }, r) }).catch(function () { });
 	}
 
 	// abre o projeto marcado na lista e encerra o fluxo (o After pergunta se salva o que está aberto). escolhido por um
