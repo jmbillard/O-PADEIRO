@@ -1300,6 +1300,7 @@ projetos com o nome certo).
 		if (match.noBase) return asNew(match);
 		flow.attr = match;
 		flow.walk = null;
+		state.pathCustom = null; // escolher a atração de novo volta ao padrão
 		$('claq').value = match.name.toUpperCase() + '/';
 		enter(keepOpen);
 		// a lista mostra já a atração escolhida ("procurando as pastas…"), não a da busca de antes: o cabeçalho da
@@ -1988,7 +1989,7 @@ projetos com o nome certo).
 		pick.standardPath = pick.path;
 		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
 
-		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [] });
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true });
 	}
 
 	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
@@ -2136,6 +2137,7 @@ projetos com o nome certo).
 		}
 		destLine(top, head, segs, plan.projectsName);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
+		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		$('claq-path-row').hidden = false;
 		node.hidden = true;
 
@@ -2329,6 +2331,13 @@ projetos com o nome certo).
 		chip.appendChild(el('b', null, label));
 		chip.appendChild(el('span', null, '· ' + note));
 		chip.title = tip;
+		// a pasta escolhida à mão não leva o ano nem o mês: o chip fica apagado, e o clique não desfaz a escolha
+		if (flow.pick && flow.pick.custom) {
+			chip.disabled = true;
+			chip.title = 'a pasta foi escolhida à mão';
+
+			return chip;
+		}
 		chip.addEventListener('click', click);
 
 		return chip;
