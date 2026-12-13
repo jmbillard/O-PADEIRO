@@ -567,6 +567,10 @@ async function capturar(page, nome) {
 		await proj.press('#arq-what', 'Enter');
 		await page.waitForFunction(() => /Projeto criado/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Projeto criado: SHOW DA NOITE ABERTURA.aep Você pegou a Produção. Desfazer ×');
+		assert.equal(await page.locator('.pr-caixa-in.duas small .pr-caixa-desfazer').count(), 1, 'o Desfazer fica na linha do "Você pegou a Produção"');
+		assert.equal(await page.locator('.pr-caixa-in > .pr-caixa-desfazer').count(), 0, 'nada de Desfazer ao lado do "Projeto criado"');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto criado');
+		assert.equal(await page.locator('.pr-folha .pr-pronto').getAttribute('title'), 'SHOW DA NOITE ABERTURA.aep');
 		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE ABERTURA\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
 		await quieta(page);
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO');
@@ -651,6 +655,7 @@ async function capturar(page, nome) {
 		await quieta(page);
 		assert.equal(await page.locator('.pr-falta, [data-acao="assim-mesmo"]').count(), 0, 'nenhuma pergunta sobre as artes');
 		assert.equal(await caixinha(page), 'SHOW DA NOITE 20/12 SP foi entregue. Desfazer ×');
+		assert.equal(await page.locator('.pr-caixa-in:not(.duas) > .pr-caixa-desfazer').count(), 1, 'uma frase só: o Desfazer na linha dela');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
 		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto'], 'a Entregue: sem o Entreguei');
 		assert.equal(await page.locator('.artes .b[data-acao], .artes button.cx').count(), 0, 'a Entregue: as artes e o fogo não mudam');
@@ -704,6 +709,7 @@ async function capturar(page, nome) {
 		await page.click('.pr-pe [data-acao="projeto"]');
 		await page.waitForFunction(() => /^Abrindo:/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Abrindo: FESTA NA PRACA ABERTURA.aep ×', 'já estava com ela: sem "Você pegou" e sem o Desfazer');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto aberto');
 		assert.match(await proj.evaluate(() => window.PAD_MOCK_OPENED_FILE || ''), /FESTA NA PRACA\/01 PROJETOS\/FESTA NA PRACA ABERTURA\.aep$/);
 		assert.equal(promeiro.escritas().length, 6, 'nada novo no Trello');
 		await quieta(page);

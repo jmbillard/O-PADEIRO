@@ -26,7 +26,10 @@ Entregue; o nome só na dica), Preencher templates, Abrir ou criar projeto e Ent
   - a arte: um clique na bolinha marca ou desmarca (só quem está na Produção); o fogo: um clique sobe um nível (manda
     o nível pedido, à prova de repetição), menos na Entregue;
   - Entreguei entrega e pronto, sem perguntar das artes por marcar (Entregue vale como pronto: jmbillard/TEXTAO#382);
-  - a caixinha: o que aconteceu, o Desfazer (pegar, entregar e voltar) e o × na ponta direita.
+  - a caixinha: o que aconteceu, o Desfazer (pegar, entregar e voltar) e o × na ponta direita. Com duas frases ("Projeto
+    criado: …" e "Você pegou a Produção."), cada uma fica numa linha e o Desfazer vai na do pegar;
+  - depois da resposta d'O PROJETISTA, o estado da Produção diz "projeto criado" ou "projeto aberto", com o .aep na
+    dica, enquanto a janela está aberta.
 
 Sem rede (jmbillard/TEXTAO#150), todas as ações (pegar, marcar a arte, o fogo, entregar, voltar e desfazer) vão para a
 fila deste computador (a mesma dos avisos, js/promeiro.js) e seguem em ordem quando a rede volta. A janela atualiza na
@@ -190,12 +193,16 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	function estadoDe(p) {
 		// o PROMeiro diz "pronto para abrir", mas ele só sabe que a pasta do projeto está definida
 		var texto = p.pronto ? 'pasta definida' : p.estado || '';
-
-		if (!texto) return '';
-
+		var feito = S.projetos[p.id || id(p)]; // a Produção aberta tem o id; o item da lista, o producao
 		var tip = p.pronto ? 'a pasta do projeto já está definida no PROMeiro' : 'o PROMeiro ainda não tem: ' + texto.replace(/^sem /, '');
 
-		return '<span class="pr-pronto' + (p.pronto ? '' : ' falta') + '" title="' + esc(tip) + '"><i></i>' + esc(texto) + '</span>';
+		if (feito) {
+			texto = feito.criado ? 'projeto criado' : 'projeto aberto';
+			tip = feito.arquivo;
+		}
+		if (!texto) return '';
+
+		return '<span class="pr-pronto' + (p.pronto || feito ? '' : ' falta') + '" title="' + esc(tip) + '"><i></i>' + esc(texto) + '</span>';
 	}
 
 	function topo() {
@@ -313,14 +320,17 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		return '<footer class="pr-pe">' + bts.join('') + '</footer>';
 	}
 
-	// a caixinha: o que aconteceu, o Desfazer (quando cabe) e o × na ponta direita
+	// a caixinha: o que aconteceu, o Desfazer (quando cabe) e o × na ponta direita. com a segunda frase (o pegar), cada
+	// frase fica numa linha e o Desfazer vai na linha dela, que é o que ele desfaz
 	function caixinha() {
 		var c = S.caixa;
 
 		if (!c || (S.estado !== 'ligada' && !c.sempre)) return '';
 
-		return '<div class="pr-caixa-in" role="status" data-n="' + c.n + '">' + (c.atencao ? '<span class="pr-bola atencao"></span>' : '') + '<span class="pr-caixa-texto">' + esc(c.texto) + (c.sub ? '<small>' + esc(c.sub) + '</small>' : '') + '</span>' +
-			(c.desfaz ? '<button type="button" class="pr-caixa-desfazer" data-acao="desfazer"' + (S.ocupado ? ' disabled' : '') + '>Desfazer</button>' : '') +
+		var desfazer = c.desfaz ? '<button type="button" class="pr-caixa-desfazer" data-acao="desfazer"' + (S.ocupado ? ' disabled' : '') + '>Desfazer</button>' : '';
+
+		return '<div class="pr-caixa-in' + (c.sub ? ' duas' : '') + '" role="status" data-n="' + c.n + '">' + (c.atencao ? '<span class="pr-bola atencao"></span>' : '') + '<span class="pr-caixa-texto">' + esc(c.texto) + (c.sub ? '<small><span>' + esc(c.sub) + '</span>' + desfazer + '</small>' : '') + '</span>' +
+			(c.sub ? '' : desfazer) +
 			'<button type="button" class="pr-caixa-fechar" data-acao="fechar" aria-label="fechar" title="fechar">×</button></div>';
 	}
 
