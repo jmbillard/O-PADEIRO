@@ -560,9 +560,14 @@ async function capturar(page, nome) {
 		proj.errors = [];
 		proj.on('pageerror', (err) => proj.errors.push(err.message));
 		await proj.goto(CLIENT + 'projetista.html');
+		// sem o .aep do card, O PROJETISTA para no o que é (#64) e a caixinha diz para terminar lá
+		await page.waitForFunction(() => /Termine/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
+		assert.equal(await caixinha(page), 'Termine n\'O PROJETISTA: escreva o o que é e aperte Enter. Você pegou a Produção. Desfazer ×');
+		await proj.fill('#arq-what', 'abertura');
+		await proj.press('#arq-what', 'Enter');
 		await page.waitForFunction(() => /Projeto criado/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
-		assert.equal(await caixinha(page), 'Projeto criado: SHOW DA NOITE.aep Você pegou a Produção. Desfazer ×');
-		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
+		assert.equal(await caixinha(page), 'Projeto criado: SHOW DA NOITE ABERTURA.aep Você pegou a Produção. Desfazer ×');
+		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE ABERTURA\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
 		await quieta(page);
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO');
 		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei']);
@@ -577,7 +582,7 @@ async function capturar(page, nome) {
 		await page.click('.pr-caixa-fechar');
 		assert.equal(await page.locator('.pr-caixa-in').count(), 0, 'o × fecha a caixinha');
 		assert.deepEqual(proj.errors, []);
-		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA cria; "Projeto criado: SHOW DA NOITE.aep", com o × na ponta direita');
+		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA, depois do o que é, cria; "Projeto criado: SHOW DA NOITE ABERTURA.aep", com o × na ponta direita');
 
 		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica em Alterar
 		// logo depois abre outro): o pedido atendido não age de novo (#61). Um pedido novo é atendido
@@ -598,8 +603,13 @@ async function capturar(page, nome) {
 		for (let fim = Date.now() + 20000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
 		assert.equal(host.pedidos.projeto.atendido, true, 'o pedido novo foi atendido');
 		assert.equal(host.pedidos['projeto-feito'].dados.pedido, novo);
+		assert.ok(host.pedidos['projeto-feito'].dados.termine, 'parou no o que é (#64)');
+		await proj2.fill('#arq-what', 'encerramento');
+		await proj2.press('#arq-what', 'Enter');
+		for (let fim = Date.now() + 20000; !host.pedidos['projeto-feito'].dados.criado && Date.now() < fim;) await page.waitForTimeout(100);
+		assert.equal(host.pedidos['projeto-feito'].dados.pedido, novo);
 		assert.equal(host.pedidos['projeto-feito'].dados.criado, true);
-		assert.match(await proj2.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOW DA NOITE\.aep$/);
+		assert.match(await proj2.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOW DA NOITE ENCERRAMENTO\.aep$/);
 		assert.deepEqual(proj2.errors, []);
 		proj = proj2;
 		passo('O PROJETISTA reaberto logo depois: o pedido atendido não cria de novo; um pedido novo é atendido');
