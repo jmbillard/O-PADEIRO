@@ -493,7 +493,7 @@ ul {
   color: var(--tinta3);
 }
 
-/* o estado: a bolinha cheia (pronto para abrir) ou vazada em laranja (sem pasta, sem atração) */
+/* o estado: a bolinha cheia (pasta definida) ou vazada em laranja (sem pasta, sem atração) */
 .pr-pronto {
   display: inline-flex;
   align-items: center;

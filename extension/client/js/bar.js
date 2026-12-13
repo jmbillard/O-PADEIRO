@@ -527,13 +527,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// As ferramentas da barra; a ordem e os grupos vêm da configuração (aba LAYOUT).
 	var TOOLS = [
 		// a gaveta Templates (GROUPS): Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO)
-		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', tips: [L_CLICK + 'preencher um template e criar a fila de render'], left: actions.templates },
-		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', tips: [L_CLICK + 'duplicar a comp aberta e preencher os layers de texto selecionados'], left: actions.openLight },
-		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', tips: [L_CLICK + 'criar um template a partir da comp aberta'], left: actions.createTemplate },
+		{ key: 'preencher', win: 'left', label: 'Preencher', icon: 'fill', name: 'A FORMA', tips: [L_CLICK + 'preencher um template e criar a fila de render'], left: actions.templates },
+		{ key: 'duplicar', win: 'left', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', tips: [L_CLICK + 'duplicar a comp aberta e preencher os layers de texto selecionados'], left: actions.openLight },
+		{ key: 'criar-template', win: 'left', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', tips: [L_CLICK + 'criar um template a partir da comp aberta'], left: actions.createTemplate },
 		// a gaveta Projeto: Iniciar / Alterar (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render
 		// (O FORNO); a ordem de dentro é a de GROUPS (util.js: barGroups), não a desta lista
 		{
 			key: 'fontes',
+			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Fontes',
 			icon: 'fonts',
 			name: 'O TIPÓGRAFO',
@@ -543,6 +544,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'projeto',
+			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Iniciar', // Alterar quando o projeto aberto já tem os dados do padeiro (paintProjectDot)
 			icon: 'form',
 			name: 'O PROJETISTA',
@@ -552,6 +554,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'coletar',
+			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Coletar',
 			icon: 'coletar',
 			name: 'O CATADOR',
@@ -576,6 +579,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'importar',
+			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Importar AEP',
 			icon: 'import',
 			name: 'O VERSIONADOR',
@@ -587,6 +591,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'pastas',
+			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Pastas',
 			icon: 'folders',
 			name: 'O ADAPTADOR',
@@ -605,6 +610,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'organizar',
+			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Organizar',
 			icon: 'organize',
 			name: 'O CONTRARREGRA',
@@ -616,6 +622,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'arquivos',
+			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Arquivos',
 			icon: 'files',
 			name: 'O ARQUIVISTA',
@@ -624,6 +631,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'buscar',
+			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Buscar',
 			icon: 'search',
 			name: 'O ACESSORISTA',
@@ -705,6 +713,20 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 	var toolsLayout = ''; // a ordem e as escondidas desenhadas agora (só redesenha quando mudam)
 
+	// a dica começa pelo rótulo do botão; o apelido vai na linha do clique que abre a janela dele (sem janela, sem
+	// apelido: o render e o renomear só agem no After)
+	function toolTip(def, label, tips) {
+		var k = def.win === 'right' ? 1 : def.win === 'left' ? 0 : -1;
+
+		return label + '\n\n' + tips.map(function (tip, i) {
+			if (i !== k) return tip;
+
+			var head = i ? R_CLICK : L_CLICK;
+
+			return head + def.name + ': ' + tip.slice(head.length);
+		}).join('\n');
+	}
+
 	// o botão de uma ferramenta: o ícone numa caixa (a bolinha fica presa nela, no canto de baixo à direita, e anda
 	// junto com o ícone em toda animação) e o nome
 	function toolButton(def, id) {
@@ -714,7 +736,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		btn.type = 'button';
 		btn.id = id || 'btn-' + def.key;
 		btn.dataset.icon = def.icon;
-		btn.dataset.baseTip = def.name + '\n\n' + def.tips.join('\n'); // NOME, uma linha em branco e os cliques
+		btn.dataset.baseTip = toolTip(def, def.label, def.tips); // o rótulo, uma linha em branco e os cliques
 		btn.title = btn.dataset.baseTip;
 		btn.setAttribute('aria-label', def.label);
 		ico.appendChild(svgIcon(def.icon));
@@ -1245,7 +1267,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		if (label && !btn.classList.contains('is-running')) label.textContent = has ? 'Alterar' : 'Iniciar';
 		btn.setAttribute('aria-label', has ? 'Alterar' : 'Iniciar');
-		btn.dataset.baseTip = 'O PROJETISTA\n\n' + L_CLICK + (has ? 'alterar os dados do projeto' : 'iniciar o projeto pela atração') + '\n' + R_CLICK + 'salvar o projeto na pasta dele';
+		btn.dataset.baseTip = (has ? 'Alterar' : 'Iniciar') + '\n\n' + L_CLICK + 'O PROJETISTA: ' + (has ? 'alterar os dados do projeto' : 'iniciar o projeto pela atração') + '\n' + R_CLICK + 'salvar o projeto na pasta dele';
 		setTip(btn, projectError ? '!# Projeto:\n! não consegui conferir: ' + projectError : projectState === 'missing' ? '!# Projeto:\n! ainda sem atração: clique para iniciar' + (projectWhy ? '\n! ' + projectWhy : '') : projectState === 'out' ? '!# Projeto:\n! ' + (projectWhy ? projectWhy + ': clique para ver os dados e salvar' : 'salvo fora da pasta dele: clique e Salvar leva o .aep de volta') : '');
 		setDot(btn, projectState);
 		if (projectState) btn.setAttribute('data-project', projectState);
