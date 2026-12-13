@@ -23,7 +23,8 @@
 				<p class="wz-title">PASTA DO PROJETO</p>
 				<div class="wz-meta" id="criar-meta"></div>
 			</div>
-			<!-- a pasta do projeto (com a atração escolhida): o clique troca a pasta; a seta ao lado abre a que já existe -->
+			<!-- a pasta do projeto (com a atração escolhida): o clique troca a pasta (a pastinha do fim é o sinal); a seta ao
+			     lado abre a que já existe -->
 			<div class="wz-path-row" id="claq-path-row" hidden>
 				<button type="button" class="wz-path" id="claq-path"></button>
 				<button type="button" class="wz-path-button" id="claq-path-open" title="abrir a pasta" aria-label="abrir a pasta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button>
@@ -70,9 +71,11 @@
 			<div class="wz-rest wz-out" id="claq-out" hidden>
 				<p class="wz-title">OUTPUT</p>
 				<!-- o output escolhido, numa linha: o clique abre o campo, com as subpastas, a pasta com o o que é e "outra
-				     pasta…" (o navegador de pastas); o × ao lado deixa o projeto sem output -->
+				     pasta…" (o navegador de pastas), e a pastinha do fim é o sinal disso; a seta abre a pasta e o × deixa o
+				     projeto sem output -->
 				<div class="out-row" id="out-row">
-					<button type="button" class="out-card" id="out-card"><span class="out-card-icon" id="out-card-icon"></span><span class="out-card-text"><small id="out-card-path"></small></span></button>
+					<button type="button" class="out-card" id="out-card"><span class="out-card-icon" id="out-card-icon"></span><span class="out-card-text"><small id="out-card-path"></small></span><svg class="wz-path-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button>
+					<button type="button" class="wz-path-button" id="out-open" title="abrir a pasta de output" aria-label="abrir a pasta de output" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button>
 					<button type="button" class="wz-path-button" id="out-skip" title="sem output" aria-label="sem output" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg></button>
 				</div>
 				<div class="combo" id="out-combo" hidden>
@@ -118,13 +121,14 @@
 			<p class="wz-preview" id="ed-file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg><span></span></p>
 			<!-- quem já salvou o projeto (os dados do padeiro: editores), o mais recente primeiro -->
 			<p class="wz-hint" id="ed-editors" hidden></p>
-			<!-- as pastas: o caminho e a pastinha no campo (o nosso padrão), como na configuração -->
+			<!-- as pastas: o caminho e a pastinha no campo (o nosso padrão), como na configuração. o clique no campo troca,
+			     como a pastinha; a seta fora do campo abre a pasta -->
 			<p class="wz-title">PASTA DO PROJETO</p>
-			<div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-root" readonly aria-label="Pasta do projeto"><button type="button" class="mini-button" id="ed-move" title="trocar a pasta (leva o .aep e a estrutura para outra pasta)" aria-label="trocar a pasta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
+			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-root" readonly aria-label="Pasta do projeto"><button type="button" class="mini-button" id="ed-move" title="trocar a pasta (leva o .aep e a estrutura para outra pasta)" aria-label="trocar a pasta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-root-open" title="abrir a pasta do projeto" aria-label="abrir a pasta do projeto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
 			<!-- o output embaixo, logo acima do rodapé, como no projeto novo -->
 			<div class="wz-rest wz-out">
 			<p class="wz-title">OUTPUT</p>
-			<div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-output" readonly placeholder="sem pasta de output" aria-label="Pasta de output"><button type="button" class="mini-button" id="ed-output-pick" title="escolher a pasta de output" aria-label="escolher a pasta de output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
+			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-output" readonly placeholder="sem pasta de output" aria-label="Pasta de output"><button type="button" class="mini-button" id="ed-output-pick" title="escolher a pasta de output" aria-label="escolher a pasta de output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-output-open" title="abrir a pasta de output" aria-label="abrir a pasta de output" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
 			</div>
 			<footer class="wz-foot">
 				<span class="ed-left">

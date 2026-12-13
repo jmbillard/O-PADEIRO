@@ -28,6 +28,9 @@ projetos com o nome certo).
 	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
 	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
+	// a pastinha do campo de caminho do guia, à direita do caminho: o sinal de que o clique troca a pasta
+	var SIGN_SVG = '<svg class="wz-path-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg>';
+	var OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
 	var PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
 	var SKIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="m7 17 10-10" /></svg>';
 	var OUTPUT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5" /></svg>';
@@ -2138,6 +2141,7 @@ projetos com o nome certo).
 		destLine(top, head, segs, plan.projectsName);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
 		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
+		top.insertAdjacentHTML('beforeend', SIGN_SVG);
 		$('claq-path-row').hidden = false;
 		node.hidden = true;
 
@@ -2146,6 +2150,7 @@ projetos com o nome certo).
 
 		openBtn.hidden = !open;
 		openBtn.dataset.open = open;
+		openBtn.title = 'abrir a pasta: ' + displayPath(open);
 	}
 
 	function pathKey(path) {
@@ -2891,6 +2896,8 @@ projetos com o nome certo).
 		$('out-card-path').textContent = '\u200E' + path + '\u200E';
 		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
 		$('out-skip').hidden = muted;
+		$('out-open').hidden = muted;
+		$('out-open').title = 'abrir a pasta de output: ' + path;
 	}
 
 	// abre o campo do output (com a lista) e fecha de volta para a linha
@@ -3263,22 +3270,43 @@ projetos com o nome certo).
 		});
 	}
 
-	// um caminho que abre a pasta no clique: o fim em destaque
+	// um caminho, com o fim em destaque, e a seta à direita, que abre a pasta (o clique no caminho troca nas outras
+	// telas; aqui, só de leitura, não faz nada)
 	function pdPath(icon, path, open) {
-		var btn = el('button', 'pd-path');
+		var row = el('div', 'pd-path-row');
+		var line = el('div', 'pd-path');
+		var go = el('button', 'wz-path-button');
 		var shown = displayPath(path);
 		var cut = shown.replace(/\/+$/, '').lastIndexOf('/') + 1;
 		var span = el('span');
 
-		btn.type = 'button';
-		btn.title = 'abrir a pasta: ' + shown;
-		btn.innerHTML = icon;
+		line.title = shown;
+		line.innerHTML = icon;
 		span.appendChild(document.createTextNode('\u200E' + shown.slice(0, cut)));
 		span.appendChild(el('b', null, shown.slice(cut)));
-		btn.appendChild(span);
-		btn.addEventListener('click', open);
+		line.appendChild(span);
+		go.type = 'button';
+		go.title = 'abrir a pasta: ' + shown;
+		go.setAttribute('aria-label', 'abrir a pasta: ' + shown);
+		go.innerHTML = OPEN_SVG;
+		go.addEventListener('click', open);
+		row.appendChild(line);
+		row.appendChild(go);
 
-		return btn;
+		return row;
+	}
+
+	// abre a pasta de output (ou, se ela ainda não existe, a mais perto que existe: o host procura)
+	async function openOutput(path) {
+		try {
+			await PAD_BRIDGE.prepararMontagem([path]);
+
+			var res = await call('openOutputs', { paths: [path] });
+
+			if (res && res.missing && res.missing.length) status('#PAD_019 - output não pode ser acessado: ' + res.missing[0], 'error');
+		} catch (err) {
+			status(err.message, 'error');
+		}
 	}
 
 	function renderDados(cur) {
@@ -3364,16 +3392,8 @@ projetos com o nome certo).
 				status(err.message, 'error');
 			}
 		}));
-		if (cur.output) body.appendChild(pdPath(PD_OUT, cur.output, async function () {
-			try {
-				await PAD_BRIDGE.prepararMontagem([cur.output]);
-
-				var res = await call('openOutputs', { paths: [cur.output] });
-
-				if (res && res.missing && res.missing.length) status('#PAD_019 - output não pode ser acessado: ' + res.missing[0], 'error');
-			} catch (err) {
-				status(err.message, 'error');
-			}
+		if (cur.output) body.appendChild(pdPath(PD_OUT, cur.output, function () {
+			openOutput(cur.output);
 		}));
 		else body.appendChild(el('p', 'wz-hint', 'sem pasta de output'));
 	}
@@ -3713,9 +3733,11 @@ projetos com o nome certo).
 	}
 
 	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
+	// a seta que abre a pasta (ed-root-open, ed-output-open) some sem caminho
 	function pathValue(input, value) {
 		input.value = value ? '\u200E' + value : ''; // sem caminho, o placeholder aparece
 		input.title = value;
+		$(input.id + '-open').hidden = !value;
 	}
 
 	// o que está no campo, sem a marca (o fallback do salvamento lê o campo)
@@ -4134,6 +4156,9 @@ projetos com o nome certo).
 				if (!$('out-list').hidden) clearFooter($('out-list'));
 			}, 380);
 		});
+		$('out-open').addEventListener('click', function () {
+			openOutput(outTarget().output);
+		});
 		$('out-skip').addEventListener('click', function () {
 			state.outSkip = true;
 			$('out-in').value = '';
@@ -4155,6 +4180,16 @@ projetos com o nome certo).
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);
+		$('ed-root').addEventListener('click', editorMove);
+		$('ed-output').addEventListener('click', editorOutput);
+		$('ed-root-open').addEventListener('click', function () {
+			call('projectOpenFolder').catch(function (err) {
+				status(err.message, 'error');
+			});
+		});
+		$('ed-output-open').addEventListener('click', function () {
+			openOutput(state.edOutput);
+		});
 		['ed-what', 'ed-user'].forEach(function (id) {
 			onEnter(id, editorSave);
 		});
