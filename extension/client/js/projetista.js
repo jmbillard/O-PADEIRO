@@ -2598,7 +2598,7 @@ projetos com o nome certo).
 
 	// Abrir projeto, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-projeto.json) o que o
 	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
-	// do card. Achado um .aep só, abre; sem ele, cria. A resposta volta pelo host (projeto-feito): o arquivo, se foi
+	// do card. Achado um .aep só do card, abre; sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi
 	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
 	// digitada e a pessoa termina aqui (pendente)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
@@ -2666,18 +2666,45 @@ projetos com o nome certo).
 		state.pedido = pedido;
 	}
 
-	// o plano da atração do pedido chegou: abre o .aep do card ou cria
+	// o plano da atração do pedido chegou: com um .aep só do card, abre. sem ele, para no o que é (o nome do .aep não
+	// fica o genérico da atração, que na semana seguinte daria o projeto antigo); com dois ou mais do card, no JÁ NA
+	// PASTA. o Enter (ou o botão) cria ou abre e responde ao mesmo pedido; a janela PROMeiro diz para terminar aqui
 	function followPedido() {
 		var pedido = state.pedido;
 
 		if (!pedido || !flow.pick || aepName(flow.pick.name) !== pedido.attr || state.busy) return;
 
+		var own = state.card ? cardFiles(state.card.claq, state.plan.existing) : [];
+
 		state.pedido = null;
-		if (state.openFile) openPicked(pedido);
-		else create(undefined, pedido);
+		if (own.length === 1 && state.openFile === own[0]) return openPicked(pedido);
+
+		state.pedidoAberto = pedido;
+		if (own.length > 1) {
+			answerPedido(pedido, { termine: 'escolha o projeto do card no JÁ NA PASTA' });
+			status('pedido da janela PROMeiro: escolha o projeto do card, ou escreva o o que é para criar outro');
+
+			var first = $('arq-files-list').querySelector('.wz-file');
+
+			if (first) first.focus();
+		} else {
+			answerPedido(pedido, { termine: 'escreva o o que é e aperte Enter' });
+			status('pedido da janela PROMeiro: escreva o o que é e aperte Enter');
+			$('arq-what').focus();
+		}
 	}
 
-	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente }
+	// o pedido que parou aqui (followPedido) recebe a resposta do Criar ou do Abrir, se a atração ainda for a dele
+	function takePedido() {
+		var pedido = state.pedidoAberto;
+
+		state.pedidoAberto = null;
+
+		return pedido && flow.pick && aepName(flow.pick.name) === pedido.attr ? pedido : null;
+	}
+
+	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { termine }, que espera
+	// a pessoa terminar aqui e depois manda outra resposta
 	function answerPedido(pedido, r) {
 		if (!pedido) return;
 
@@ -2689,6 +2716,7 @@ projetos com o nome certo).
 	// depois de abrir; a janela fecha depois dos avisos. pedido: o da janela PROMeiro · produções, que recebe a resposta
 	async function openPicked(pedido) {
 		if (state.busy || !state.openFile || !state.plan) return;
+		pedido = pedido || takePedido();
 
 		var target = avisoTarget();
 		var file = state.openFile;
@@ -3024,7 +3052,7 @@ projetos com o nome certo).
 		});
 	}
 
-	async function create(args, pedido) {
+	async function create(args) {
 		if (state.busy) return;
 		if (!flow.pick) {
 			status('#PAD_090 - escolha a atração do projeto.', 'error');
@@ -3032,6 +3060,7 @@ projetos com o nome certo).
 		}
 
 		var done = false;
+		var pedido = takePedido();
 
 		state.busy = true;
 		$('criar-go').disabled = true;
@@ -3780,6 +3809,7 @@ projetos com o nome certo).
 
 	function startWizard(typed) {
 		state.avisoPedido = null;
+		state.pedidoAberto = null;
 		flow.matches = [];
 		flow.pick = null;
 		flow.attr = null;
