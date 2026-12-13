@@ -7,7 +7,7 @@
 Projeto nunca salvo: uma tela, em três passos.
   1 QUAL ATRAÇÃO? → o campo busca no índice da busca e mostra, na mesma caixa, os grupos sempre nesta ordem: NO
             TRELLO (os cards, os do designer desta máquina primeiro), FILMES (a produzir primeiro), ATRAÇÕES, a NOVA
-            (os chips dos tipos) e outra pasta… (até 4 por grupo). as regras ficam num ponto só: pickGroups()
+            (os chips dos tipos) e projeto sem tipo… (até 4 por grupo). as regras ficam num ponto só: pickGroups()
   2 ONDE? → a pasta do projeto, com as regras automáticas em chips trocáveis (o ano, o ano do filme, o mês do tipo
             fixo); a cada barra (ATRAÇÃO/PASTA/…), as pastas daquele nível
   3 ABRIR OU CRIAR? → JÁ NA PASTA (os .aep da pasta de projetos e das subpastas dela; os do card em destaque) e o
@@ -28,6 +28,9 @@ projetos com o nome certo).
 	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
 	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
+	// a pastinha do campo de caminho do guia, à direita do caminho: o sinal de que o clique troca a pasta
+	var SIGN_SVG = '<svg class="wz-path-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg>';
+	var OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
 	var PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
 	var SKIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="m7 17 10-10" /></svg>';
 	var OUTPUT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5" /></svg>';
@@ -130,7 +133,7 @@ projetos com o nome certo).
 
 	/* ---------------------------------------------------------------
 	   projeto novo, numa tela
-	   o caminho (ATRAÇÃO/PASTA/…): o começo busca a atração (ou uma nova, pelos chips, ou outra pasta); a cada barra, a lista
+	   o caminho (ATRAÇÃO/PASTA/…): o começo busca a atração (ou uma nova, pelos chips, ou o projeto sem tipo); a cada barra, a lista
 	   mostra as pastas daquele nível. o que é (o .aep é o último nível + isso) e o output (a pasta da atração e,
 	   com barras, as subpastas dela). Criar projeto cria as pastas novas, a estrutura e salva o .aep
 	   --------------------------------------------------------------- */
@@ -390,7 +393,8 @@ projetos com o nome certo).
 			span.appendChild(document.createTextNode('/'));
 			span.appendChild(el('b', null, s.name));
 		});
-		if (tail) span.appendChild(document.createTextNode('/' + tail));
+		// a pasta de projetos do fim, mais clara: a pasta do projeto é a raiz, a que tem a estrutura dentro
+		if (tail) span.appendChild(el('i', 'dest-tail', '/' + tail));
 		node.appendChild(span);
 		node.title = String(base).replace(/\\/g, '/') + segs.map(function (s) {
 			return '/' + s.name;
@@ -1300,6 +1304,7 @@ projetos com o nome certo).
 		if (match.noBase) return asNew(match);
 		flow.attr = match;
 		flow.walk = null;
+		state.pathCustom = null; // escolher a atração de novo volta ao padrão
 		$('claq').value = match.name.toUpperCase() + '/';
 		enter(keepOpen);
 		// a lista mostra já a atração escolhida ("procurando as pastas…"), não a da busca de antes: o cabeçalho da
@@ -1379,7 +1384,7 @@ projetos com o nome certo).
 				return;
 			}
 
-			// sem a barra: os grupos (NO TRELLO, FILMES, ATRAÇÕES, a NOVA e outra pasta…); o clique entra na atração (a
+			// sem a barra: os grupos (NO TRELLO, FILMES, ATRAÇÕES, a NOVA e projeto sem tipo…); o clique entra na atração (a
 			// barra e as pastas dela)
 			var other = null;
 
@@ -1390,12 +1395,13 @@ projetos com o nome certo).
 				card: pickCard,
 				nova: pickNovaTipo,
 				tail: function () {
-					// sem tipos de projeto na configuração, a atração nova é outra pasta (e, com a barra, a pasta nova dentro)
-					other = list.appendChild(ATR.row(FOLDER_SVG, 'outra pasta…', 'sem tipo · escolha a pasta', false, pickOtherFolder));
+					// sem tipos de projeto na configuração, a atração nova é o projeto sem tipo (e, com a barra, a pasta
+					// nova dentro). "outra pasta…" fica só no output, onde troca a pasta
+					other = list.appendChild(ATR.row(FOLDER_SVG, 'projeto sem tipo…', 'escolha a pasta', false, pickOtherFolder));
 				}
 			});
 
-			// o Enter sem atração achada abriu os tipos: o primeiro chip (sem tipos, outra pasta…) fica em realce e o
+			// o Enter sem atração achada abriu os tipos: o primeiro chip (sem tipos, projeto sem tipo…) fica em realce e o
 			// Enter cria nele (as setas andam pelos outros)
 			if (state.novaFocus) {
 				state.novaFocus = false;
@@ -1421,7 +1427,7 @@ projetos com o nome certo).
 	//               do índice; fora os que já estão num card
 	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo; fora as que já estão num card
 	//   NOVA      → só os chips dos tipos
-	// e, no fim, o que a janela acrescenta (h.tail: outra pasta…). cada grupo mostra até LIST_MAX linhas e, se há
+	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
 	// → a ação da primeira linha (o Tab completa com ela), ou null
 	function pickGroups(list, text, res, h) {
@@ -1716,7 +1722,7 @@ projetos com o nome certo).
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
-	// outra pasta… (o projeto sem tipo): o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
+	// projeto sem tipo…: o navegador de pastas. a escolhida é a pasta do projeto e o nome digitado é o
 	// nome dele (o .aep é ele + o o que é); sem nome digitado, o da pasta. o campo recolhe e segue para o o que é (com
 	// a barra, as pastas dela)
 	function pickOtherFolder() {
@@ -1988,7 +1994,7 @@ projetos com o nome certo).
 		pick.standardPath = pick.path;
 		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
 
-		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [] });
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true });
 	}
 
 	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
@@ -2118,6 +2124,7 @@ projetos com o nome certo).
 		var openBtn = $('claq-path-open');
 
 		$('claq-path-row').hidden = true;
+		$('claq-title').textContent = 'ATRAÇÃO';
 		node.hidden = false;
 		if (!flow.claquete) return hintLine(node, '');
 		if (!pick) return hintLine(node, '');
@@ -2136,7 +2143,10 @@ projetos com o nome certo).
 		}
 		destLine(top, head, segs, plan.projectsName);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
+		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
+		top.insertAdjacentHTML('beforeend', SIGN_SVG);
 		$('claq-path-row').hidden = false;
+		$('claq-title').textContent = 'PASTA DO PROJETO';
 		node.hidden = true;
 
 		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
@@ -2144,6 +2154,7 @@ projetos com o nome certo).
 
 		openBtn.hidden = !open;
 		openBtn.dataset.open = open;
+		openBtn.title = 'abrir a pasta: ' + displayPath(open);
 	}
 
 	function pathKey(path) {
@@ -2329,6 +2340,13 @@ projetos com o nome certo).
 		chip.appendChild(el('b', null, label));
 		chip.appendChild(el('span', null, '· ' + note));
 		chip.title = tip;
+		// a pasta escolhida à mão não leva o ano nem o mês: o chip fica apagado, e o clique não desfaz a escolha
+		if (flow.pick && flow.pick.custom) {
+			chip.disabled = true;
+			chip.title = 'a pasta foi escolhida à mão';
+
+			return chip;
+		}
 		chip.addEventListener('click', click);
 
 		return chip;
@@ -2476,9 +2494,9 @@ projetos com o nome certo).
 
 		box.hidden = !files.length;
 		list.textContent = '';
-		$('arq-files-title').textContent = 'JÁ NA PASTA · ' + files.length + (state.card ? ' · ' + byCard.length + ' com a claquete do card' : '');
+		$('arq-files-title').textContent = 'JÁ NA PASTA · ' + files.length + (files.length === 1 ? ' PROJETO' : ' PROJETOS') + (state.card ? ' · ' + byCard.length + ' DO CARD' : '');
 
-		// os do card, mais 3 (os mais recentes) e o marcado, se estiver depois; o resto num "+ N"
+		// os do card, mais 3 (os mais recentes) e o marcado, se estiver depois; o resto num "mais N"
 		var rest = 0;
 		var shown = state.filesAll ? files : files.filter(function (f) {
 			var id = fileId(f);
@@ -2520,7 +2538,7 @@ projetos com o nome certo).
 		});
 
 		if (shown.length < files.length) {
-			var more = el('button', 'wz-files-more', '+ ' + (files.length - shown.length));
+			var more = el('button', 'wz-files-more', 'mais ' + (files.length - shown.length));
 
 			more.type = 'button';
 			more.title = 'mostrar todos';
@@ -2598,9 +2616,10 @@ projetos com o nome certo).
 
 	// Abrir projeto, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-projeto.json) o que o
 	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
-	// do card. Achado um .aep só, abre; sem ele, cria. A resposta volta pelo host (projeto-feito): o arquivo, se foi
+	// do card. Achado um .aep só do card, abre; sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi
 	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
-	// digitada e a pessoa termina aqui (pendente)
+	// digitada e a pessoa termina aqui (pendente). A resposta marca o pedido como atendido no host: a janela reaberta
+	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
 	var pedidoVisto = 0;
 
@@ -2617,7 +2636,7 @@ projetos com o nome certo).
 
 		if (!req.stamp || req.stamp <= pedidoVisto) return;
 		pedidoVisto = req.stamp;
-		if (initial && req.now - req.stamp > PEDIDO_TTL) return;
+		if (req.atendido || (initial && req.now - req.stamp > PEDIDO_TTL)) return;
 
 		await fromPromeiro(req.stamp, req.dados || {});
 	}
@@ -2666,22 +2685,49 @@ projetos com o nome certo).
 		state.pedido = pedido;
 	}
 
-	// o plano da atração do pedido chegou: abre o .aep do card ou cria
+	// o plano da atração do pedido chegou: com um .aep só do card, abre. sem ele, para no o que é (o nome do .aep não
+	// fica o genérico da atração, que na semana seguinte daria o projeto antigo); com dois ou mais do card, no JÁ NA
+	// PASTA. o Enter (ou o botão) cria ou abre e responde ao mesmo pedido; a janela PROMeiro diz para terminar aqui
 	function followPedido() {
 		var pedido = state.pedido;
 
 		if (!pedido || !flow.pick || aepName(flow.pick.name) !== pedido.attr || state.busy) return;
 
+		var own = state.card ? cardFiles(state.card.claq, state.plan.existing) : [];
+
 		state.pedido = null;
-		if (state.openFile) openPicked(pedido);
-		else create(undefined, pedido);
+		if (own.length === 1 && state.openFile === own[0]) return openPicked(pedido);
+
+		state.pedidoAberto = pedido;
+		if (own.length > 1) {
+			answerPedido(pedido, { termine: 'escolha o projeto do card no JÁ NA PASTA' });
+			status('pedido da janela PROMeiro: escolha o projeto do card, ou escreva o o que é para criar outro');
+
+			var first = $('arq-files-list').querySelector('.wz-file');
+
+			if (first) first.focus();
+		} else {
+			answerPedido(pedido, { termine: 'escreva o o que é e aperte Enter' });
+			status('pedido da janela PROMeiro: escreva o o que é e aperte Enter');
+			$('arq-what').focus();
+		}
 	}
 
-	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente }
+	// o pedido que parou aqui (followPedido) recebe a resposta do Criar ou do Abrir, se a atração ainda for a dele
+	function takePedido() {
+		var pedido = state.pedidoAberto;
+
+		state.pedidoAberto = null;
+
+		return pedido && flow.pick && aepName(flow.pick.name) === pedido.attr ? pedido : null;
+	}
+
+	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { termine }, que espera
+	// a pessoa terminar aqui e depois manda outra resposta
 	function answerPedido(pedido, r) {
 		if (!pedido) return;
 
-		call('promeiroPedir', { para: 'projeto-feito', dados: Object.assign({ pedido: pedido.stamp, producao: pedido.producao }, r) }).catch(function () { });
+		call('promeiroPedir', { para: 'projeto-feito', atende: 'projeto', dados: Object.assign({ pedido: pedido.stamp, producao: pedido.producao }, r) }).catch(function () { });
 	}
 
 	// abre o projeto marcado na lista e encerra o fluxo (o After pergunta se salva o que está aberto). escolhido por um
@@ -2689,6 +2735,7 @@ projetos com o nome certo).
 	// depois de abrir; a janela fecha depois dos avisos. pedido: o da janela PROMeiro · produções, que recebe a resposta
 	async function openPicked(pedido) {
 		if (state.busy || !state.openFile || !state.plan) return;
+		pedido = pedido || takePedido();
 
 		var target = avisoTarget();
 		var file = state.openFile;
@@ -2843,7 +2890,7 @@ projetos com o nome certo).
 	function renderOutRow(base, segs) {
 		var card = $('out-card');
 		var muted = !flow.pick || state.outSkip || !base;
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · dá para escolher depois, no editor' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
 			return '/' + seg.name;
 		}).join('');
 
@@ -2853,6 +2900,8 @@ projetos com o nome certo).
 		$('out-card-path').textContent = '\u200E' + path + '\u200E';
 		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
 		$('out-skip').hidden = muted;
+		$('out-open').hidden = muted;
+		$('out-open').title = 'abrir a pasta de output: ' + path;
 	}
 
 	// abre o campo do output (com a lista) e fecha de volta para a linha
@@ -3024,7 +3073,7 @@ projetos com o nome certo).
 		});
 	}
 
-	async function create(args, pedido) {
+	async function create(args) {
 		if (state.busy) return;
 		if (!flow.pick) {
 			status('#PAD_090 - escolha a atração do projeto.', 'error');
@@ -3032,6 +3081,7 @@ projetos com o nome certo).
 		}
 
 		var done = false;
+		var pedido = takePedido();
 
 		state.busy = true;
 		$('criar-go').disabled = true;
@@ -3224,22 +3274,43 @@ projetos com o nome certo).
 		});
 	}
 
-	// um caminho que abre a pasta no clique: o fim em destaque
+	// um caminho, com o fim em destaque, e a seta à direita, que abre a pasta (o clique no caminho troca nas outras
+	// telas; aqui, só de leitura, não faz nada)
 	function pdPath(icon, path, open) {
-		var btn = el('button', 'pd-path');
+		var row = el('div', 'pd-path-row');
+		var line = el('div', 'pd-path');
+		var go = el('button', 'wz-path-button');
 		var shown = displayPath(path);
 		var cut = shown.replace(/\/+$/, '').lastIndexOf('/') + 1;
 		var span = el('span');
 
-		btn.type = 'button';
-		btn.title = 'abrir a pasta: ' + shown;
-		btn.innerHTML = icon;
+		line.title = shown;
+		line.innerHTML = icon;
 		span.appendChild(document.createTextNode('\u200E' + shown.slice(0, cut)));
 		span.appendChild(el('b', null, shown.slice(cut)));
-		btn.appendChild(span);
-		btn.addEventListener('click', open);
+		line.appendChild(span);
+		go.type = 'button';
+		go.title = 'abrir a pasta: ' + shown;
+		go.setAttribute('aria-label', 'abrir a pasta: ' + shown);
+		go.innerHTML = OPEN_SVG;
+		go.addEventListener('click', open);
+		row.appendChild(line);
+		row.appendChild(go);
 
-		return btn;
+		return row;
+	}
+
+	// abre a pasta de output (ou, se ela ainda não existe, a mais perto que existe: o host procura)
+	async function openOutput(path) {
+		try {
+			await PAD_BRIDGE.prepararMontagem([path]);
+
+			var res = await call('openOutputs', { paths: [path] });
+
+			if (res && res.missing && res.missing.length) status('#PAD_019 - output não pode ser acessado: ' + res.missing[0], 'error');
+		} catch (err) {
+			status(err.message, 'error');
+		}
 	}
 
 	function renderDados(cur) {
@@ -3325,16 +3396,8 @@ projetos com o nome certo).
 				status(err.message, 'error');
 			}
 		}));
-		if (cur.output) body.appendChild(pdPath(PD_OUT, cur.output, async function () {
-			try {
-				await PAD_BRIDGE.prepararMontagem([cur.output]);
-
-				var res = await call('openOutputs', { paths: [cur.output] });
-
-				if (res && res.missing && res.missing.length) status('#PAD_019 - output não pode ser acessado: ' + res.missing[0], 'error');
-			} catch (err) {
-				status(err.message, 'error');
-			}
+		if (cur.output) body.appendChild(pdPath(PD_OUT, cur.output, function () {
+			openOutput(cur.output);
 		}));
 		else body.appendChild(el('p', 'wz-hint', 'sem pasta de output'));
 	}
@@ -3673,13 +3736,17 @@ projetos com o nome certo).
 		edFile();
 	}
 
-	// o caminho no campo, mostrando o fim (a parte que muda)
+	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
+	// a seta que abre a pasta (ed-root-open, ed-output-open) some sem caminho
 	function pathValue(input, value) {
-		input.value = value;
+		input.value = value ? '\u200E' + value : ''; // sem caminho, o placeholder aparece
 		input.title = value;
-		requestAnimationFrame(function () {
-			input.scrollLeft = input.scrollWidth;
-		});
+		$(input.id + '-open').hidden = !value;
+	}
+
+	// o que está no campo, sem a marca (o fallback do salvamento lê o campo)
+	function pathOfInput(input) {
+		return input.value.replace(/\u200E/g, '');
 	}
 
 	// as pastas escolhidas só valem ao salvar
@@ -3728,9 +3795,9 @@ projetos com o nome certo).
 			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz o último nível + o que é.
 			// tipo e card: só para o envio ao webhook do projeto (o card escolhido na lista: o designer no card); o host
 			// não grava o card no projeto (ADR 0001)
-			await PAD_BRIDGE.prepararMontagem([state.edRoot || $('ed-root').value, state.edOutput]);
+			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || $('ed-root').value, output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
@@ -3780,6 +3847,7 @@ projetos com o nome certo).
 
 	function startWizard(typed) {
 		state.avisoPedido = null;
+		state.pedidoAberto = null;
 		flow.matches = [];
 		flow.pick = null;
 		flow.attr = null;
@@ -4092,6 +4160,9 @@ projetos com o nome certo).
 				if (!$('out-list').hidden) clearFooter($('out-list'));
 			}, 380);
 		});
+		$('out-open').addEventListener('click', function () {
+			openOutput(outTarget().output);
+		});
 		$('out-skip').addEventListener('click', function () {
 			state.outSkip = true;
 			$('out-in').value = '';
@@ -4113,6 +4184,16 @@ projetos com o nome certo).
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);
+		$('ed-root').addEventListener('click', editorMove);
+		$('ed-output').addEventListener('click', editorOutput);
+		$('ed-root-open').addEventListener('click', function () {
+			call('projectOpenFolder').catch(function (err) {
+				status(err.message, 'error');
+			});
+		});
+		$('ed-output-open').addEventListener('click', function () {
+			openOutput(state.edOutput);
+		});
 		['ed-what', 'ed-user'].forEach(function (id) {
 			onEnter(id, editorSave);
 		});

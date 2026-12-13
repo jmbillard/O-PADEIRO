@@ -10,16 +10,17 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
 
   - a chave pendente: a janela pede a chave e não mostra a lista, só o aviso de que falta o administrador ligar;
   - ligada: a lista com as abas Entrada, Produzindo e Minhas e a contagem de cada uma; em cada Produção, só a claquete
-    e o estado ("pronto para abrir", "sem pasta", "sem atração");
+    e o estado ("pasta definida", "sem pasta", "sem atração");
   - a praça: o menu filtra a lista, e a escolhida fica lembrada ao abrir a janela de novo;
   - abrir a Produção (larga, ao lado da lista): a praça e a etapa, a claquete, a versão em código (AH), o estado, as
     artes com o número, a feita riscada e o fogo, e a contagem "1 de 2"; nada de horário de exibição;
   - estreita (320 px): a lista ou a Produção, e a seta ← volta à lista;
   - os botões (#149), contra as rotas do PROMeiro de teste e o Trello de mentira: a chave pendente não age; Abrir
     projeto pega a Produção (o aviso) e O PROJETISTA (aberta aqui pelo teste, como o Padeiro abre no After) cria
-    o projeto ou abre o .aep do card, e a caixinha diz qual; Preencher templates pega e A FORMA abre nos templates
-    da atração (sem nenhum, inteira); marcar e desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei
-    entrega sem perguntar, mesmo com artes por marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
+    o projeto ou abre o .aep do card, e a caixinha diz qual; O PROJETISTA reaberto logo depois não repete o pedido
+    atendido (#61); Preencher templates pega e A FORMA abre nos templates da atração (sem nenhum, inteira); marcar e
+    desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar, mesmo com artes por
+    marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); a seta ← volta para a Entrada; o
     Desfazer (entregar e pegar); a caixinha com o × na ponta direita; e o que chegou ao Trello de mentira;
   - sem rede (#150): cada ação (pegar, marcar a arte, o fogo, entregar, voltar e desfazer) entra na fila com o
     identificador e a hora, a janela atualiza na hora, a caixinha diz "Sem rede: vai quando a rede voltar." e o topo
@@ -405,10 +406,10 @@ async function capturar(page, nome) {
 		await page.waitForFunction(() => /Minhas\s*1/.test(document.querySelector('.pr-aba[data-v="minhas"]').textContent));
 		assert.deepEqual(await abas(page), ['Entrada 2', 'Produzindo 2', 'Minhas 1']);
 		assert.deepEqual(await cards(page), [
-			['SHOW DA NOITE 20/12 SP', 'pronto para abrir'],
+			['SHOW DA NOITE 20/12 SP', 'pasta definida'],
 			['PROGRAMA NOVO 21/12 SP', 'sem atração']
 		]);
-		assert.equal(await page.locator('.pr-pronto:not(.falta)').count(), 1, 'a bolinha cheia só no pronto para abrir');
+		assert.equal(await page.locator('.pr-pronto:not(.falta)').count(), 1, 'a bolinha cheia só na pasta definida');
 		await aba(page, 'Produzindo');
 		assert.deepEqual(await cards(page), [
 			['FESTA NA PRACA 20/12 SP', 'sem pasta'],
@@ -442,7 +443,7 @@ async function capturar(page, nome) {
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTRADA');
 		assert.equal(await texto(page.locator('.pr-folha h2')), 'SHOW DA NOITE 20/12 SP');
 		assert.equal(await texto(page.locator('.pr-versao')), '(AH)');
-		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'pronto para abrir');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'pasta definida');
 		assert.equal(await texto(page.locator('.pr-conta-artes small')), '0 de 3');
 		let artes = await page.locator('.artes li').evaluateAll((els) => els.map((e) => [e.querySelector('.num').textContent, e.querySelector('.txt').textContent, e.classList.contains('feita'), (e.querySelector('.fogo') || { className: { baseVal: '' } }).className.baseVal]));
 		assert.deepEqual(artes, [
@@ -452,7 +453,7 @@ async function capturar(page, nome) {
 		]);
 		assert.doesNotMatch(await texto(page.locator('.pr-folha')), /\d{1,2}h\d{2}|exibi/i, 'sem horário de exibição');
 		assert.equal(await page.locator('.pr-folha .pr-voltar:visible').count(), 0, 'larga: sem a seta (a lista está ao lado)');
-		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir projeto'], 'quem não está na Produção: só Preencher templates e Abrir projeto');
+		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir ou criar projeto'], 'quem não está na Produção: só Preencher templates e Abrir ou criar projeto (a janela ainda não sabe se o .aep existe)');
 		assert.equal(await page.locator('.artes .b[data-acao]').count(), 0, 'quem não está na Produção não marca as artes');
 		assert.equal(await page.locator('.artes button.cx').count(), 3, 'o fogo sobe com um clique (qualquer designer)');
 
@@ -555,13 +556,22 @@ async function capturar(page, nome) {
 		await page.waitForSelector('.pr-caixa-in');
 		assert.equal(await caixinha(page), 'Abrindo o projeto de SHOW DA NOITE 20/12 SP… Você pegou a Produção. Desfazer ×');
 		// no After, o Padeiro abre O PROJETISTA; aqui, o teste
-		const proj = await largo.newPage();
+		let proj = await largo.newPage();
 		proj.errors = [];
 		proj.on('pageerror', (err) => proj.errors.push(err.message));
 		await proj.goto(CLIENT + 'projetista.html');
+		// sem o .aep do card, O PROJETISTA para no o que é (#64) e a caixinha diz para terminar lá
+		await page.waitForFunction(() => /Termine/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
+		assert.equal(await caixinha(page), 'Termine n\'O PROJETISTA: escreva o o que é e aperte Enter. Você pegou a Produção. Desfazer ×');
+		await proj.fill('#arq-what', 'abertura');
+		await proj.press('#arq-what', 'Enter');
 		await page.waitForFunction(() => /Projeto criado/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
-		assert.equal(await caixinha(page), 'Projeto criado: SHOW DA NOITE.aep Você pegou a Produção. Desfazer ×');
-		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
+		assert.equal(await caixinha(page), 'Projeto criado: SHOW DA NOITE ABERTURA.aep Você pegou a Produção. Desfazer ×');
+		assert.equal(await page.locator('.pr-caixa-in.duas small .pr-caixa-desfazer').count(), 1, 'o Desfazer fica na linha do "Você pegou a Produção"');
+		assert.equal(await page.locator('.pr-caixa-in > .pr-caixa-desfazer').count(), 0, 'nada de Desfazer ao lado do "Projeto criado"');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto criado');
+		assert.equal(await page.locator('.pr-folha .pr-pronto').getAttribute('title'), 'SHOW DA NOITE ABERTURA.aep');
+		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE ABERTURA\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
 		await quieta(page);
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO');
 		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei']);
@@ -576,7 +586,37 @@ async function capturar(page, nome) {
 		await page.click('.pr-caixa-fechar');
 		assert.equal(await page.locator('.pr-caixa-in').count(), 0, 'o × fecha a caixinha');
 		assert.deepEqual(proj.errors, []);
-		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA cria; "Projeto criado: SHOW DA NOITE.aep", com o × na ponta direita');
+		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA, depois do o que é, cria; "Projeto criado: SHOW DA NOITE ABERTURA.aep", com o × na ponta direita');
+
+		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica em Alterar
+		// logo depois abre outro): o pedido atendido não age de novo (#61). Um pedido novo é atendido
+		for (let fim = Date.now() + 2000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
+		const pedido = host.pedidos.projeto;
+		const resposta = host.pedidos['projeto-feito'];
+		assert.equal(pedido.atendido, true, 'a resposta marcou o pedido como atendido');
+		await proj.close();
+		const proj2 = await largo.newPage();
+		proj2.errors = [];
+		proj2.on('pageerror', (err) => proj2.errors.push(err.message));
+		await proj2.goto(CLIENT + 'projetista.html');
+		await proj2.waitForTimeout(3000);
+		assert.equal(await proj2.evaluate(() => window.PAD_MOCK_CUR || null), null, 'a segunda janela não criou nem abriu nada');
+		assert.equal(host.pedidos['projeto-feito'], resposta, 'a segunda janela não respondeu de novo');
+		const novo = Date.now();
+		host.pedidos.projeto = { stamp: novo, dados: pedido.dados };
+		for (let fim = Date.now() + 20000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
+		assert.equal(host.pedidos.projeto.atendido, true, 'o pedido novo foi atendido');
+		assert.equal(host.pedidos['projeto-feito'].dados.pedido, novo);
+		assert.ok(host.pedidos['projeto-feito'].dados.termine, 'parou no o que é (#64)');
+		await proj2.fill('#arq-what', 'encerramento');
+		await proj2.press('#arq-what', 'Enter');
+		for (let fim = Date.now() + 20000; !host.pedidos['projeto-feito'].dados.criado && Date.now() < fim;) await page.waitForTimeout(100);
+		assert.equal(host.pedidos['projeto-feito'].dados.pedido, novo);
+		assert.equal(host.pedidos['projeto-feito'].dados.criado, true);
+		assert.match(await proj2.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOW DA NOITE ENCERRAMENTO\.aep$/);
+		assert.deepEqual(proj2.errors, []);
+		proj = proj2;
+		passo('O PROJETISTA reaberto logo depois: o pedido atendido não cria de novo; um pedido novo é atendido');
 
 		// 10. marcar e desmarcar a arte: o nome riscado e a contagem
 		const arteB = (n) => page.locator('.artes li:nth-child(' + n + ') .b');
@@ -615,6 +655,7 @@ async function capturar(page, nome) {
 		await quieta(page);
 		assert.equal(await page.locator('.pr-falta, [data-acao="assim-mesmo"]').count(), 0, 'nenhuma pergunta sobre as artes');
 		assert.equal(await caixinha(page), 'SHOW DA NOITE 20/12 SP foi entregue. Desfazer ×');
+		assert.equal(await page.locator('.pr-caixa-in:not(.duas) > .pr-caixa-desfazer').count(), 1, 'uma frase só: o Desfazer na linha dela');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
 		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto'], 'a Entregue: sem o Entreguei');
 		assert.equal(await page.locator('.artes .b[data-acao], .artes button.cx').count(), 0, 'a Entregue: as artes e o fogo não mudam');
@@ -668,11 +709,15 @@ async function capturar(page, nome) {
 		await aba(page, 'Minhas');
 		await page.locator('.prod-card', { hasText: 'FESTA NA PRACA' }).click();
 		await page.waitForFunction(() => /FESTA/.test((document.querySelector('.pr-folha h2') || {}).textContent || ''));
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir ou criar projeto', 'Entreguei']);
 		await page.click('.pr-pe [data-acao="projeto"]');
 		await page.waitForFunction(() => /^Abrindo:/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Abrindo: FESTA NA PRACA ABERTURA.aep ×', 'já estava com ela: sem "Você pegou" e sem o Desfazer');
+		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto aberto');
 		assert.match(await proj.evaluate(() => window.PAD_MOCK_OPENED_FILE || ''), /FESTA NA PRACA\/01 PROJETOS\/FESTA NA PRACA ABERTURA\.aep$/);
 		assert.equal(promeiro.escritas().length, 6, 'nada novo no Trello');
+		await quieta(page);
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei'], 'O PROJETISTA respondeu: o .aep existe');
 		assert.deepEqual(proj.errors, []);
 		await proj.close();
 		passo('Abrir projeto de quem já está na Produção: O PROJETISTA abre o .aep do card ("Abrindo: FESTA NA PRACA ABERTURA.aep")');
@@ -717,7 +762,7 @@ async function capturar(page, nome) {
 		await page.locator('.artes li:nth-child(1) .b').click();
 		await page.waitForTimeout(300);
 		assert.equal(await texto(page.locator('.pr-conta-artes small')), '0 de 1', 'o clique não marca');
-		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir projeto']);
+		assert.deepEqual(await pe(page), ['Preencher templates', 'Abrir ou criar projeto']);
 		assert.deepEqual(page.errors, []);
 		passo('só quem está na Produção marca as artes e vê o Entreguei (a do Rui não muda)');
 
@@ -778,7 +823,7 @@ async function capturar(page, nome) {
 		await quieta(page);
 		assert.equal(await caixinha(page), 'Abrindo o projeto de SHOW DA NOITE 20/12 SP… Sem rede: vai quando a rede voltar. Desfazer ×');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO', 'pegou: a janela já mostra como se tivesse ido');
-		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir projeto', 'Entreguei']);
+		assert.deepEqual(await pe(page), ['← voltar para a Entrada', 'Preencher templates', 'Abrir ou criar projeto', 'Entreguei'], 'sem a resposta d\'O PROJETISTA, a janela não sabe se o .aep existe');
 		await topoDiz(page, 'Dora · 1');
 		assert.equal(await page.locator('.pr-col .prod-card', { hasText: 'SHOW DA NOITE' }).count(), 0, 'na lista, saiu da Entrada');
 		await aba(page, 'Produzindo');
