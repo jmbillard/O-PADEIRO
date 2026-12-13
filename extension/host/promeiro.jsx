@@ -358,7 +358,9 @@ PADX.promeiroRecusadas = function (a) {
 //   projeto       → O PROJETISTA abre (ou cria) o projeto da Produção, como pelo card: { producao, claq, atr, card }
 //   templates     → A FORMA abre nos templates da atração: { atr, claq }
 //   projeto-feito → a resposta d'O PROJETISTA à janela PROMeiro: { pedido, producao, arquivo, criado, erro, pendente }
-// Cada pedido novo toma o lugar do anterior. { stamp, dados }
+// Cada pedido novo toma o lugar do anterior. { stamp, dados, atendido }
+// A resposta marca o pedido que ela atende (atendido: true), e nenhuma janela age duas vezes no mesmo pedido: O
+// PROJETISTA reaberto logo depois de criar não repete o pedido (jmbillard/o-padeiro#61).
 
 function padPromeiroRequestFile(para) {
 	return new File(scriptPreferencesPath + '/promeiro-pedido-' + para + '.json');
@@ -372,31 +374,49 @@ function padPromeiroRequestKind(para) {
 	return kind;
 }
 
-// Guarda o pedido. a: { para, dados } → { stamp }
-PADX.promeiroPedir = function (a) {
-	var kind = padPromeiroRequestKind(a && a.para);
-	var folder = new Folder(scriptPreferencesPath);
-	var stamp = new Date().getTime();
-
-	if (!folder.exists) folder.create();
-
-	saveTextFile(JSON.stringify({ stamp: stamp, dados: a.dados && typeof a.dados == 'object' ? a.dados : {} }), padPromeiroRequestFile(kind).fsName);
-
-	return { stamp: stamp };
-};
-
-// O último pedido. a: { para } → { stamp, dados, now } (sem pedido, stamp 0)
-PADX.promeiroPedido = function (a) {
-	var file = padPromeiroRequestFile(padPromeiroRequestKind(a && a.para));
-	var now = new Date().getTime();
-
-	if (!file.exists) return { stamp: 0, dados: {}, now: now };
+function padPromeiroReadRequest(file) {
+	if (!file.exists) return null;
 
 	try {
 		var data = JSON.parse(readFileContent(file));
 
-		return { stamp: data && data.stamp ? Number(data.stamp) : 0, dados: data && data.dados && typeof data.dados == 'object' ? data.dados : {}, now: now };
+		return data && typeof data == 'object' ? data : null;
 	} catch (err) {
-		return { stamp: 0, dados: {}, now: now };
+		return null;
 	}
+}
+
+// Guarda o pedido. a: { para, dados, atende } → { stamp }. atende: o destino do pedido que esta resposta atende
+// (dados.pedido, o stamp dele); o pedido de outro stamp (um novo, gravado nesse meio-tempo) fica como está
+PADX.promeiroPedir = function (a) {
+	var kind = padPromeiroRequestKind(a && a.para);
+	var folder = new Folder(scriptPreferencesPath);
+	var stamp = new Date().getTime();
+	var dados = a.dados && typeof a.dados == 'object' ? a.dados : {};
+
+	if (!folder.exists) folder.create();
+
+	saveTextFile(JSON.stringify({ stamp: stamp, dados: dados }), padPromeiroRequestFile(kind).fsName);
+
+	if (a.atende != null && dados.pedido) {
+		var file = padPromeiroRequestFile(padPromeiroRequestKind(a.atende));
+		var data = padPromeiroReadRequest(file);
+
+		if (data && Number(data.stamp) === Number(dados.pedido) && !data.atendido) {
+			data.atendido = true;
+			saveTextFile(JSON.stringify(data), file.fsName);
+		}
+	}
+
+	return { stamp: stamp };
+};
+
+// O último pedido. a: { para } → { stamp, dados, atendido, now } (sem pedido, stamp 0)
+PADX.promeiroPedido = function (a) {
+	var data = padPromeiroReadRequest(padPromeiroRequestFile(padPromeiroRequestKind(a && a.para)));
+	var now = new Date().getTime();
+
+	if (!data) return { stamp: 0, dados: {}, atendido: false, now: now };
+
+	return { stamp: data.stamp ? Number(data.stamp) : 0, dados: data.dados && typeof data.dados == 'object' ? data.dados : {}, atendido: data.atendido === true, now: now };
 };
