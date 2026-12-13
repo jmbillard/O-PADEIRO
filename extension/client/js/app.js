@@ -239,7 +239,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		var trigger = select._dropdownTrigger;
 
-		if (trigger) trigger.title = (current ? 'produção: ' + current.name + (current.desteComputador ? '\nsó deste computador: ' + current.path : '') + '\n\n' : '') + 'abra e digite para filtrar';
+		if (trigger) trigger.title = (current ? 'templates de: ' + current.name + (current.desteComputador ? '\nsó deste computador: ' + current.path : '') + '\n\n' : '') + 'abra e digite para filtrar';
 	}
 
 	// Troca a produção mostrada (escolhida aqui ou em outro painel).

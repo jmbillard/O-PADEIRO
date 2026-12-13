@@ -92,7 +92,7 @@ _Avoid_: faixa
 **Peça**:
 Cada entrega com render final próprio (uma chamada, a versão de 15s dela, a de cada convidado). Um projeto costuma
 gerar várias.
-_Avoid_: arte, VT (para a entrega)
+_Avoid_: arte (fora da janela PROMeiro, onde é o termo do PROMeiro), VT (para a entrega)
 
 **Card**:
 O pedido de trabalho no Trello, com a claquete no título. Um card pode virar várias peças.
@@ -188,8 +188,9 @@ _Avoid_: modelo, base; template para a comp ou para o preset do After
 A comp do template que é duplicada e preenchida a cada versão.
 _Avoid_: template (para a comp)
 
-**Produção**:
-Uma frente de trabalho (DIA-A-DIA, um evento) com nome, ícone e uma pasta de templates.
+**Produção** (produção de templates):
+Uma frente de trabalho (DIA-A-DIA, um evento) com nome, ícone e uma pasta de templates. N'A FORMA, o seletor do
+rodapé diz "templates de: DIA-A-DIA". Não é a **Produção do PROMeiro**.
 _Avoid_: lista
 
 **Pasta de templates**:
@@ -355,6 +356,14 @@ Os avisos do Padeiro (e as ações da janela PROMeiro · produções) ainda não
 de dados: o aviso entra nela primeiro e sai quando o PROMeiro responde. Sem rede, ou com o PROMeiro fora do ar, fica e
 vai de novo ao abrir a barra ou O PROJETISTA e, com a barra aberta, a cada 3 minutos.
 _Avoid_: pendências (para a fila)
+
+**Produção do PROMeiro**:
+O pedido que o PROMeiro manda para o Trello: o card, as artes e a etapa (Entrada, Produzindo, Entregue). É o que a
+janela PROMeiro · produções lista e abre. Não é a **produção** de templates.
+
+**Artes**:
+O termo do PROMeiro para as peças de uma Produção do PROMeiro, como a janela PROMeiro · produções mostra. Fora dela,
+o Padeiro diz **peça**.
 
 **Janela PROMeiro · produções**:
 O painel acoplável com as Produções do PROMeiro dentro do After, no visual do PROMeiro: a lista (Entrada, Produzindo,
