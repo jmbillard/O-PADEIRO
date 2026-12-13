@@ -1198,7 +1198,7 @@ body.project-page {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* clicável: sem a cara de desligado do terciário */
   font: inherit;
   font-size: 0.72rem;
   font-weight: 600;
@@ -1468,6 +1468,29 @@ body.project-page {
 .wz-files-more:hover,
 .wz-files-new:hover {
   text-decoration: underline;
+}
+
+/* o "mais N" embaixo da lista que rola, alinhado com os nomes; sobe para o respiro do fim da lista (o degradê) sem
+   ficar dentro dele */
+.wz-files-more {
+  margin: -16px 0 0;
+}
+
+/* o "Criado" fica com a cor cheia, com a bolinha de sucesso, pelo instante em que fica na tela */
+.button-primary.is-criado:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.bolinha-ok {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 1.5px var(--badge-ring);
+  vertical-align: 1px;
 }
 
 /* o output numa linha: "output …/caminho" e o × (sem o cartão grande) */

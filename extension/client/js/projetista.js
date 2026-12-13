@@ -2494,6 +2494,10 @@ projetos com o nome certo).
 
 		box.hidden = !files.length;
 		list.textContent = '';
+		// o "mais N" fica embaixo da lista que rola, fora do degradê do fim dela
+		box.querySelectorAll('.wz-files-more').forEach(function (old) {
+			old.remove();
+		});
 		$('arq-files-title').textContent = 'JÁ NA PASTA · ' + files.length + (files.length === 1 ? ' PROJETO' : ' PROJETOS') + (state.card ? ' · ' + byCard.length + ' DO CARD' : '');
 
 		// os do card, mais 3 (os mais recentes) e o marcado, se estiver depois; o resto num "mais N"
@@ -2546,7 +2550,7 @@ projetos com o nome certo).
 				state.filesAll = true;
 				renderPlan(plan);
 			});
-			list.appendChild(more);
+			box.insertBefore(more, list.nextSibling);
 		}
 
 		// o marcado sumiu da pasta (outra atração, a lista relida): nada marcado
@@ -3108,12 +3112,15 @@ projetos com o nome certo).
 			done = true;
 			status('projeto criado: ' + res.file.split(/[\\\/]/).pop(), 'success');
 			answerPedido(pedido, { arquivo: res.file.split(/[\\\/]/).pop(), criado: true });
-			$('criar-go').textContent = 'Criado';
+			// o instante do "Criado" é a confirmação que o designer vê antes de a janela fechar: a cor cheia, com a bolinha
+			$('criar-go').innerHTML = '<span class="bolinha-ok" aria-hidden="true"></span>Criado';
+			$('criar-go').classList.add('is-criado');
 			await avisar(target);
 			setTimeout(async function () {
 				await waitAvisos(sending);
 				PAD_BRIDGE.closePanel();
 				state.busy = false;
+				$('criar-go').classList.remove('is-criado');
 				$('criar-go').textContent = 'Criar projeto';
 				await refresh(true);
 			}, 1300);
