@@ -2494,9 +2494,9 @@ projetos com o nome certo).
 
 		box.hidden = !files.length;
 		list.textContent = '';
-		$('arq-files-title').textContent = 'JÁ NA PASTA · ' + files.length + (state.card ? ' · ' + byCard.length + ' com a claquete do card' : '');
+		$('arq-files-title').textContent = 'JÁ NA PASTA · ' + files.length + (files.length === 1 ? ' PROJETO' : ' PROJETOS') + (state.card ? ' · ' + byCard.length + ' DO CARD' : '');
 
-		// os do card, mais 3 (os mais recentes) e o marcado, se estiver depois; o resto num "+ N"
+		// os do card, mais 3 (os mais recentes) e o marcado, se estiver depois; o resto num "mais N"
 		var rest = 0;
 		var shown = state.filesAll ? files : files.filter(function (f) {
 			var id = fileId(f);
@@ -2538,7 +2538,7 @@ projetos com o nome certo).
 		});
 
 		if (shown.length < files.length) {
-			var more = el('button', 'wz-files-more', '+ ' + (files.length - shown.length));
+			var more = el('button', 'wz-files-more', 'mais ' + (files.length - shown.length));
 
 			more.type = 'button';
 			more.title = 'mostrar todos';

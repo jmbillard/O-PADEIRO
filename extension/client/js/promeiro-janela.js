@@ -290,7 +290,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		var b = marca ? ' data-acao="arte" data-k="' + k + '" role="button" tabindex="0" aria-pressed="' + !!a.feita + '" aria-label="' + esc(a.nome + (a.feita ? ': feita' : '')) + '"' : '';
 		var cx = '<span class="cx-vaga"></span>';
 
-		if (marca) tip += a.feita ? ' · clique para voltar a fazer' : ' · clique: feita';
+		if (marca) tip = a.feita ? tip + ' · clique para voltar a fazer' : 'marcar a arte ' + (k + 1) + ' como feita';
 		if (nivel && classifica) cx = '<button type="button" class="cx" data-acao="fogo" data-k="' + k + '" aria-label="complexidade ' + NIVEL[nivel] + ': clique sobe um nível" title="complexidade: ' + NIVEL[nivel] + ' · clique sobe um nível">' + fogo(nivel) + '</button>';
 		else if (nivel) cx = '<span class="cx" role="img" aria-label="complexidade ' + NIVEL[nivel] + '" title="complexidade: ' + NIVEL[nivel] + '">' + fogo(nivel) + '</span>';
 
