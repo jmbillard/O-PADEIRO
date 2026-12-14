@@ -4257,6 +4257,8 @@ projetos com o nome certo).
 	}
 
 	function init() {
+		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
+		window.addEventListener('pagehide', cancelPedido);
 		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
 		if (window.PAD_PROMEIRO) setTimeout(function () {
 			PAD_PROMEIRO.flush();

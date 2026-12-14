@@ -28,6 +28,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
+  - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -502,6 +503,23 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.waitForTimeout(500);
 			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
 			await ed.context().close();
+		});
+
+		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recR12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+
+			const resposta = () => page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
+
+			assert.ok((await resposta()).termine, 'o pedido não parou aqui');
+			await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+			await page.waitForTimeout(500);
+			assert.strictEqual((await resposta()).cancelado, true, 'fechar a janela não cancelou o pedido');
+			await page.context().close();
 		});
 	} finally {
 		await browser.close();
