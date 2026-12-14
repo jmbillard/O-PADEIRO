@@ -890,8 +890,9 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 				fim = Date.now() + PROJETO_ESPERA;
 				continue;
 			}
-			if (!d.erro && !d.pendente) S.projetos[pid] = { arquivo: d.arquivo, criado: !!d.criado };
-			if (d.erro) caixa('O projeto não abriu: ' + d.erro, pg.sub, desfaz, true);
+			if (!d.erro && !d.pendente && !d.cancelado) S.projetos[pid] = { arquivo: d.arquivo, criado: !!d.criado };
+			if (d.cancelado) caixa('O projeto não foi aberto: você saiu do pedido n\'O PROJETISTA.', pg.sub, desfaz, false);
+			else if (d.erro) caixa('O projeto não abriu: ' + d.erro, pg.sub, desfaz, true);
 			else if (d.pendente) caixa('Escolha a atração n\'O PROJETISTA.', d.pendente, desfaz, true);
 			else caixa((d.criado ? 'Projeto criado: ' : 'Abrindo: ') + d.arquivo, pg.sub, desfaz, pg.atencao);
 

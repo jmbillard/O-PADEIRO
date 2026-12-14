@@ -17,6 +17,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     para a pasta do ano do projeto; a atração nova continua logo abaixo;
   - P11: no editor, trocar a atração troca o output para o dela (de volta à gravada, volta o gravado); o output
     escolhido à mão fica.
+  - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
+    atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -231,6 +233,37 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pick(hand, 'chef de alto');
 			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
 			await hand.context().close();
+		});
+
+		await check('P13: sem projeto aberto, sem o voltar; sair do pedido responde cancelado', async () => {
+			const pedir = (p) => p.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP13', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			const resposta = (p) => p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
+			const page = await open(browser, 'projetista.html');
+
+			await pedir(page);
+			await page.waitForTimeout(5000);
+			assert.ok((await resposta(page)).termine, 'o pedido não parou aqui');
+			assert.strictEqual(await hidden(page, 'claq-back'), true, 'o voltar ao projeto aparece sem projeto aberto');
+			await page.fill('#claq', '');
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			assert.strictEqual((await resposta(page)).cancelado, true, 'outra atração não cancelou o pedido');
+			await page.context().close();
+
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await pedir(ed);
+			await ed.waitForTimeout(5000);
+			assert.ok((await resposta(ed)).termine, 'o pedido não parou aqui (com projeto aberto)');
+			assert.strictEqual(await hidden(ed, 'claq-back'), false, 'o voltar ao projeto sumiu com projeto aberto');
+			await ed.click('#claq-back');
+			await ed.waitForTimeout(800);
+			assert.strictEqual((await resposta(ed)).cancelado, true, 'o voltar não cancelou o pedido');
+			await ed.context().close();
 		});
 	} finally {
 		await browser.close();

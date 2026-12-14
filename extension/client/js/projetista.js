@@ -2127,6 +2127,10 @@ projetos com o nome certo).
 		$('claq-rest').classList.remove('is-opening');
 		flow.pick = pick;
 		state.plan = null;
+
+		var pedido = state.pedidoAberto || state.pedido;
+
+		if (pedido && pick && aepName(pick.name) !== pedido.attr) cancelPedido();
 		// a lista JÁ NA PASTA era da pasta de antes: sai até o plano novo chegar
 		$('arq-files').hidden = true;
 		if (!pick) {
@@ -2758,7 +2762,7 @@ projetos com o nome certo).
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
 
-		state.pedido = null;
+		cancelPedido(); // o pedido de antes, que ainda esperava aqui
 		if (state.busy) return answerPedido(pedido, { erro: 'O PROJETISTA está ocupado: tente de novo.' });
 		// o projeto aberto ainda não foi lido (a janela acabou de abrir): lê antes, para a leitura não recomeçar a tela
 		if (!state.current) await refresh(true);
@@ -2839,11 +2843,23 @@ projetos com o nome certo).
 		var pedido = state.pedidoAberto;
 
 		state.pedidoAberto = null;
+		if (pedido && flow.pick && aepName(flow.pick.name) === pedido.attr) return pedido;
+		answerPedido(pedido, { cancelado: true });
 
-		return pedido && flow.pick && aepName(flow.pick.name) === pedido.attr ? pedido : null;
+		return null;
 	}
 
-	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { termine }, que espera
+	// saiu do pedido (voltou ao projeto, começou outro ou escolheu outra atração): a janela PROMeiro sabe na hora, sem
+	// esperar o tempo dela acabar
+	function cancelPedido() {
+		var pedido = state.pedidoAberto || state.pedido;
+
+		state.pedidoAberto = null;
+		state.pedido = null;
+		answerPedido(pedido, { cancelado: true });
+	}
+
+	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { cancelado } | { termine }, que espera
 	// a pessoa terminar aqui e depois manda outra resposta
 	function answerPedido(pedido, r) {
 		if (!pedido) return;
@@ -3983,19 +3999,23 @@ projetos com o nome certo).
 	// do editor: o fluxo de projeto novo começa à mão (a atração não foi achada), com o nome digitado. o editor
 	// não volta sozinho enquanto isso (o refresh respeita o manual); '‹ voltar ao projeto' volta para ele
 	function startManualNew(typed) {
+		var cur = state.current;
+
 		// a lista do editor fecha (na volta, o editor vem limpo)
 		$('ed-atr-list').hidden = true;
 		$('ed-combo').classList.remove('is-open');
 		$('ed-combo').parentNode.classList.remove('is-listing');
 		startWizard(typed);
 		state.manualNew = state.currentKey;
-		$('claq-back').hidden = false;
-		$('claq-back-space').hidden = true;
+		// sem projeto aberto, não há para onde voltar
+		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created));
+		$('claq-back-space').hidden = !$('claq-back').hidden;
 		lookup();
 	}
 
 	// volta para o editor do projeto aberto (o refresh trata como projeto trocado: redesenha o editor)
 	function leaveManualNew() {
+		cancelPedido();
 		state.manualNew = null;
 		state.currentKey = null;
 		$('claq-back').hidden = true;
@@ -4005,7 +4025,7 @@ projetos com o nome certo).
 
 	function startWizard(typed) {
 		state.avisoPedido = null;
-		state.pedidoAberto = null;
+		cancelPedido();
 		flow.matches = [];
 		flow.pick = null;
 		flow.attr = null;
