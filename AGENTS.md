@@ -51,6 +51,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   ficam em português e o resto, a parte técnica, em inglês (`prefix`, `path`, `load`, `save`…), como em
   `savePrefsDesteComputador`. Antes de enviar, rodar `node extension/scripts/check-glossario.js`: acha os termos
   evitados no código, no texto visível e nos documentos. Exceção nova só declarada e comentada no começo do script.
+- **Output do projeto:** o output segue a subpasta da pasta do projeto (O PROJETISTA). Antes de enviar uma mudança na
+  pasta do projeto ou no output, rodar `node extension/scripts/test-output-da-subpasta.js`, com `NODE_PATH=$(npm root -g)`.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 

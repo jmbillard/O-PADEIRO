@@ -186,6 +186,13 @@ projetos com o nome certo).
 		return String(base).replace(/[\\\/]+$/, '') + sepOf(base) + name;
 	}
 
+	// a pasta de output com as subpastas criadas embaixo da pasta do projeto (o output segue a subpasta)
+	function outWithSegs(out, segs) {
+		return out ? segs.reduce(function (path, seg) {
+			return joinPath(path, seg.name);
+		}, out) : '';
+	}
+
 	function folderName(text) {
 		return String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
 	}
@@ -2023,12 +2030,12 @@ projetos com o nome certo).
 		if (p.deep && flow.attr && flow.walk) {
 			var segs = flow.walk.segs;
 
-			return { name: flow.attr.name, path: segs.length ? flow.walk.path : flow.attr.path, display: displayPath(segs.length ? flow.walk.path : flow.attr.path), out: flow.attr.out || '', quadro: segs.map(function (s) {
+			return { name: flow.attr.name, path: segs.length ? flow.walk.path : flow.attr.path, display: displayPath(segs.length ? flow.walk.path : flow.attr.path), out: outWithSegs(flow.attr.out, segs), outFrom: flow.attr.out || '', quadro: segs.map(function (s) {
 				return s.name;
 			}).join('/'), segs: segs, base: flow.walk.base, fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
 		}
 		// a atração escolhida, sem pastas abaixo (o campo só com o nome dela)
-		if (!p.deep && flow.attr && aepName(flow.attr.name) === aepName(p.first)) return { name: flow.attr.name, path: flow.attr.path, display: displayPath(flow.attr.path), out: flow.attr.out || '', quadro: '', segs: [], fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
+		if (!p.deep && flow.attr && aepName(flow.attr.name) === aepName(p.first)) return { name: flow.attr.name, path: flow.attr.path, display: displayPath(flow.attr.path), out: flow.attr.out || '', outFrom: flow.attr.out || '', quadro: '', segs: [], fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
 
 		return null;
 	}
@@ -2089,9 +2096,12 @@ projetos com o nome certo).
 			return renderOut();
 		}
 
-		// a pasta de output da atração (o índice ou o tipo): a de partida do campo do output
-		if (state.outBaseFrom !== (pick.out || '')) {
-			state.outBaseFrom = pick.out || '';
+		// a pasta de output da atração (o índice ou o tipo): a de partida do campo do output. a subpasta do projeto
+		// muda o output (pick.out) mas não a atração (outFrom): o output escolhido à mão fica
+		var outFrom = pick.outFrom != null ? pick.outFrom : pick.out || '';
+
+		if (state.outBaseFrom !== outFrom) {
+			state.outBaseFrom = outFrom;
 			state.outCustom = '';
 			state.outSkip = !pick.out;
 			state.outEditing = false;
@@ -3191,6 +3201,7 @@ projetos com o nome certo).
 			state.edLevelsDone = !!cur.quadro;
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
+			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			$('ed-user').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
@@ -3728,9 +3739,11 @@ projetos com o nome certo).
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
 		}).join('');
-		if (!state.edOutput && attr.out) {
-			state.edOutput = attr.out;
-			pathValue($('ed-output'), displayPath(attr.out));
+		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
+		if ((!state.edOutput || state.edOutputAuto) && attr.out) {
+			state.edOutput = outWithSegs(attr.out, segs);
+			state.edOutputAuto = true;
+			pathValue($('ed-output'), displayPath(state.edOutput));
 		}
 		edRenderList();
 		edFile();
@@ -3756,8 +3769,9 @@ projetos com o nome certo).
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		if (!state.edOutput && match.out) {
+		if ((!state.edOutput || state.edOutputAuto) && match.out) {
 			state.edOutput = match.out;
+			state.edOutputAuto = true;
 			pathValue($('ed-output'), displayPath(match.out));
 		}
 		edRenderList();
@@ -3784,6 +3798,7 @@ projetos com o nome certo).
 		if (!picked) return;
 
 		state.edOutput = picked;
+		state.edOutputAuto = false;
 		pathValue($('ed-output'), picked);
 		status('Salvar grava a pasta de output no projeto.', '');
 	}
@@ -3825,7 +3840,7 @@ projetos com o nome certo).
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';

@@ -1347,6 +1347,13 @@ PADX.projectSave = function (a) {
 		throw new Error('#PAD_091 - não foi possível salvar o projeto em ' + padDisplayPath(projects) + padMacPrivacyHint() + '.');
 	}
 
+	// o output que veio da atração com a subpasta nova (outputCreate): criado depois de salvar, como no projeto novo
+	if (a.output && a.outputCreate) {
+		var output = new Folder(padMountedPath(padPath(padCleanSpaces(a.output))));
+
+		if (!output.exists) padEnsureFolder(output.fsName);
+	}
+
 	var cur = PADX.projectCurrent();
 
 	if (file && !same) cur.moved = padDisplayPath(file.fsName);
