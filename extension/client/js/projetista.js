@@ -1044,7 +1044,7 @@ projetos com o nome certo).
 			var file = base.filePattern ? fillPattern(base.filePattern, name, base.label, m.year) : name + (m.year ? ' (' + m.year + ')' : '');
 
 			// a pasta já achada (o filme dos recentes que já tem projeto): fica, e o .aep leva o ano do mesmo jeito
-			if (m.path) return m.filmFile ? m : Object.assign({}, m, { filmFile: file, prodYear: m.prodYear || m.year || '', out: m.out || (base.outPattern ? fillPattern(base.outPattern, name, base.label, m.year) : '') });
+			if (m.path) return m.filmFile ? m : Object.assign({}, m, { filmFile: file, prodYear: m.prodYear || m.year || '', out: m.out || typeOut(base, name, m.year) });
 
 			var path = fillPattern(base.pattern, name, base.label, m.year);
 			var known = (state.films || []).filter(function (f) {
@@ -1061,7 +1061,7 @@ projetos com o nome certo).
 				});
 			}
 
-			return Object.assign({}, m, { path: path, display: displayPath(path), out: m.out || (base.outPattern ? fillPattern(base.outPattern, name, base.label, m.year) : ''), filmFile: file, prodYear: m.prodYear || m.year || '' });
+			return Object.assign({}, m, { path: path, display: displayPath(path), out: m.out || typeOut(base, name, m.year), filmFile: file, prodYear: m.prodYear || m.year || '' });
 		}).filter(function (m) {
 			return !m.isFilm || m.path;
 		});
@@ -1141,7 +1141,7 @@ projetos com o nome certo).
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
 				var here = ATR.shiftYear(m.path);
-				var outHere = m.out ? ATR.shiftYear(m.out) : base && base.outPattern ? fillPattern(base.outPattern, name, base.label) : '';
+				var outHere = m.out ? ATR.shiftYear(m.out) : base ? typeOut(base, name) : '';
 
 				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true });
 			}
@@ -1150,7 +1150,7 @@ projetos com o nome certo).
 
 			var path = fillPattern(base.pattern, name, base.label);
 
-			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label) : '', base: base, tipo: base.label, newOrg: true });
+			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: typeOut(base, name), base: base, tipo: base.label, newOrg: true });
 		});
 	}
 
@@ -1643,12 +1643,29 @@ projetos com o nome certo).
 		}));
 	}
 
+	// o output de uma atração do tipo: o padrão de OUTPUT preenchido e, se ele não tem a {atracao} e o caminho do
+	// projeto tem, o que o caminho tem da pasta da atração em diante (FIM DE ANO/{ano} + RETROSPECTIVA 2026): duas
+	// atrações nunca caem na mesma pasta de output. sem padrão de OUTPUT, sem output
+	function typeOut(base, name, year, month) {
+		if (!base || !base.outPattern) return '';
+
+		var out = fillPattern(base.outPattern, name, base.label, year, month);
+		var segs = String(base.pattern || '').replace(/\\/g, '/').split('/');
+		var at = segs.map(function (seg) {
+			return seg.indexOf('{atracao}') >= 0;
+		}).indexOf(true);
+
+		if (at < 0 || base.outPattern.indexOf('{atracao}') >= 0) return out;
+
+		return out.replace(/[\\\/]+$/, '') + '/' + fillPattern(segs.slice(at).join('/'), name, base.label, year, month);
+	}
+
 	// a atração nova num tipo, como uma achada: o caminho com os tokens (o ano no fim), e o que vier depois da
 	// barra fica dentro dele (ATRAÇÃO/2026/QUADRO)
 	function novaAttr(name, base, month) {
 		var path = fillPattern(base.pattern, name, base.label, '', month);
 
-		return { name: name, path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label, '', month) : '', base: base, tipo: base.label, newOrg: true, isNewAttr: true };
+		return { name: name, path: path, display: displayPath(path), out: typeOut(base, name, '', month), base: base, tipo: base.label, newOrg: true, isNewAttr: true };
 	}
 
 	// o caminho de um tipo para a atração nova, com a pasta da atração em diante em destaque
@@ -1940,14 +1957,14 @@ projetos com o nome certo).
 		if (a.fromIndex && a.oldPath) {
 			var here = ATR.shiftYear(a.oldPath);
 
-			out = a.oldOut ? ATR.shiftYear(a.oldOut) : a.base && a.base.outPattern ? fillPattern(a.base.outPattern, name, a.base.label) : a.out;
+			out = a.oldOut ? ATR.shiftYear(a.oldOut) : a.base && a.base.outPattern ? typeOut(a.base, name) : a.out;
 
 			return Object.assign({}, a, { path: here, display: displayPath(here), out: out });
 		}
 		if (a.newOrg && a.base) {
 			var path = fillPattern(a.base.pattern, name, a.base.label);
 
-			return Object.assign({}, a, { path: path, display: displayPath(path), out: a.base.outPattern ? fillPattern(a.base.outPattern, name, a.base.label) : '' });
+			return Object.assign({}, a, { path: path, display: displayPath(path), out: typeOut(a.base, name) });
 		}
 
 		return a;
@@ -2482,7 +2499,7 @@ projetos com o nome certo).
 			var path = fillPattern(base.pattern, name, base.label, y);
 			var file = base.filePattern ? fillPattern(base.filePattern, name, base.label, y) : name + ' (' + y + ')';
 
-			flow.attr = Object.assign({}, orig, { year: String(y), path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label, y) : orig.out, filmFile: file, filmOrig: orig });
+			flow.attr = Object.assign({}, orig, { year: String(y), path: path, display: displayPath(path), out: base.outPattern ? typeOut(base, name, y) : orig.out, filmFile: file, filmOrig: orig });
 		}
 		rePick();
 	}
