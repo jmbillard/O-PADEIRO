@@ -294,6 +294,16 @@ projetos com o nome certo).
 		})[0] || null;
 	}
 
+	// o Enter num nível com o nome pela metade: a primeira pasta da lista (FIN → FINAL). '' quando o digitado já é uma
+	// pasta (ou um exemplo) ou nada bate: aí fica o digitado. criar a pasta com o nome pela metade é na "nova pasta"
+	function firstLevelName(walk, last) {
+		if (!walk || !last || exactFolder(walk.info && walk.info.folders, last) || exactFolder(walk.examples, last)) return '';
+
+		var first = walk.shown[0] || matchFolders(walk.examples, last)[0];
+
+		return first ? first.name : '';
+	}
+
 	// anda pelo caminho a partir de base: parts = os níveis fechados (antes da última barra), last = o que está sendo
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
 	// → { base (a pasta de partida), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
@@ -402,6 +412,8 @@ projetos com o nome certo).
 		segs.forEach(function (s) {
 			span.appendChild(document.createTextNode('/'));
 			span.appendChild(el('b', null, s.name));
+			// a pasta que ainda não existe (é criada com o projeto) diz isso no caminho
+			if (s.isNew) span.appendChild(el('i', 'dest-new', ' (nova)'));
 		});
 		// a pasta de projetos do fim, mais clara: a pasta do projeto é a raiz, a que tem a estrutura dentro
 		if (tail) span.appendChild(el('i', 'dest-tail', '/' + tail));
@@ -2010,6 +2022,13 @@ projetos com o nome certo).
 
 		if (p.deep) {
 			if (!flow.attr) return; // escolher a atração na lista
+
+			var first = firstLevelName(flow.walk, p.last);
+
+			if (first) {
+				$('claq').value = p.parts.slice(0, -1).join('/') + '/' + first;
+				return lookupNow().then(claqEnter);
+			}
 			state.claqClosed = true;
 			// a barra do fim sai (o campo fica com o caminho), menos a da atração sozinha (ATRAÇÃO/: sem ela, voltaria à busca)
 			var trimmed = $('claq').value.replace(/\/+\s*$/, '');
@@ -4322,6 +4341,11 @@ projetos com o nome certo).
 			}, 150);
 		});
 		onEnter('out-in', function () {
+			var o = outParts();
+			var first = firstLevelName(state.outWalk, o.last);
+
+			// o nome pela metade: a primeira pasta da lista
+			if (first) $('out-in').value = o.parts.slice(0, -1).concat([first]).join('/');
 			$('out-in').value = $('out-in').value.replace(/\/+\s*$/, '');
 			outLookup(false);
 			outEdit(false);
@@ -4413,8 +4437,22 @@ projetos com o nome certo).
 		onEnter('ed-atracao', function () {
 			if ($('ed-atr-list').hidden) return editorSave();
 
+			var p = edParts();
+			var first = p.deep && state.edAttr ? firstLevelName(state.edWalk, p.last) : '';
+
+			// o nome pela metade: a primeira pasta da lista
+			if (first) {
+				clearTimeout(state.edTimer);
+				state.edSeq = (state.edSeq || 0) + 1;
+				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
+
+				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
+					state.edWalk = walk;
+					edAcceptLevels();
+				});
+			}
 			// com a barra: fica o caminho digitado (o que existe é usado, o resto é novo)
-			if (edParts().deep && edAcceptLevels()) return;
+			if (p.deep && edAcceptLevels()) return;
 
 			state.edTyped = true;
 			edRenderList();

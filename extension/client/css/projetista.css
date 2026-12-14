@@ -1137,6 +1137,12 @@ body.project-page {
   opacity: 0.55;
 }
 
+/* a pasta que ainda não existe: "(nova)" logo depois do nome, mais claro */
+.dest-new {
+  font-style: normal;
+  opacity: 0.7;
+}
+
 /* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */
 .wz-path .wz-path-sign,
 .out-card .wz-path-sign {

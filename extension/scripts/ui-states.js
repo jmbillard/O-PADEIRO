@@ -262,6 +262,13 @@ const CHECKS = [
 		});
 		await p.waitForTimeout(5000);
 	}],
+	// a pasta nova no caminho do projeto: "(nova)" depois do nome (P14)
+	['projeto: pasta nova no caminho', 'projetista.html', async (p) => {
+		await p.type('#claq', 'domingao com huck/dança dos famosos/especial de natal', { delay: 15 });
+		await p.waitForTimeout(1600);
+		await p.press('#claq', 'Enter');
+		await p.waitForTimeout(2500);
+	}],
 	// salvo sem os dados do padeiro e sem nenhuma atração achada: a lista fica fechada, com o aviso à vista (P3)
 	['projeto: salvo sem os dados, sem atração achada', 'projetista.html?mock=saved', async (p) => {
 		await p.waitForTimeout(1200);

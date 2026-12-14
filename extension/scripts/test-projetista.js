@@ -19,6 +19,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     escolhido à mão fica.
   - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
+  - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
+    sem nenhuma na lista, fica o digitado, e a pasta nova vem com "(nova)" na linha do caminho.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -265,6 +267,31 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual((await resposta(ed)).cancelado, true, 'o voltar não cancelou o pedido');
 			await ed.context().close();
 		});
+
+		await check('P14: Enter com o nome pela metade fica com a primeira pasta; a nova diz (nova)', async () => {
+			const enter = async (p, text) => {
+				await p.fill('#claq', '');
+				await p.type('#claq', text, { delay: 15 });
+				await p.waitForTimeout(1600);
+				await p.press('#claq', 'Enter');
+				await p.waitForTimeout(2500);
+			};
+			const path = (p) => p.$eval('#claq-path', (e) => ({ title: e.title, text: e.textContent }));
+			const page = await open(browser, 'projetista.html');
+
+			await enter(page, 'domingao com huck/dança dos famosos/fin');
+
+			let line = await path(page);
+
+			assert.ok(/\/FINAL\//.test(line.title), 'o Enter não ficou com a FINAL: ' + line.title);
+			assert.ok(!/\(nova\)/.test(line.text), 'a FINAL, que existe, veio como nova: ' + line.text);
+			await enter(page, 'domingao com huck/dança dos famosos/xyzw');
+			line = await path(page);
+			assert.ok(/\/XYZW\//.test(line.title), 'sem pasta na lista, não ficou o digitado: ' + line.title);
+			assert.ok(/XYZW \(nova\)/.test(line.text), 'a pasta nova não diz (nova): ' + line.text);
+			await page.context().close();
+		});
+
 	} finally {
 		await browser.close();
 	}
