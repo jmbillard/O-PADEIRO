@@ -26,6 +26,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
   - R2: na mesma cena, o .aep leva o nome da pasta (FESTA ANUAL <ano>.aep) e o que já está nela fica marcado.
   - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
+  - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
+    mão fica.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
   SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
@@ -390,6 +392,35 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.ok(/\/FINAL\/XYZW$/i.test(out), 'o Enter usou a lista de antes: ' + out);
 			await page.context().close();
+		});
+
+		await check('R5: editor: a atração sem output deixa sem output, não o da anterior', async () => {
+			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
+			const pick = async (p, text) => {
+				await p.fill('#ed-atracao', '');
+				await p.type('#ed-atracao', text, { delay: 15 });
+				await p.waitForTimeout(1400);
+				await p.press('#ed-atracao', 'Tab');
+				await p.waitForTimeout(1500);
+			};
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			await pick(page, 'chef de alto');
+			assert.ok(/CHEF DE ALTO NIVEL$/.test(await output(page)), 'o output não é o da atração: ' + await output(page));
+			await pick(page, 'carnaval');
+			assert.strictEqual(await output(page), '', 'ficou o output da atração de antes');
+			assert.strictEqual(await page.$eval('#ed-output', (e) => e.placeholder), 'sem pasta de output');
+			await page.context().close();
+
+			const hand = await open(browser, 'projetista.html?mock=created');
+
+			await hand.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await hand.click('#ed-output-pick');
+			await pick(hand, 'carnaval');
+			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			await hand.context().close();
 		});
 	} finally {
 		await browser.close();

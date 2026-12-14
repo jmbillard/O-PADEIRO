@@ -3943,7 +3943,7 @@ projetos com o nome certo).
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		if (attr.out) edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
+		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
 		edRenderList();
 		edFile();
 
@@ -3974,7 +3974,7 @@ projetos com o nome certo).
 	}
 
 	// a atração trocada no editor: o output vira o dela (o gravado no projeto também), a não ser que tenha sido escolhido
-	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica o que estava
+	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica sem output
 	function edOutputOf(out, atr) {
 		if (state.edOutputHand) return;
 
@@ -3983,11 +3983,10 @@ projetos com o nome certo).
 		if (saved.atracao && atr === saved.atracao && saved.output) {
 			state.edOutput = saved.output;
 			state.edOutputAuto = false;
-		} else if (out) {
-			state.edOutput = out;
-			state.edOutputAuto = true;
 		} else {
-			return;
+			// sem output na atração nova, fica sem output (nunca o da atração de antes)
+			state.edOutput = out || '';
+			state.edOutputAuto = !!out;
 		}
 		pathValue($('ed-output'), displayPath(state.edOutput));
 	}
