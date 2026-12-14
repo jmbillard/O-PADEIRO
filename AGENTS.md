@@ -59,6 +59,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   mudança no plano do projeto novo ou na lista, rodar `node extension/scripts/test-ja-na-pasta.js`, com `NODE_PATH=$(npm root -g)`.
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
+- **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
+  `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 

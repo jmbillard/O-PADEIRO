@@ -4034,8 +4034,10 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		var itens = [];
 		var ativo = -1;
 
-		function atualizarPrevia() {
-			var html = categoriaPreview(input.value);
+		// a prévia só com o campo fora do foco ou com a categoria escolhida na lista (agora): nunca no meio da digitação,
+		// quando a palavra pela metade já daria o aviso de fora das categorias
+		function atualizarPrevia(agora) {
+			var html = agora || document.activeElement !== input ? categoriaPreview(input.value) : '';
 
 			if (html) preview.innerHTML = html;
 			preview.hidden = !html; // motion.js anima a entrada e a saída
@@ -4054,7 +4056,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			}
 		}
 
-		function fechar() {
+		// depois: o que roda quando a lista acabou de sair (a prévia aparece só então, sem cruzar o canto da lista)
+		function fechar(depois) {
 			var saindo = popover;
 
 			popover = null;
@@ -4062,9 +4065,12 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			ativo = -1;
 			input.setAttribute('aria-expanded', 'false');
 			input.removeAttribute('aria-activedescendant');
-			if (!saindo) return;
+			if (!saindo) return depois && depois();
 			window.removeEventListener('scroll', aoRolar, true);
-			if (semMovimento() || !saindo.animate) return saindo.remove();
+			if (semMovimento() || !saindo.animate) {
+				saindo.remove();
+				return depois && depois();
+			}
 
 			saindo.style.pointerEvents = 'none';
 			saindo.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-4px)' }], {
@@ -4072,6 +4078,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-soft').trim() || 'ease-out'
 			}).onfinish = function () {
 				saindo.remove();
+				if (depois) depois();
 			};
 		}
 
@@ -4083,9 +4090,10 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		function escolher(c) {
 			input.value = c;
 			row.categoria = c;
-			atualizarPrevia();
 			updateDirty();
-			fechar();
+			fechar(function () {
+				atualizarPrevia(true);
+			});
 		}
 
 		// as sugestões que batem com o que foi digitado; a lista aberta só troca os itens (a entrada anima uma vez)
@@ -4158,7 +4166,11 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			updateDirty();
 			abrir();
 		});
-		input.addEventListener('blur', fechar);
+		input.addEventListener('blur', function () {
+			fechar(function () {
+				atualizarPrevia();
+			});
+		});
 		input.addEventListener('keydown', function (e) {
 			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 				e.preventDefault();
