@@ -7,7 +7,9 @@
 Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o mock-host.js (não é o After de verdade):
 
   - P3: o projeto salvo sem os dados do padeiro, sem nenhuma atração achada: a lista não abre sozinha, o aviso fica
-    à vista, e a lista aberta pela digitação fecha com o Esc e com o clique fora.
+    à vista, e a lista aberta pela digitação fecha com o Esc e com o clique fora;
+  - P1: o pedido da janela PROMeiro com a atração do card que a busca não acha: o nome é o da atração do card (nunca
+    o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -70,6 +72,38 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.click('#ed-what');
 			await page.waitForTimeout(500);
 			assert.strictEqual(await hidden(page, 'ed-atr-list'), true, 'o clique fora não fechou a lista');
+			await page.context().close();
+		});
+
+		await check('P1: a atração do card fora da busca: o nome dela, só o tipo, sem cadastrar outra', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.waitForTimeout(800);
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recTeste', claq: 'ATRACAO NOVA 2026 VT', atr: 'Atração Nova 2026', card: 'cardTeste', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			assert.strictEqual(await page.$eval('#card-nova-name', (e) => e.value), 'ATRACAO NOVA 2026');
+			assert.ok(!/sem atração/.test(await page.$eval('#card-info', (e) => e.textContent)), 'o card diz "sem atração"');
+
+			const resp = await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }));
+
+			assert.ok(resp && resp.dados && resp.dados.pendente, 'o pedido não ficou pendente do tipo: ' + JSON.stringify(resp));
+			await page.locator('#card-nova .tipo-chip', { hasText: 'PROGRAMAS' }).first().click();
+			await page.waitForTimeout(1500);
+			await page.fill('#arq-what', 'vt');
+			await page.waitForTimeout(800);
+			await page.evaluate(() => {
+				window.PAD_MOCK_CREATE = null;
+			});
+			await page.click('#criar-go');
+			await page.waitForTimeout(1500);
+
+			const sent = await page.evaluate(() => window.PAD_MOCK_CREATE);
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.atracao, 'ATRACAO NOVA 2026');
+			assert.strictEqual(sent.atracaoNova, false, 'o criar cadastraria outra atração');
 			await page.context().close();
 		});
 	} finally {

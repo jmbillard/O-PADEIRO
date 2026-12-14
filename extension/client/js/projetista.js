@@ -1801,15 +1801,19 @@ projetos com o nome certo).
 
 		// o campo mudou (ou foi limpo) enquanto a atração do card era procurada: o clique não vale mais
 		if (seq !== state.lookupSeq || state.card !== c) return;
+		// a atração do card que a busca não acha (cadastrada depois da cópia do índice): o nome é o dela, nunca o tirado
+		// da claquete, e só falta o tipo (ela já está no banco: o criar não cadastra outra)
+		if (!attr && target.kind !== 'film' && c.atr) return startCardNova(c, aepName(c.atr), true);
 		if (!attr) return startCardNova(c, target.kind === 'film' ? aepName(target.film.name) : suggestName(c.claq));
 		state.settleAll = true;
 		enterAttraction(atYear(attr));
 	}
 
-	// o card sem atração: a atração nova, com o nome tirado da claquete (editável) e os chips dos tipos embaixo do campo
-	function startCardNova(c, name) {
+	// o card sem atração: a atração nova, com o nome tirado da claquete (editável) e os chips dos tipos embaixo do campo.
+	// fromAtr: a atração do card que a busca não achou (o nome é o dela e ela não é cadastrada de novo)
+	function startCardNova(c, name, fromAtr) {
 		state.card = c;
-		state.cardNova = { name: name, base: null };
+		state.cardNova = { name: name, base: null, fromAtr: !!fromAtr };
 		flow.attr = null;
 		flow.walk = null;
 		$('claq').value = name;
@@ -1827,6 +1831,14 @@ projetos com o nome certo).
 		}, 30);
 	}
 
+	// a atração do card (fromAtr) com o nome dela no campo: é ela, já no banco (o criar não cadastra outra). o nome
+	// trocado no campo vira uma atração nova
+	function cardAtrKept() {
+		var cn = state.cardNova;
+
+		return !!(cn && cn.fromAtr && state.card && aepName(cn.name) === aepName(state.card.atr));
+	}
+
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
 	function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
@@ -1834,7 +1846,7 @@ projetos com o nome certo).
 		if (!cn || !aepName(cn.name)) return;
 		cn.base = base;
 		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true, fromCard: true }));
-		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true }));
+		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true, cardAtr: cardAtrKept() }));
 	}
 
 	function clearCard() {
@@ -1867,7 +1879,7 @@ projetos com o nome certo).
 			var text = el('span', 'card-info-text');
 			var sub = el('span', 'card-info-sub');
 			var film = cardFilm(c);
-			var what = film ? 'leva ao filme' : state.cardNova ? 'sem atração' : c.atr ? (flow.attr ? flow.attr.name : c.atr).toUpperCase() : '';
+			var what = film ? 'leva ao filme' : state.cardNova && !state.cardNova.fromAtr ? 'sem atração' : c.atr ? (flow.attr ? flow.attr.name : c.atr).toUpperCase() : '';
 
 			box.dataset.key = key;
 			box.textContent = '';
@@ -1895,7 +1907,7 @@ projetos com o nome certo).
 		if (!nova.dataset.ready) {
 			nova.dataset.ready = '1';
 			nova.textContent = '';
-			nova.appendChild(el('p', 'wz-title', 'NOVA ATRAÇÃO · NOME TIRADO DA CLAQUETE'));
+			nova.appendChild(el('p', 'wz-title card-nova-title'));
 
 			var field = el('div', 'has-field-icon');
 			var input = el('input', 'cfg-input');
@@ -1921,7 +1933,7 @@ projetos com o nome certo).
 				$('claq').value = name;
 				flow.claquete = name;
 				// com o tipo escolhido, a pasta e o .aep acompanham o nome
-				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true }) : null;
+				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true, cardAtr: cardAtrKept() }) : null;
 				updatePick();
 			});
 			input.addEventListener('keydown', function (e) {
@@ -1933,6 +1945,9 @@ projetos com o nome certo).
 		}
 
 		var nameInput = $('card-nova-name');
+
+		// a atração do card que a busca não achou: só falta o tipo; sem atração no card, o nome vem da claquete
+		nova.querySelector('.card-nova-title').textContent = cardAtrKept() ? 'ATRAÇÃO DO CARD · ESCOLHA O TIPO' : 'NOVA ATRAÇÃO · NOME TIRADO DA CLAQUETE';
 
 		if (document.activeElement !== nameInput && aepName(nameInput.value) !== aepName(cn.name)) nameInput.value = cn.name;
 		if (nova.dataset.key === nkey + '|' + state.bases.length) return;
@@ -2734,7 +2749,7 @@ projetos com o nome certo).
 				lookup();
 			}
 
-			return answerPedido(pedido, { pendente: target.kind === 'skip' ? 'o filme: escolha na lista dos filmes.' : 'a atração da claquete não foi achada: escolha o tipo da atração nova.' });
+			return answerPedido(pedido, { pendente: target.kind === 'skip' ? 'o filme: escolha na lista dos filmes.' : state.cardNova && state.cardNova.fromAtr ? 'a atração do card ainda não está na busca: escolha o tipo dela.' : 'a atração da claquete não foi achada: escolha o tipo da atração nova.' });
 		}
 
 		state.avisoPedido = { attr: aepName(flow.attr.name) };
@@ -2993,7 +3008,7 @@ projetos com o nome certo).
 		// no envio, nunca no projeto (ADR 0001): o host não o grava
 		var attr = flow.attr || {};
 
-		return planArgs(Object.assign({ mode: state.plan && state.plan.exists ? 'increment' : '', tipo: attr.tipo || '', atracaoNova: attr.isNewAttr === true, card: cardDoEnvio(), filme: filmeDoEnvio(attr) }, outTarget()));
+		return planArgs(Object.assign({ mode: state.plan && state.plan.exists ? 'increment' : '', tipo: attr.tipo || '', atracaoNova: attr.isNewAttr === true && !attr.cardAtr, card: cardDoEnvio(), filme: filmeDoEnvio(attr) }, outTarget()));
 	}
 
 	// o filme, como vai no envio ({ ano }: o ano de produção que foi para a pasta e o .aep), ou null fora do filme
@@ -3720,6 +3735,17 @@ projetos com o nome certo).
 		var y = target.kind === 'film' ? 0 : cardYear(c.claq);
 		var keep = ATR.projectYear();
 
+		// a atração do card que a busca não acha: o nome dela no campo, com os tipos na lista (o Alterar não cadastra)
+		if (!attr && target.kind !== 'film' && c.atr) {
+			picked.name = aepName(c.atr);
+			$('ed-atracao').value = picked.name;
+			state.edPicked = '';
+			state.edTyped = false;
+			state.edKeep = '';
+			edLookup(picked.name, false);
+			edFile();
+			return;
+		}
 		if (!attr) return;
 		if (y) ATR.setYear(y);
 		attr = atYear(attr);
