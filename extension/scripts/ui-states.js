@@ -36,8 +36,9 @@ function windowSize(url) {
 // index.html?lists: dois fixados e um recente na lista de templates do mock
 const LISTS = { 'DIA-A-DIA': { favorites: ['/mock/TARJAS/TARJA SIMPLES.aep', '/mock/RODAPES/RODAPE PLACAR.aep'], recents: ['/mock/TEMPLATES PADEIRO/LETTERING SOLTO.aep'], renderPresets: {} } };
 
-// os tipos de projeto: um com {atracao}, o de filmes e um fixo (MOOD MENSAL: o tipo é a atração, o mês pelo card)
-const TIPOS_DE_PROJETO = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }, { name: 'MOOD MENSAL', path: '/Volumes/VFX/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}', file: '{proximo_mes} NA GLOBO {o_que_e}', icon: 'calendario' }] };
+// os tipos de projeto: um com {atracao}, o de filmes e um fixo (MOOD MENSAL: o tipo é a atração, o mês pelo card,
+// com uma categoria que não está no índice do mock)
+const TIPOS_DE_PROJETO = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }, { name: 'MOOD MENSAL', path: '/Volumes/VFX/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}', file: '{proximo_mes} NA GLOBO {o_que_e}', icon: 'calendario', categoria: 'INSTITUCIONAL' }] };
 
 // a janela de projeto: digita no campo (como uma pessoa, para a busca responder) e escolhe a linha da lista
 async function projectPick(page, text, row) {
@@ -442,6 +443,18 @@ const CHECKS = [
 		await p.waitForTimeout(400);
 	}],
 	['promeiro: chave pendente', 'promeiro.html?mock=janelapendente'],
+	// a CATEGORIA do tipo de projeto: a lista das categorias do índice aberta, filtrada pelo que se digitou
+	['configuração: tipos-de-projeto, as categorias', 'productions.html', async (p) => {
+		await p.locator('.tab[data-tab="tipos-de-projeto"]').click();
+		await p.waitForTimeout(500);
+		const campo = p.locator('[aria-label="categoria da atração nova de PROGRAMAS"]');
+
+		await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+		await campo.click();
+		await campo.type('s');
+		await p.waitForSelector('.tipo-categorias');
+		await p.waitForTimeout(400);
+	}],
 	['editor de config', 'index.html', async (p) => {
 		await openTemplate(p);
 		const edit = p.locator('[title*="editar config"]').first();

@@ -3769,6 +3769,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	function setTiposDeProjeto(p) {
 		var data = JSON.parse(JSON.stringify(p || {}));
 
+		carregarCategorias();
+
 		state.tiposDeProjeto = {
 			tipos: (data.tipos || []).map(function (c) {
 				return { name: c.name || '', path: c.path || '', output: c.output || '', file: c.file || '', icon: c.icon || '', categoria: c.categoria || '' };
@@ -3816,6 +3818,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		if (!list) return;
 
 		list.textContent = '';
+		categorias.previas = [];
 		$('tipo-empty').hidden = tipos.length > 0;
 		$('btn-new-tipo').disabled = !state.available;
 
@@ -3934,12 +3937,253 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			body.appendChild(fileLine);
 			filePreview.innerHTML = tipoPreview(row, 'file') && tipoPreview(row, 'file') + '<b>.aep</b>';
 			body.appendChild(filePreview);
+			categoriaLine(body, row, i);
 
 			card.appendChild(body);
 			list.appendChild(card);
 		});
 
 		requestAnimationFrame(tipoPathsToEnd);
+	}
+
+	/* ---------------------------------------------------------------
+	   a CATEGORIA do tipo de projeto: a categoria da atração nova no banco das atrações, que vai no envio do projeto
+	   (docs/webhook-projeto.md). Texto livre: a lista das opções do banco não chega ao painel, e quem recebe o envio
+	   grava só a que for uma delas. As sugestões são as categorias das atrações da cópia do índice da busca (o 'cat'
+	   de cada uma); sem a cópia, o campo fica sem a lista e sem a prévia
+	   --------------------------------------------------------------- */
+
+	var categorias = { lista: null, carregando: null, previas: [] };
+
+	function chaveDaCategoria(s) {
+		return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, '');
+	}
+
+	// as categorias da cópia do índice da busca (pelo Node do painel ou, sem ele, pelo host): [] sem a cópia
+	function carregarCategorias() {
+		if (categorias.carregando) return categorias.carregando;
+
+		categorias.carregando = (async function () {
+			var info = await call('searchInfo');
+			var fs = null;
+
+			try {
+				fs = typeof require === 'function' ? require('fs') : null;
+			} catch (err) { }
+
+			var copy = fs ? PAD_SEARCH_INDEX.readCopy(fs, info) : await call('searchCopy');
+			var vistas = {};
+
+			if (!copy || !copy.text) return [];
+
+			(PAD_SEARCH_INDEX.unwrap(JSON.parse(copy.text)).atracoes || []).forEach(function (a) {
+				var c = String(a && a.cat || '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+				if (c && !vistas[chaveDaCategoria(c)]) vistas[chaveDaCategoria(c)] = c;
+			});
+
+			return Object.keys(vistas).map(function (k) {
+				return vistas[k];
+			}).sort(function (a, b) {
+				return a.localeCompare(b, 'pt-BR');
+			});
+		})().catch(function () {
+			return [];
+		}).then(function (lista) {
+			categorias.lista = lista;
+			categorias.previas.forEach(function (atualizar) {
+				atualizar();
+			});
+
+			return lista;
+		});
+
+		return categorias.carregando;
+	}
+
+	// a prévia: a categoria do banco em destaque, ou o aviso de que a atração nova pode ficar sem. sem a lista (sem a
+	// cópia do índice, ou ainda carregando), nada: o painel não sabe dizer
+	function categoriaPreview(value) {
+		var key = chaveDaCategoria(value);
+		var hit;
+
+		if (!key || !categorias.lista || !categorias.lista.length) return '';
+
+		hit = categorias.lista.filter(function (c) {
+			return chaveDaCategoria(c) === key;
+		})[0];
+
+		if (hit) return '→ a atração nova entra em <b>' + hit.replace(/[&<>"]/g, function (ch) { return '&#' + ch.charCodeAt(0) + ';'; }) + '</b>';
+
+		return '→ fora das categorias do banco: a atração nova pode ficar sem categoria';
+	}
+
+	function semMovimento() {
+		return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	}
+
+	// a linha CATEGORIA: o campo, a lista das sugestões embaixo dele (filtrada ao digitar; setas, Enter e Esc) e a
+	// prévia. a escolha só preenche o campo
+	function categoriaLine(body, row, i) {
+		var line = el('div', 'tipo-line');
+		var box = el('div', 'cfg-path');
+		var input = el('input', 'cfg-input');
+		var preview = el('p', 'tipo-preview');
+		var listId = 'tipo-categorias-' + i;
+		var popover = null;
+		var itens = [];
+		var ativo = -1;
+
+		function atualizarPrevia() {
+			var html = categoriaPreview(input.value);
+
+			if (html) preview.innerHTML = html;
+			preview.hidden = !html; // motion.js anima a entrada e a saída
+		}
+
+		function marcar(n) {
+			ativo = n;
+			itens.forEach(function (item, k) {
+				item.classList.toggle('is-active', k === n);
+			});
+			if (n >= 0 && itens[n]) {
+				input.setAttribute('aria-activedescendant', itens[n].id);
+				itens[n].scrollIntoView({ block: 'nearest' });
+			} else {
+				input.removeAttribute('aria-activedescendant');
+			}
+		}
+
+		function fechar() {
+			var saindo = popover;
+
+			popover = null;
+			itens = [];
+			ativo = -1;
+			input.setAttribute('aria-expanded', 'false');
+			input.removeAttribute('aria-activedescendant');
+			if (!saindo) return;
+			window.removeEventListener('scroll', aoRolar, true);
+			if (semMovimento() || !saindo.animate) return saindo.remove();
+
+			saindo.style.pointerEvents = 'none';
+			saindo.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-4px)' }], {
+				duration: 140,
+				easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-soft').trim() || 'ease-out'
+			}).onfinish = function () {
+				saindo.remove();
+			};
+		}
+
+		// a folha rolou com a lista aberta: a lista (fixa na janela) ficaria longe do campo
+		function aoRolar(e) {
+			if (popover && !popover.contains(e.target)) fechar();
+		}
+
+		function escolher(c) {
+			input.value = c;
+			row.categoria = c;
+			atualizarPrevia();
+			updateDirty();
+			fechar();
+		}
+
+		// as sugestões que batem com o que foi digitado; a lista aberta só troca os itens (a entrada anima uma vez)
+		function abrir() {
+			var key = chaveDaCategoria(input.value);
+			var lista = (categorias.lista || []).filter(function (c) {
+				return !key || chaveDaCategoria(c).indexOf(key) >= 0;
+			});
+			var rect = box.getBoundingClientRect();
+
+			if (!lista.length) return fechar();
+
+			if (!popover) {
+				popover = el('div', 'dropdown-popover tipo-categorias');
+				popover.id = listId;
+				popover.setAttribute('role', 'listbox');
+				popover.setAttribute('aria-label', 'categorias do banco das atrações');
+				if (semMovimento()) popover.style.animation = 'none';
+				document.body.appendChild(popover);
+				input.setAttribute('aria-expanded', 'true');
+				window.addEventListener('scroll', aoRolar, true);
+			}
+
+			popover.textContent = '';
+			popover.appendChild(el('p', 'dropdown-group', 'no banco das atrações'));
+			itens = lista.map(function (c, n) {
+				var item = el('button', 'dropdown-item' + (chaveDaCategoria(c) === chaveDaCategoria(row.categoria) ? ' is-selected' : ''), c);
+
+				item.type = 'button';
+				item.id = listId + '-' + n;
+				item.tabIndex = -1;
+				item.setAttribute('role', 'option');
+				// mousedown: escolhe antes de o campo perder o foco (o blur fecha a lista)
+				item.addEventListener('mousedown', function (e) {
+					e.preventDefault();
+					escolher(c);
+				});
+				item.addEventListener('mousemove', function () {
+					marcar(n);
+				});
+				popover.appendChild(item);
+
+				return item;
+			});
+			ativo = -1;
+			popover.style.left = rect.left + 'px';
+			popover.style.top = rect.bottom + 6 + 'px';
+			popover.style.minWidth = rect.width + 'px';
+			popover.style.maxHeight = Math.max(120, window.innerHeight - rect.bottom - 14) + 'px';
+		}
+
+		input.type = 'text';
+		input.value = row.categoria || '';
+		input.placeholder = 'opcional: a categoria no banco das atrações, ex: INSTITUCIONAL';
+		input.spellcheck = false;
+		input.autocomplete = 'off';
+		input.setAttribute('role', 'combobox');
+		input.setAttribute('aria-autocomplete', 'list');
+		input.setAttribute('aria-expanded', 'false');
+		input.setAttribute('aria-controls', listId);
+		input.setAttribute('aria-label', 'categoria da atração nova de ' + (row.name || 'tipo ' + (i + 1)));
+		input.addEventListener('focus', function () {
+			carregarCategorias().then(function () {
+				if (document.activeElement === input) abrir();
+			});
+		});
+		input.addEventListener('input', function () {
+			row.categoria = input.value;
+			atualizarPrevia();
+			updateDirty();
+			abrir();
+		});
+		input.addEventListener('blur', fechar);
+		input.addEventListener('keydown', function (e) {
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (!popover) abrir();
+				if (!itens.length) return;
+				if (e.key === 'ArrowDown') marcar(ativo < itens.length - 1 ? ativo + 1 : 0);
+				else marcar(ativo > 0 ? ativo - 1 : itens.length - 1);
+			} else if (e.key === 'Enter' && popover && ativo >= 0) {
+				e.preventDefault();
+				escolher(itens[ativo].textContent);
+			} else if (e.key === 'Escape' && popover) {
+				e.preventDefault();
+				e.stopPropagation(); // fecha só a lista, não a janela
+				fechar();
+			}
+		});
+		box.appendChild(input);
+		line.appendChild(el('span', 'tipo-label', 'CATEGORIA'));
+		line.appendChild(box);
+		line.appendChild(el('span'));
+		body.appendChild(line);
+		preview.hidden = true;
+		body.appendChild(preview);
+		atualizarPrevia();
+		categorias.previas.push(atualizarPrevia);
 	}
 
 	// o fim de cada caminho (a parte que muda de um tipo para outro). também ao abrir a aba: montada
