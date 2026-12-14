@@ -41,7 +41,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/api.jsx`) têm um teste com um modelo do
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.
 - **Interface:** antes de enviar, rodar as checagens de `extension/scripts/` (`check-corners.js`, `check-footers.js`,
-  `check-focus-crop.js`, `check-scroll-corners.js`), com `NODE_PATH=$(npm root -g)`; as telas testadas ficam em
+  `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com `NODE_PATH=$(npm root -g)`; as telas testadas ficam em
   `ui-states.js`.
 - **Guia de UI:** `docs/guia-ui.md` vale para toda janela e todo mockup. Ex.: item escolhido numa lista ganha fundo
   suave, nunca uma faixa de cor num lado só.

@@ -36,6 +36,7 @@ projetos com o nome certo).
 	var OUTPUT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5" /></svg>';
 	var TRELLO_SVG = '<svg class="card-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><rect x="7" y="7" width="4" height="9.5" rx="1" /><rect x="13" y="7" width="4" height="5.5" rx="1" /></svg>';
 	var FILM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4" /></svg>';
+	var SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>';
 	var USER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>';
 
 	// o que foi escolhido até aqui
@@ -75,6 +76,10 @@ projetos com o nome certo).
 			}).join(' · ');
 		}
 		clearTimeout(state.statusTimer);
+		// no rodapé da tela aberta, em cima dos botões: o aviso ocupa o lugar dele e não cobre o fim da tela
+		var foot = document.querySelector('.wz-screen:not([hidden]) > .wz-foot');
+
+		if (foot && node.parentNode !== foot) foot.insertBefore(node, foot.firstChild);
 		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
 		node.title = node.textContent;
 		node.className = 'proj-status' + (kind ? ' is-' + kind : '');
@@ -1289,6 +1294,19 @@ projetos com o nome certo).
 		return ATR.iconFor(m, state.bases);
 	}
 
+	// o ícone do campo da atração: o do tipo da atração do campo; sem ela (ainda não decidida), a lupa, nunca o de um
+	// tipo qualquer
+	function attrFieldIcon(input, attr) {
+		var old = input.parentNode.querySelector('.field-icon');
+		var markup = attr ? matchIcon(attr) : SEARCH_SVG;
+
+		if (old.getAttribute('data-markup') === markup) return;
+		old.insertAdjacentHTML('afterend', markup);
+		old.nextElementSibling.classList.add('field-icon');
+		old.nextElementSibling.setAttribute('data-markup', markup);
+		old.parentNode.removeChild(old);
+	}
+
 	// troca o fim do campo (o nível sendo digitado) por uma pasta e abre o nível de dentro dela
 	// escolher na lista (clique ou Enter): entra nela (o nome e a barra) e, com pastas dentro, a lista mostra o nível de
 	// dentro para seguir no clique; sem pastas, a barra sai e o campo recolhe (segue para o o que é). Tab (keepOpen):
@@ -1346,6 +1364,7 @@ projetos com o nome certo).
 		var closed = state.claqClosed; // fechada: depois do Enter
 
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
+		attrFieldIcon($('claq'), flow.attr);
 
 		if (!flow.claquete || closed) {
 			panel.hidden = true;
@@ -3637,6 +3656,7 @@ projetos com o nome certo).
 			});
 		});
 		list.hidden = !open;
+		attrFieldIcon($('ed-atracao'), state.edAttr);
 		$('ed-combo').classList.toggle('is-open', open);
 		$('ed-combo').parentNode.classList.toggle('is-listing', open);
 	}
@@ -4194,6 +4214,13 @@ projetos com o nome certo).
 		$('ed-output-pick').addEventListener('click', editorOutput);
 		$('ed-root').addEventListener('click', editorMove);
 		$('ed-output').addEventListener('click', editorOutput);
+		// o caminho é só para ler: o clique não foca o campo (focado, ele perde o corte com … pelo começo e mostra um
+		// pedaço do meio). pelo teclado, a pastinha ao lado faz o mesmo
+		['ed-root', 'ed-output'].forEach(function (id) {
+			$(id).addEventListener('mousedown', function (e) {
+				e.preventDefault();
+			});
+		});
 		$('ed-root-open').addEventListener('click', function () {
 			call('projectOpenFolder').catch(function (err) {
 				status(err.message, 'error');
