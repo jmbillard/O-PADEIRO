@@ -2094,6 +2094,20 @@ projetos com o nome certo).
 		openNova(false);
 	}
 
+	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: NODE_READ_MS)
+	function waitUntil(test, ms) {
+		var end = Date.now() + (ms || NODE_READ_MS + 1000);
+
+		return new Promise(function (resolve) {
+			var tick = function () {
+				if (test() || Date.now() > end) return resolve();
+				setTimeout(tick, 40);
+			};
+
+			tick();
+		});
+	}
+
 	// a busca de agora (o Enter não espera a pausa da digitação, mas espera a resposta: até 3 s)
 	function lookupNow() {
 		var tries = 0;
@@ -2999,11 +3013,13 @@ projetos com o nome certo).
 		}
 
 		state.outTimer = setTimeout(async function () {
+			var typed = $('out-in').value;
 			var o = outParts();
 			var walk = await walkPath(base, o.levels, o.last, true);
 
 			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
+			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 
 			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
 			if (state.outAutoSettle) {
@@ -3740,6 +3756,7 @@ projetos com o nome certo).
 
 		var seq = state.edSeq = (state.edSeq || 0) + 1;
 		var p = auto ? null : edParts();
+		var typed = $('ed-atracao').value;
 		var first = p ? p.first : text;
 
 		if (!p || !p.deep) {
@@ -3777,6 +3794,7 @@ projetos com o nome certo).
 				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
 				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last) : null;
 				if (seq !== state.edSeq) return;
+				state.edWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 				if (state.edAutoSettle) {
 					state.edAutoSettle = false;
 					if (!p.last && !(state.edWalk && state.edWalk.info && state.edWalk.info.folders.length) && edAcceptLevels()) return;
@@ -4387,7 +4405,18 @@ projetos com o nome certo).
 				outEdit(false);
 			}, 150);
 		});
-		onEnter('out-in', function () {
+		onEnter('out-in', async function () {
+			var typed = $('out-in').value;
+
+			// a lista do texto de agora (a leitura sai depois da tecla e lê a rede): nunca a de antes
+			if (outBase() && !state.outSkip && state.outWalkFor !== typed) {
+				outLookup(state.outOpen);
+				await waitUntil(function () {
+					return state.outWalkFor === typed || $('out-in').value !== typed;
+				});
+				if ($('out-in').value !== typed) return;
+			}
+
 			var o = outParts();
 			var first = firstLevelName(state.outWalk, o.last);
 
@@ -4481,8 +4510,19 @@ projetos com o nome certo).
 			}, 150);
 		});
 		// Enter com a lista aberta: fica o nome digitado (escolher uma atração é com o clique); de novo, salva
-		onEnter('ed-atracao', function () {
+		onEnter('ed-atracao', async function () {
 			if ($('ed-atr-list').hidden) return editorSave();
+
+			var typed = $('ed-atracao').value;
+
+			// com a barra, a lista do texto de agora (a busca e a leitura das pastas): nunca a de antes
+			if (edParts().deep && aepName(edParts().first) && state.edWalkFor !== typed) {
+				edLookup(typed);
+				await waitUntil(function () {
+					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
+				});
+				if ($('ed-atracao').value !== typed) return;
+			}
 
 			var p = edParts();
 			var first = p.deep && state.edAttr ? firstLevelName(state.edWalk, p.last) : '';

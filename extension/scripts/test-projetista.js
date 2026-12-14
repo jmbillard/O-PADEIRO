@@ -25,6 +25,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R1 (revisão do #79): a atração do índice com a pasta de um ano que passou e sem output no índice: o output segue
     a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
   - R2: na mesma cena, o .aep leva o nome da pasta (FESTA ANUAL <ano>.aep) e o que já está nela fica marcado.
+  - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
   SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
@@ -369,6 +370,26 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(sent, 'o criar não chegou ao host');
 			assert.strictEqual(sent.fileName, 'FESTA ANUAL ' + ano, 'o .aep não leva o nome da pasta: ' + JSON.stringify(sent));
 			await nova.context().close();
+		});
+
+		await check('R3: o Enter logo depois de digitar no output espera a lista do texto de agora', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#out-card');
+			await page.waitForTimeout(1200); // a lista do campo vazio: a pasta 2025
+			await page.fill('#out-in', 'xyzw');
+			await page.press('#out-in', 'Enter'); // antes da leitura do xyzw
+
+			await page.waitForTimeout(1500);
+
+			const out = await page.$eval('#out-card-path', (e) => e.textContent.replace(/\u200E/g, ''));
+
+			assert.ok(/\/FINAL\/XYZW$/i.test(out), 'o Enter usou a lista de antes: ' + out);
+			await page.context().close();
 		});
 	} finally {
 		await browser.close();
