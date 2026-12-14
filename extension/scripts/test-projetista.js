@@ -28,6 +28,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
+  - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
+    montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
+    projeto (ou Salvar, no editor), nem depois de desistir.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
   SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
@@ -421,6 +424,84 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pick(hand, 'carnaval');
 			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
 			await hand.context().close();
+		});
+
+		await check('só o clique cria: montar o caminho e desistir não chamam o criar nem o salvar', async () => {
+			// as chamadas ao host, registradas no mock
+			const gravar = async (p) => p.evaluate(() => {
+				window.PAD_CALLS = [];
+
+				const call = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = function (method, args) {
+					window.PAD_CALLS.push(method);
+
+					return call.apply(this, arguments);
+				};
+			});
+			const cria = (p) => p.evaluate(() => window.PAD_CALLS.filter((m) => /^(projectCreate|projectSave)$/.test(m)));
+			const page = await open(browser, 'projetista.html');
+
+			await gravar(page);
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			// o Enter com a pasta nova
+			await page.type('#claq', 'domingao com huck/dança dos famosos/xyzw', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			// a "nova pasta" da lista
+			await page.fill('#claq', '');
+			await page.type('#claq', 'domingao com huck/dança dos famosos/fin', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.locator('#atr-list .combo-item', { hasText: 'nova pasta' }).click();
+			await page.waitForTimeout(1500);
+			// a "outra pasta…" do output
+			await page.click('#out-card');
+			await page.waitForTimeout(800);
+			await page.locator('#out-list .combo-item', { hasText: 'outra pasta…' }).click();
+			await page.waitForTimeout(800);
+			// outra atração
+			await page.fill('#claq', '');
+			await page.type('#claq', 'mais voce', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			// o pedido da janela PROMeiro
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recCria', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			// desistir: o campo limpo
+			await page.fill('#claq', '');
+			await page.waitForTimeout(800);
+			assert.deepStrictEqual(await cria(page), [], 'criou antes do clique');
+
+			// o clique em Criar projeto é o que cria
+			await page.type('#claq', 'domingao com huck/dança dos famosos/xyzw', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#criar-go');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual(await cria(page), ['projectCreate'], 'o clique não criou');
+			await page.context().close();
+
+			// no editor: trocar a atração, a pasta nova pela barra e o output não salvam; o clique em Salvar salva
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await gravar(ed);
+			await ed.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await ed.fill('#ed-atracao', '');
+			await ed.type('#ed-atracao', 'domingao com huck/xyzw', { delay: 15 });
+			await ed.waitForTimeout(1600);
+			await ed.click('#ed-output-pick');
+			await ed.waitForTimeout(500);
+			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
+			await ed.context().close();
 		});
 	} finally {
 		await browser.close();

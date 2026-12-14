@@ -368,6 +368,32 @@ test('padIsJunkFolder: a pasta "X.aep Logs" do After e NÃO VALE ficam de fora; 
 	stay.forEach(function (n) { if (junk(n)) throw new Error('devia entrar: ' + n); });
 });
 
+// só o Criar projeto (projectCreate) e o Salvar do editor (projectSave) criam no disco: montar o caminho com uma
+// pasta nova (o Enter, a "nova pasta", a outra atração, o pedido da janela PROMeiro) só lê. desistir não deixa nada
+test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o Salvar criam)', function () {
+	fimDeAno();
+
+	const antes = Object.keys(disk.folders).sort().join('|');
+	const nova = ATR_FIM + '/BASTIDORES/FINAL';
+	const out = '/Volumes/promo_ber/OUT/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE/BASTIDORES';
+
+	run('projectFolders', { path: nova });
+	run('projectFolders', { path: nova, names: ['X'] });
+	run('projectQuadros', { root: ATR_FIM, depth: 1, here: nova });
+	run('projectPlan', { atracao: 'ATRACAO TESTE', path: nova, what: 'VT', list: false, output: out });
+	run('projectPlan', { atracao: 'ATRACAO TESTE', path: nova, what: 'VT', output: out });
+	run('pastasUteis', { names: ['BASTIDORES', 'FINAL'], plain: true });
+	run('pastaMaisProxima', { path: nova });
+	run('pastaMaisProxima', { path: out });
+	run('projectFilmsDone', { items: [{ parent: '/Volumes/promo_ber/FILMES/_N_', title: 'NOVO', year: 2026 }] });
+
+	const depois = Object.keys(disk.folders).sort().join('|');
+	const mkdir = calls.filter(function (c) { return /mkdir/.test(c); });
+
+	if (depois !== antes) throw new Error('criou pasta: ' + Object.keys(disk.folders).filter(function (f) { return antes.split('|').indexOf(f) < 0; }).join(', '));
+	if (mkdir.length) throw new Error('chamou o mkdir: ' + mkdir.join(' | '));
+});
+
 console.log('');
 
 if (failed) {
