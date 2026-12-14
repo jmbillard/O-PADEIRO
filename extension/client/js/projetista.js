@@ -2461,7 +2461,9 @@ projetos com o nome certo).
 		var base = attr.base;
 		var monthly = attr.isFixed && base && (MONTH_TOKENS.test(base.pattern) || MONTH_TOKENS.test(base.filePattern || ''));
 
-		// no tipo fixo com mês, o ano vem do mês (o próximo janeiro): o chip do mês diz os dois
+		// no tipo fixo com mês, o ano vem do mês (o próximo janeiro): o chip do mês diz os dois. sem o ano no caminho,
+		// sem chip (ele não mudaria nada)
+		if (!monthly && !yearInPath(attr)) return;
 		if (!monthly) {
 			box.appendChild(ruleChip(CAL_SVG, String(y), note, 'o ano do projeto: clique para trocar (o de agora, o que vem, o anterior)', note === 'trocado', function () {
 				var order = [auto, auto + 1, auto - 1];
@@ -2476,6 +2478,15 @@ projetos com o nome certo).
 				changeMonth((m.index + 1) % 12);
 			}));
 		}
+	}
+
+	// o ano entra no caminho do projeto? o do tipo com {ano}; a atração do índice, se a pasta dela tem o ano de agora
+	// (é ele que o chip troca: BBB 2026 → BBB 2027)
+	function yearInPath(attr) {
+		if (attr.isCustom) return false;
+		if (attr.fromIndex && attr.oldPath) return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(attr.oldPath + ' ' + (attr.oldOut || ''));
+
+		return !!(attr.base && /\{ano\}/.test(attr.base.pattern || ''));
 	}
 
 	// o próximo mês (a regra de sempre do tipo fixo): { index, year }

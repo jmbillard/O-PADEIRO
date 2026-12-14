@@ -11,7 +11,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P1: o pedido da janela PROMeiro com a atração do card que a busca não acha: o nome é o da atração do card (nunca
     o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false);
   - P7: o Tab completa com a atração, nunca com o card de outra pessoa (que poria você no card ao criar ou salvar);
-  - P5: o pedido de filme da janela PROMeiro sem o link do card: o filme vem pelo nome mandado (dados.filme).
+  - P5: o pedido de filme da janela PROMeiro sem o link do card: o filme vem pelo nome mandado (dados.filme);
+  - P9: o chip do ano só aparece quando o ano entra no caminho (o tipo com {ano}).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -156,6 +157,28 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.ok(resp && resp.dados && !resp.dados.pendente, 'o pedido ficou pendente: ' + JSON.stringify(resp && resp.dados));
 			await page.context().close();
+		});
+
+		await check('P9: o chip do ano só no tipo com {ano} no caminho', async () => {
+			const tipos = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'NOVELAS', path: '/Volumes/VFX/NOVELAS/{atracao}', output: '/Volumes/OUT/NOVELAS/{atracao}', icon: 'mascaras' }] };
+			const chip = async (tipo) => {
+				const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+
+				await page.click('#claq');
+				await page.type('#claq', 'atracao teste', { delay: 15 });
+				await page.waitForTimeout(1300);
+				await page.locator('#atr-list .tipo-chip', { hasText: tipo }).click();
+				await page.waitForTimeout(1500);
+
+				const text = await page.$eval('#claq-rules', (e) => (e.hidden ? '' : e.textContent));
+
+				await page.context().close();
+
+				return /\d{4}/.test(text);
+			};
+
+			assert.strictEqual(await chip('PROGRAMAS'), true, 'sem o chip do ano no tipo com {ano}');
+			assert.strictEqual(await chip('NOVELAS'), false, 'o chip do ano no tipo sem {ano}');
 		});
 	} finally {
 		await browser.close();
