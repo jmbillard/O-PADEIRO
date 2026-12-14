@@ -609,14 +609,19 @@ projetos com o nome certo).
 		});
 	}
 
-	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele)
+	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele). o
+	// pedido da janela PROMeiro manda o nome do filme (c.filme): sem o link, vale o filme dos recentes com esse nome
 	function cardFilm(c) {
 		var id = String(c && c.card || '');
-
-		if (id.length < 6) return null;
-
-		return (state.films || []).filter(function (f) {
+		var films = state.films || [];
+		var byLink = id.length < 6 ? null : films.filter(function (f) {
 			return f.trello && f.trello.indexOf(id) >= 0;
+		})[0];
+
+		if (byLink || !(c && c.filme)) return byLink || null;
+
+		return films.filter(function (f) {
+			return filmKey(f.name) === filmKey(c.filme);
 		})[0] || null;
 	}
 
@@ -2716,6 +2721,16 @@ projetos com o nome certo).
 		await fromPromeiro(req.stamp, req.dados || {});
 	}
 
+	// os filmes recentes carregados (até 3 s: a janela acabou de abrir)
+	async function filmsReady() {
+		loadFilms();
+		for (var i = 0; i < 75 && !(state.films && state.films.length) && state.filmsLoading; i++) {
+			await new Promise(function (resolve) {
+				setTimeout(resolve, 40);
+			});
+		}
+	}
+
 	async function fromPromeiro(stamp, d) {
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
@@ -2728,16 +2743,24 @@ projetos com o nome certo).
 		startManualNew('');
 
 		var res = null;
+		var filmRes = null;
 
 		try {
 			res = await searchAll(claq);
+			// o filme do pedido: os recentes carregados e a busca pelo nome dele (a claquete traz a sessão e a data)
+			if (d.filme) {
+				await filmsReady();
+				filmRes = await searchAll(String(d.filme));
+			}
 		} catch (err) { }
 
-		var matches = (res && res.matches) || [];
+		var matches = ((res && res.matches) || []).concat((filmRes && filmRes.matches) || []);
 		// o card da Produção na lista (o mesmo do NO TRELLO) ou, fora dela, um card com o que a janela mandou
 		var c = ((res && res.cards) || []).filter(function (x) {
 			return (pedido.producao && x.producao === pedido.producao) || (d.card && x.card === d.card);
-		})[0] || { claq: claq, red: '', ed: '', des: '', st: '', card: String(d.card || ''), at: '', time: 0, atr: d.atr ? aepName(d.atr) : '', fil: !!d.filme, producao: pedido.producao, words: aepName(claq).split(' ').filter(Boolean) };
+		})[0] || { claq: claq, red: '', ed: '', des: '', st: '', card: String(d.card || ''), at: '', time: 0, atr: d.atr ? aepName(d.atr) : '', fil: !!d.filme, filme: String(d.filme || ''), producao: pedido.producao, words: aepName(claq).split(' ').filter(Boolean) };
+		if (d.filme && !c.filme) c = Object.assign({}, c, { filme: String(d.filme) });
+
 		var target = cardTarget(c, matches);
 
 		if (target.kind !== 'skip') {
