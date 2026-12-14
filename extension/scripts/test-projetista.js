@@ -14,7 +14,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P5: o pedido de filme da janela PROMeiro sem o link do card: o filme vem pelo nome mandado (dados.filme);
   - P9: o chip do ano só aparece quando o ano entra no caminho (o tipo com {ano});
   - P10: "festa anual <ano>" sugere primeiro a atração do índice (FESTA ANUAL, com a pasta do ano passado), e ela vai
-    para a pasta do ano do projeto; a atração nova continua logo abaixo.
+    para a pasta do ano do projeto; a atração nova continua logo abaixo;
+  - P11: no editor, trocar a atração troca o output para o dela (de volta à gravada, volta o gravado); o output
+    escolhido à mão fica.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -200,6 +202,35 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(1500);
 			assert.ok(new RegExp('/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '/').test(await page.$eval('#claq-path', (e) => e.title)), 'a pasta não é a do ano do projeto: ' + await page.$eval('#claq-path', (e) => e.title));
 			await page.context().close();
+		});
+
+		await check('P11: editor: o output acompanha a atração trocada; o escolhido à mão fica', async () => {
+			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
+			const pick = async (p, text) => {
+				await p.fill('#ed-atracao', '');
+				await p.type('#ed-atracao', text, { delay: 15 });
+				await p.waitForTimeout(1400);
+				await p.press('#ed-atracao', 'Tab');
+				await p.waitForTimeout(1500);
+			};
+			const page = await open(browser, 'projetista.html?mock=created');
+			const saved = await output(page);
+
+			await pick(page, 'chef de alto');
+			assert.ok(/CHEF DE ALTO NIVEL$/.test(await output(page)), 'o output não é o da atração nova: ' + await output(page));
+			await pick(page, 'tela quente');
+			assert.strictEqual(await output(page), saved, 'de volta à atração gravada, o output não voltou');
+			await page.context().close();
+
+			const hand = await open(browser, 'projetista.html?mock=created');
+
+			await hand.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await hand.click('#ed-output-pick');
+			await pick(hand, 'chef de alto');
+			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			await hand.context().close();
 		});
 	} finally {
 		await browser.close();

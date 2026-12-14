@@ -3290,6 +3290,8 @@ projetos com o nome certo).
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
+			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
+			state.edSaved = { atracao: aepName(cur.atracao || ''), output: cur.output || '' }; // o gravado no projeto
 			$('ed-user').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
@@ -3841,11 +3843,7 @@ projetos com o nome certo).
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		if ((!state.edOutput || state.edOutputAuto) && attr.out) {
-			state.edOutput = outWithSegs(attr.out, segs);
-			state.edOutputAuto = true;
-			pathValue($('ed-output'), displayPath(state.edOutput));
-		}
+		if (attr.out) edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
 		edRenderList();
 		edFile();
 
@@ -3870,13 +3868,28 @@ projetos com o nome certo).
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		if ((!state.edOutput || state.edOutputAuto) && match.out) {
-			state.edOutput = match.out;
-			state.edOutputAuto = true;
-			pathValue($('ed-output'), displayPath(match.out));
-		}
+		edOutputOf(match.out || '', atr);
 		edRenderList();
 		edFile();
+	}
+
+	// a atração trocada no editor: o output vira o dela (o gravado no projeto também), a não ser que tenha sido escolhido
+	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica o que estava
+	function edOutputOf(out, atr) {
+		if (state.edOutputHand) return;
+
+		var saved = state.edSaved || { atracao: '', output: '' };
+
+		if (saved.atracao && atr === saved.atracao && saved.output) {
+			state.edOutput = saved.output;
+			state.edOutputAuto = false;
+		} else if (out) {
+			state.edOutput = out;
+			state.edOutputAuto = true;
+		} else {
+			return;
+		}
+		pathValue($('ed-output'), displayPath(state.edOutput));
 	}
 
 	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
@@ -3900,6 +3913,7 @@ projetos com o nome certo).
 
 		state.edOutput = picked;
 		state.edOutputAuto = false;
+		state.edOutputHand = true;
 		pathValue($('ed-output'), picked);
 		status('Salvar grava a pasta de output no projeto.', '');
 	}
