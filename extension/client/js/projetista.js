@@ -1145,8 +1145,9 @@ projetos com o nome certo).
 			// a atração que já tem pasta de projeto no índice: a pasta dela, como está (BBB/BBB 2026), no ano do
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
-				var here = ATR.shiftYear(m.path);
-				var outHere = m.out ? ATR.shiftYear(m.out) : base ? typeOut(base, name) : '';
+				var yearly = !!(base && /\{ano\}/.test(base.pattern || ''));
+				var here = ATR.shiftYear(m.path, yearly);
+				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : base ? typeOut(base, name) : '';
 
 				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true });
 			}
@@ -1978,9 +1979,10 @@ projetos com o nome certo).
 		var out;
 
 		if (a.fromIndex && a.oldPath) {
-			var here = ATR.shiftYear(a.oldPath);
+			var yearly = !!(a.base && /\{ano\}/.test(a.base.pattern || ''));
+			var here = ATR.shiftYear(a.oldPath, yearly);
 
-			out = a.oldOut ? ATR.shiftYear(a.oldOut) : a.base && a.base.outPattern ? typeOut(a.base, name) : a.out;
+			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? typeOut(a.base, name) : a.out;
 
 			return Object.assign({}, a, { path: here, display: displayPath(here), out: out });
 		}
@@ -2484,7 +2486,12 @@ projetos com o nome certo).
 	// (é ele que o chip troca: BBB 2026 → BBB 2027)
 	function yearInPath(attr) {
 		if (attr.isCustom) return false;
-		if (attr.fromIndex && attr.oldPath) return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(attr.oldPath + ' ' + (attr.oldOut || ''));
+		if (attr.fromIndex && attr.oldPath) {
+			var here = attr.oldPath + ' ' + (attr.oldOut || '');
+
+			// o ano de agora na pasta ou, no tipo com {ano}, a pasta de um ano que passou (vem para o do projeto)
+			return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(here) || (!!(attr.base && /\{ano\}/.test(attr.base.pattern || '')) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
+		}
 
 		return !!(attr.base && /\{ano\}/.test(attr.base.pattern || ''));
 	}

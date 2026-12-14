@@ -1693,6 +1693,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ name: 'Prêmio Rede Globo', pat: ['PREMIO'], path: V + '/SHOWS/PREMIO REDE GLOBO/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO/2026' },
 				{ name: 'Vem Aí', pat: ['VEM AI'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_2/PROGRAMAS/VEM AI/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/VEM AI/2026' },
 				{ name: 'Carnaval', pat: ['CARNAVAL'], path: V + '/SHOWS/CARNAVAL/2026', out: '' },
+				// a atração de todo fim de ano, com a pasta do ano passado no índice (test-projetista.js, P10)
+				{ name: 'Festa Anual', pat: ['FESTA ANUAL'], path: V + '/INSTITUCIONAL/FIM DE ANO/' + (new Date().getFullYear() - 1) + '/FESTA ANUAL ' + (new Date().getFullYear() - 1), out: '' },
 				{ name: 'Chef Especial', pat: ['CHEF QUEM'], path: V + '/PROGRAMAS/CHEF ESPECIAL' },
 				{ name: 'Quem Ama Cuida', pat: ['QUEM AMA'], path: V + '/NOVELAS/QUEM AMA CUIDA/01PROJETOS' },
 				{ name: 'Tela Quente', pat: ['TELA', 'TELA QUENTE'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS', film: true },

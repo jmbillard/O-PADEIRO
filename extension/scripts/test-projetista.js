@@ -12,7 +12,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false);
   - P7: o Tab completa com a atração, nunca com o card de outra pessoa (que poria você no card ao criar ou salvar);
   - P5: o pedido de filme da janela PROMeiro sem o link do card: o filme vem pelo nome mandado (dados.filme);
-  - P9: o chip do ano só aparece quando o ano entra no caminho (o tipo com {ano}).
+  - P9: o chip do ano só aparece quando o ano entra no caminho (o tipo com {ano});
+  - P10: "festa anual <ano>" sugere primeiro a atração do índice (FESTA ANUAL, com a pasta do ano passado), e ela vai
+    para a pasta do ano do projeto; a atração nova continua logo abaixo.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -179,6 +181,25 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.strictEqual(await chip('PROGRAMAS'), true, 'sem o chip do ano no tipo com {ano}');
 			assert.strictEqual(await chip('NOVELAS'), false, 'o chip do ano no tipo sem {ano}');
+		});
+
+		await check('P10: a atração do índice primeiro, na pasta do ano do projeto', async () => {
+			const ano = new Date().getFullYear();
+			const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
+			const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+
+			await page.click('#claq');
+			await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
+			await page.waitForTimeout(1400);
+
+			const rows = await page.$$eval('#atr-list .combo-item, #atr-list .tipo-chip', (els) => els.map((e) => (e.classList.contains('tipo-chip') ? 'chip:' : '') + e.textContent.trim()));
+
+			assert.ok(/^FESTA ANUAL/.test(rows[0]), 'a primeira sugestão não é a atração do índice: ' + rows.join(' | '));
+			assert.ok(rows.some((r) => /^chip:FIM DE ANO/.test(r)), 'a atração nova sumiu');
+			await page.locator('#atr-list .combo-item').first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(new RegExp('/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '/').test(await page.$eval('#claq-path', (e) => e.title)), 'a pasta não é a do ano do projeto: ' + await page.$eval('#claq-path', (e) => e.title));
+			await page.context().close();
 		});
 	} finally {
 		await browser.close();
