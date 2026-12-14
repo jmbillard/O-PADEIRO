@@ -2223,11 +2223,21 @@ projetos com o nome certo).
 			? ATR.aepFileName(custom.split(WHAT_TOKEN).join(' ' + (flow.what || '') + ' ')) // o o que é no lugar do token
 			: ATR.aepFileName((levels[levels.length - 1].trim() || custom.split(WHAT_TOKEN).join(' ') || flow.pick.name) + ' ' + (flow.what || ''));
 
+		// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam: o host recusaria
+		// criar). plan.sameFile: o da lista, como está na pasta (o que fica marcado e abre)
+		var same = (plan.existing || []).filter(function (f) {
+			return sameAep(f, base); // o .aep novo vai para o topo da pasta de projetos
+		})[0];
+
 		plan.fileBase = base;
 		plan.fileName = base + '.aep';
-		plan.exists = (plan.existing || []).some(function (f) {
-			return f.name === base && f.ext !== 'aet' && !f.sub; // o .aep novo vai para o topo da pasta de projetos
-		});
+		plan.exists = !!same;
+		plan.sameFile = same ? fileId(same) : plan.fileName;
+	}
+
+	// o .aep da lista é o de nome igual ao do novo (no topo da pasta, sem olhar a caixa das letras)
+	function sameAep(f, base) {
+		return !f.sub && f.ext !== 'aet' && String(f.name).toUpperCase() === String(base).toUpperCase();
 	}
 
 	// os .aep e .aet da pasta de projetos e das subpastas logo dentro dela (um nível só), pelo Node do painel: a leitura
@@ -2327,12 +2337,12 @@ projetos com o nome certo).
 
 		// o nome do .aep novo já existe na pasta: ele fica marcado no JÁ NA PASTA (Abrir projeto), a não ser que a
 		// pessoa tenha desmarcado esse nome; outro nome (o o que é mudou) tira a marca que veio sozinha
-		if (state.openAuto && state.openFile !== plan.fileName) {
+		if (state.openAuto && state.openFile !== plan.sameFile) {
 			state.openFile = '';
 			state.openAuto = false;
 		}
 		if (plan.exists && !state.openFile && state.sameOff !== plan.fileBase) {
-			state.openFile = plan.fileName;
+			state.openFile = plan.sameFile;
 			state.openAuto = true;
 		}
 
@@ -2540,7 +2550,7 @@ projetos com o nome certo).
 		shown.forEach(function (f, i) {
 			var full = fileId(f);
 			var card = byCard.indexOf(full) >= 0;
-			var row = el('button', 'wz-file' + (state.openFile === full ? ' is-on' : '') + (card ? ' is-card' : '') + (!f.sub && f.name === plan.fileBase && f.ext !== 'aet' ? ' is-same' : ''));
+			var row = el('button', 'wz-file' + (state.openFile === full ? ' is-on' : '') + (card ? ' is-card' : '') + (sameAep(f, plan.fileBase) ? ' is-same' : ''));
 			var name = el('span', 'wz-file-name');
 
 			// os do card separados dos outros por uma linha
@@ -2558,7 +2568,7 @@ projetos com o nome certo).
 			row.appendChild(el('time', null, relDays(f.modified)));
 			row.addEventListener('click', function () {
 				// desmarcar o de nome igual: fica desmarcado (criar com outro o que é; com o mesmo, salva como … 2)
-				if (state.openFile === full && full === plan.fileName) state.sameOff = plan.fileBase;
+				if (state.openFile === full && full === plan.sameFile) state.sameOff = plan.fileBase;
 				state.openFile = state.openFile === full ? '' : full;
 				state.openAuto = false;
 				renderPlan(plan);
@@ -2592,7 +2602,7 @@ projetos com o nome certo).
 
 			fresh.type = 'button';
 			fresh.addEventListener('click', function () {
-				if (picked === plan.fileName) state.sameOff = plan.fileBase;
+				if (picked === plan.sameFile) state.sameOff = plan.fileBase;
 				state.openFile = '';
 				state.openAuto = false;
 				renderPlan(plan);

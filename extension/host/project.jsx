@@ -961,7 +961,8 @@ PADX.projectPlan = function (a) {
 	var rootFolder = new Folder(plan.root);
 	var exists = false;
 
-	for (var i = 0; i < existing.length; i++) if (existing[i].name == plan.fileBase && existing[i].ext != 'aet' && !existing[i].sub) exists = true;
+	// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam)
+	for (var i = 0; i < existing.length; i++) if (String(existing[i].name).toUpperCase() == String(plan.fileBase).toUpperCase() && existing[i].ext != 'aet' && !existing[i].sub) exists = true;
 
 	var outputPath = a.output ? padResolvedPath(padPath(padCleanSpaces(a.output))) : '';
 

@@ -55,6 +55,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   evitados no código, no texto visível e nos documentos. Exceção nova só declarada e comentada no começo do script.
 - **Output do projeto:** o output segue a subpasta da pasta do projeto (O PROJETISTA). Antes de enviar uma mudança na
   pasta do projeto ou no output, rodar `node extension/scripts/test-output-da-subpasta.js`, com `NODE_PATH=$(npm root -g)`.
+- **JÁ NA PASTA:** o .aep que já existe fica marcado (Abrir projeto), em qualquer caixa de letras. Antes de enviar uma
+  mudança no plano do projeto novo ou na lista, rodar `node extension/scripts/test-ja-na-pasta.js`, com `NODE_PATH=$(npm root -g)`.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 
