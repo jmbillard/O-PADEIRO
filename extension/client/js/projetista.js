@@ -1161,7 +1161,7 @@ projetos com o nome certo).
 				var here = ATR.shiftYear(m.path, yearly);
 				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : indexOut(base, name, here);
 
-				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true });
+				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearly) });
 			}
 
 			if (!base) return Object.assign({}, m, { oldPath: m.path, path: '', display: 'escolha o tipo', noBase: true });
@@ -1170,6 +1170,16 @@ projetos com o nome certo).
 
 			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: typeOut(base, name), base: base, tipo: base.label, newOrg: true });
 		});
+	}
+
+	// a pasta da atração do índice que é o nome dela com o ano (FESTA ANUAL 2026), num tipo com {ano}: o .aep leva o
+	// nome da pasta, e o FESTA ANUAL 2026.aep que já está nela é o do projeto (fica marcado). '' nos outros casos
+	function yearFolderOf(here, name, yearly) {
+		var last = String(here || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop();
+
+		if (!yearly || aepName(last) === aepName(name) || aepName(last).replace(/\s+20\d\d$/, '') !== aepName(name)) return '';
+
+		return last;
 	}
 
 	// a pasta achada é a pasta de um tipo, não uma atração: a que guarda as atrações dela (INSTITUCIONAL/VTs é o
@@ -2029,7 +2039,7 @@ projetos com o nome certo).
 
 			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
-			return Object.assign({}, a, { path: here, display: displayPath(here), out: out });
+			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearly) });
 		}
 		if (a.newOrg && a.base) {
 			var path = fillPattern(a.base.pattern, name, a.base.label);
@@ -2132,9 +2142,11 @@ projetos com o nome certo).
 	}
 
 	// o nome do .aep do tipo (aba TIPOS DE PROJETO > ARQUIVO, com tokens): na atração criada pelo tipo (a fixa, a
-	// nova dos chips); a que já existe no índice fica com o nome dela
+	// nova dos chips); a que já existe no índice fica com o nome dela, ou com o da pasta dela com o ano (yearFolderOf)
 	function attrFileName(attr) {
 		var filled = attr && attr.filmFile ? attr.filmFile : ''; // o filme: o título com o ano (resolveFilms)
+
+		if (!filled && attr && attr.fromIndex && attr.yearFolder) return ATR.aepFileName(attr.yearFolder);
 
 		if (!filled && (!attr || !attr.base || !attr.base.filePattern || attr.fromIndex)) return '';
 		if (!filled) filled = fillPattern(attr.base.filePattern, attr.name, attr.base.label, '', attr.month);

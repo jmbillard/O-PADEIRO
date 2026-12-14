@@ -24,6 +24,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P15: o output pela "outra pasta…": escolhida a pasta, a lista do output fecha.
   - R1 (revisão do #79): a atração do índice com a pasta de um ano que passou e sem output no índice: o output segue
     a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
+  - R2: na mesma cena, o .aep leva o nome da pasta (FESTA ANUAL <ano>.aep) e o que já está nela fica marcado.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
   SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
@@ -58,9 +59,16 @@ async function open(browser, url, init) {
 }
 
 // FESTA ANUAL do índice (com a pasta do ano passado e sem output), escolhida com "festa anual <ano>" no tipo FIM DE ANO
-async function festaAnual(browser, ano) {
+// existing: a lista da pasta de projetos no mock (window.PAD_MOCK_EXISTING)
+async function festaAnual(browser, ano, existing) {
 	const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
-	const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+	const page = await open(browser, 'projetista.html', {
+		fn: (a) => {
+			localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
+			if (a.existing) window.PAD_MOCK_EXISTING = a.existing;
+		},
+		arg: { tipos: tipos, existing: existing || null }
+	});
 
 	await page.click('#claq');
 	await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
@@ -338,6 +346,29 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.ok(new RegExp('/OUT/INSTITUCIONAL/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '$').test(out), 'o output não segue a pasta do projeto: ' + out);
 			await page.context().close();
+		});
+
+		await check('R2: a atração do índice na pasta com o ano: o .aep leva o nome dela e o que existe fica marcado', async () => {
+			const ano = new Date().getFullYear();
+			const page = await festaAnual(browser, ano, [{ name: 'FESTA ANUAL ' + ano }]);
+
+			assert.strictEqual(await page.$eval('#criar-go', (e) => e.textContent.trim()), 'Abrir projeto', 'o FESTA ANUAL ' + ano + '.aep que existe não ficou marcado');
+			await page.context().close();
+
+			const nova = await festaAnual(browser, ano, []);
+
+			await nova.fill('#arq-what', '');
+			await nova.evaluate(() => {
+				window.PAD_MOCK_CREATE = null;
+			});
+			await nova.click('#criar-go');
+			await nova.waitForTimeout(1500);
+
+			const sent = await nova.evaluate(() => window.PAD_MOCK_CREATE);
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.fileName, 'FESTA ANUAL ' + ano, 'o .aep não leva o nome da pasta: ' + JSON.stringify(sent));
+			await nova.context().close();
 		});
 	} finally {
 		await browser.close();
