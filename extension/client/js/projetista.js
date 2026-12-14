@@ -1693,13 +1693,23 @@ projetos com o nome certo).
 		return String(base.pattern || '').replace(/\\/g, '/').split('/');
 	}
 
-	// o nível do caminho do tipo de onde o output passa a seguir a pasta do projeto: o da {atracao}. -1: o caminho
-	// sem {atracao}
+	// o nível do caminho do tipo de onde o output passa a seguir a pasta do projeto: o da {atracao} ou, antes dele, o
+	// primeiro com um token que o output não tem (o {ano} de …/FIM DE ANO/{ano}/{atracao} com o output …/FIM DE ANO).
+	// -1: o caminho sem {atracao}
 	function outFrom(base) {
 		var segs = patternSegs(base);
 		var at = segs.map(function (seg) {
 			return seg.indexOf('{atracao}') >= 0;
 		}).indexOf(true);
+
+		if (at < 0 || base.outPattern.indexOf('{atracao}') >= 0) return at;
+		for (var i = 0; i < at; i++) {
+			var tokens = segs[i].match(/\{[a-z_]+\}/g) || [];
+
+			if (tokens.some(function (t) {
+				return base.outPattern.indexOf(t) < 0;
+			})) return i;
+		}
 
 		return at;
 	}

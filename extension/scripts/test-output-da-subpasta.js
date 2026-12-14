@@ -14,7 +14,9 @@ O output escolhido à mão fica como está. No navegador, com o mock-host.js (n�
   - o output escolhido à mão, no editor, não muda com a subpasta;
   - o tipo com a {atracao} no caminho e sem ela no output (FIM DE ANO/{ano}/{atracao} → output FIM DE ANO/{ano}): o
     output leva a pasta da atração (e a subpasta), e duas atrações com uma subpasta de mesmo nome não caem na mesma
-    pasta de output.
+    pasta de output;
+  - o output sem um token do caminho (o {ano} de FIM DE ANO/{ano}/{atracao} com o output FIM DE ANO): o output leva
+    também o ano (FIM DE ANO/2026/RETROSPECTIVA 2026).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-output-da-subpasta.js
 
@@ -30,6 +32,8 @@ const PASTA = '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/' + ANO;
 const OUTPUT = '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/' + ANO;
 const SUB = '/RETROSPECTIVA 2026';
 // o tipo com a atração no caminho do projeto, mas não no output (como o da equipe)
+// o output sem o {ano} que o caminho tem: o output leva o ano também (R13 da revisão do #79)
+const TIPOS_SEM_ANO = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO', icon: 'presente' }] };
 const TIPOS_ATR = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
 let passed = 0;
 
@@ -148,8 +152,8 @@ async function type(page, field, text) {
 	});
 
 	// a atração nova no chip FIM DE ANO; com sub, a subpasta pela barra e o Enter. → o output do cartão e o do criar
-	async function novaAtracao(name, sub) {
-		const p = await open(browser, 'projetista.html', TIPOS_ATR);
+	async function novaAtracao(name, sub, tipos) {
+		const p = await open(browser, 'projetista.html', tipos || TIPOS_ATR);
 
 		await type(p, '#claq', name);
 		await p.locator('#atr-list .tipo-chip', { hasText: 'FIM DE ANO' }).click();
@@ -197,6 +201,12 @@ async function type(page, field, text) {
 
 		assert.strictEqual(b.output, OUTPUT + '/ATRACAO TESTE/BASTIDORES');
 		assert.notStrictEqual(a.output, b.output);
+	});
+
+	await check('o output sem o {ano} do caminho: o output leva o ano e a pasta da atração', async () => {
+		const res = await novaAtracao('retrospectiva 2026', '', TIPOS_SEM_ANO);
+
+		assert.deepStrictEqual(res, { card: OUTPUT + SUB, output: OUTPUT + SUB });
 	});
 
 	await browser.close();
