@@ -255,6 +255,10 @@ const CHECKS = [
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
+	// salvo sem os dados do padeiro e sem nenhuma atração achada: a lista fica fechada, com o aviso à vista (P3)
+	['projeto: salvo sem os dados, sem atração achada', 'projetista.html?mock=saved', async (p) => {
+		await p.waitForTimeout(1200);
+	}],
 	// salvo sem os dados do padeiro, com a lista da atração aberta (os tipos da atração nova) numa janela mais baixa
 	// que a tela: ela rola, e o aviso embaixo da lista não pode encolher e passar por cima do O QUE É
 	['projeto: salvo sem os dados, com a lista', 'projetista.html?mock=saved', async (p) => {

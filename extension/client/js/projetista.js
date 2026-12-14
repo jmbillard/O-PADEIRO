@@ -3618,8 +3618,10 @@ projetos com o nome certo).
 				}
 			}
 
-			if (auto && res.matches.length) edPick(res.matches[0], text);
-			else edRenderList();
+			if (auto && res.matches.length) return edPick(res.matches[0], text);
+			// a busca sozinha (o nome do arquivo) sem nenhuma atração: a lista não abre, ficam o nome e o aviso
+			if (auto) state.edTyped = true;
+			edRenderList();
 		}, LOOKUP_MS);
 	}
 
@@ -4262,6 +4264,24 @@ projetos com o nome certo).
 			state.edKeep = '';
 			edLookup(this.value, false);
 			edFile();
+		});
+		// Esc ou clique fora do campo e da lista: a lista fecha e fica o digitado (como o Enter); digitar abre de novo
+		var edCloseList = function () {
+			if ($('ed-atr-list').hidden) return;
+			state.edTyped = true;
+			edRenderList();
+		};
+
+		$('ed-atracao').addEventListener('keydown', function (e) {
+			if (e.key !== 'Escape' || $('ed-atr-list').hidden) return;
+			e.preventDefault();
+			e.stopPropagation();
+			edCloseList();
+		});
+		$('ed-atracao').addEventListener('blur', function () {
+			setTimeout(function () {
+				if (!$('ed-combo').contains(document.activeElement)) edCloseList();
+			}, 150);
 		});
 		// Enter com a lista aberta: fica o nome digitado (escolher uma atração é com o clique); de novo, salva
 		onEnter('ed-atracao', function () {
