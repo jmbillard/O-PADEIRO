@@ -4139,10 +4139,9 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				return item;
 			});
 			ativo = -1;
-			popover.style.left = rect.left + 'px';
-			popover.style.top = rect.bottom + 6 + 'px';
-			popover.style.minWidth = rect.width + 'px';
-			popover.style.maxHeight = Math.max(120, window.innerHeight - rect.bottom - 14) + 'px';
+			// abaixo do campo ou, sem lugar, acima, sem sair do painel: a mesma conta das listas (dropdown.js)
+			popover.style.maxHeight = '';
+			PAD_DROPDOWN.place(popover, rect);
 		}
 
 		input.type = 'text';

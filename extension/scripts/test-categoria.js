@@ -8,6 +8,7 @@ Os casos da revisão do #79, no navegador com o mock-host.js (não é o After de
 
   - R6: a prévia (a categoria do banco, ou o aviso de fora das categorias) só aparece com o campo fora do foco ou
     com a categoria escolhida na lista, nunca no meio da digitação nem com a lista aberta.
+  - R9: com o campo perto do fim da janela, a lista abre acima dele e nunca sai do painel (o CEP corta).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-categoria.js
 
@@ -75,6 +76,28 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 			await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
 			await page.waitForTimeout(500);
 			assert.ok(/fora das categorias/.test(await previa(page)), 'fora do foco, o aviso não veio: ' + await previa(page));
+			await page.context().close();
+		});
+
+		await check('R9: o campo no fim da janela: a lista abre acima e fica dentro do painel', async () => {
+			const page = await open(browser);
+			const campo = page.locator(CAMPO);
+
+			await page.setViewportSize({ width: 640, height: 520 });
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+			await campo.click();
+			await page.waitForSelector('.tipo-categorias');
+			await page.waitForTimeout(400);
+
+			const r = await page.$eval('.tipo-categorias', (e) => {
+				const b = e.getBoundingClientRect();
+
+				return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: innerWidth, h: innerHeight };
+			});
+			const f = await campo.evaluate((e) => e.getBoundingClientRect().top);
+
+			assert.ok(r.bottom <= r.h && r.top >= 0 && r.right <= r.w && r.left >= 0, 'a lista sai do painel: ' + JSON.stringify(r));
+			assert.ok(r.bottom <= f, 'a lista não abriu acima do campo: ' + JSON.stringify(r) + ' campo em ' + f);
 			await page.context().close();
 		});
 	} finally {
