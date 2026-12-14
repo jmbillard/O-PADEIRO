@@ -17,6 +17,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     para a pasta do ano do projeto; a atração nova continua logo abaixo;
   - P11: no editor, trocar a atração troca o output para o dela (de volta à gravada, volta o gravado); o output
     escolhido à mão fica.
+  - P12: o pedido da janela PROMeiro com a pasta do projeto do PROMeiro (o caminho do Windows): O PROJETISTA abre na
+    pasta convertida pelo mapa de drives e cria nela; a letra fora do mapa não converte, e fica a pasta do índice;
   - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
@@ -269,6 +271,31 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pick(hand, 'chef de alto');
 			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
 			await hand.context().close();
+		});
+
+		await check('P12: a pasta do PROMeiro no pedido: convertida pelo mapa de drives (a letra L); fora do mapa, a do índice', async () => {
+			const pedir = (p, pasta) => p.evaluate(async (pasta) => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '', pasta: pasta } });
+			}, pasta);
+			const caminho = (p) => p.$eval('#claq-path', (e) => e.title);
+			const page = await open(browser, 'projetista.html');
+
+			await pedir(page, 'L:\\PREMIO\\PROJETOS');
+			await page.waitForTimeout(5000);
+			assert.ok(/\/Volumes\/VFX\/imagem\/drive_l\/PREMIO/.test(await caminho(page)), 'a pasta não é a do PROMeiro: ' + await caminho(page));
+			assert.ok(/PROMeiro/.test(await caminho(page)), 'a dica não diz que a pasta veio do PROMeiro');
+			await page.fill('#arq-what', 'teste');
+			await page.press('#arq-what', 'Enter');
+			await page.waitForTimeout(1500);
+			assert.ok(/\/drive_l\/PREMIO\/PROJETOS\/[^/]+\.aep$/.test(await page.evaluate(() => (window.PAD_MOCK_CUR || {}).file || '')), 'não criou na pasta do PROMeiro');
+			await page.context().close();
+
+			const fora = await open(browser, 'projetista.html');
+
+			await pedir(fora, 'Q:\\PREMIO\\PROJETOS');
+			await fora.waitForTimeout(5000);
+			assert.ok(/PREMIO REDE GLOBO/.test(await caminho(fora)), 'a letra fora do mapa não ficou com a pasta do índice: ' + await caminho(fora));
+			await fora.context().close();
 		});
 
 		await check('P13: sem projeto aberto, sem o voltar; sair do pedido responde cancelado', async () => {

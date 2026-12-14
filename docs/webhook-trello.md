@@ -139,6 +139,12 @@ da fila e fica em `promeiro-recusadas.json` (na mesma pasta) até a janela mostr
 da fila a ação que ainda não foi; a que já foi ganha um desfazer na fila, com o identificador dela (`desfaz`). Teste:
 `PROMEIRO=/caminho/do/TEXTAO NODE_PATH=$(npm root -g) node extension/scripts/e2e-janela.js`.
 
+**A pasta do projeto** (o P12 da auditoria d'O PROJETISTA): na lista e na Produção aberta
+(`GET /api/padeiro/producoes` e `GET /api/padeiro/producoes/<id>`), o PROMeiro manda, junto de `pronto` e `estado`, a
+`pasta`: o caminho do Windows da pasta do projeto como está no cadastro (a da atração ou a do filme). Sem a pasta, o
+campo não vem. A janela só diz "pasta definida" quando a `pasta` veio, e o Abrir projeto põe ela no pedido a O
+PROJETISTA (`dados.pasta`), que abre ou cria o projeto nela ([projeto.md](projeto.md#3--abrir-ou-criar)).
+
 ## onde está no código
 
 - `extension/client/js/attractions.js`: `recentCards()` filtra os cards (com `des`, `st` e `fil`),

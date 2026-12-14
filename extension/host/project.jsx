@@ -996,6 +996,16 @@ PADX.pastaMaisProxima = function (a) {
 	return { path: found ? padDisplayPath(found) : '' };
 };
 
+// A pasta do projeto que o PROMeiro tem (o caminho do Windows, com a letra ou de rede) como este computador a vê: a
+// letra pelo mapa de drives e, no Mac, o volume montado. '' quando não dá para converter (no Mac, a letra fora do mapa
+// de drives): O PROJETISTA fica com a pasta do índice. não confere se a pasta existe. a: { path } → { path }
+PADX.localPath = function (a) {
+	var path = a.path ? padPath(padCleanSpaces(String(a.path))) : '';
+	var ok = appOs == 'Mac' ? /^\//.test(path) : /^([A-Za-z]:|\/\/|\\\\)/.test(path);
+
+	return { path: ok ? padDisplayPath(path) : '' };
+};
+
 // Abre um projeto que já está na pasta (a lista JÁ NA PASTA do projeto novo).
 // a: { path, atracao, quadro, tipo, pasta, card } → { file, opened, envio }
 // envio: o aviso ao n8n de todo .aep aberto pelo JÁ NA PASTA (o registro do projeto e, com o card, o designer no

@@ -2143,9 +2143,14 @@ projetos com o nome certo).
 		if (!pick) return null;
 		pick.standardKey = [pick.name, pick.path, pick.quadro].join('|');
 		pick.standardPath = pick.path;
+		// o pedido da janela PROMeiro com a pasta do projeto: o primeiro destino fica com ela, como a escolhida à mão
+		if (state.pastaDoPedido) {
+			state.pathCustom = { from: pick.standardKey, path: state.pastaDoPedido, promeiro: true };
+			state.pastaDoPedido = '';
+		}
 		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
 
-		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true });
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true, promeiro: !!state.pathCustom.promeiro });
 	}
 
 	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
@@ -2303,7 +2308,7 @@ projetos com o nome certo).
 		}
 		destLine(top, head, segs, plan.projectsName);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
-		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
+		if (pick.custom) top.title += pick.promeiro ? ' · a pasta do projeto no PROMeiro · escolher a atração de novo volta à do índice' : ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		top.insertAdjacentHTML('beforeend', SIGN_SVG);
 		$('claq-path-row').hidden = false;
 		$('claq-title').textContent = 'PASTA DO PROJETO';
@@ -2518,7 +2523,7 @@ projetos com o nome certo).
 		// a pasta escolhida à mão não leva o ano nem o mês: o chip fica apagado, e o clique não desfaz a escolha
 		if (flow.pick && flow.pick.custom) {
 			chip.disabled = true;
-			chip.title = 'a pasta foi escolhida à mão';
+			chip.title = flow.pick.promeiro ? 'a pasta veio do PROMeiro' : 'a pasta foi escolhida à mão';
 
 			return chip;
 		}
@@ -2816,8 +2821,10 @@ projetos com o nome certo).
 
 	// Abrir projeto, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-projeto.json) o que o
 	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
-	// do card. Achado um .aep só do card, abre; sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi
-	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
+	// do card. com a pasta do projeto que o PROMeiro tem (dados.pasta, o caminho do Windows), a pasta é essa, convertida
+	// para a deste computador (pastaDoPedido); sem ela, ou sem conversão, a do índice. Achado um .aep só do card, abre;
+	// sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi criado, ou
+	// o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
 	// digitada e a pessoa termina aqui (pendente). A resposta marca o pedido como atendido no host: a janela reaberta
 	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
@@ -2851,6 +2858,17 @@ projetos com o nome certo).
 		}
 	}
 
+	// a pasta do projeto do PROMeiro como este computador a vê (o mapa de drives, no host); '' sem ela ou sem conversão
+	async function pastaDoPedido(pasta) {
+		if (!pasta) return '';
+
+		try {
+			return (await call('localPath', { path: String(pasta) })).path || '';
+		} catch (err) {
+			return '';
+		}
+	}
+
 	async function fromPromeiro(stamp, d) {
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
@@ -2864,6 +2882,7 @@ projetos com o nome certo).
 
 		var res = null;
 		var filmRes = null;
+		var pasta = await pastaDoPedido(d.pasta);
 
 		try {
 			res = await searchAll(claq);
@@ -2883,12 +2902,15 @@ projetos com o nome certo).
 
 		var target = cardTarget(c, matches);
 
+		// o primeiro destino da atração do card fica com a pasta do PROMeiro (currentPick)
+		state.pastaDoPedido = pasta && target.kind !== 'skip' ? pasta : '';
 		if (target.kind !== 'skip') {
 			state.lookupSeq++; // a busca de antes (do campo vazio) não vale mais
 			await pickCard(c, target);
 		}
 
 		if (target.kind === 'skip' || state.cardNova || !flow.attr) {
+			state.pastaDoPedido = '';
 			if (target.kind === 'skip') {
 				clearCard();
 				$('claq').value = claq;
@@ -4137,6 +4159,7 @@ projetos com o nome certo).
 		state.plan = null;
 		state.outBaseFrom = null;
 		state.pathCustom = null;
+		state.pastaDoPedido = '';
 		state.outCustom = '';
 		state.outSkip = false;
 		state.outWalk = null;

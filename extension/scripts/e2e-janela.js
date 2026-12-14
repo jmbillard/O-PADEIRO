@@ -17,7 +17,8 @@ e2e-promeiro.js). Nada sai para a rede. Confere:
   - estreita (320 px): a lista ou a Produção, e a seta ← volta à lista;
   - os botões (#149), contra as rotas do PROMeiro de teste e o Trello de mentira: a chave pendente não age; Abrir
     projeto pega a Produção (o aviso) e O PROJETISTA (aberta aqui pelo teste, como o Padeiro abre no After) cria
-    o projeto ou abre o .aep do card, e a caixinha diz qual; O PROJETISTA reaberto logo depois não repete o pedido
+    o projeto ou abre o .aep do card, e a caixinha diz qual. Com a pasta do projeto no PROMeiro, o pedido leva a
+    pasta e o projeto é criado nela (convertida pelo mapa de drives); sem ela, na pasta do índice; O PROJETISTA reaberto logo depois não repete o pedido
     atendido (#61); Preencher templates pega e A FORMA abre nos templates da atração (sem nenhum, inteira); marcar e
     desmarcar a arte (só quem está na Produção); o fogo sobe; Entreguei entrega sem perguntar, mesmo com artes por
     marcar (Entregue vale como pronto, jmbillard/TEXTAO#382); Sair devolve à Entrada (sem seta: o nome escrito); o
@@ -81,7 +82,7 @@ const DESIGNERS = [
 	registro('recDesignerRui', { designer: 'Rui Teste', email: 'rui@exemplo.com', designer_ID: 'membroRui', status: 'ativo' })
 ];
 const ATRACOES = [
-	registro('recAtrShow', { atracao: 'Show da Noite', categoria: 'Variedades', projeto_win: 'P:\\SHOW\\PROJETOS', output_win: '' }),
+	registro('recAtrShow', { atracao: 'Show da Noite', categoria: 'Variedades', projeto_win: 'L:\\SHOW\\PROJETOS', output_win: '' }),
 	registro('recAtrFesta', { atracao: 'Festa na Praca', categoria: 'Shows', projeto_win: 'cole_aqui_o_caminho', output_win: 'P:\\FESTA\\OUTPUT' })
 ];
 const NOMES = { ARTE_producao: 'arte_producao_pg', exibicoes: 'exibicoes_pg', designers: 'designers_pg', atracoes: 'atracoes_pg', filmes: 'filmes_pg', projetos: 'projetos_pg' };
@@ -444,6 +445,7 @@ async function capturar(page, nome) {
 		assert.equal(await texto(page.locator('.pr-folha h2')), 'SHOW DA NOITE 20/12 SP');
 		assert.equal(await texto(page.locator('.pr-versao')), '(AH)');
 		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'pasta definida');
+		assert.equal(await page.locator('.pr-folha .pr-pronto').getAttribute('title'), 'a pasta do projeto no PROMeiro: L:\\SHOW\\PROJETOS');
 		assert.equal(await texto(page.locator('.pr-conta-artes small')), '0 de 3');
 		let artes = await page.locator('.artes li').evaluateAll((els) => els.map((e) => [e.querySelector('.num').textContent, e.querySelector('.txt').textContent, e.classList.contains('feita'), (e.querySelector('.fogo') || { className: { baseVal: '' } }).className.baseVal]));
 		assert.deepEqual(artes, [
@@ -571,7 +573,10 @@ async function capturar(page, nome) {
 		assert.equal(await page.locator('.pr-caixa-in > .pr-caixa-desfazer').count(), 0, 'nada de Desfazer ao lado do "Projeto criado"');
 		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto criado');
 		assert.equal(await page.locator('.pr-folha .pr-pronto').getAttribute('title'), 'SHOW DA NOITE ABERTURA.aep');
-		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /\/SHOWS\/SHOW DA NOITE\/2026\/01 PROJETOS\/SHOW DA NOITE ABERTURA\.aep$/, 'O PROJETISTA criou o projeto na pasta da atração');
+		// P12: a pasta do projeto do PROMeiro (L:\SHOW\PROJETOS) vai no pedido, e o projeto é criado nela, convertida pelo
+		// mapa de drives (no Mac de teste, a letra L), e não na pasta do índice (…/SHOWS/SHOW DA NOITE/2026)
+		assert.equal(host.pedidos.projeto.dados.pasta, 'L:\\SHOW\\PROJETOS', 'o pedido leva a pasta do PROMeiro');
+		assert.match(await proj.evaluate(() => (window.PAD_MOCK_CUR || {}).file || ''), /^\/Volumes\/VFX\/imagem\/drive_l\/SHOW\/PROJETOS\/SHOW DA NOITE ABERTURA\.aep$/, 'O PROJETISTA criou o projeto na pasta do PROMeiro');
 		await quieta(page);
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · PRODUZINDO');
 		assert.deepEqual(await pe(page), ['Sair', 'Abrir projeto', 'Preencher templates', '*Entreguei'], 'com o projeto criado, o destaque passa ao Entreguei');
@@ -586,7 +591,7 @@ async function capturar(page, nome) {
 		await page.click('.pr-caixa-fechar');
 		assert.equal(await page.locator('.pr-caixa-in').count(), 0, 'o × fecha a caixinha');
 		assert.deepEqual(proj.errors, []);
-		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA, depois do o que é, cria; "Projeto criado: SHOW DA NOITE ABERTURA.aep", com o × na ponta direita');
+		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA, depois do o que é, cria na pasta do PROMeiro; "Projeto criado: SHOW DA NOITE ABERTURA.aep", com o × na ponta direita');
 
 		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica em Alterar
 		// logo depois abre outro): o pedido atendido não age de novo (#61). Um pedido novo é atendido
@@ -714,13 +719,15 @@ async function capturar(page, nome) {
 		await page.waitForFunction(() => /^Abrindo:/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Abrindo: FESTA NA PRACA ABERTURA.aep ×', 'já estava com ela: sem "Você pegou" e sem o Desfazer');
 		assert.equal(await texto(page.locator('.pr-folha .pr-pronto')), 'projeto aberto');
+		// sem a pasta do projeto no PROMeiro ("sem pasta"), o pedido vai sem ela e O PROJETISTA fica com a do índice
+		assert.equal(host.pedidos.projeto.dados.pasta, '', 'o pedido sem pasta');
 		assert.match(await proj.evaluate(() => window.PAD_MOCK_OPENED_FILE || ''), /FESTA NA PRACA\/01 PROJETOS\/FESTA NA PRACA ABERTURA\.aep$/);
 		assert.equal(promeiro.escritas().length, 6, 'nada novo no Trello');
 		await quieta(page);
 		assert.deepEqual(await pe(page), ['Sair', 'Abrir projeto', 'Preencher templates', '*Entreguei'], 'O PROJETISTA respondeu: o .aep existe');
 		assert.deepEqual(proj.errors, []);
 		await proj.close();
-		passo('Abrir projeto de quem já está na Produção: O PROJETISTA abre o .aep do card ("Abrindo: FESTA NA PRACA ABERTURA.aep")');
+		passo('Abrir projeto de quem já está na Produção, sem pasta no PROMeiro: O PROJETISTA abre o .aep do card na pasta do índice ("Abrindo: FESTA NA PRACA ABERTURA.aep")');
 
 		// 17. sem rede só na rota da arte (#150): a arte fica marcada, a ação vai para a fila e segue quando a rede volta
 		await quieta(page);
