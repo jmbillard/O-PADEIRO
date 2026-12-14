@@ -22,7 +22,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
-    sem nenhuma na lista, fica o digitado, e a pasta nova vem com "(nova)" na linha do caminho.
+    sem nenhuma na lista, fica o digitado;
+  - R7: a pasta nova vem em azul, com a etiqueta PASTA NOVA (ou N PASTAS NOVAS) no fim da linha do projeto e da do
+    output; o que já existe vem sem etiqueta.
   - P15: o output pela "outra pasta…": escolhida a pasta, a lista do output fecha.
   - R1 (revisão do #79): a atração do índice com a pasta de um ano que passou e sem output no índice: o output segue
     a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
@@ -329,7 +331,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.context().close();
 		});
 
-		await check('P14: Enter com o nome pela metade fica com a primeira pasta; a nova diz (nova)', async () => {
+		await check('P14: Enter com o nome pela metade fica com a primeira pasta', async () => {
 			const enter = async (p, text) => {
 				await p.fill('#claq', '');
 				await p.type('#claq', text, { delay: 15 });
@@ -338,6 +340,12 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await p.waitForTimeout(2500);
 			};
 			const path = (p) => p.$eval('#claq-path', (e) => ({ title: e.title, text: e.textContent }));
+			// as pastas novas (em azul) e a etiqueta de uma linha
+			const novas = (p, id) => p.$eval('#' + id, (e) => {
+				const tag = e.querySelector('.dest-new-tag') || (e.closest('.out-card') || e).querySelector('.dest-new-tag');
+
+				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '' };
+			});
 			const page = await open(browser, 'projetista.html');
 
 			await enter(page, 'domingao com huck/dança dos famosos/fin');
@@ -345,11 +353,38 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			let line = await path(page);
 
 			assert.ok(/\/FINAL\//.test(line.title), 'o Enter não ficou com a FINAL: ' + line.title);
-			assert.ok(!/\(nova\)/.test(line.text), 'a FINAL, que existe, veio como nova: ' + line.text);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: [], tag: '' }, 'a FINAL, que existe, veio como nova');
 			await enter(page, 'domingao com huck/dança dos famosos/xyzw');
 			line = await path(page);
 			assert.ok(/\/XYZW\//.test(line.title), 'sem pasta na lista, não ficou o digitado: ' + line.title);
-			assert.ok(/XYZW \(nova\)/.test(line.text), 'a pasta nova não diz (nova): ' + line.text);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: ['XYZW'], tag: 'PASTA NOVA' }, 'a pasta nova não veio marcada');
+			await page.context().close();
+		});
+
+		await check('R7: as pastas novas em azul, com uma etiqueta só no fim da linha do projeto e da do output', async () => {
+			const novas = (p, id) => p.$eval('#' + id, (e) => {
+				const box = e.closest('.out-card') || e;
+				const tag = box.querySelector('.dest-new-tag');
+
+				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '', tags: box.querySelectorAll('.dest-new-tag').length };
+			});
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(() => {
+				window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
+			});
+			await page.type('#claq', 'retrospectiva teste', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+			await page.waitForTimeout(1200);
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.type('#claq', '/bastidores', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: ['RETROSPECTIVA TESTE', String(new Date().getFullYear()), 'BASTIDORES'], tag: '3 PASTAS NOVAS', tags: 1 });
+			assert.deepStrictEqual(await novas(page, 'out-card-path'), { names: ['RETROSPECTIVA TESTE', 'BASTIDORES'], tag: '2 PASTAS NOVAS', tags: 1 });
 			await page.context().close();
 		});
 

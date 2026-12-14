@@ -1137,10 +1137,24 @@ body.project-page {
   opacity: 0.55;
 }
 
-/* a pasta que ainda não existe: "(nova)" logo depois do nome, mais claro */
-.dest-new {
+/* a pasta que ainda não existe (é criada com o projeto): o nome em azul, e a etiqueta no fim da linha, fora do
+   caminho que corta pelo começo */
+.wz-path .dest-new,
+.wz-dest .dest-new,
+.out-card .dest-new {
+  color: var(--blue-500);
+  font-weight: 800;
+}
+
+.dest-new-tag {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: var(--blue-500);
+  font-size: 0.55rem;
   font-style: normal;
-  opacity: 0.7;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 /* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */

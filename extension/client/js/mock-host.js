@@ -595,6 +595,18 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		localStorage.setItem('pad.mock.pedido.' + para, JSON.stringify(data));
 	}
 
+	// a pasta que ainda não existe no disco de mentira: a que tem no caminho um nome de window.PAD_MOCK_NOVAS (as
+	// telas e os testes da pasta nova: ui-states.js, test-projetista.js). sem a lista, toda pasta existe
+	function mockNova(path) {
+		var novas = (window.PAD_MOCK_NOVAS || []).map(function (n) {
+			return String(n).toUpperCase();
+		});
+
+		return String(path || '').split('/').some(function (seg) {
+			return novas.indexOf(seg.toUpperCase()) >= 0;
+		});
+	}
+
 	var api = {
 		ping: function () {
 			return { app: 'After Effects (mock)', build: '24.0x1', os: 'Mac', version: '2.0 RC2', network: mode !== 'nonet' };
@@ -1622,7 +1634,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (root.slice(-k.length - 1) === '/' + k) names = TREE[k];
 			});
 
-			return { root: root, rootName: root.split('/').pop(), exists: true, folders: names.map(function (n) {
+			return { root: root, rootName: root.split('/').pop(), exists: !mockNova(root), folders: names.map(function (n) {
 				return { name: n, path: root + '/' + n };
 			}) };
 		},
@@ -1810,7 +1822,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				// o mood do mês já começado (o card do Trello abre ele)
 				{ name: 'JANEIRO NA GLOBO', modified: now - 3 * H }
 			] : [];
-			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: !film || !!a.filmPath, projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: projectsRoot || !!window.PAD_MOCK_EXISTING || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name.toUpperCase() === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
+			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: (!film || !!a.filmPath) && !mockNova(root), projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: projectsRoot || !!window.PAD_MOCK_EXISTING || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name.toUpperCase() === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
 		},
 
 		projectCreate: function (a) {

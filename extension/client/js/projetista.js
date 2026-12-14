@@ -400,27 +400,88 @@ projetos com o nome certo).
 		return more > 0 ? '+ ' + more + (more === 1 ? ' outra pasta: continue digitando' : ' outras pastas: continue digitando') : '';
 	}
 
-	// o caminho numa linha: a pasta de partida e os níveis em destaque (em negrito)
-	function destLine(node, base, segs, tail) {
+	// o caminho numa linha: a pasta de partida e os níveis em destaque (em negrito). fresh: quantas pastas do fim
+	// ainda não existem (newTailNow); elas vêm em azul e a linha termina com a etiqueta PASTA NOVA (ou N PASTAS NOVAS)
+	function destLine(node, base, segs, tail, fresh) {
 		node.textContent = '';
 		node.classList.remove('is-hint');
 		node.insertAdjacentHTML('afterbegin', FOLDER_SVG);
 
 		var span = el('span');
+		var head = String(base).replace(/\\/g, '/').replace(/\/+$/, '');
+		var news = Math.max(fresh || 0, trailingNew(segs));
+		var inHead = Math.max(0, news - segs.length); // as novas que estão na pasta de partida (a atração nova)
+		var cut = head.split('/');
+		var keep = inHead ? cut.slice(0, cut.length - inHead).join('/') : head;
 
-		span.appendChild(document.createTextNode('‎' + String(base).replace(/\\/g, '/')));
-		segs.forEach(function (s) {
+		span.appendChild(document.createTextNode('‎' + keep));
+		cut.slice(cut.length - inHead).forEach(function (name) {
 			span.appendChild(document.createTextNode('/'));
-			span.appendChild(el('b', null, s.name));
-			// a pasta que ainda não existe (é criada com o projeto) diz isso no caminho
-			if (s.isNew) span.appendChild(el('i', 'dest-new', ' (nova)'));
+			span.appendChild(el('b', 'dest-new', name));
+		});
+		segs.forEach(function (s, i) {
+			span.appendChild(document.createTextNode('/'));
+			span.appendChild(el('b', i >= segs.length - news ? 'dest-new' : null, s.name));
 		});
 		// a pasta de projetos do fim, mais clara: a pasta do projeto é a raiz, a que tem a estrutura dentro
 		if (tail) span.appendChild(el('i', 'dest-tail', '/' + tail));
 		node.appendChild(span);
-		node.title = String(base).replace(/\\/g, '/') + segs.map(function (s) {
+		if (news) node.appendChild(newTag(news));
+		node.title = head + segs.map(function (s) {
 			return '/' + s.name;
 		}).join('') + (tail ? '/' + tail : '');
+	}
+
+	// as pastas novas do fim dos níveis (as que não existem: criadas com o projeto)
+	function trailingNew(segs) {
+		var n = 0;
+
+		while (n < segs.length && segs[segs.length - 1 - n].isNew) n++;
+
+		return n;
+	}
+
+	// a etiqueta do fim da linha do caminho: as pastas que ainda não existem e são criadas com o projeto
+	function newTag(n) {
+		var tag = el('em', 'dest-new-tag', n === 1 ? 'PASTA NOVA' : n + ' PASTAS NOVAS');
+
+		tag.title = n === 1 ? 'a pasta em azul ainda não existe: é criada com o projeto' : 'as pastas em azul ainda não existem: são criadas com o projeto';
+
+		return tag;
+	}
+
+	// quantas pastas do fim do caminho ainda não existem, subindo até achar uma que existe (só lê: nada é criado
+	// antes do Criar projeto). a leitura com erro ou lenta conta como existente
+	async function newTail(path) {
+		var parts = String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+		var n = 0;
+
+		while (n < 6 && parts.length - n > 3) {
+			var info = await listFolders(parts.slice(0, parts.length - n).join('/'), true);
+
+			if (!info || info.exists !== false || info.slow || !info.root) break;
+			n++;
+		}
+
+		return n;
+	}
+
+	// o newTail do caminho, guardado: na primeira vez, 0 e a conta em segundo plano, e redraw() quando ela chega
+	function newTailNow(path, redraw) {
+		var cache = state.newTails || (state.newTails = {});
+		var key = pathKey(path);
+
+		if (!path) return 0;
+		if (cache[key] == null) {
+			cache[key] = 0;
+			newTail(path).then(function (n) {
+				if (n === cache[key]) return;
+				cache[key] = n;
+				redraw();
+			});
+		}
+
+		return cache[key];
 	}
 
 	function hintLine(node, text) {
@@ -1867,6 +1928,7 @@ projetos com o nome certo).
 			state.yearBy = 'card';
 			state.cardYear = y;
 			state.folderCache = {};
+			state.newTails = {};
 		}
 		if (target.kind === 'nova') return startCardNova(c, target.name);
 
@@ -1932,6 +1994,7 @@ projetos com o nome certo).
 			if (ATR.projectYear() === state.cardYear) ATR.setYear(0);
 			state.yearBy = '';
 			state.folderCache = {};
+			state.newTails = {};
 		}
 	}
 
@@ -2306,7 +2369,7 @@ projetos com o nome certo).
 			segs = [{ name: plan.rootName, isNew: true }];
 			head = cut.slice(0, -1).join('/');
 		}
-		destLine(top, head, segs, plan.projectsName);
+		destLine(top, head, segs, plan.projectsName, plan.rootExists ? 0 : newTailNow(plan.root, renderPath));
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
 		if (pick.custom) top.title += pick.promeiro ? ' · a pasta do projeto no PROMeiro · escolher a atração de novo volta à do índice' : ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		top.insertAdjacentHTML('beforeend', SIGN_SVG);
@@ -2619,6 +2682,7 @@ projetos com o nome certo).
 	function changeYear(y) {
 		ATR.setYear(y);
 		state.folderCache = {}; // as pastas do ano novo
+		state.newTails = {};
 		// a atração escolhida continua: só a pasta dela vai para o ano novo
 		if (flow.attr) flow.attr = atYear(flow.attr);
 		rePick();
@@ -3137,23 +3201,39 @@ projetos com o nome certo).
 		combo.hidden = !editing;
 		dest.hidden = !editing;
 		if (!base) hintLine(dest, 'a atração não tem pasta de output: escolha uma (outra pasta…)');
-		else destLine(dest, base, segs);
+		else destLine(dest, base, segs, '', newTailNow(outFull(base, segs), renderOut));
 
 		renderOutRow(base, segs);
 	}
 
 	// a linha do output: o caminho (o clique abre a lista) e o × ao lado (sem output); apagada sem output
+	function outFull(base, segs) {
+		return String(base || '').replace(/\\/g, '/') + segs.map(function (seg) {
+			return '/' + seg.name;
+		}).join('');
+	}
+
 	function renderOutRow(base, segs) {
 		var card = $('out-card');
 		var muted = !flow.pick || state.outSkip || !base;
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
-			return '/' + seg.name;
-		}).join('');
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : outFull(base, segs);
+		var news = muted ? 0 : Math.max(newTailNow(path, renderOut), trailingNew(segs));
+		var small = $('out-card-path');
+		var cut = path.split('/');
+		var old = card.querySelector('.dest-new-tag');
 
 		card.classList.toggle('is-muted', muted);
 		card.disabled = !flow.pick;
 		$('out-card-icon').innerHTML = muted && flow.pick ? SKIP_SVG : OUTPUT_SVG;
-		$('out-card-path').textContent = '\u200E' + path + '\u200E';
+		// as pastas novas do fim em azul e, depois do caminho, a etiqueta (como na pasta do projeto)
+		small.textContent = '\u200E' + (news ? cut.slice(0, cut.length - news).join('/') : path);
+		cut.slice(cut.length - news).forEach(function (name) {
+			small.appendChild(document.createTextNode('/'));
+			small.appendChild(el('b', 'dest-new', name));
+		});
+		small.appendChild(document.createTextNode('\u200E'));
+		if (old) old.remove();
+		if (news) small.parentNode.parentNode.insertBefore(newTag(news), small.parentNode.nextSibling);
 		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
 		$('out-skip').hidden = muted;
 		$('out-open').hidden = muted;
