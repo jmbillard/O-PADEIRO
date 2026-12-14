@@ -40,6 +40,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   de enviar uma mudança no host, rodar `node extension/scripts/test-scripts-de-template.js`.
 - **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/api.jsx`) têm um teste com um modelo do
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.
+- **Projeto novo e volumes:** o plano do projeto novo (`projectPlan`, `padNewProjectPlan`) e a montagem dos volumes
+  têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.
 - **Interface:** antes de enviar, rodar as checagens de `extension/scripts/` (`check-corners.js`, `check-footers.js`,
   `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com `NODE_PATH=$(npm root -g)`; as telas testadas ficam em
   `ui-states.js`.

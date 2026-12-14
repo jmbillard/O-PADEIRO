@@ -703,8 +703,17 @@ function padNewProjectPlan(a, mount) {
 
 	if (padIsProjectsFolderName(decodeURI(rootFolder.name))) {
 		// a de projetos pedida não existe, mas há outra com outra grafia ao lado (pediu …/PROJETOS e existe
-		// …/01_PROJETOS): é essa, pela estrutura da pasta de cima (nada de criar uma segunda pasta de projetos)
-		if (!rootExists) return { settings: settings, root: rootFolder.parent.fsName, rootExists: padListedFolder(rootFolder.parent.fsName), projectsSub: sub, projects: rootFolder.parent.fsName + '/' + sub, projectsExists: false, fileBase: fileBase };
+		// …/01_PROJETOS): é essa, a que já existe (o .aep que está nela aparece no JÁ NA PASTA), ou a da estrutura da
+		// pasta de cima, se nenhuma existir (nada de criar uma segunda pasta de projetos)
+		if (!rootExists) {
+			var top = rootFolder.parent.fsName;
+			var topExists = padListedFolder(top);
+			var other = topExists ? padExistingProjectsFolder(top, sub) : null;
+
+			if (other) return { settings: settings, root: top, rootExists: true, projectsSub: '', projects: other.fsName, projectsExists: true, fileBase: fileBase };
+
+			return { settings: settings, root: top, rootExists: topExists, projectsSub: sub, projects: top + '/' + sub, projectsExists: false, fileBase: fileBase };
+		}
 
 		return { settings: settings, root: rootFolder.parent.fsName, rootExists: true, projectsSub: '', projects: rootFolder.fsName, projectsExists: rootExists, fileBase: fileBase };
 	}
@@ -714,25 +723,29 @@ function padNewProjectPlan(a, mount) {
 	var found = false;
 
 	if (rootExists) {
-		var items = rootFolder.getFiles() || [];
+		var existing = padExistingProjectsFolder(root, sub);
 
-		for (var i = 0; i < items.length; i++) {
-			if (padIsProjectsFolderName(decodeURI(items[i].name)) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) {
-				projects = items[i].fsName;
-				found = true;
-			}
-		}
-
-		// a lista não achou: as grafias comuns, direto pelo caminho
-		var variant = found ? null : padProjectsVariant(root, sub);
-
-		if (variant) {
-			projects = variant.fsName;
+		if (existing) {
+			projects = existing.fsName;
 			found = true;
 		}
 	}
 
 	return { settings: settings, root: root, rootExists: rootExists, projectsSub: sub, projects: projects, projectsExists: found, fileBase: fileBase };
+}
+
+// A pasta de projetos que já existe dentro de root, em qualquer grafia (01_PROJETOS, 01 PROJETOS, PROJETOS…): pela
+// lista da pasta e, se a lista não achou, pelas grafias comuns, direto pelo caminho (a sub, o nome da árvore, fica
+// de fora: perguntar por ela, se não existir, faz o macOS lembrar que "não existe"). → Folder ou null
+function padExistingProjectsFolder(root, sub) {
+	var items = new Folder(root).getFiles() || [];
+	var found = null;
+
+	for (var i = 0; i < items.length; i++) {
+		if (padIsProjectsFolderName(decodeURI(items[i].name)) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) found = new Folder(items[i].fsName);
+	}
+
+	return found || padProjectsVariant(root, sub);
 }
 
 // Os .aep (e .aet) da pasta e das subpastas logo dentro dela (um nível só), o último alterado primeiro:
