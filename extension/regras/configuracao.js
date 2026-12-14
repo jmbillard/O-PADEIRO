@@ -816,11 +816,14 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 	// ---------------------------------------------------------------------------------------------------------
 	// tipos de projeto ('TIPOS_DE_PROJETO', antes 'PROJECT'; aba TIPOS DE PROJETO): { tipos: [{ name, path, output,
-	// file, icon }] }, a lista "dentro de" da atração nova (host/project.jsx). 'categories': o nome antigo de 'tipos'
-	// (camposAntigos, na tabela; #46)
+	// file, icon, categoria }] }, a lista "dentro de" da atração nova (host/project.jsx). 'categories': o nome antigo de
+	// 'tipos' (camposAntigos, na tabela; #46)
 	//   path   → a pasta do projeto, com os tokens do caminho (TOKENS_DO_CAMINHO); sem {atracao}, o tipo é a atração
 	//   output → a pasta de output proposta no projeto novo (opcional, com tokens); file → o nome do .aep (opcional,
 	//            com tokens); icon → um ícone do seletor (client/js/util.js)
+	//   categoria → a categoria da atração nova no banco das atrações (FIM DE ANO → INSTITUCIONAL), que vai no envio
+	//            do projeto (opcional; sem ela, a chave não é gravada). O padeiro não confere se ela existe no banco:
+	//            quem recebe o envio grava só a que estiver entre as opções de lá
 	// sem a seção (ou no formato antigo, com raiz e retrancas): sem tipos
 	// ---------------------------------------------------------------------------------------------------------
 
@@ -856,6 +859,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			// o nome do .aep do tipo (opcional, com tokens): MOOD MENSAL → {proximo_mes} NA GLOBO
 			var fileName = trim(c.file).replace(/[\\\/:*?"<>|]+/g, ' ');
 			var icon = String(c.icon == null ? '' : c.icon).replace(/[^a-z0-9-]/g, '');
+			var categoria = trim(c.categoria).replace(/\s+/g, ' ').toUpperCase();
+			var tipo;
 			var key = chaveDoTipo(name);
 			var re = /\{([^}]*)\}/g;
 			var m;
@@ -873,10 +878,27 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			}
 
 			seen[key] = true;
-			clean.tipos.push({ name: name, path: path, output: output, file: fileName, icon: icon });
+			tipo = { name: name, path: path, output: output, file: fileName, icon: icon };
+			if (categoria) tipo.categoria = categoria;
+			clean.tipos.push(tipo);
 		}
 
 		return clean;
+	}
+
+	// a categoria do tipo de projeto chamado nome (comparado como o nome do .aep: sem acentos, símbolos nem caixa),
+	// na seção dos tipos de projeto já lida; '' quando o tipo não existe ou não tem categoria
+	function categoriaDoTipo(secaoDosTipos, nome) {
+		var list = secaoDosTipos && isArray(secaoDosTipos.tipos) ? secaoDosTipos.tipos : [];
+		var key = chaveDoTipo(nome);
+
+		if (!key) return '';
+
+		for (var i = 0; i < list.length; i++) {
+			if (list[i] && chaveDoTipo(list[i].name) == key) return trim(list[i].categoria);
+		}
+
+		return '';
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -1326,7 +1348,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 		return {
 			secao: secao, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
-			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais,
+			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
 	}

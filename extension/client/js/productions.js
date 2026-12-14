@@ -31,7 +31,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		organize: { folders: [], renderComments: '', editComments: '', autoComment: '', dataExtensions: '', commentSubfolders: true, fileTags: '' }, // aba ORGANIZAR (folders: { name, parent, contents })
 		search: { url: '', caminhosFixos: [] }, // aba BUSCAR: o webhook da busca e os caminhos fixos [{ name, path }]
 		links: [], // aba LINKS: [{ name, url, icon }] (icon vazio = favicon do site)
-		tiposDeProjeto: { tipos: [] }, // aba TIPOS DE PROJETO: os tipos da atração nova [{ name, path e output (com tokens), icon }]
+		tiposDeProjeto: { tipos: [] }, // aba TIPOS DE PROJETO: os tipos da atração nova [{ name, path e output (com tokens), icon, categoria }]
 		webhookDoProjeto: { url: '' }, // aba TIPOS DE PROJETO: o webhook do projeto (o cadastro da atração nova; vazio: nada é enviado)
 		promeiro: { url: '' }, // aba BUSCAR: o endereço do PROMeiro (a seção 'promeiro'; vazio: nada fala com ele)
 		coletar: { folders: [] }, // aba COLETAR (folders: { name, parent, contents })
@@ -437,7 +437,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	function tiposDeProjetoForSave() {
 		return {
 			tipos: state.tiposDeProjeto.tipos.map(function (c) {
-				return { name: c.name.trim().toUpperCase(), path: c.path.trim(), output: (c.output || '').trim(), file: (c.file || '').trim(), icon: c.icon || '' };
+				return { name: c.name.trim().toUpperCase(), path: c.path.trim(), output: (c.output || '').trim(), file: (c.file || '').trim(), icon: c.icon || '', categoria: (c.categoria || '').trim() };
 			})
 		};
 	}
@@ -3771,7 +3771,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 		state.tiposDeProjeto = {
 			tipos: (data.tipos || []).map(function (c) {
-				return { name: c.name || '', path: c.path || '', output: c.output || '', file: c.file || '', icon: c.icon || '' };
+				return { name: c.name || '', path: c.path || '', output: c.output || '', file: c.file || '', icon: c.icon || '', categoria: c.categoria || '' };
 			})
 		};
 		renderTiposDeProjeto();

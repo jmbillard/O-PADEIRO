@@ -63,7 +63,12 @@ cadastrá-la no banco das atrações. Fica na configuração da equipe, na aba T
 
 **Tipo**:
 A classe de uma atração que decide onde ficam as pastas dela: PROGRAMA, NOVELA, VT, FILME…
-_Avoid_: categoria
+_Avoid_: categoria (é a classe do banco das atrações)
+
+**Categoria**:
+A classe da atração no banco das atrações (PROGRAMAS, ON-AIR, INSTITUCIONAL…), uma das opções que o banco tem. Cada
+tipo de projeto pode dizer a sua (FIM DE ANO → INSTITUCIONAL), e ela vai no envio do projeto para o cadastro da
+atração nova. Não decide pasta nenhuma: isso é o tipo.
 
 **Tipo fixo**:
 Um tipo que é ele mesmo a atração (MOOD MENSAL, CARNAVAL): o nome dele leva direto à pasta do projeto, sem uma
