@@ -16,6 +16,7 @@ Os cenários:
   - a precomp que lê a comp principal pelo nome: cada versão ganha a sua, lendo a própria versão;
   - a comp principal procurada só entre os itens desta importação (uma comp TEMPLATE antiga de mesmo nome fica);
   - a organização só dos itens desta rodada: as pastas e os itens do designer ficam como estavam.
+  - fora do preenchimento: a atração do template, lida do _config.json para a lista de templates (#65).
 
 O modelo é o mínimo que o preenchimento usa: não é o After. Roda em Node, sem dependências, sem navegador e sem
 After: não é teste no After de verdade.
@@ -693,6 +694,22 @@ test('as pastas do designer ficam intactas: só os itens desta rodada vão para 
 	const vaziasNovas = project._items.filter(function (it) { return it instanceof FolderItem && it !== vazia && it.numItems === 0; });
 
 	eq(vaziasNovas.map(function (f) { return f.name; }), [], 'pastas vazias criadas pelo preenchimento');
+});
+
+// fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
+test('a atração do template vem do _config.json; sem config ou sem atração, vazia', function () {
+	disk.files['/lista/COM.aep'] = '';
+	disk.files['/lista/COM_config.json'] = JSON.stringify({ atracao: { name: 'Tela Quente' } });
+	disk.files['/lista/SEM ATRACAO.aep'] = '';
+	disk.files['/lista/SEM ATRACAO_config.json'] = JSON.stringify({ configName: 'X' });
+	disk.files['/lista/QUEBRADO.aep'] = '';
+	disk.files['/lista/QUEBRADO_config.json'] = '{ atracao';
+	disk.files['/lista/SEM CONFIG.aep'] = '';
+
+	eq(ctx.padTemplateAtracao(new File('/lista/COM.aep')), 'Tela Quente', 'com a atração');
+	eq(ctx.padTemplateAtracao(new File('/lista/SEM ATRACAO.aep')), '', 'config sem atração');
+	eq(ctx.padTemplateAtracao(new File('/lista/QUEBRADO.aep')), '', 'config quebrado');
+	eq(ctx.padTemplateAtracao(new File('/lista/SEM CONFIG.aep')), '', 'sem config');
 });
 
 console.log('');

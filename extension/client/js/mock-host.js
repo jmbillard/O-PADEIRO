@@ -215,7 +215,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 	}
 
-	// a data de criação: dois templates novos (dos últimos 15 dias), o resto antigo
+	// a data de criação: dois templates novos (dos últimos 15 dias), o resto antigo; os dois com a atração Tela Quente
+	// no config (o Preencher templates da janela PROMeiro filtra por ela)
 	var DAY = 86400000;
 	var NEW = { 'TARJA JOGO': 2, 'CARTAO ENTREVISTADO': 6 };
 	var tpl = function (name, folder, extra) {
@@ -226,9 +227,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		type: 'node',
 		text: 'TEMPLATES PADEIRO',
 		children: [
-			{ type: 'node', text: 'TARJAS', children: [tpl('TARJA SIMPLES', 'TARJAS'), tpl('TARJA DUPLA', 'TARJAS'), tpl('TARJA JOGO', 'TARJAS')] },
+			{ type: 'node', text: 'TARJAS', children: [tpl('TARJA SIMPLES', 'TARJAS'), tpl('TARJA DUPLA', 'TARJAS'), tpl('TARJA JOGO', 'TARJAS', { atracao: 'Tela Quente' })] },
 			{ type: 'node', text: 'RODAPES / ESPORTES', children: [tpl('RODAPE PLACAR', 'RODAPES'), tpl('RODAPE ESCALACAO', 'RODAPES')] },
-			{ type: 'node', text: 'CARTOES', children: [tpl('CARTAO DE VISITA', 'CARTOES'), tpl('CARTAO ENTREVISTADO', 'CARTOES')] },
+			{ type: 'node', text: 'CARTOES', children: [tpl('CARTAO DE VISITA', 'CARTOES'), tpl('CARTAO ENTREVISTADO', 'CARTOES', { atracao: 'Tela Quente' })] },
 			tpl('LETTERING SOLTO', 'TEMPLATES PADEIRO'),
 			tpl('ASSINATURA JORNAL', 'TEMPLATES PADEIRO')
 		]
@@ -581,6 +582,19 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return list;
 	}
 
+	// o promeiro-pedido-<para>.json: no localStorage (o teste da janela troca pelo padMockPedido)
+	async function mockPedidoLoad(para) {
+		if (window.padMockPedido) return (await window.padMockPedido(para)) || null;
+
+		return JSON.parse(localStorage.getItem('pad.mock.pedido.' + para) || 'null');
+	}
+
+	async function mockPedidoSave(para, data) {
+		if (window.padMockPedido) return window.padMockPedido(para, data);
+
+		localStorage.setItem('pad.mock.pedido.' + para, JSON.stringify(data));
+	}
+
 	var api = {
 		ping: function () {
 			return { app: 'After Effects (mock)', build: '24.0x1', os: 'Mac', version: '2.0 RC2', network: mode !== 'nonet' };
@@ -739,21 +753,27 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		// os pedidos da janela PROMeiro · produções às outras janelas (host/promeiro.jsx, promeiro-pedido-<para>.json):
 		// aqui, no localStorage (o teste da janela, scripts/e2e-janela.js, troca pelo padMockPedido: o arquivo do host,
 		// do lado de fora do navegador, que uma janela vê na hora em que a outra grava)
+		// a resposta (atende: o destino do pedido atendido) marca o pedido como atendido, como o host (#61)
 		promeiroPedir: async function (a) {
 			var stamp = Date.now();
 			var data = { stamp: stamp, dados: a.dados || {} };
 
 			if (!/^[a-z-]{1,20}$/.test(String(a.para || ''))) throw new Error('#PAD_123 - pedido da janela PROMeiro sem destino: ' + a.para);
-			if (window.padMockPedido) await window.padMockPedido(a.para, data);
-			else localStorage.setItem('pad.mock.pedido.' + a.para, JSON.stringify(data));
+			await mockPedidoSave(a.para, data);
+
+			if (a.atende != null && data.dados.pedido) {
+				var atendido = await mockPedidoLoad(a.atende);
+
+				if (atendido && atendido.stamp === data.dados.pedido && !atendido.atendido) await mockPedidoSave(a.atende, Object.assign({}, atendido, { atendido: true }));
+			}
 
 			return { stamp: stamp };
 		},
 
 		promeiroPedido: async function (a) {
-			var data = (window.padMockPedido ? await window.padMockPedido(a.para) : JSON.parse(localStorage.getItem('pad.mock.pedido.' + a.para) || 'null')) || { stamp: 0, dados: {} };
+			var data = (await mockPedidoLoad(a.para)) || { stamp: 0, dados: {} };
 
-			return { stamp: data.stamp, dados: data.dados, now: Date.now() };
+			return { stamp: data.stamp, dados: data.dados, atendido: data.atendido === true, now: Date.now() };
 		},
 
 		prefsDesteComputador: function () {
@@ -1344,7 +1364,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				path: a.path || a.uri,
 				name: node.text,
 				entries: node.children.map(function (child) {
-					return child.type === 'node' ? { type: 'folder', name: child.text, uri: child.__id } : { type: 'item', name: child.text, uri: child.uri, fsName: child.fsName, created: child.created };
+					return child.type === 'node' ? { type: 'folder', name: child.text, uri: child.__id } : { type: 'item', name: child.text, uri: child.uri, fsName: child.fsName, created: child.created, atracao: child.atracao || '' };
 				})
 			};
 		},

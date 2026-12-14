@@ -296,10 +296,27 @@ body.project-page {
   opacity: 0.6;
 }
 
-/* editor: a pasta e o output no campo, com a pastinha (o mesmo padrão da configuração) */
+/* editor: a pasta e o output no campo, com a pastinha (o mesmo padrão da configuração); o clique no campo troca,
+   como a pastinha, e a seta fora do campo abre a pasta */
+.ed-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.ed-path-row > .ed-path {
+  min-width: 0;
+  flex: 1;
+}
+
 .ed-path .cfg-input {
   padding-right: 44px;
-  cursor: default;
+  cursor: pointer;
+  /* o caminho corta pelo começo, com … (a mesma regra do .wz-path e do .out-card-text) */
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 
 .ed-path .cfg-input::placeholder {
@@ -774,6 +791,13 @@ body.project-page {
   background: var(--surface-soft);
 }
 
+.wz-rule:disabled {
+  border-color: var(--border);
+  background: var(--surface);
+  cursor: default;
+  opacity: 0.5;
+}
+
 .wz-rule.is-on {
   border-color: var(--blue-300);
   background: var(--blue-50);
@@ -936,9 +960,18 @@ body.project-page {
   font-weight: 650;
 }
 
+.pd-path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+/* o caminho só de leitura: quem abre a pasta é a seta ao lado */
 .pd-path {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -946,19 +979,8 @@ body.project-page {
   border-radius: 10px;
   background: none;
   color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
   font-size: 0.66rem;
   font-weight: 650;
-  text-align: left;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
-
-.pd-path:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-soft);
 }
 
 .pd-path svg {
@@ -979,6 +1001,14 @@ body.project-page {
 
 .pd-path b {
   color: var(--text-primary);
+}
+
+/* o nome antes do caminho ("pasta do projeto", "output"), como na linha do output do projeto novo */
+.pd-path-label {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-style: normal;
+  font-weight: 650;
 }
 
 .pd-empty {
@@ -1064,6 +1094,35 @@ body.project-page {
   color: var(--text-primary);
 }
 
+/* a pasta de projetos no fim do caminho (01 PROJETOS), mais clara que a raiz */
+.dest-tail {
+  font-style: normal;
+  opacity: 0.55;
+}
+
+/* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */
+.wz-path .wz-path-sign,
+.out-card .wz-path-sign {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: stroke 160ms ease;
+}
+
+.wz-path:hover .wz-path-sign,
+.out-card:hover:not(:disabled) .wz-path-sign {
+  stroke: var(--text-primary);
+}
+
+.out-card:disabled .wz-path-sign {
+  display: none;
+}
+
 .wz-path-button {
   display: grid;
   width: 24px;
@@ -1139,7 +1198,7 @@ body.project-page {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* clicável: sem a cara de desligado do terciário */
   font: inherit;
   font-size: 0.72rem;
   font-weight: 600;
@@ -1409,6 +1468,29 @@ body.project-page {
 .wz-files-more:hover,
 .wz-files-new:hover {
   text-decoration: underline;
+}
+
+/* o "mais N" embaixo da lista que rola, alinhado com os nomes; sobe para o respiro do fim da lista (o degradê) sem
+   ficar dentro dele */
+.wz-files-more {
+  margin: -16px 0 0;
+}
+
+/* o "Criado" fica com a cor cheia, com a bolinha de sucesso, pelo instante em que fica na tela */
+.button-primary.is-criado:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.bolinha-ok {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 1.5px var(--badge-ring);
+  vertical-align: 1px;
 }
 
 /* o output numa linha: "output …/caminho" e o × (sem o cartão grande) */

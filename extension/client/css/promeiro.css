@@ -493,7 +493,7 @@ ul {
   color: var(--tinta3);
 }
 
-/* o estado: a bolinha cheia (pronto para abrir) ou vazada em laranja (sem pasta, sem atração) */
+/* o estado: a bolinha cheia (pasta definida) ou vazada em laranja (sem pasta, sem atração) */
 .pr-pronto {
   display: inline-flex;
   align-items: center;
@@ -990,7 +990,7 @@ button.cx:hover .fogo.n3 {
   opacity: 0.9;
 }
 
-/* o pé da Produção, no papel: a seta ←, Preencher templates, Abrir projeto e Entreguei */
+/* o pé da Produção, no papel: Sair (ou Devolver à Entrada), o projeto, Preencher templates e Entreguei */
 .pr-pe {
   position: relative;
   flex: none;
@@ -1022,34 +1022,26 @@ button.cx:hover .fogo.n3 {
   flex: 0 0 auto;
 }
 
+/* Sair e Devolver à Entrada: botão de texto, sem caixa, à esquerda (mudam a Produção: o nome escrito, nunca a seta) */
 .pr-volta {
   flex: none;
   margin-right: auto;
-  width: 36px;
   height: 36px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: none;
   color: var(--tinta2);
+  font: 500 13px var(--sans);
+  white-space: nowrap;
   transition: background 0.15s;
 }
 
 .pr-volta:hover {
   background: var(--neutro);
   color: var(--tinta);
-}
-
-.pr-volta svg {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* a caixinha: presa embaixo, logo acima do pé (a janela acerta a altura: placeCaixa); o texto ocupa o meio e o × fica
@@ -1108,6 +1100,22 @@ button.cx:hover .fogo.n3 {
   font-weight: 400;
 }
 
+/* duas frases: a segunda numa linha própria, depois de um fio, com o Desfazer na ponta (sem o esmaecido do texto) */
+.pr-caixa-in.duas .pr-caixa-texto small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--papel) 18%, transparent);
+  opacity: 1;
+}
+
+.pr-caixa-in.duas .pr-caixa-texto small > span {
+  opacity: 0.75;
+}
+
 .pr-caixa-desfazer {
   flex: none;
   height: 32px;
@@ -1117,6 +1125,10 @@ button.cx:hover .fogo.n3 {
   background: var(--papel);
   color: var(--tinta);
   font: 600 12.5px var(--sans);
+}
+
+.pr-caixa-in.duas .pr-caixa-desfazer {
+  height: 28px;
 }
 
 .pr-caixa-desfazer:disabled {
