@@ -37,6 +37,13 @@ body.project-page {
   display: none;
 }
 
+/* o que não cabe rola: nada encolhe para caber. encolhido, um aviso de duas linhas (o min-height dele é uma) passava
+   por cima do título de baixo, e o cartão do filme sumia. a estrutura animada e os dados do projeto encolhem de
+   propósito: o flex: 1 deles vem depois */
+.wz-screen > * {
+  flex-shrink: 0;
+}
+
 /* o título de cada parte da tela: só a palavra */
 .wz-title {
   margin: 0;
@@ -199,6 +206,32 @@ body.project-page {
     visibility 0s linear 220ms;
 }
 
+/* o aviso do editor (sem os dados, fora da pasta): com a lista aberta, recolhe (é sobre os campos de baixo, não sobre
+   a lista). -12 = o espaço entre os blocos da tela */
+#ed-hint {
+  max-height: 4em;
+  overflow: hidden;
+  transition:
+    max-height 220ms var(--ease-soft),
+    margin 220ms var(--ease-soft),
+    opacity 160ms ease;
+}
+
+.ed-row.is-listing + #ed-hint {
+  max-height: 0;
+  margin-top: -12px;
+  opacity: 0;
+}
+
+/* o campo da atração, fora do foco: mostra o fim (a pasta de baixo é a que importa), cortado pelo começo com …, como
+   os caminhos */
+.ed-row .combo-field .cfg-input:not(:focus),
+.combo-claq .combo-field .cfg-input:not(:focus) {
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
 .ed-row .cfg-input {
   font-weight: 800;
   letter-spacing: 0.03em;
@@ -238,28 +271,34 @@ body.project-page {
   transform: translateX(-2px);
 }
 
-/* a linha de aviso fica por cima, logo acima do botão do rodapé: aparecer não empurra o rodapé (os botões ficam na
-   linha de todas as janelas, mesmo com o aviso de duas linhas do webhook do projeto). 23 = meio botão do rodapé */
+/* a linha de aviso: no rodapé da tela aberta (status() leva ela para lá), numa linha própria em cima dos botões. o
+   rodapé cresce para cima, os botões ficam na linha de todas as janelas e o aviso não cobre o fim da tela (o campo
+   do output); o texto quebra a linha em vez de cortar */
+.wz-foot {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
 .proj-status {
-  position: absolute;
-  z-index: 4;
-  right: 18px;
-  bottom: calc(var(--footer-center, 30px) + 23px + 6px);
-  left: 18px;
-  min-height: 1.2em;
-  margin: 0;
+  max-height: 4.5em;
+  flex: 1 0 100%;
+  margin: 0 0 8px;
   overflow: hidden;
-  background: var(--surface);
-  pointer-events: none;
   color: var(--text-secondary);
   font-size: 0.72rem;
   font-weight: 620;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  transition:
+    max-height 220ms var(--ease-soft),
+    margin 220ms var(--ease-soft),
+    opacity 180ms ease;
 }
 
+/* sem aviso, a linha recolhe (e abre animada quando um aviso chega) */
 .proj-status:empty {
-  display: none;
+  max-height: 0;
+  margin-bottom: 0;
+  opacity: 0;
 }
 
 .proj-status.is-error {
@@ -271,11 +310,9 @@ body.project-page {
   color: var(--success);
 }
 
-/* o aviso amarelo (o webhook do projeto não cadastrou a atração nova): o mesmo tom do "atenção" da barra. diz o que
-   não foi feito: quebra a linha em vez de cortar */
+/* o aviso amarelo (o webhook do projeto não cadastrou a atração nova): o mesmo tom do "atenção" da barra */
 .proj-status.is-warn {
   color: var(--waiting);
-  white-space: normal;
 }
 
 .actions-menu[open]>.icon-button.is-light {
@@ -630,7 +667,7 @@ body.project-page {
   margin-inline: -16px;
   padding-inline: 16px;
   padding-top: 16px;
-  background: linear-gradient(to top, var(--surface) 72%, transparent);
+  background: linear-gradient(to top, var(--surface) calc(100% - 16px), transparent); /* o degradê só no respiro de cima */
 }
 
 /* =========================================================

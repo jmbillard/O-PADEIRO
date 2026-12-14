@@ -1811,6 +1811,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		projectCreate: function (a) {
 			var plan = api.projectPlan(a);
 
+			window.PAD_MOCK_CREATE = a; // o que o painel pediu (os testes conferem: test-output-da-subpasta.js)
+
 			if (plan.exists && !a.mode) throw new Error('#PAD_092 - já existe ' + plan.fileName + '.');
 
 			window.PAD_MOCK_CUR = { oQueE: String(a.what || '').toUpperCase(), designer: 'JMBILLARD', atracao: a.atracao, quadro: a.quadro || '', output: a.output || '' /* sem output: não grava */, root: plan.root, file: plan.projects + '/' + (a.mode === 'increment' ? plan.fileBase + ' 2.aep' : plan.fileName) };
@@ -1845,6 +1847,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// Salvar do editor: o .aep vai para a pasta de projetos da estrutura, com o nome da atração + o que é
 		projectSave: function (a) {
+			window.PAD_MOCK_SAVE = a; // o que o painel pediu (os testes conferem: test-output-da-subpasta.js)
+
 			var base = String((String(a.quadro || '').split('/').pop().trim() || a.atracao) + ' ' + (a.what || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 
 			if (!base) throw new Error('#PAD_090 - escolha a atração.');

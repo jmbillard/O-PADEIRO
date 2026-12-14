@@ -36,6 +36,7 @@ projetos com o nome certo).
 	var OUTPUT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5" /></svg>';
 	var TRELLO_SVG = '<svg class="card-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><rect x="7" y="7" width="4" height="9.5" rx="1" /><rect x="13" y="7" width="4" height="5.5" rx="1" /></svg>';
 	var FILM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4" /></svg>';
+	var SEARCH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>';
 	var USER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>';
 
 	// o que foi escolhido até aqui
@@ -75,6 +76,10 @@ projetos com o nome certo).
 			}).join(' · ');
 		}
 		clearTimeout(state.statusTimer);
+		// no rodapé da tela aberta, em cima dos botões: o aviso ocupa o lugar dele e não cobre o fim da tela
+		var foot = document.querySelector('.wz-screen:not([hidden]) > .wz-foot');
+
+		if (foot && node.parentNode !== foot) foot.insertBefore(node, foot.firstChild);
 		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
 		node.title = node.textContent;
 		node.className = 'proj-status' + (kind ? ' is-' + kind : '');
@@ -179,6 +184,13 @@ projetos com o nome certo).
 
 	function joinPath(base, name) {
 		return String(base).replace(/[\\\/]+$/, '') + sepOf(base) + name;
+	}
+
+	// a pasta de output com as subpastas criadas embaixo da pasta do projeto (o output segue a subpasta)
+	function outWithSegs(out, segs) {
+		return out ? segs.reduce(function (path, seg) {
+			return joinPath(path, seg.name);
+		}, out) : '';
 	}
 
 	function folderName(text) {
@@ -361,16 +373,14 @@ projetos com o nome certo).
 			return rest > 0 ? '+ ' + rest + (rest === 1 ? ' outro: continue digitando' : ' outros: continue digitando') : '';
 		}
 
-		if (!info) list.appendChild(ATR.group('dentro da pasta nova ' + hereName));
-		else {
-			list.appendChild(ATR.group(!info.folders.length ? 'nenhuma pasta em ' + hereName : walk.shown.length ? 'pastas em ' + hereName : 'nenhuma pasta com esse nome'));
-			walk.shown.slice(0, LEVEL_MAX).forEach(function (f) {
-				list.appendChild(ATR.row(FOLDER_SVG, f.name.toUpperCase(), '', false, function () {
-					onPick(f.name);
-				}, f.path));
-			});
-		}
-		list.appendChild(ATR.sep());
+		// o título só com pastas para mostrar: sem nenhuma, a "nova pasta" já diz o que vai acontecer
+		if (walk.shown.length) list.appendChild(ATR.group('pastas em ' + hereName));
+		walk.shown.slice(0, LEVEL_MAX).forEach(function (f) {
+			list.appendChild(ATR.row(FOLDER_SVG, f.name.toUpperCase(), '', false, function () {
+				onPick(f.name);
+			}, f.path));
+		});
+		if (walk.shown.length) list.appendChild(ATR.sep());
 		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
 			if (last) onNew(folderName(last));
 		}));
@@ -1289,6 +1299,19 @@ projetos com o nome certo).
 		return ATR.iconFor(m, state.bases);
 	}
 
+	// o ícone do campo da atração: o do tipo da atração do campo; sem ela (ainda não decidida), a lupa, nunca o de um
+	// tipo qualquer
+	function attrFieldIcon(input, attr) {
+		var old = input.parentNode.querySelector('.field-icon');
+		var markup = attr ? matchIcon(attr) : SEARCH_SVG;
+
+		if (old.getAttribute('data-markup') === markup) return;
+		old.insertAdjacentHTML('afterend', markup);
+		old.nextElementSibling.classList.add('field-icon');
+		old.nextElementSibling.setAttribute('data-markup', markup);
+		old.parentNode.removeChild(old);
+	}
+
 	// troca o fim do campo (o nível sendo digitado) por uma pasta e abre o nível de dentro dela
 	// escolher na lista (clique ou Enter): entra nela (o nome e a barra) e, com pastas dentro, a lista mostra o nível de
 	// dentro para seguir no clique; sem pastas, a barra sai e o campo recolhe (segue para o o que é). Tab (keepOpen):
@@ -1346,6 +1369,7 @@ projetos com o nome certo).
 		var closed = state.claqClosed; // fechada: depois do Enter
 
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
+		attrFieldIcon($('claq'), flow.attr);
 
 		if (!flow.claquete || closed) {
 			panel.hidden = true;
@@ -1369,7 +1393,6 @@ projetos com o nome certo).
 						}, match.display));
 					});
 				} else {
-					list.appendChild(ATR.group('atração'));
 					// clicar na atração escolhida confirma: fica só com ela (sem pasta abaixo) e segue para o o que é.
 					// para trocar de atração: o × do campo, ou apagar o nome
 					list.appendChild(ATR.row(matchIcon(flow.attr), flow.attr.name.toUpperCase(), flow.attr.tipo || '', true, function () {
@@ -1505,7 +1528,7 @@ projetos com o nome certo).
 		});
 
 		if (attrs.length) {
-			list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
+			if (cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
 			attrs.slice(0, LIST_MAX).forEach(function (m) {
 				var pick = function () {
 					h.attr(m);
@@ -1519,16 +1542,16 @@ projetos com o nome certo).
 			more(attrs.length - LIST_MAX);
 		}
 
-		if (!cards.length && !films.length && !attrs.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'nenhuma pasta do índice local com esse nome' : 'nenhuma atração ou filme com esse nome'));
+		if (!cards.length && !films.length && !attrs.length && !(state.bases.length && h.nova)) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'nenhuma pasta do índice local com esse nome' : 'nenhuma atração ou filme com esse nome'));
 		// modo local: de quando é a cópia do índice em uso (como no acessorista)
 		if (ATR.copyNote()) list.appendChild(el('p', 'combo-more', ATR.copyNote()));
-		list.appendChild(ATR.sep());
+		if (cards.length || films.length || attrs.length) list.appendChild(ATR.sep());
 
 		// NOVA: só os chips dos tipos; o tipo digitado no começo (vt …) vem marcado
 		if (state.bases.length && h.nova) {
 			var nova = novaFromText(text);
 
-			list.appendChild(ATR.group('nova atração · ' + (aepName(nova.name) || 'o nome digitado')));
+			list.appendChild(ATR.group('nova atração'));
 			catChips(list, nova, h.nova);
 			list.appendChild(ATR.sep());
 		}
@@ -1632,7 +1655,7 @@ projetos com o nome certo).
 	function novaPathLine(node, nova, base) {
 		node.textContent = '';
 		if (!base) {
-			node.textContent = 'escolha o tipo da atração nova';
+			node.textContent = 'escolha o tipo';
 			return;
 		}
 
@@ -2004,12 +2027,12 @@ projetos com o nome certo).
 		if (p.deep && flow.attr && flow.walk) {
 			var segs = flow.walk.segs;
 
-			return { name: flow.attr.name, path: segs.length ? flow.walk.path : flow.attr.path, display: displayPath(segs.length ? flow.walk.path : flow.attr.path), out: flow.attr.out || '', quadro: segs.map(function (s) {
+			return { name: flow.attr.name, path: segs.length ? flow.walk.path : flow.attr.path, display: displayPath(segs.length ? flow.walk.path : flow.attr.path), out: outWithSegs(flow.attr.out, segs), outFrom: flow.attr.out || '', quadro: segs.map(function (s) {
 				return s.name;
 			}).join('/'), segs: segs, base: flow.walk.base, fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
 		}
 		// a atração escolhida, sem pastas abaixo (o campo só com o nome dela)
-		if (!p.deep && flow.attr && aepName(flow.attr.name) === aepName(p.first)) return { name: flow.attr.name, path: flow.attr.path, display: displayPath(flow.attr.path), out: flow.attr.out || '', quadro: '', segs: [], fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
+		if (!p.deep && flow.attr && aepName(flow.attr.name) === aepName(p.first)) return { name: flow.attr.name, path: flow.attr.path, display: displayPath(flow.attr.path), out: flow.attr.out || '', outFrom: flow.attr.out || '', quadro: '', segs: [], fileName: attrFileName(flow.attr), trello: flow.attr.trello || null };
 
 		return null;
 	}
@@ -2070,9 +2093,12 @@ projetos com o nome certo).
 			return renderOut();
 		}
 
-		// a pasta de output da atração (o índice ou o tipo): a de partida do campo do output
-		if (state.outBaseFrom !== (pick.out || '')) {
-			state.outBaseFrom = pick.out || '';
+		// a pasta de output da atração (o índice ou o tipo): a de partida do campo do output. a subpasta do projeto
+		// muda o output (pick.out) mas não a atração (outFrom): o output escolhido à mão fica
+		var outFrom = pick.outFrom != null ? pick.outFrom : pick.out || '';
+
+		if (state.outBaseFrom !== outFrom) {
+			state.outBaseFrom = outFrom;
 			state.outCustom = '';
 			state.outSkip = !pick.out;
 			state.outEditing = false;
@@ -3150,7 +3176,7 @@ projetos com o nome certo).
 		$('ed-hint').hidden = !adopt;
 		// com os dados, mas salvo fora da pasta dele (ex: "salvar como" na Área de Trabalho): Salvar leva o .aep de volta
 		// convertido: o After abriu um projeto antigo e converteu, sem salvar; os dados do padeiro vieram junto
-		var hint = 'projeto salvo sem os dados do padeiro: confira a atração, o que é e as pastas e salve.';
+		var hint = 'salvo sem os dados do padeiro: confira e salve.';
 
 		if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
 		else if (cur.outside) hint = 'o projeto está salvo fora da pasta dele: Salvar leva o .aep para a pasta abaixo.';
@@ -3172,6 +3198,7 @@ projetos com o nome certo).
 			state.edLevelsDone = !!cur.quadro;
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
+			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			$('ed-user').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
@@ -3526,7 +3553,8 @@ projetos com o nome certo).
 
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
-		span.appendChild(document.createTextNode('.aep' + (now && name && aepName(now) !== aepName(name) ? ' · hoje: ' + now + '.aep' : '')));
+		span.appendChild(document.createTextNode('.aep'));
+		$('ed-file').title = now && name && aepName(now) !== aepName(name) ? 'hoje: ' + now + '.aep' : '';
 	}
 
 	// a busca da atração no editor: a mesma do projeto novo (searchAll) e a mesma lista (pickGroups: NO TRELLO,
@@ -3610,7 +3638,6 @@ projetos com o nome certo).
 					return;
 				}
 
-				list.appendChild(ATR.group('atração'));
 				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () { }, state.edAttr.display));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
@@ -3630,13 +3657,14 @@ projetos com o nome certo).
 					if (aepName(nova.name)) edPick(novaAttr(aepName(nova.name), base));
 				},
 				tail: function () {
-					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', typed || 'nova atração', false, function () {
+					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', '', false, function () {
 						startManualNew(typed);
 					}));
 				}
 			});
 		});
 		list.hidden = !open;
+		attrFieldIcon($('ed-atracao'), state.edAttr);
 		$('ed-combo').classList.toggle('is-open', open);
 		$('ed-combo').parentNode.classList.toggle('is-listing', open);
 	}
@@ -3708,9 +3736,11 @@ projetos com o nome certo).
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
 		}).join('');
-		if (!state.edOutput && attr.out) {
-			state.edOutput = attr.out;
-			pathValue($('ed-output'), displayPath(attr.out));
+		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
+		if ((!state.edOutput || state.edOutputAuto) && attr.out) {
+			state.edOutput = outWithSegs(attr.out, segs);
+			state.edOutputAuto = true;
+			pathValue($('ed-output'), displayPath(state.edOutput));
 		}
 		edRenderList();
 		edFile();
@@ -3736,8 +3766,9 @@ projetos com o nome certo).
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		if (!state.edOutput && match.out) {
+		if ((!state.edOutput || state.edOutputAuto) && match.out) {
 			state.edOutput = match.out;
+			state.edOutputAuto = true;
 			pathValue($('ed-output'), displayPath(match.out));
 		}
 		edRenderList();
@@ -3764,6 +3795,7 @@ projetos com o nome certo).
 		if (!picked) return;
 
 		state.edOutput = picked;
+		state.edOutputAuto = false;
 		pathValue($('ed-output'), picked);
 		status('Salvar grava a pasta de output no projeto.', '');
 	}
@@ -3805,7 +3837,7 @@ projetos com o nome certo).
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
@@ -4194,6 +4226,13 @@ projetos com o nome certo).
 		$('ed-output-pick').addEventListener('click', editorOutput);
 		$('ed-root').addEventListener('click', editorMove);
 		$('ed-output').addEventListener('click', editorOutput);
+		// o caminho é só para ler: o clique não foca o campo (focado, ele perde o corte com … pelo começo e mostra um
+		// pedaço do meio). pelo teclado, a pastinha ao lado faz o mesmo
+		['ed-root', 'ed-output'].forEach(function (id) {
+			$(id).addEventListener('mousedown', function (e) {
+				e.preventDefault();
+			});
+		});
 		$('ed-root-open').addEventListener('click', function () {
 			call('projectOpenFolder').catch(function (err) {
 				status(err.message, 'error');

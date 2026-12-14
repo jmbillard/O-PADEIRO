@@ -35,7 +35,7 @@
 			<!-- a busca e a lista na mesma caixa (a lista com busca, js/attractions.js) -->
 			<div class="combo combo-claq" id="claq-combo">
 			<div class="has-field-icon wz-claq combo-field">
-				<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 3.5 3.5 4 3.5-4" /><rect x="3" y="7.5" width="18" height="13" rx="2.5" /><rect x="5.5" y="10" width="10.5" height="8" rx="2" /><path d="M18.5 11.5h.01M18.5 15h.01" /></svg>
+				<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>
 				<input type="text" class="cfg-input" id="claq" placeholder="ex: DOMINGÃO/DANÇA" spellcheck="false" autocomplete="off" aria-label="Atração e pastas">
 				<!-- o × no fim do campo: limpa o texto (aparece com algo digitado) -->
 				<button type="button" class="claq-clear" id="claq-clear" tabindex="-1" title="limpar" aria-label="limpar o campo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg></button>
@@ -103,7 +103,7 @@
 				<!-- a atração: a lista com busca (a lista abre embaixo, na mesma caixa) -->
 				<div class="combo ed-atr" id="ed-combo">
 					<div class="has-field-icon combo-field">
-						<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 3.5 3.5 4 3.5-4" /><rect x="3" y="7.5" width="18" height="13" rx="2.5" /><rect x="5.5" y="10" width="10.5" height="8" rx="2" /><path d="M18.5 11.5h.01M18.5 15h.01" /></svg>
+						<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>
 						<input type="text" class="cfg-input" id="ed-atracao" placeholder="ex: DOMINGÃO" spellcheck="false" autocomplete="off" aria-label="Atração">
 					</div>
 					<div class="combo-panel" id="ed-atr-list" role="listbox" aria-label="Atração" hidden></div>
@@ -125,11 +125,11 @@
 			<!-- as pastas: o caminho e a pastinha no campo (o nosso padrão), como na configuração. o clique no campo troca,
 			     como a pastinha; a seta fora do campo abre a pasta -->
 			<p class="wz-title">PASTA DO PROJETO</p>
-			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-root" readonly aria-label="Pasta do projeto"><button type="button" class="mini-button" id="ed-move" title="trocar a pasta (leva o .aep e a estrutura para outra pasta)" aria-label="trocar a pasta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-root-open" title="abrir a pasta do projeto" aria-label="abrir a pasta do projeto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
+			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-root" readonly tabindex="-1" aria-label="Pasta do projeto"><button type="button" class="mini-button" id="ed-move" title="trocar a pasta (leva o .aep e a estrutura para outra pasta)" aria-label="trocar a pasta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-root-open" title="abrir a pasta do projeto" aria-label="abrir a pasta do projeto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
 			<!-- o output embaixo, logo acima do rodapé, como no projeto novo -->
 			<div class="wz-rest wz-out">
 			<p class="wz-title">OUTPUT</p>
-			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-output" readonly placeholder="sem pasta de output" aria-label="Pasta de output"><button type="button" class="mini-button" id="ed-output-pick" title="escolher a pasta de output" aria-label="escolher a pasta de output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-output-open" title="abrir a pasta de output" aria-label="abrir a pasta de output" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
+			<div class="ed-path-row"><div class="cfg-path ed-path"><input type="text" class="cfg-input" id="ed-output" readonly tabindex="-1" placeholder="sem pasta de output" aria-label="Pasta de output"><button type="button" class="mini-button" id="ed-output-pick" title="escolher a pasta de output" aria-label="escolher a pasta de output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div><button type="button" class="wz-path-button" id="ed-output-open" title="abrir a pasta de output" aria-label="abrir a pasta de output" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg></button></div>
 			</div>
 			<footer class="wz-foot">
 				<span class="ed-left">

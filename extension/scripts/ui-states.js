@@ -255,6 +255,22 @@ const CHECKS = [
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
+	// salvo sem os dados do padeiro, com a lista da atração aberta (os tipos da atração nova) numa janela mais baixa
+	// que a tela: ela rola, e o aviso embaixo da lista não pode encolher e passar por cima do O QUE É
+	['projeto: salvo sem os dados, com a lista', 'projetista.html?mock=saved', async (p) => {
+		await p.setViewportSize({ width: 440, height: 560 });
+		await p.fill('#ed-atracao', '');
+		await p.type('#ed-atracao', 'retrospectiva 2026', { delay: 20 });
+		await p.waitForTimeout(1300);
+	}],
+	// o output escolhido no navegador de pastas: o aviso do rodapé (Salvar grava…) fica embaixo do campo, sem cobrir
+	['projeto: output escolhido, com o aviso', 'projetista.html?mock=saved', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/2026/RETROSPECTIVA 2026';
+		});
+		await p.click('#ed-output');
+		await p.waitForTimeout(500);
+	}],
 	['projeto: editor trocado por um card', 'projetista.html?mock=created', async (p) => {
 		await p.fill('#ed-atracao', '');
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
