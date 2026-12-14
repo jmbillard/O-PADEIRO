@@ -255,6 +255,13 @@ const CHECKS = [
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
+	// o pedido da janela PROMeiro com dois .aep do card: o foco na primeira linha do JÁ NA PASTA (o anel do guia, P18)
+	['projeto: pedido com dois .aep do card', 'projetista.html', async (p) => {
+		await p.evaluate(async () => {
+			await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recUi', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+		});
+		await p.waitForTimeout(5000);
+	}],
 	// salvo sem os dados do padeiro e sem nenhuma atração achada: a lista fica fechada, com o aviso à vista (P3)
 	['projeto: salvo sem os dados, sem atração achada', 'projetista.html?mock=saved', async (p) => {
 		await p.waitForTimeout(1200);

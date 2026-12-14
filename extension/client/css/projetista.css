@@ -1281,6 +1281,16 @@ body.project-page {
   color: var(--text-secondary);
 }
 
+/* o foco do teclado: o anel do guia (1 px azul), por dentro (a lista rola e cortaria o de fora) */
+.wz-file:focus {
+  outline: none;
+}
+
+.wz-file:focus-visible {
+  outline: 1px solid var(--blue-500);
+  outline-offset: -1px;
+}
+
 /* o marcado: em destaque; os outros recuam */
 .wz-file.is-on {
   background: rgb(var(--accent-rgb) / 14%);
