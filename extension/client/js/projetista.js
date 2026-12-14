@@ -1452,7 +1452,7 @@ projetos com o nome certo).
 	//   NOVA      → só os chips dos tipos
 	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
-	// → a ação da primeira linha (o Tab completa com ela), ou null
+	// → a ação da primeira linha (o Tab completa com ela; o card de outra pessoa fica de fora), ou null
 	function pickGroups(list, text, res, h) {
 		var matches = res.matches || [];
 		var first = null;
@@ -1473,10 +1473,13 @@ projetos com o nome certo).
 		}).sort(function (a, b) {
 			return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.c.time - a.c.time;
 		});
-		var carded = {}; // as atrações e os filmes que já estão num card não aparecem de novo
+		var carded = {}; // as atrações e os filmes que já estão num card seu não aparecem de novo
 		var cardedFilm = {};
 
+		// o card de outra pessoa não esconde a atração (nem o filme): o Tab completa com ela, nunca com o card (escolher
+		// o card põe você nele ao criar ou salvar: só com o clique)
 		cards.forEach(function (x) {
+			if (!x.mine) return;
 			if (x.target.kind === 'film') cardedFilm[filmKey(x.target.film.name)] = true;
 			if (x.target.kind === 'attr') carded[aepName(x.target.name)] = true;
 		});
@@ -1487,7 +1490,7 @@ projetos com o nome certo).
 					h.card(x.c, x.target);
 				};
 
-				take(pick);
+				if (x.mine) take(pick);
 				list.appendChild(cardRow(x.c, x.target, x.mine, pick));
 			});
 			more(cards.length - LIST_MAX);

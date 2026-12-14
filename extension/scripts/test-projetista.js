@@ -9,7 +9,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P3: o projeto salvo sem os dados do padeiro, sem nenhuma atração achada: a lista não abre sozinha, o aviso fica
     à vista, e a lista aberta pela digitação fecha com o Esc e com o clique fora;
   - P1: o pedido da janela PROMeiro com a atração do card que a busca não acha: o nome é o da atração do card (nunca
-    o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false).
+    o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false);
+  - P7: o Tab completa com a atração, nunca com o card de outra pessoa (que poria você no card ao criar ou salvar).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -105,6 +106,39 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(sent.atracao, 'ATRACAO NOVA 2026');
 			assert.strictEqual(sent.atracaoNova, false, 'o criar cadastraria outra atração');
 			await page.context().close();
+		});
+
+		await check('P7: o Tab completa com a atração, não com o card de outra pessoa (projeto novo e editor)', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.click('#claq');
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await hidden(page, 'card-info'), true, 'o Tab escolheu o card');
+			assert.ok(/^DOMING/.test(await page.$eval('#claq', (e) => e.value)), 'o Tab não completou com a atração');
+			await page.context().close();
+
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await ed.fill('#ed-atracao', '');
+			await ed.type('#ed-atracao', 'domingao com huck', { delay: 15 });
+			await ed.waitForTimeout(1400);
+			await ed.press('#ed-atracao', 'Tab');
+			await ed.waitForTimeout(1500);
+			await ed.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+			});
+			await ed.click('#ed-save');
+			await ed.waitForTimeout(1500);
+
+			const saved = await ed.evaluate(() => window.PAD_MOCK_SAVE);
+
+			assert.ok(saved, 'o editor não salvou');
+			assert.ok(/DOMING/i.test(saved.atracao), 'a atração não é a do Tab: ' + saved.atracao);
+			assert.strictEqual(saved.card, null, 'o Salvar levou o card de outra pessoa');
+			await ed.context().close();
 		});
 	} finally {
 		await browser.close();
