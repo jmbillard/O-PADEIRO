@@ -358,6 +358,16 @@ function fimDeAno() {
 	});
 });
 
+// as pastas que a leitura do JÁ NA PASTA pelo host deixa de fora: a "X.aep Logs" que o After cria ao lado do .aep
+test('padIsJunkFolder: a pasta "X.aep Logs" do After e NÃO VALE ficam de fora; as do projeto, não', function () {
+	const junk = function (n) { return vm.runInContext('padIsJunkFolder(' + JSON.stringify(n) + ')', ctx); };
+	const out = ['ATRACAO TESTE.aep Logs', 'Logs', 'Adobe After Effects Auto-Save', 'NÃO VALE', 'nao_vale', 'OLD'];
+	const stay = ['CHAMADAS', 'VERSOES', 'BLOG', 'ATRACAO TESTE.aep'];
+
+	out.forEach(function (n) { if (!junk(n)) throw new Error('devia ficar de fora: ' + n); });
+	stay.forEach(function (n) { if (junk(n)) throw new Error('devia entrar: ' + n); });
+});
+
 console.log('');
 
 if (failed) {

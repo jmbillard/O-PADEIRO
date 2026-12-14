@@ -2282,8 +2282,13 @@ projetos com o nome certo).
 
 	// os .aep e .aet da pasta de projetos e das subpastas logo dentro dela (um nível só), pelo Node do painel: a leitura
 	// é assíncrona e não trava o After, nem com a rede lenta (o host faria o mesmo de uma vez, parado). ficam de fora as
-	// escondidas e as pastas de autosave, logs, OLD, NÃO VALE e as sem nome (como no host, padIsJunkFolder)
-	var JUNK_FOLDER = /^(old|olds|nao ?vale|n[aã]o ?usar|logs?|thumbs\.db|desktop\.ini)$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem t[ií]tulo)([\s._-]*\(?\d+\)?)?$/i;
+	// escondidas e as pastas de autosave, logs (e a "X.aep Logs" do After), OLD, NÃO VALE e as sem nome (como no host,
+	// padIsJunkFolder). o nome é testado sem acento (junkName)
+	var JUNK_FOLDER = /^(old|olds|nao ?vale|nao ?usar|logs?|thumbs\.db|desktop\.ini)$|\.ae[pt] logs?$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem titulo)([\s._-]*\(?\d+\)?)?$/i;
+
+	function junkName(name) {
+		return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[_-]+/g, ' ').trim();
+	}
 
 	async function listAeps(fs, dir) {
 		var pathMod = require('path');
@@ -2309,7 +2314,7 @@ projetos com o nome certo).
 						st = await fs.promises.stat(full);
 					} catch (err) { }
 					out.push({ name: name.replace(/\.ae[pt]$/i, ''), ext: /\.aet$/i.test(name) ? 'aet' : 'aep', sub: sub, modified: st ? st.mtimeMs : 0 });
-				} else if (depth > 0 && d.isDirectory() && !JUNK_FOLDER.test(name.normalize('NFC').replace(/[_-]+/g, ' ').trim())) {
+				} else if (depth > 0 && d.isDirectory() && !JUNK_FOLDER.test(junkName(name))) {
 					await read(full, name, depth - 1);
 				}
 			}));
