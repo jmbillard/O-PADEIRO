@@ -7,8 +7,9 @@
 Uma versão compacta da tela de produções do PROMeiro, com o visual dele (css/promeiro.css).
 
   - a lista: a praça no topo (lembrada por designer, neste computador), as abas Entrada, Produzindo e Minhas, cada
-    uma com a contagem, e em cada Produção só a claquete e o estado: "pasta definida" (bolinha cheia: o PROMeiro tem
-    a pasta do projeto), "sem pasta" ou "sem atração" (bolinha vazada, em laranja);
+    uma com a contagem, e em cada Produção só a claquete e o estado: "pasta definida" (bolinha cheia: o PROMeiro
+    mandou a pasta do projeto, que vai no pedido a O PROJETISTA), "sem pasta" ou "sem atração" (bolinha vazada, em
+    laranja);
   - a Produção aberta: a praça e a etapa, a claquete, a versão da chamada só como o código (AH), o estado e as artes
     (a bolinha laranja com o número, o nome, a feita riscada e o fogo da complexidade), com a contagem "1 de 3". A
     seta ← volta à lista (o nome só na dica). Sem horário de exibição;
@@ -23,9 +24,10 @@ Entreguei:
     primeira resposta d'O PROJETISTA (enquanto a janela está aberta), "Abrir projeto";
   - quem não está na Produção vê os nomes que dizem que pegam: "Pegar e abrir ou criar" e "Pegar e preencher";
   - Abrir projeto e Preencher templates pegam a Produção (o aviso do Padeiro, js/promeiro.js take) e pedem a O
-    PROJETISTA (abrir ou criar o projeto, como pelo card do NO TRELLO: js/projetista.js) ou à A FORMA (os templates da
-    atração: js/app.js) pelo host (promeiroPedir). A caixinha diz "Você pegou a Produção" e, quando O PROJETISTA
-    responde, "Projeto criado: …" ou "Abrindo: …";
+    PROJETISTA (abrir ou criar o projeto, como pelo card do NO TRELLO: js/projetista.js, na pasta do projeto que o
+    PROMeiro tem, quando ele manda; sem ela, na do índice) ou à A FORMA (os templates da atração: js/app.js) pelo
+    host (promeiroPedir). A caixinha diz "Você pegou a Produção" e, quando O PROJETISTA responde, "Projeto criado: …"
+    ou "Abrindo: …";
   - a arte: um clique na bolinha marca ou desmarca (só quem está na Produção); o fogo: um clique sobe um nível (manda
     o nível pedido, à prova de repetição), menos na Entregue;
   - Entreguei entrega e pronto, sem perguntar das artes por marcar (Entregue vale como pronto: jmbillard/TEXTAO#382);
@@ -193,10 +195,11 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	/* ---------- o desenho ---------- */
 
 	function estadoDe(p) {
-		// o PROMeiro diz "pronto para abrir", mas ele só sabe que a pasta do projeto está definida
-		var texto = p.pronto ? 'pasta definida' : p.estado || '';
+		// o PROMeiro diz "pronto para abrir", mas ele só sabe a pasta do projeto, que vai no pedido a O PROJETISTA. sem
+		// ela na resposta (o PROMeiro de antes), nada é prometido
+		var texto = p.pasta ? 'pasta definida' : p.pronto ? '' : p.estado || '';
 		var feito = S.projetos[p.id || id(p)]; // a Produção aberta tem o id; o item da lista, o producao
-		var tip = p.pronto ? 'a pasta do projeto já está definida no PROMeiro' : 'o PROMeiro ainda não tem: ' + texto.replace(/^sem /, '');
+		var tip = p.pasta ? 'a pasta do projeto no PROMeiro: ' + p.pasta : 'o PROMeiro ainda não tem: ' + texto.replace(/^sem /, '');
 
 		if (feito) {
 			texto = feito.criado ? 'projeto criado' : 'projeto aberto';
@@ -204,7 +207,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		}
 		if (!texto) return '';
 
-		return '<span class="pr-pronto' + (p.pronto || feito ? '' : ' falta') + '" title="' + esc(tip) + '"><i></i>' + esc(texto) + '</span>';
+		return '<span class="pr-pronto' + (p.pasta || feito ? '' : ' falta') + '" title="' + esc(tip) + '"><i></i>' + esc(texto) + '</span>';
 	}
 
 	function topo() {
@@ -846,7 +849,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			var pedido;
 
 			try {
-				pedido = await call('promeiroPedir', { para: 'projeto', dados: { producao: p.id, claq: p.claquete, atr: item.atr || '', card: item.card || '', filme: item.fil ? item.filme || '' : '' } });
+				pedido = await call('promeiroPedir', { para: 'projeto', dados: { producao: p.id, claq: p.claquete, atr: item.atr || '', card: item.card || '', filme: item.fil ? item.filme || '' : '', pasta: p.pasta || item.pasta || '' } });
 				PAD_BRIDGE.openPanel(PROJECT_PANEL_ID);
 			} catch (err) {
 				caixa('O PROJETISTA não abriu: ' + PAD_UTIL_ERR(err), pg.sub, pg.desfaz, true);

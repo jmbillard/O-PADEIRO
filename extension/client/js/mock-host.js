@@ -85,12 +85,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	if (MOCK_JANELA) {
 		var JANELA_PENDENTE = mode === 'janelapendente';
 		var JANELA_LISTA = [
-			{ producao: 'pJan1', claq: 'DOMINGAO 29/11 SP', atr: 'Domingão com Huck', card: 'cJan1', praca: 'SP', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' },
+			{ producao: 'pJan1', claq: 'DOMINGAO 29/11 SP', atr: 'Domingão com Huck', card: 'cJan1', praca: 'SP', etapa: 'entrada', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\DOMINGAO\\PROJETOS' },
 			{ producao: 'pJan2', claq: 'VERAO NA ORLA 01/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem pasta' },
 			{ producao: 'pJan3', claq: 'PRAIA LIMPA 02/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem atração' },
-			{ producao: 'pJan4', claq: 'NOITE DE JAZZ 28/11 SP', atr: 'Noite de Jazz', card: 'cJan4', praca: 'SP', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
-			{ producao: 'pJan5', claq: 'BAILE DA ILHA 30/11 RJ', atr: 'Baile da Ilha', card: 'cJan5', praca: 'RJ', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
-			{ producao: 'pJan6', claq: 'CARNAVAL 03/12 RJ', praca: 'RJ', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' }
+			{ producao: 'pJan4', claq: 'NOITE DE JAZZ 28/11 SP', atr: 'Noite de Jazz', card: 'cJan4', praca: 'SP', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\NOITE DE JAZZ\\PROJETOS' },
+			{ producao: 'pJan5', claq: 'BAILE DA ILHA 30/11 RJ', atr: 'Baile da Ilha', card: 'cJan5', praca: 'RJ', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\BAILE DA ILHA\\PROJETOS' },
+			{ producao: 'pJan6', claq: 'CARNAVAL 03/12 RJ', praca: 'RJ', etapa: 'entrada', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\CARNAVAL\\PROJETOS' }
 		];
 		var JANELA_ARTES = [
 			{ nome: 'LETTERING ABERTURA', fogo: 3, feita: true, marcada: { por: 'Dora Teste', em: '2026-11-27T10:00:00.000Z' } },
@@ -112,7 +112,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var j = JANELA[p.producao];
 
 			return {
-				id: p.producao, praca: p.praca, etapa: j.etapa, claquete: p.claq, versao: p.producao === 'pJan4' ? '(AH)' : '(PNAH)', pronto: p.pronto, estado: p.estado,
+				id: p.producao, praca: p.praca, etapa: j.etapa, claquete: p.claq, versao: p.producao === 'pJan4' ? '(AH)' : '(PNAH)', pronto: p.pronto, estado: p.estado, pasta: p.pasta,
 				designers: j.designers.slice(), comVoce: j.designers.indexOf('Dora Teste') >= 0, artes: JSON.parse(JSON.stringify(j.artes)),
 				contagem: { feitas: j.artes.filter(function (a) { return a.feita; }).length, total: j.artes.length }
 			};
@@ -2355,6 +2355,28 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { path: window.PAD_PASTA_MAIS_PROXIMA.achar(a.path, function (p) {
 				return pastas.indexOf(p) >= 0;
 			}) };
+		},
+
+		// a pasta do PROMeiro como o Mac de teste a vê, como o host: a letra pelo mapa de drives, o caminho de rede no
+		// /Volumes; a letra fora do mapa não converte ('')
+		localPath: function (a) {
+			var p = String(a.path || '').trim().replace(/\\/g, '/');
+			var letter = /^([A-Za-z]):(\/.*)?$/.exec(p);
+
+			if (letter) {
+				var drive = (mockLer('mapaDeDrives').drives || []).filter(function (d) {
+					return String(d.letter).toUpperCase() === letter[1].toUpperCase();
+				})[0];
+
+				if (!drive) return { path: '' };
+				p = drive.path + (letter[2] || '');
+			}
+
+			var net = /^\/\/[^\/]+\/(.+)$/.exec(p);
+
+			if (net) p = '/Volumes/' + net[1];
+
+			return { path: /^\//.test(p) ? p.replace(/\/+$/, '') : '' };
 		},
 
 		openFolder: function (a) {
