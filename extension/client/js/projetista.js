@@ -373,16 +373,14 @@ projetos com o nome certo).
 			return rest > 0 ? '+ ' + rest + (rest === 1 ? ' outro: continue digitando' : ' outros: continue digitando') : '';
 		}
 
-		if (!info) list.appendChild(ATR.group('dentro da pasta nova ' + hereName));
-		else {
-			list.appendChild(ATR.group(!info.folders.length ? 'nenhuma pasta em ' + hereName : walk.shown.length ? 'pastas em ' + hereName : 'nenhuma pasta com esse nome'));
-			walk.shown.slice(0, LEVEL_MAX).forEach(function (f) {
-				list.appendChild(ATR.row(FOLDER_SVG, f.name.toUpperCase(), '', false, function () {
-					onPick(f.name);
-				}, f.path));
-			});
-		}
-		list.appendChild(ATR.sep());
+		// o título só com pastas para mostrar: sem nenhuma, a "nova pasta" já diz o que vai acontecer
+		if (walk.shown.length) list.appendChild(ATR.group('pastas em ' + hereName));
+		walk.shown.slice(0, LEVEL_MAX).forEach(function (f) {
+			list.appendChild(ATR.row(FOLDER_SVG, f.name.toUpperCase(), '', false, function () {
+				onPick(f.name);
+			}, f.path));
+		});
+		if (walk.shown.length) list.appendChild(ATR.sep());
 		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
 			if (last) onNew(folderName(last));
 		}));
@@ -1395,7 +1393,6 @@ projetos com o nome certo).
 						}, match.display));
 					});
 				} else {
-					list.appendChild(ATR.group('atração'));
 					// clicar na atração escolhida confirma: fica só com ela (sem pasta abaixo) e segue para o o que é.
 					// para trocar de atração: o × do campo, ou apagar o nome
 					list.appendChild(ATR.row(matchIcon(flow.attr), flow.attr.name.toUpperCase(), flow.attr.tipo || '', true, function () {
@@ -1531,7 +1528,7 @@ projetos com o nome certo).
 		});
 
 		if (attrs.length) {
-			list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
+			if (cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
 			attrs.slice(0, LIST_MAX).forEach(function (m) {
 				var pick = function () {
 					h.attr(m);
@@ -1545,16 +1542,16 @@ projetos com o nome certo).
 			more(attrs.length - LIST_MAX);
 		}
 
-		if (!cards.length && !films.length && !attrs.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'nenhuma pasta do índice local com esse nome' : 'nenhuma atração ou filme com esse nome'));
+		if (!cards.length && !films.length && !attrs.length && !(state.bases.length && h.nova)) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'nenhuma pasta do índice local com esse nome' : 'nenhuma atração ou filme com esse nome'));
 		// modo local: de quando é a cópia do índice em uso (como no acessorista)
 		if (ATR.copyNote()) list.appendChild(el('p', 'combo-more', ATR.copyNote()));
-		list.appendChild(ATR.sep());
+		if (cards.length || films.length || attrs.length) list.appendChild(ATR.sep());
 
 		// NOVA: só os chips dos tipos; o tipo digitado no começo (vt …) vem marcado
 		if (state.bases.length && h.nova) {
 			var nova = novaFromText(text);
 
-			list.appendChild(ATR.group('nova atração · ' + (aepName(nova.name) || 'o nome digitado')));
+			list.appendChild(ATR.group('nova atração'));
 			catChips(list, nova, h.nova);
 			list.appendChild(ATR.sep());
 		}
@@ -1658,7 +1655,7 @@ projetos com o nome certo).
 	function novaPathLine(node, nova, base) {
 		node.textContent = '';
 		if (!base) {
-			node.textContent = 'escolha o tipo da atração nova';
+			node.textContent = 'escolha o tipo';
 			return;
 		}
 
@@ -3179,7 +3176,7 @@ projetos com o nome certo).
 		$('ed-hint').hidden = !adopt;
 		// com os dados, mas salvo fora da pasta dele (ex: "salvar como" na Área de Trabalho): Salvar leva o .aep de volta
 		// convertido: o After abriu um projeto antigo e converteu, sem salvar; os dados do padeiro vieram junto
-		var hint = 'projeto salvo sem os dados do padeiro: confira a atração, o que é e as pastas e salve.';
+		var hint = 'salvo sem os dados do padeiro: confira e salve.';
 
 		if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
 		else if (cur.outside) hint = 'o projeto está salvo fora da pasta dele: Salvar leva o .aep para a pasta abaixo.';
@@ -3556,7 +3553,8 @@ projetos com o nome certo).
 
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
-		span.appendChild(document.createTextNode('.aep' + (now && name && aepName(now) !== aepName(name) ? ' · hoje: ' + now + '.aep' : '')));
+		span.appendChild(document.createTextNode('.aep'));
+		$('ed-file').title = now && name && aepName(now) !== aepName(name) ? 'hoje: ' + now + '.aep' : '';
 	}
 
 	// a busca da atração no editor: a mesma do projeto novo (searchAll) e a mesma lista (pickGroups: NO TRELLO,
@@ -3640,7 +3638,6 @@ projetos com o nome certo).
 					return;
 				}
 
-				list.appendChild(ATR.group('atração'));
 				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () { }, state.edAttr.display));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
@@ -3660,7 +3657,7 @@ projetos com o nome certo).
 					if (aepName(nova.name)) edPick(novaAttr(aepName(nova.name), base));
 				},
 				tail: function () {
-					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', typed || 'nova atração', false, function () {
+					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', '', false, function () {
 						startManualNew(typed);
 					}));
 				}

@@ -392,17 +392,16 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 7px;
-  padding: 7px 9px;
+  gap: 5px;
+  padding: 7px;
   border: 1px solid var(--border-strong);
   border-radius: 9px;
   background: none;
   color: var(--text-control);
   cursor: pointer;
   font: inherit;
-  font-size: 0.66rem;
+  font-size: 0.62rem; /* INSTITUCIONAL e MOOD MENSAL cabem inteiros a partir de 440 px (o tamanho padrão da janela) */
   font-weight: 750;
-  letter-spacing: 0.02em;
   transition:
     background-color 140ms ease,
     border-color 140ms ease,
@@ -410,9 +409,13 @@
 }
 
 .tipo-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.2;
+  text-align: left;
+  /* numa janela mais estreita, o nome longo quebra em duas linhas dentro do botão, nunca corta com …; a palavra que
+     sozinha não cabe (INSTITUCIONAL em 380 px) quebra no meio, com hífen onde o navegador souber */
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .tipo-chip svg {

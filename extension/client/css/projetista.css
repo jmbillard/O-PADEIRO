@@ -206,6 +206,32 @@ body.project-page {
     visibility 0s linear 220ms;
 }
 
+/* o aviso do editor (sem os dados, fora da pasta): com a lista aberta, recolhe (é sobre os campos de baixo, não sobre
+   a lista). -12 = o espaço entre os blocos da tela */
+#ed-hint {
+  max-height: 4em;
+  overflow: hidden;
+  transition:
+    max-height 220ms var(--ease-soft),
+    margin 220ms var(--ease-soft),
+    opacity 160ms ease;
+}
+
+.ed-row.is-listing + #ed-hint {
+  max-height: 0;
+  margin-top: -12px;
+  opacity: 0;
+}
+
+/* o campo da atração, fora do foco: mostra o fim (a pasta de baixo é a que importa), cortado pelo começo com …, como
+   os caminhos */
+.ed-row .combo-field .cfg-input:not(:focus),
+.combo-claq .combo-field .cfg-input:not(:focus) {
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
 .ed-row .cfg-input {
   font-weight: 800;
   letter-spacing: 0.03em;
