@@ -1159,7 +1159,7 @@ projetos com o nome certo).
 			if (m.path && m.path !== m.out) {
 				var yearly = !!(base && /\{ano\}/.test(base.pattern || ''));
 				var here = ATR.shiftYear(m.path, yearly);
-				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : base ? typeOut(base, name) : '';
+				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : indexOut(base, name, here);
 
 				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true });
 			}
@@ -1671,14 +1671,47 @@ projetos com o nome certo).
 		if (!base || !base.outPattern) return '';
 
 		var out = fillPattern(base.outPattern, name, base.label, year, month);
-		var segs = String(base.pattern || '').replace(/\\/g, '/').split('/');
+		var segs = patternSegs(base);
+		var from = outFrom(base);
+
+		if (from < 0 || base.outPattern.indexOf('{atracao}') >= 0) return out;
+
+		return out.replace(/[\\\/]+$/, '') + '/' + fillPattern(segs.slice(from).join('/'), name, base.label, year, month);
+	}
+
+	function patternSegs(base) {
+		return String(base.pattern || '').replace(/\\/g, '/').split('/');
+	}
+
+	// o nível do caminho do tipo de onde o output passa a seguir a pasta do projeto: o da {atracao}. -1: o caminho
+	// sem {atracao}
+	function outFrom(base) {
+		var segs = patternSegs(base);
 		var at = segs.map(function (seg) {
 			return seg.indexOf('{atracao}') >= 0;
 		}).indexOf(true);
 
-		if (at < 0 || base.outPattern.indexOf('{atracao}') >= 0) return out;
+		return at;
+	}
 
-		return out.replace(/[\\\/]+$/, '') + '/' + fillPattern(segs.slice(at).join('/'), name, base.label, year, month);
+	// o output da atração do índice sem output no índice: a pasta de output do tipo mais o que a pasta do projeto
+	// dela (here, já no ano do projeto) tem da pasta da atração em diante (…/FIM DE ANO/2026/FESTA ANUAL 2026), como
+	// a atração nova (typeOut)
+	function indexOut(base, name, here) {
+		if (!base || !base.outPattern) return '';
+
+		var from = outFrom(base);
+
+		if (from < 0) return typeOut(base, name);
+
+		var tail = String(here || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').slice(-(patternSegs(base).length - from));
+		var outSegs = String(base.outPattern).replace(/\\/g, '/').split('/');
+		var cut = outSegs.map(function (seg) {
+			return seg.indexOf('{atracao}') >= 0;
+		}).indexOf(true);
+		var head = fillPattern(cut < 0 ? base.outPattern : outSegs.slice(0, cut).join('/'), name, base.label);
+
+		return head.replace(/[\\\/]+$/, '') + '/' + tail.join('/');
 	}
 
 	// a atração nova num tipo, como uma achada: o caminho com os tokens (o ano no fim), e o que vier depois da
@@ -1994,7 +2027,7 @@ projetos com o nome certo).
 			var yearly = !!(a.base && /\{ano\}/.test(a.base.pattern || ''));
 			var here = ATR.shiftYear(a.oldPath, yearly);
 
-			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? typeOut(a.base, name) : a.out;
+			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
 			return Object.assign({}, a, { path: here, display: displayPath(here), out: out });
 		}

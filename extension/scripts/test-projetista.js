@@ -22,8 +22,11 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
     sem nenhuma na lista, fica o digitado, e a pasta nova vem com "(nova)" na linha do caminho.
   - P15: o output pela "outra pasta…": escolhida a pasta, a lista do output fecha.
+  - R1 (revisão do #79): a atração do índice com a pasta de um ano que passou e sem output no índice: o output segue
+    a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
+  SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
 
 */
 
@@ -34,6 +37,7 @@ const { CLIENT, prepareContext } = require('./ui-states');
 let passed = 0;
 
 async function check(name, fn) {
+	if (process.env.SO && !name.startsWith(process.env.SO)) return; // SO=R1: só os casos que começam assim
 	await fn();
 	passed++;
 	console.log('✓ ' + name);
@@ -49,6 +53,20 @@ async function open(browser, url, init) {
 
 	await page.goto(CLIENT + url);
 	await page.waitForTimeout(1800);
+
+	return page;
+}
+
+// FESTA ANUAL do índice (com a pasta do ano passado e sem output), escolhida com "festa anual <ano>" no tipo FIM DE ANO
+async function festaAnual(browser, ano) {
+	const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
+	const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+
+	await page.click('#claq');
+	await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
+	await page.waitForTimeout(1400);
+	await page.locator('#atr-list .combo-item').first().click();
+	await page.waitForTimeout(2500);
 
 	return page;
 }
@@ -310,6 +328,15 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(800);
 			assert.strictEqual(await hidden(page, 'out-list'), true, 'a lista do output ficou aberta');
 			assert.ok(/OUTRA PASTA/.test(await page.$eval('#out-row', (e) => e.textContent)), 'a pasta escolhida não entrou no output');
+			await page.context().close();
+		});
+
+		await check('R1: a atração do índice sem output no índice: o output segue a pasta do projeto', async () => {
+			const ano = new Date().getFullYear();
+			const page = await festaAnual(browser, ano);
+			const out = await page.$eval('#out-card-path', (e) => e.textContent.replace(/\u200E/g, ''));
+
+			assert.ok(new RegExp('/OUT/INSTITUCIONAL/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '$').test(out), 'o output não segue a pasta do projeto: ' + out);
 			await page.context().close();
 		});
 	} finally {
