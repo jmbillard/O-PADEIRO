@@ -2991,7 +2991,9 @@ projetos com o nome certo).
 		state.outCustom = picked;
 		state.outSkip = false;
 		$('out-in').value = '';
-		outLookup(true);
+		// escolhida a pasta, a lista fecha e volta a linha do output, com ela
+		outLookup(false);
+		outEdit(false);
 	}
 
 	function renderOut() {

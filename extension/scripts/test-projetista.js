@@ -21,6 +21,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
     sem nenhuma na lista, fica o digitado, e a pasta nova vem com "(nova)" na linha do caminho.
+  - P15: o output pela "outra pasta…": escolhida a pasta, a lista do output fecha.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
 
@@ -292,6 +293,25 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		await check('P15: outra pasta… no output: escolhida a pasta, a lista fecha', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#out-card');
+			await page.waitForTimeout(800);
+			assert.strictEqual(await hidden(page, 'out-list'), false, 'a lista do output não abriu');
+			await page.locator('#out-list .combo-item', { hasText: 'outra pasta…' }).click();
+			await page.waitForTimeout(800);
+			assert.strictEqual(await hidden(page, 'out-list'), true, 'a lista do output ficou aberta');
+			assert.ok(/OUTRA PASTA/.test(await page.$eval('#out-row', (e) => e.textContent)), 'a pasta escolhida não entrou no output');
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
