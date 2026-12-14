@@ -2369,7 +2369,9 @@ projetos com o nome certo).
 			segs = [{ name: plan.rootName, isNew: true }];
 			head = cut.slice(0, -1).join('/');
 		}
-		destLine(top, head, segs, plan.projectsName, plan.rootExists ? 0 : newTailNow(plan.root, renderPath));
+		var fresh = plan.rootExists ? 0 : newTailNow(plan.root, renderPath);
+
+		destLine(top, head, segs, plan.projectsName, fresh);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
 		if (pick.custom) top.title += pick.promeiro ? ' · a pasta do projeto no PROMeiro · escolher a atração de novo volta à do índice' : ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		top.insertAdjacentHTML('beforeend', SIGN_SVG);
@@ -2377,8 +2379,9 @@ projetos com o nome certo).
 		$('claq-title').textContent = 'PASTA DO PROJETO';
 		node.hidden = true;
 
-		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
-		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : '';
+		// a seta ao lado abre a pasta que já existe: a de projetos, a da estrutura ou, com pastas novas, a última
+		// que existe antes delas (como a do output)
+		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : fresh ? root.split('/').slice(0, -fresh).join('/') : '';
 
 		openBtn.hidden = !open;
 		openBtn.dataset.open = open;

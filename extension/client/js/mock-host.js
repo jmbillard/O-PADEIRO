@@ -1822,7 +1822,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				// o mood do mês já começado (o card do Trello abre ele)
 				{ name: 'JANEIRO NA GLOBO', modified: now - 3 * H }
 			] : [];
-			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: (!film || !!a.filmPath) && !mockNova(root), projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: projectsRoot || !!window.PAD_MOCK_EXISTING || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name.toUpperCase() === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
+			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: (!film || !!a.filmPath) && !mockNova(root), projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: (projectsRoot || !!window.PAD_MOCK_EXISTING || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root)) && !mockNova(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name.toUpperCase() === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
 		},
 
 		projectCreate: function (a) {

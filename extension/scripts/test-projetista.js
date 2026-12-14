@@ -385,6 +385,17 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(2500);
 			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: ['RETROSPECTIVA TESTE', String(new Date().getFullYear()), 'BASTIDORES'], tag: '3 PASTAS NOVAS', tags: 1 });
 			assert.deepStrictEqual(await novas(page, 'out-card-path'), { names: ['RETROSPECTIVA TESTE', 'BASTIDORES'], tag: '2 PASTAS NOVAS', tags: 1 });
+
+			// a seta segue na linha do projeto, ao lado da etiqueta, e abre a última pasta que existe antes das novas
+			const seta = await page.$eval('#claq-path-open', (b) => {
+				const r = b.getBoundingClientRect();
+				const row = b.parentElement.getBoundingClientRect();
+
+				return { hidden: b.hidden, open: b.dataset.open, dentro: r.width > 0 && r.left >= row.left && r.right <= row.right + 0.5 && r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5 };
+			});
+			assert.strictEqual(seta.hidden, false, 'a seta que abre a pasta sumiu da linha do projeto');
+			assert.ok(seta.dentro, 'a etiqueta empurrou a seta para fora da linha do projeto');
+			assert.ok(/\/PROGRAMAS$/.test(seta.open), 'a seta não abre a última pasta que existe: ' + seta.open);
 			await page.context().close();
 		});
 
