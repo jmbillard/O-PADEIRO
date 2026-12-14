@@ -1157,7 +1157,7 @@ projetos com o nome certo).
 			// a atração que já tem pasta de projeto no índice: a pasta dela, como está (BBB/BBB 2026), no ano do
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
-				var yearly = !!(base && /\{ano\}/.test(base.pattern || ''));
+				var yearly = yearlyBase(base);
 				var here = ATR.shiftYear(m.path, yearly);
 				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : indexOut(base, name, here);
 
@@ -2044,7 +2044,7 @@ projetos com o nome certo).
 		var out;
 
 		if (a.fromIndex && a.oldPath) {
-			var yearly = !!(a.base && /\{ano\}/.test(a.base.pattern || ''));
+			var yearly = yearlyBase(a.base);
 			var here = ATR.shiftYear(a.oldPath, yearly);
 
 			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
@@ -2582,10 +2582,15 @@ projetos com o nome certo).
 			var here = attr.oldPath + ' ' + (attr.oldOut || '');
 
 			// o ano de agora na pasta ou, no tipo com {ano}, a pasta de um ano que passou (vem para o do projeto)
-			return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(here) || (!!(attr.base && /\{ano\}/.test(attr.base.pattern || '')) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
+			return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(here) || (yearlyBase(attr.base) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
 		}
 
-		return !!(attr.base && /\{ano\}/.test(attr.base.pattern || ''));
+		return yearlyBase(attr.base);
+	}
+
+	// o tipo tem {ano} no caminho: a pasta do projeto muda de ano
+	function yearlyBase(base) {
+		return !!(base && /\{ano\}/.test(base.pattern || ''));
 	}
 
 	// o próximo mês (a regra de sempre do tipo fixo): { index, year }
