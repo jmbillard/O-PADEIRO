@@ -3959,7 +3959,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, '');
 	}
 
-	// as categorias da cópia do índice da busca (pelo Node do painel ou, sem ele, pelo host): [] sem a cópia
+	// as categorias da cópia do índice da busca (pelo Node do painel ou, sem ele, pelo host): [] sem a cópia. a leitura
+	// vazia (sem a cópia ainda, ou com erro) não fica guardada: o próximo foco lê de novo
 	function carregarCategorias() {
 		if (categorias.carregando) return categorias.carregando;
 
@@ -3991,6 +3992,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			return [];
 		}).then(function (lista) {
 			categorias.lista = lista;
+			if (!lista.length) categorias.carregando = null;
 			categorias.previas.forEach(function (atualizar) {
 				atualizar();
 			});

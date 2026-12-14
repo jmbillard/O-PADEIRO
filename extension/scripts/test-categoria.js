@@ -9,6 +9,8 @@ Os casos da revisão do #79, no navegador com o mock-host.js (não é o After de
   - R6: a prévia (a categoria do banco, ou o aviso de fora das categorias) só aparece com o campo fora do foco ou
     com a categoria escolhida na lista, nunca no meio da digitação nem com a lista aberta.
   - R9: com o campo perto do fim da janela, a lista abre acima dele e nunca sai do painel (o CEP corta).
+  - R11: sem a cópia do índice no primeiro foco, a lista vem no foco seguinte, quando a cópia chegou (a leitura vazia
+    não fica guardada).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-categoria.js
 
@@ -26,10 +28,11 @@ async function check(name, fn) {
 	console.log('✓ ' + name);
 }
 
-async function open(browser) {
+async function open(browser, init) {
 	const context = await browser.newContext({ viewport: { width: 640, height: 840 } });
 
 	await prepareContext(context);
+	if (init) await context.addInitScript(init);
 
 	const page = await context.newPage();
 
@@ -98,6 +101,43 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 
 			assert.ok(r.bottom <= r.h && r.top >= 0 && r.right <= r.w && r.left >= 0, 'a lista sai do painel: ' + JSON.stringify(r));
 			assert.ok(r.bottom <= f, 'a lista não abriu acima do campo: ' + JSON.stringify(r) + ' campo em ' + f);
+			await page.context().close();
+		});
+
+		await check('R11: a cópia que chega depois aparece no foco seguinte', async () => {
+			// sem a cópia desde o começo: o searchCopy do mock responde vazio enquanto PAD_SEM_COPIA
+			const page = await open(browser, () => {
+				let host;
+
+				window.PAD_SEM_COPIA = true;
+				Object.defineProperty(window, 'PAD_MOCK_HOST', {
+					configurable: true,
+					get: () => host,
+					set: (h) => {
+						const call = h.call;
+
+						h.call = function (method) {
+							if (method === 'searchCopy' && window.PAD_SEM_COPIA) return Promise.resolve({ text: '', modified: 0 });
+
+							return call.apply(this, arguments);
+						};
+						host = h;
+					}
+				});
+			});
+			const campo = page.locator(CAMPO);
+
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+			await campo.click();
+			await page.waitForTimeout(600);
+			assert.strictEqual(await page.locator('.tipo-categorias').count(), 0, 'sem a cópia, a lista abriu');
+			await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
+			await page.evaluate(() => {
+				window.PAD_SEM_COPIA = false;
+			});
+			await campo.click();
+			await page.waitForTimeout(800);
+			assert.strictEqual(await page.locator('.tipo-categorias').count(), 1, 'a cópia que chegou depois não apareceu');
 			await page.context().close();
 		});
 	} finally {
