@@ -432,7 +432,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			promeiro: !!mockPromeiroUrl(),
 			modoLocal: api.searchInfo().local,
 			versao: api.ping().version,
-			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },
+			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: window.PAD_CONFIGURACAO.categoriaDoTipo(mockLer('tiposDeProjeto'), a.tipo) },
 			card: a.card || null,
 			designer: { login: MOCK_LOGIN.toLowerCase(), sigla: mockLer('sigla') || MOCK_LOGIN }
 		}) : null;

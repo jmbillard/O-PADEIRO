@@ -1134,7 +1134,7 @@ PADX.projectCreate = function (a) {
 // momento: 'criado' (projectCreate: todo projeto criado), 'aberto' (projectOpenFile: todo .aep aberto pelo JÁ NA
 // PASTA) ou 'alterado' (projectSave: o Alterar ligando o projeto a um card); a regra decide se envia (fora do
 // modo local e com a URL na configuração da equipe, aba TIPOS DE PROJETO). a: { atracao, quadro, tipo, atracaoNova,
-// card, filme } (a janela de projeto manda; filme: { ano }, só no filme). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
+// card, filme } (a janela de projeto manda; filme: { ano }, só no filme); a categoria vem do tipo (aba TIPOS DE PROJETO). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
 // projeto (ADR 0001). Com o endereço do PROMeiro na configuração (aba BUSCAR), o envio é montado mesmo sem a URL do
 // n8n: com a chave ligada, O PROJETISTA manda ao PROMeiro (jmbillard/TEXTAO#144). Um erro aqui não desfaz o que foi
 // feito: null
@@ -1146,7 +1146,7 @@ function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 			promeiro: padPromeiroUrl() != '',
 			modoLocal: padLocalMode(),
 			versao: PADX_VERSION,
-			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },
+			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: PAD_CONFIGURACAO.categoriaDoTipo(padLerSecao('tiposDeProjeto'), a.tipo) },
 			card: a.card || null,
 			designer: { login: String(system.userName || ''), sigla: padSigla() }
 		});

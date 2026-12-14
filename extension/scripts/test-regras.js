@@ -1052,6 +1052,26 @@ REGRAS.push({
 			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: antigo }] }).tipos[0].path, antigo);
 		});
 
+		// a categoria da atração nova no banco das atrações vem do tipo de projeto (FIM DE ANO → INSTITUCIONAL)
+		test('tipos de projeto: a categoria é opcional, limpa em maiúsculas; sem ela, a chave não é gravada', function () {
+			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'fim de ano', path: '/f/{atracao}', categoria: '  institucional ' }] }).tipos[0],
+				{ name: 'FIM DE ANO', path: '/f/{atracao}', output: '', file: '', icon: '', categoria: 'INSTITUCIONAL' });
+			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: '/a', categoria: '   ' }] }).tipos[0].hasOwnProperty('categoria'), false);
+			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: '/a' }] }).tipos[0].hasOwnProperty('categoria'), false);
+			eq(api.limpar('tiposDeProjeto', { tipos: [{ name: 'A', path: '/a', categoria: 'on-air' }] }).tipos[0].categoria, 'ON-AIR');
+		});
+
+		test('categoriaDoTipo: acha o tipo pelo nome comparável; sem o tipo ou sem categoria, \'\'', function () {
+			const secao = { tipos: [{ name: 'FIM DE ANO', path: '/f', categoria: 'INSTITUCIONAL' }, { name: 'NOVELAS', path: '/n' }] };
+
+			eq(api.categoriaDoTipo(secao, 'FIM DE ANO'), 'INSTITUCIONAL');
+			eq(api.categoriaDoTipo(secao, ' fim de  ano '), 'INSTITUCIONAL');
+			eq(api.categoriaDoTipo(secao, 'NOVELAS'), '');
+			eq(api.categoriaDoTipo(secao, 'SHOWS'), '');
+			eq(api.categoriaDoTipo(secao, ''), '');
+			eq(api.categoriaDoTipo(null, 'FIM DE ANO'), '');
+		});
+
 		// #49: a URL do webhook do projeto (o cadastro da atração nova no banco das atrações), na aba TIPOS DE PROJETO
 		test('webhook do projeto: na tabela (WEBHOOK_DO_PROJETO da equipe); o padrão é o workflow da equipe (vazio desliga o envio)', function () {
 			const s = api.secao('webhookDoProjeto');
@@ -1204,6 +1224,7 @@ REGRAS.push({
 		eq(copia(c.doc('project_user.json')), { user: 'joão' }); // o antigo fica no lugar
 		eq(c.doc(PERSONALIZADO).APPEARANCE.mode, 'light');
 		eq(api.paraLer(api.COPIA_DA_BUSCA, function (n) { return n === 'busca_v2.json'; }), 'busca_v2.json');
+		eq(api.categoriaDoTipo(api.limpar('tiposDeProjeto', { tipos: [{ name: 'Fim de Ano', path: '/f', categoria: 'institucional' }] }), 'FIM DE ANO'), 'INSTITUCIONAL');
 	}
 });
 
@@ -1393,6 +1414,12 @@ REGRAS.push({
 			eq(api.envio(situacao()).corpo.atracao.hasOwnProperty('filme'), false);
 			eq(api.envio(situacao({ atracao: Object.assign(situacao().atracao, { filme: {} }) })).corpo.atracao.filme, { ano: '' });
 			eq(api.envio(situacao({ atracao: Object.assign(situacao().atracao, { filme: null }) })).corpo.atracao.hasOwnProperty('filme'), false);
+		});
+
+		test('atracao.categoria: vai quando o tipo de projeto tem uma (limpa); sem ela, a chave não vai', function () {
+			eq(api.envio(situacao({ atracao: Object.assign(situacao().atracao, { tipo: 'FIM DE ANO', categoria: ' INSTITUCIONAL ' }) })).corpo.atracao.categoria, 'INSTITUCIONAL');
+			eq(api.envio(situacao()).corpo.atracao.hasOwnProperty('categoria'), false);
+			eq(api.envio(situacao({ atracao: Object.assign(situacao().atracao, { categoria: '' }) })).corpo.atracao.hasOwnProperty('categoria'), false);
 		});
 
 		test('modo local: não envia', function () {
