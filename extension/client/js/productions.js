@@ -4020,6 +4020,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return '→ fora das categorias do banco: a atração nova pode ficar sem categoria';
 	}
 
+	var LISTA_SAI_MS = 180; // a saída da lista da CATEGORIA: o mesmo tempo da entrada (menu-enter)
+
 	function semMovimento() {
 		return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 	}
@@ -4076,7 +4078,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 			saindo.style.pointerEvents = 'none';
 			saindo.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-4px)' }], {
-				duration: 140,
+				duration: LISTA_SAI_MS,
 				easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-soft').trim() || 'ease-out'
 			}).onfinish = function () {
 				saindo.remove();
