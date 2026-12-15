@@ -53,6 +53,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/referencias-de-comp.js"
 // o webhook do projeto: o envio ao n8n do projeto criado, aberto ou alterado (project.jsx)
 #include "../regras/webhook-do-projeto.js"
+// os projetos recentes: o registro de cada .aep aberto, sem repetir (projectRegistro, project.jsx)
+#include "../regras/projetos-recentes.js"
 
 #include "api.jsx"
 #include "finder.jsx"

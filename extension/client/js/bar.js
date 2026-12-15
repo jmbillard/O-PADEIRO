@@ -1372,6 +1372,56 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	}
 
 	/* =========================================================
+	   Projetos recentes: todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela primeira vez vão ao
+	   registro do projeto, sozinhos e calados, como as fontes: quando o projeto aberto muda (watchProject). O host
+	   monta o envio (PADX.projectRegistro, regras/projetos-recentes.js) e não repete o mesmo .aep por 10 min; daqui
+	   ele vai ao PROMeiro, com a chave ligada, ou ao n8n, pelo Node do painel (docs/webhook-projeto.md). Nenhuma
+	   falha aparece: é dele que sai a lista d'O PROJETISTA, e mais nada depende disso
+	   ========================================================= */
+
+	var REGISTRO_TIMEOUT = 8000;
+	// aberto: o .aep do último envio pedido; busy: um envio por vez (o .aep que mudou no meio vai em seguida)
+	var registro = { aberto: '', busy: false };
+
+	function postJson(url, corpo) {
+		return new Promise(function (resolve, reject) {
+			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
+			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: REGISTRO_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
+				res.resume();
+				res.on('end', resolve);
+				res.on('error', reject);
+			});
+
+			req.on('timeout', function () {
+				req.destroy(new Error('tempo esgotado'));
+			});
+			req.on('error', reject);
+			req.end(body);
+		});
+	}
+
+	async function syncRegistro() {
+		if (registro.busy) return;
+
+		var pedido = registro.aberto;
+
+		registro.busy = true;
+
+		try {
+			var envio = (await call('projectRegistro')).envio;
+			var doPromeiro = envio && window.PAD_PROMEIRO ? await PAD_PROMEIRO.project(envio.corpo).catch(function () {
+				return null;
+			}) : null;
+
+			// sem o Node (o navegador de teste) não há o n8n: o plano B do curl travaria o After, e o registro não vale isso
+			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && typeof require === 'function') await postJson(envio.url, envio.corpo);
+		} catch (err) { }
+
+		registro.busy = false;
+		if (registro.aberto !== pedido) syncRegistro();
+	}
+
+	/* =========================================================
 	   Coletar: a mesma bolinha das fontes. laranja quando o projeto tem arquivo fora das pastas de projetos
 	   (fora da rede), verde quando está tudo na rede; o balão diz quantos e quais
 	   ========================================================= */
@@ -1455,6 +1505,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (fontsSync.auto && res.key !== fontsSync.key) {
 				fontsSync.key = res.key;
 				syncFonts();
+			}
+
+			// o registro do projeto: só quando o .aep aberto muda (a chave é 'caminho|salvo em'; 'novo' sem arquivo)
+			var aberto = res.key && res.key !== 'novo' ? res.key.slice(0, res.key.lastIndexOf('|')) : '';
+
+			if (aberto && aberto !== registro.aberto) {
+				registro.aberto = aberto;
+				syncRegistro();
 			}
 		} catch (err) {
 			var msg = String((err && err.message) || err);

@@ -43,9 +43,9 @@ mandar. Por isso, com o endereço do PROMeiro na configuração, o envio é mont
       texto      → o texto do n8n ou, sem ele, o padrão do código
       copiaVelha → true quando o banco mudou para a busca (a atração cadastrada ou que já existia, o card ligado):
                    a cópia do índice da busca fica marcada como velha, para a próxima busca baixar o índice de novo
-    sem resposta, ou fora do formato: um aviso amarelo só, dizendo o que não foi feito (o cadastro, o card ou os dois;
-    no envio só de registro, o registro do projeto). no envio só de registro (sem cadastro e sem card), itens vazio é
-    sucesso silencioso: nenhum aviso (o n8n registrou e não tinha o que contar).
+    sem resposta, ou fora do formato: um aviso amarelo só, dizendo o que não foi feito (o cadastro, o card ou os dois).
+    o envio só de registro (sem cadastro e sem card) roda calado: nenhum aviso, nem o verde do projetoRegistrado nem o
+    amarelo da falha (o registro é o dos projetos recentes, em segundo plano: regras/projetos-recentes.js).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global
 PAD_WEBHOOK_DO_PROJETO: o envio, no projectCreate), o painel por <script> (window.PAD_WEBHOOK_DO_PROJETO: os avisos,
@@ -106,7 +106,7 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 		designerEntrouNoCard: { kind: 'success', texto: function () { return 'você entrou no card'; } },
 		designerJaEstavaNoCard: { kind: 'success', texto: function () { return 'você já estava no card'; } },
 		designerNaoEncontrado: { kind: 'warn', texto: function () { return 'o n8n não achou você na tabela de designers: peça para incluírem'; } },
-		// o registro do projeto (o envio sem cadastro e sem card)
+		// o registro do projeto (nos envios com cadastro ou card; o envio só de registro não mostra aviso)
 		projetoRegistrado: { kind: 'success', texto: function () { return 'projeto registrado'; } },
 		erro: { kind: 'warn', texto: function () { return 'o n8n não conseguiu fazer o pedido: confira à mão'; } }
 	};
@@ -136,7 +136,6 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 	function textoSemResposta(nome, p) {
 		var semResposta = ' (o n8n não respondeu): ' + p.feito + '; ';
 
-		if (p.soRegistro) return 'o projeto não foi registrado no banco' + semResposta + 'avise a equipe';
 		if (!p.cadastro) return 'você não entrou ' + p.noCard + semResposta + 'entre no card à mão';
 		if (p.noCard) return nome + ' não foi cadastrada no banco das atrações e você não entrou ' + p.noCard + semResposta + 'avise a equipe';
 
@@ -147,7 +146,6 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 	function textoForaDoFormato(nome, p) {
 		var fora = ' (a resposta do n8n veio fora do formato): ' + p.feito + '; ';
 
-		if (p.soRegistro) return 'não deu para confirmar o registro do projeto' + fora + 'avise a equipe';
 		if (!p.cadastro) return 'não deu para confirmar a sua entrada ' + p.noCard + fora + 'confira no Trello';
 		if (p.noCard) return 'não deu para confirmar o cadastro de ' + nome + ' no banco das atrações nem a sua entrada ' + p.noCard + fora + 'confira na busca e no Trello';
 
@@ -155,8 +153,8 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 	}
 
 	// a lista de itens da resposta ou null (fora do formato): o objeto, o JSON em texto ou embrulhado numa lista.
-	// vazia: só com vazioVale (o envio só de registro), senão fora do formato
-	function itensDe(resposta, vazioVale) {
+	// vazia: fora do formato
+	function itensDe(resposta) {
 		var r = resposta;
 
 		if (typeof r == 'string') {
@@ -169,7 +167,7 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 
 		if (r instanceof Array) r = r.length == 1 ? r[0] : null;
 		if (!r || typeof r != 'object' || !(r.itens instanceof Array)) return null;
-		if (!r.itens.length && !vazioVale) return null;
+		if (!r.itens.length) return null;
 
 		for (var i = 0; i < r.itens.length; i++) {
 			if (!r.itens[i] || typeof r.itens[i] != 'object' || !texto(r.itens[i].codigo)) return null;
@@ -181,8 +179,11 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 	function avisos(resposta, e) {
 		var nome = nomeDoEnvio(e);
 		var pedido = pedidoDo(e);
-		var itens = resposta == null ? null : itensDe(resposta, pedido.soRegistro);
 		var out = { avisos: [], copiaVelha: false };
+
+		if (pedido.soRegistro) return out;
+
+		var itens = resposta == null ? null : itensDe(resposta);
 
 		if (resposta == null) {
 			out.avisos.push({ kind: 'warn', codigo: 'semResposta', texto: textoSemResposta(nome, pedido) });

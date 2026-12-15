@@ -1,0 +1,140 @@
+/*
+
+---------------------------------------------------------------
+> REGRA — os projetos recentes (o registro de cada .aep aberto e a lista d'O PROJETISTA)
+---------------------------------------------------------------
+
+Todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela primeira vez vai, em segundo plano, ao
+registro do projeto: o mesmo envio do webhook do projeto (regras/webhook-do-projeto.js), sem card e sem cadastro. A
+barra percebe a troca do projeto aberto e pede o envio ao host; o host confere aqui se o mesmo .aep já foi registrado
+há pouco (por ele ou pel'O PROJETISTA), para não mandar um envio a cada abertura. Do registro sai a lista dos projetos
+recentes que O PROJETISTA mostra ao clicar no campo vazio: os seus em cima, os da equipe embaixo. O formato da
+leitura (o PROMeiro ou o n8n) fica em docs/webhook-projeto.md, "os projetos recentes".
+
+  ESPERA → ms: o mesmo .aep registrado há menos que isso não vai de novo (10 min)
+
+  devoRegistrar(marcas, aep, agora) → { enviar, marcas }
+    marcas: { <chave do .aep>: ms } (o que já foi registrado; o host guarda num arquivo deste computador)
+    enviar: false quando o mesmo .aep (sem caixa; a barra do Windows ou a do Mac) foi registrado há menos que ESPERA.
+    marcas: as de antes sem as vencidas e, quando envia, com a deste .aep agora
+
+  lista(resposta) → [{ nome, aep, designer, sigla, login, quando (ms), momento }], ou null (fora do formato)
+    resposta: { projetos: [...] }, o objeto ou o JSON em texto, ou embrulhado numa lista pelo n8n. o item sem .aep ou sem
+    data fica de fora; sem nome, o nome do .aep; sem designer, o login (ou a sigla)
+
+  separar(lista, eu) → { seus, daEquipe }
+    eu: { login, sigla } deste computador. seus: o login ou a sigla iguais (sem caixa); os outros são da equipe
+
+  quandoNaTela(ms, agora) → 'hoje 14:18', 'ontem 09:10' ou 'sex 11/12 09:34' (o dia da semana e a data)
+
+Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (PAD_PROJETOS_RECENTES:
+devoRegistrar, no projectRegistro), o painel por <script> (a lista, n'O PROJETISTA) e o teste em Node por require:
+node extension/scripts/test-regras.js.
+
+*/
+
+(function (root) {
+	var ESPERA = 10 * 60 * 1000;
+	var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+	function texto(value) {
+		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+	}
+
+	// o .aep com a barra normal e sem caixa: o mesmo arquivo dito pelo Windows ou pelo Mac na mesma máquina
+	function chaveDoAep(aep) {
+		return texto(aep).replace(/\\/g, '/').toLowerCase();
+	}
+
+	function devoRegistrar(marcas, aep, agora) {
+		var k = chaveDoAep(aep);
+		var novas = {};
+		var enviar = !!k;
+
+		for (var m in marcas) {
+			if (!marcas.hasOwnProperty(m) || !(agora - marcas[m] < ESPERA)) continue;
+			novas[m] = marcas[m];
+			if (m == k) enviar = false;
+		}
+
+		if (enviar) novas[k] = agora;
+
+		return { enviar: enviar, marcas: novas };
+	}
+
+	function nomeDoAep(aep) {
+		var partes = texto(aep).split(/[\\\/]/);
+
+		return partes[partes.length - 1].replace(/\.aep$/i, '');
+	}
+
+	function lista(resposta) {
+		var r = resposta;
+
+		if (typeof r == 'string') {
+			try {
+				r = JSON.parse(r);
+			} catch (err) {
+				return null;
+			}
+		}
+
+		if (r instanceof Array) r = r.length == 1 ? r[0] : null;
+		if (!r || typeof r != 'object' || !(r.projetos instanceof Array)) return null;
+
+		var out = [];
+
+		for (var i = 0; i < r.projetos.length; i++) {
+			var p = r.projetos[i];
+			var aep = p && typeof p == 'object' ? texto(p.aep) : '';
+			var quando = aep ? Date.parse(texto(p.quando)) : NaN;
+
+			if (!/\.aep$/i.test(aep) || isNaN(quando)) continue;
+
+			var login = texto(p.login);
+			var sigla = texto(p.sigla);
+
+			out.push({ nome: texto(p.nome) || nomeDoAep(aep), aep: aep, designer: texto(p.designer) || login || sigla, sigla: sigla, login: login, quando: quando, momento: texto(p.momento) });
+		}
+
+		return out;
+	}
+
+	function separar(itens, eu) {
+		var login = texto(eu && eu.login).toUpperCase();
+		var sigla = texto(eu && eu.sigla).toUpperCase();
+		var out = { seus: [], daEquipe: [] };
+
+		for (var i = 0; i < itens.length; i++) {
+			var p = itens[i];
+			var seu = (login && texto(p.login).toUpperCase() == login) || (sigla && texto(p.sigla).toUpperCase() == sigla);
+
+			(seu ? out.seus : out.daEquipe).push(p);
+		}
+
+		return out;
+	}
+
+	function dois(n) {
+		return (n < 10 ? '0' : '') + n;
+	}
+
+	function quandoNaTela(ms, agora) {
+		var d = new Date(ms);
+		var hoje = new Date(agora);
+		var hora = dois(d.getHours()) + ':' + dois(d.getMinutes());
+		var meiaNoite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+
+		if (ms >= meiaNoite) return 'hoje ' + hora;
+		if (ms >= meiaNoite - 86400000) return 'ontem ' + hora;
+
+		return DIAS[d.getDay()] + ' ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + hora;
+	}
+
+	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, lista: lista, separar: separar, quandoNaTela: quandoNaTela };
+
+	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
+	root.PAD_PROJETOS_RECENTES = api;
+
+	if (typeof module === 'object' && module && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : this);

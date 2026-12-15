@@ -1690,22 +1690,24 @@ REGRAS.push({
 		const SO_REGISTRO = api.envio(situacao({ atracao: Object.assign(situacao().atracao, { nova: false }) }));
 		const ABERTO_SO_REGISTRO = api.envio(situacao({ momento: 'aberto', atracao: ABERTO }));
 
-		test('projetoRegistrado → aviso verde (texto padrão: projeto registrado); a cópia do índice continua valendo', function () {
-			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado' }]), SO_REGISTRO), { avisos: [{ kind: 'success', codigo: 'projetoRegistrado', texto: 'projeto registrado' }], copiaVelha: false });
-			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado', texto: 'registrado no banco' }]), ABERTO_SO_REGISTRO).avisos, [{ kind: 'success', codigo: 'projetoRegistrado', texto: 'registrado no banco' }]);
+		// o registro roda calado (os projetos recentes, em segundo plano): nem o verde, nem o amarelo da falha
+		test('o envio só de registro não mostra aviso nenhum: o projetoRegistrado, os itens vazios, sem resposta e fora do formato', function () {
+			const calado = { avisos: [], copiaVelha: false };
+
+			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado' }]), SO_REGISTRO), calado);
+			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado', texto: 'registrado no banco' }]), ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos(resposta([]), SO_REGISTRO), calado);
+			eq(api.avisos('{"itens":[]}', ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos(null, SO_REGISTRO), calado);
+			eq(api.avisos(null, ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos({}, SO_REGISTRO), calado);
+			eq(api.avisos(resposta([{ codigo: 'erro', texto: 'o banco não respondeu' }]), SO_REGISTRO), calado);
 		});
 
-		test('o registro: itens vazio é sucesso silencioso (sem aviso); fora dele, itens vazio continua fora do formato', function () {
-			eq(api.avisos(resposta([]), SO_REGISTRO), { avisos: [], copiaVelha: false });
-			eq(api.avisos('{"itens":[]}', ABERTO_SO_REGISTRO), { avisos: [], copiaVelha: false });
+		test('com cadastro ou card, itens vazio continua fora do formato, e o projetoRegistrado junto dos outros é verde', function () {
 			eq(api.avisos(resposta([]), ENVIO).avisos[0].codigo, 'foraDoFormato');
 			eq(api.avisos(resposta([]), CONHECIDA_POR_CARD).avisos[0].codigo, 'foraDoFormato');
-		});
-
-		test('o registro, sem resposta ou fora do formato: um aviso amarelo sobre o registro do projeto', function () {
-			eq(api.avisos(null, SO_REGISTRO).avisos, [{ kind: 'warn', codigo: 'semResposta', texto: 'o projeto não foi registrado no banco (o n8n não respondeu): o projeto foi criado; avise a equipe' }]);
-			eq(api.avisos(null, ABERTO_SO_REGISTRO).avisos[0].texto, 'o projeto não foi registrado no banco (o n8n não respondeu): o projeto foi aberto; avise a equipe');
-			eq(api.avisos({}, SO_REGISTRO).avisos, [{ kind: 'warn', codigo: 'foraDoFormato', texto: 'não deu para confirmar o registro do projeto (a resposta do n8n veio fora do formato): o projeto foi criado; avise a equipe' }]);
+			eq(api.avisos(resposta([{ codigo: 'designerEntrouNoCard' }, { codigo: 'projetoRegistrado' }]), CONHECIDA_POR_CARD).avisos[1], { kind: 'success', codigo: 'projetoRegistrado', texto: 'projeto registrado' });
 		});
 
 		test('um código desconhecido vira amarelo (com o texto do n8n, ou o código)', function () {
@@ -1724,7 +1726,7 @@ REGRAS.push({
 		eq(api.envio(situacao({ momento: 'aberto' })).corpo.card, null);
 		eq(api.envio(situacao({ atracao: { nome: 'X', nova: false, filme: { ano: 2021 } } })).corpo.atracao.filme.ano, '2021');
 		eq(api.avisos('{"itens":[]}', api.envio(situacao({ atracao: { nome: 'X', nova: false } }))).avisos.length, 0);
-		eq(api.avisos('{"itens":[{"codigo":"projetoRegistrado"}]}', api.envio(situacao({ momento: 'aberto' }))).avisos[0].kind, 'success');
+		eq(api.avisos('{"itens":[{"codigo":"projetoRegistrado"}]}', api.envio(situacao({ momento: 'aberto' }))).avisos.length, 0);
 	}
 });
 
@@ -1981,6 +1983,92 @@ REGRAS.push({
 	es3: function (g) {
 		eq(g.forma('/x/{atracao}'), 'atracao');
 		eq(g.decidir({ pattern: '/x/FIXO', label: 'FIXO', nome: 'TITA', existentes: [] }).campo, 'FIXO/TITA/');
+	}
+});
+
+// ---- os projetos recentes: o registro de cada .aep aberto (sem repetir) e a lista d'O PROJETISTA ----
+REGRAS.push({
+	arquivo: 'projetos-recentes.js',
+	global: 'PAD_PROJETOS_RECENTES',
+	titulo: "os projetos recentes (o registro de cada .aep aberto e a lista d'O PROJETISTA)",
+	casos: function (api) {
+		const AGORA = new Date(2026, 11, 15, 14, 30).getTime();
+		const MIN = 60000;
+		const MAC = '/Volumes/VFX/SHOWS/FESTA/01_PROJETOS/FESTA CHAMADA.aep';
+
+		test('o .aep que não foi registrado vai, e fica marcado', function () {
+			eq(api.devoRegistrar({}, MAC, AGORA), { enviar: true, marcas: { '/volumes/vfx/shows/festa/01_projetos/festa chamada.aep': AGORA } });
+		});
+
+		test('o mesmo .aep (sem caixa, com a barra do Windows) registrado há menos de 10 min não vai de novo', function () {
+			const marcas = api.devoRegistrar({}, MAC, AGORA).marcas;
+
+			eq(api.devoRegistrar(marcas, MAC.toUpperCase(), AGORA + 9 * MIN).enviar, false);
+			eq(api.devoRegistrar({ '//srv/vfx/festa.aep': AGORA }, '\\\\srv\\VFX\\FESTA.aep', AGORA + MIN).enviar, false);
+			eq(api.devoRegistrar(marcas, MAC, AGORA + 11 * MIN).enviar, true);
+		});
+
+		test('as marcas vencidas saem; as outras ficam', function () {
+			const r = api.devoRegistrar({ '/a.aep': AGORA - 20 * MIN, '/b.aep': AGORA - 2 * MIN }, '/c.aep', AGORA);
+
+			eq(r.marcas, { '/b.aep': AGORA - 2 * MIN, '/c.aep': AGORA });
+		});
+
+		test('sem .aep, nada vai', function () {
+			eq(api.devoRegistrar({}, '', AGORA).enviar, false);
+		});
+
+		test('a lista: o objeto, o texto ou embrulhado pelo n8n; o item sem .aep ou sem data fica de fora; sem designer, o login', function () {
+			const resposta = {
+				atualizado_em: '2026-12-15T14:30:00-03:00',
+				projetos: [
+					{ nome: 'FESTA CHAMADA', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z', momento: 'aberto' },
+					{ aep: '//srv/VFX/X/01_PROJETOS/OUTRO.aep', sigla: 'BL', login: 'bruno', quando: '2026-12-14T12:00:00.000Z', momento: 'criado' },
+					{ nome: 'SEM AEP', aep: '', quando: '2026-12-14T12:00:00.000Z' },
+					{ nome: 'SEM DATA', aep: '/x.aep', quando: '' },
+					null
+				]
+			};
+			const lida = api.lista(resposta);
+
+			eq(lida, [
+				{ nome: 'FESTA CHAMADA', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: Date.parse('2026-12-15T17:18:33.621Z'), momento: 'aberto' },
+				{ nome: 'OUTRO', aep: '//srv/VFX/X/01_PROJETOS/OUTRO.aep', designer: 'bruno', sigla: 'BL', login: 'bruno', quando: Date.parse('2026-12-14T12:00:00.000Z'), momento: 'criado' }
+			]);
+			eq(api.lista(JSON.stringify(resposta)), lida);
+			eq(api.lista([resposta]), lida);
+			eq(api.lista({ projetos: [] }), []);
+		});
+
+		test('a lista fora do formato: null', function () {
+			eq(api.lista(null), null);
+			eq(api.lista('não é json'), null);
+			eq(api.lista({ itens: [] }), null);
+			eq(api.lista([{ projetos: [] }, { projetos: [] }]), null);
+		});
+
+		test('separar: os seus pelo login ou pela sigla (sem caixa); os outros são da equipe', function () {
+			const a = { login: 'ana.souza', sigla: 'ANA' };
+			const b = { login: 'ana-mac', sigla: 'ana' };
+			const c = { login: 'bruno', sigla: 'BL' };
+
+			eq(api.separar([a, b, c], { login: 'ANA.SOUZA', sigla: 'ANA' }), { seus: [a, b], daEquipe: [c] });
+			eq(api.separar([a, c], { login: '', sigla: '' }), { seus: [], daEquipe: [a, c] });
+		});
+
+		test('quando: hoje, ontem ou o dia da semana com a data', function () {
+			eq(api.quandoNaTela(new Date(2026, 11, 15, 14, 18).getTime(), AGORA), 'hoje 14:18');
+			eq(api.quandoNaTela(new Date(2026, 11, 15, 0, 5).getTime(), AGORA), 'hoje 00:05');
+			eq(api.quandoNaTela(new Date(2026, 11, 14, 9, 10).getTime(), AGORA), 'ontem 09:10');
+			eq(api.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), AGORA), 'sex 11/12 09:34');
+		});
+	},
+	es3: function (g) {
+		eq(g.devoRegistrar({}, '/a.aep', 1000).enviar, true);
+		eq(g.devoRegistrar({ '/a.aep': 1000 }, '/A.aep', 2000).enviar, false);
+		eq(g.lista('{"projetos":[{"aep":"/x/A.aep","quando":"2026-12-15T10:00:00.000Z"}]}')[0].nome, 'A');
+		eq(g.separar([{ login: 'a', sigla: '' }], { login: 'A' }).seus.length, 1);
+		eq(g.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), new Date(2026, 11, 15).getTime()), 'sex 11/12 09:34');
 	}
 });
 

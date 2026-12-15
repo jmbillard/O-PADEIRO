@@ -458,6 +458,58 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	}
 
 	/* ---------------------------------------------------------------
+	   os projetos recentes: os .aep que a equipe criou ou abriu nos últimos 7 dias (regras/projetos-recentes.js), a
+	   lista d'O PROJETISTA ao clicar no campo vazio. com a chave do Padeiro, do PROMeiro (js/promeiro.js); sem ela, ou
+	   com o PROMeiro fora do ar, do webhook projetos-recentes do n8n (searchInfo.recentes). a lista vale 1 min: a
+	   janela lê ao abrir e de novo sozinha, para o clique mostrar na hora. no modo local, nada.
+	   → [{ nome, aep, designer, sigla, login, quando, momento }], ou null (ninguém respondeu)
+	   --------------------------------------------------------------- */
+
+	var recentes = { list: undefined, at: 0, loading: null };
+
+	function recentProjects() {
+		if (recentes.at && Date.now() - recentes.at < 60000) return Promise.resolve(recentes.list);
+		if (recentes.loading) return recentes.loading;
+
+		recentes.loading = (async function () {
+			if (!source.info) source.info = await call('searchInfo');
+			if (source.info.local) return null;
+
+			var data = null;
+
+			if (window.PAD_PROMEIRO) {
+				data = await PAD_PROMEIRO.recentProjects().catch(function () {
+					return null;
+				});
+			}
+
+			if (!data && nodeFs() && source.info.recentes) {
+				data = await fetchJson(source.info.recentes).catch(function () {
+					return null;
+				});
+			} else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data;
+
+			return PAD_PROJETOS_RECENTES.lista(data);
+		})().catch(function () {
+			return null;
+		}).then(function (list) {
+			recentes.list = list;
+			recentes.at = Date.now();
+
+			return list;
+		}).finally(function () {
+			recentes.loading = null;
+		});
+
+		return recentes.loading;
+	}
+
+	// a última lista lida, sem esperar: undefined enquanto a primeira leitura não terminou
+	function recentProjectsNow() {
+		return recentes.list;
+	}
+
+	/* ---------------------------------------------------------------
 	   os cards do Trello: o grupo NO TRELLO d'O PROJETISTA (um card por linha, com o designer e o status) e a
 	   referência para abrir o projeto da atração. só os cards que entraram nos últimos 7 dias ('at', a data) e não
 	   estão finalizados ('fim'). o índice de antes (sem 'at') não sugere nada. os de filme ('fil') vêm marcados: O
@@ -1275,6 +1327,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepName: aepName,
 		aepFileName: aepFileName,
 		recentFilms: recentFilms,
+		recentProjects: recentProjects,
+		recentProjectsNow: recentProjectsNow,
 		filmProduction: filmProduction,
 		posterSrc: posterSrc,
 		nodeFs: nodeFs,

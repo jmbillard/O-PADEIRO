@@ -1150,7 +1150,7 @@ PADX.projectCreate = function (a) {
 // feito: null
 function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 	try {
-		return PAD_WEBHOOK_DO_PROJETO.envio({
+		var envio = PAD_WEBHOOK_DO_PROJETO.envio({
 			momento: momento,
 			url: padLerSecao('webhookDoProjeto').url,
 			promeiro: padPromeiroUrl() != '',
@@ -1160,10 +1160,77 @@ function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 			card: a.card || null,
 			designer: { login: String(system.userName || ''), sigla: padSigla() }
 		});
+
+		// o .aep já vai registrado por este envio: a barra não manda o registro dele de novo (projectRegistro)
+		if (envio) padRegistroMarcar(aep);
+
+		return envio;
 	} catch (err) {
 		return null;
 	}
 }
+
+/* ---------------------------------------------------------------
+   os projetos recentes: todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela primeira vez vai ao
+   registro do projeto, em segundo plano (regras/projetos-recentes.js). a barra percebe a troca do projeto aberto e
+   pede o envio; o mesmo .aep registrado há menos de 10 min (pela barra ou pel'O PROJETISTA) não vai de novo. as marcas
+   ficam em 'projetos-registrados.json', na pasta de dados deste computador
+   --------------------------------------------------------------- */
+
+function padRegistroFile() {
+	return new File(scriptPreferencesPath + '/projetos-registrados.json');
+}
+
+function padRegistroMarcas() {
+	var file = padRegistroFile();
+
+	if (!file.exists) return {};
+
+	try {
+		var data = JSON.parse(readFileContent(file));
+
+		return data && typeof data == 'object' && !(data instanceof Array) ? data : {};
+	} catch (err) {
+		return {};
+	}
+}
+
+// marca o .aep como registrado agora (se ainda não estava), e tira as marcas vencidas
+function padRegistroMarcar(aep) {
+	var r = PAD_PROJETOS_RECENTES.devoRegistrar(padRegistroMarcas(), aep, new Date().getTime());
+
+	if (!r.enviar) return;
+
+	var folder = new Folder(scriptPreferencesPath);
+
+	if (!folder.exists) folder.create();
+	saveTextFile(JSON.stringify(r.marcas), padRegistroFile().fsName);
+}
+
+// Barra (em segundo plano): o registro do .aep aberto agora → { envio } (o webhook do projeto, sem card e sem cadastro),
+// ou { envio: null } (sem arquivo, já registrado há pouco, no modo local ou sem para onde mandar). momento 'criado'
+// quando o arquivo nasceu há pouco (o projeto novo salvo pela primeira vez, o "salvar como"), senão 'aberto'. a
+// atração, a pasta e o output vêm dos dados do padeiro no projeto; sem eles, vai só o .aep
+PADX.projectRegistro = function () {
+	var file = app.project.file;
+
+	if (!file) return { envio: null };
+
+	var aep = padDisplayPath(file.fsName);
+	var agora = new Date().getTime();
+	var nasceu = 0;
+
+	try {
+		nasceu = file.created ? file.created.getTime() : 0;
+	} catch (err) { }
+
+	if (!PAD_PROJETOS_RECENTES.devoRegistrar(padRegistroMarcas(), aep, agora).enviar) return { envio: null };
+
+	var m = padMetaRead();
+	var momento = agora - nasceu < PAD_PROJETOS_RECENTES.ESPERA ? 'criado' : 'aberto';
+
+	return { envio: padEnvioDoProjeto(momento, { atracao: m.atracao, quadro: m.quadro }, padNoVolumeSuffix(m.pasta), padNoVolumeSuffix(m.output), aep) };
+};
 
 // Plano B do envio ao webhook do projeto, sem o Node do painel: o POST pelo curl (como o registro de uso), com o corpo
 // num arquivo temporário (sem aspas nem acentos na linha de comando) e a URL da configuração (a validada, nunca a que
