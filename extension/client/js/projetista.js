@@ -564,6 +564,7 @@ projetos com o nome certo).
 					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
 					if (flow.walk && !p.levels.length) flow.walk.examples = await quadroExamples(flow.attr, flow.walk.info ? flow.walk.info.folders : []);
 					if (seq !== state.lookupSeq) return;
+					if (state.campoDoDisco) campoComNomesDoDisco(p);
 
 					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
 					// card do Trello recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro
@@ -588,6 +589,27 @@ projetos com o nome certo).
 			updatePick();
 			if (seq === state.lookupSeq) state.lookupBusy = false;
 		}, LOOKUP_MS);
+	}
+
+	// depois do chip do tipo: o nível que já existe no disco entra no campo com o nome da pasta (BLOCO DA PRAÇA, com o
+	// acento), não com o digitado (só o nome criado sai sem acento). uma vez, na primeira leitura do que o chip montou
+	function campoComNomesDoDisco(p) {
+		var segs = flow.walk ? flow.walk.segs : [];
+		var typed = p.levels.filter(function (n) {
+			return n.trim();
+		});
+
+		state.campoDoDisco = false;
+		if (p.last || !typed.length || typed.length !== segs.length) return;
+
+		var nomes = typed.map(function (n, i) {
+			return segs[i].isNew ? n : segs[i].name.toUpperCase();
+		});
+
+		if (nomes.join('/') === typed.join('/')) return;
+
+		$('claq').value = [p.first].concat(nomes).join('/') + '/';
+		flow.claquete = $('claq').value.trim();
 	}
 
 	/* ---------- os filmes recentes (o webhook dos filmes): digitando, junto da busca ---------- */
@@ -1140,6 +1162,12 @@ projetos com o nome certo).
 			list.appendChild(el('p', 'combo-more recentes-nota', texto));
 		};
 
+		// o modo local não tem a lista da equipe: o clique no campo vazio não abre nada
+		if (lidos === false) {
+			state.recentes = false;
+
+			return renderAttractions();
+		}
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
@@ -2019,6 +2047,7 @@ projetos com o nome certo).
 	// o campo do projeto novo com o que a regra deu: entra (as pastas do último nível) ou, no passo o-que-e, recolhe
 	function enterType(r) {
 		state.settleAll = r.passo === 'o-que-e';
+		state.campoDoDisco = true; // as pastas que já existem entram no campo com o nome que têm no disco (com acento)
 		enterAttraction(r.attr, false, r.campo);
 	}
 
@@ -2130,23 +2159,46 @@ projetos com o nome certo).
 	}
 
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
-	function pickCardNovaType(nova, base) {
+	async function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
-		var r = cn ? entradaNoTipo(base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
 
-		if (!r || r.passo === 'pedir-nome') return;
+		if (!cn) return;
+
+		var matches = await atracoesDoNome(cn.name);
+
+		if (state.cardNova !== cn) return;
+
+		var r = entradaNoTipo(base, cn.name, matches, { cardAtr: cardAtrKept() });
+
+		// o nome igual ao tipo (FIM DE ANO no FIM DE ANO) espera o nome da atração: o foco volta ao nome do card
+		if (r.passo === 'pedir-nome') return $('card-nova-name').focus();
 		cn.base = base;
 		enterType(r);
+	}
+
+	// as atrações achadas pelo nome do card (a primeira parte, antes da barra), não as da busca de antes: o nome trocado
+	// para uma atração que já existe no tipo entra nela, sem cadastrar outra
+	async function atracoesDoNome(nome) {
+		try {
+			return (await searchAll(aepName(String(nome).split('/')[0]))).matches;
+		} catch (err) {
+			return flow.matches;
+		}
 	}
 
 	// o nome do card trocado depois do tipo: o campo e o caminho refeitos pela mesma regra do chip, sem tirar o foco do
 	// nome (o campo fica recolhido; as pastas do caminho vêm do walkPath)
 	async function retypeCardNova() {
 		var cn = state.cardNova;
-		var r = cn.base ? entradaNoTipo(cn.base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
-		var ok = r && r.passo !== 'pedir-nome';
-		var campo = ok ? r.campo.replace(/\/+$/, '') : aepName(cn.name);
 		var seq = ++state.lookupSeq;
+		var matches = cn.base ? await atracoesDoNome(cn.name) : [];
+
+		if (seq !== state.lookupSeq || state.cardNova !== cn) return;
+
+		var r = cn.base ? entradaNoTipo(cn.base, cn.name, matches, { cardAtr: cardAtrKept() }) : null;
+		// sem nome, nada a criar: nunca a pasta e o .aep do próprio tipo (CARNAVAL.aep); o Enter mostra as pastas do tipo
+		var ok = r && r.passo !== 'pedir-nome' && !!aepName(cn.name);
+		var campo = ok ? r.campo.replace(/\/+$/, '') : aepName(cn.name);
 
 		$('claq').value = campo;
 		flow.claquete = campo;
@@ -2159,6 +2211,21 @@ projetos com o nome certo).
 		if (seq !== state.lookupSeq) return;
 		flow.walk = walk;
 		updatePick();
+	}
+
+	// o Enter no nome do card, com o tipo escolhido: o passo do chip (F3 e F4 da tabela): o campo entra com a barra e
+	// mostra as pastas do último nível (sem pastas dentro, recolhe para o o que é)
+	async function enterCardNova() {
+		var cn = state.cardNova;
+		var seq = ++state.lookupSeq;
+		var matches = await atracoesDoNome(cn.name);
+
+		if (seq !== state.lookupSeq || state.cardNova !== cn) return;
+
+		var r = entradaNoTipo(cn.base, cn.name, matches, { cardAtr: cardAtrKept() });
+
+		if (r.passo === 'pedir-nome') return $('card-nova-name').focus();
+		enterType(r);
 	}
 
 	function clearCard() {
@@ -2243,7 +2310,7 @@ projetos com o nome certo).
 			input.addEventListener('keydown', function (e) {
 				if (e.key === 'Enter' && state.cardNova && state.cardNova.base) {
 					e.preventDefault();
-					$('arq-what').focus();
+					enterCardNova();
 				}
 			});
 		}
@@ -3706,11 +3773,26 @@ projetos com o nome certo).
 				$('ed-what').value = '';
 				if (base) edLookup(base, true);
 			}
+			edMarcar();
 		}
 		pathValue($('ed-root'), state.edRoot || cur.file || '');
 		pathValue($('ed-output'), state.edOutput);
 		$('ed-root').title = cur.file || '';
 		edFile();
+	}
+
+	// a edição sem salvar: o que está nos campos do editor difere do que foi lido do projeto (ou da atração que a
+	// busca sozinha marcou, no projeto salvo sem os dados)
+	function edEstado() {
+		return [$('ed-atracao').value, $('ed-what').value, $('ed-user').value, state.edRoot || '', state.edOutput || ''].join('\u0001');
+	}
+
+	function edMarcar() {
+		state.edBase = edEstado();
+	}
+
+	function edPendente() {
+		return typeof state.edBase === 'string' && edEstado() !== state.edBase;
 	}
 
 	// o campo da atração do editor: ATRAÇÃO ou ATRAÇÃO/PASTA/… (as pastas abaixo dela, como no projeto novo)
@@ -4095,7 +4177,11 @@ projetos com o nome certo).
 				}
 			}
 
-			if (auto && res.matches.length) return edPick(res.matches[0], text);
+			if (auto && res.matches.length) {
+				edPick(res.matches[0], text);
+
+				return edMarcar(); // a atração que a busca sozinha marcou não é edição da pessoa
+			}
 			// a busca sozinha (o nome do arquivo) sem nenhuma atração: a lista não abre, ficam o nome e o aviso
 			if (auto) state.edTyped = true;
 			edRenderList();
@@ -4516,11 +4602,18 @@ projetos com o nome certo).
 
 		if (!req.stamp || req.stamp <= modoVisto) return false;
 		modoVisto = req.stamp;
-		if (initial && req.now - req.stamp > MODO_TTL) return false;
+		// o pedido velho nunca vale, na primeira leitura ou na que vem depois de uma que falhou
+		if (req.now - req.stamp > MODO_TTL) return false;
 
 		var modo = req.dados && req.dados.modo;
 
 		await refresh(true);
+		// o editor com edição sem salvar: o clique esquerdo não troca de tela (a janela já veio à frente, com a edição)
+		if (modo === 'fluxo' && state.screen === 'editor' && edPendente()) {
+			status('salve a edição ou desista dela antes de começar um projeto novo.', '');
+
+			return true;
+		}
 		// no meio do fluxo (escolhendo a pasta, o nome…), o clique esquerdo não apaga o que já foi feito
 		if (modo === 'fluxo' && (!state.screen || state.screen === 'editor' || state.screen === 'dados')) startManualNew('');
 		if (modo === 'alterar' && (state.manualNew || state.screen !== 'editor')) leaveManualNew();
@@ -4683,8 +4776,13 @@ projetos com o nome certo).
 			loadRecentes();
 			renderAttractions();
 		});
+		// o clique no título, no separador ou na nota da lista não tira o foco do campo (a lista não fecha)
+		$('atr-list').addEventListener('mousedown', function (e) {
+			if (state.recentes) e.preventDefault();
+		});
 		$('claq').addEventListener('input', function () {
 			state.recentes = false;
+			state.campoDoDisco = false; // o que a pessoa digita depois do chip fica como foi digitado
 		});
 		$('claq').addEventListener('keydown', function (e) {
 			if (e.key !== 'Escape' || !state.recentes) return;

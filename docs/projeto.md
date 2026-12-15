@@ -64,7 +64,7 @@ o **clique** no campo vazio (não o foco de quando a janela abre) mostra os `.ae
 
 - **de onde vem** → do registro em segundo plano: todo `.aep` aberto no After e todo projeto criado ou salvo pela primeira vez vai sozinho para o registro, pelo fluxo ou por fora dele, como as fontes vão para o banco. veja [os projetos recentes no webhook do projeto](webhook-projeto.md#os-projetos-recentes).
 - **a leitura** → com a chave do Padeiro no PROMeiro, pelo PROMeiro; sem ela, pelo webhook do n8n. a janela lê ao abrir, a cada minuto e ao voltar à frente: o clique mostra a lista na hora.
-- **sem lista** → enquanto lê, *lendo os projetos da equipe…*; sem nenhum, *nenhum projeto criado ou aberto pela equipe nos últimos 7 dias*; sem acesso (rede fora, modo local), *não deu para ler os projetos recentes agora* e a busca segue normal.
+- **sem lista** → enquanto lê, *lendo os projetos da equipe…*; sem nenhum, *nenhum projeto criado ou aberto pela equipe nos últimos 7 dias*; sem acesso (rede fora), *não deu para ler os projetos recentes agora* e a busca segue normal (a falha não fica guardada: o próximo clique lê de novo); no modo local, o clique no campo vazio não abre nada.
 
 ### 2 · onde?
 

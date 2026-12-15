@@ -1693,11 +1693,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		// os projetos recentes (o PROMeiro ou o webhook projetos-recentes do n8n), no formato da leitura
-		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora: ninguém respondeu (data null).
+		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora (ou window.PAD_MOCK_RECENTES_FALHA):
+		// ninguém respondeu (data null).
 		// window.PAD_MOCK_RECENTES_ESPERA (ms): a resposta demora (o "lendo" da lista)
 		projectRecentes: async function () {
 			if (window.PAD_MOCK_RECENTES_ESPERA) await wait(window.PAD_MOCK_RECENTES_ESPERA);
-			if (/mock=recentesfora/.test(location.search)) return { data: null };
+			if (window.PAD_MOCK_RECENTES_FALHA || /mock=recentesfora/.test(location.search)) return { data: null };
 			if (/mock=semrecentes/.test(location.search)) return { data: { projetos: [] } };
 
 			var ha = function (horas) {

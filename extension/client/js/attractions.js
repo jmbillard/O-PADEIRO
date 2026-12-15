@@ -461,8 +461,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   os projetos recentes: os .aep que a equipe criou ou abriu nos últimos 7 dias (regras/projetos-recentes.js), a
 	   lista d'O PROJETISTA ao clicar no campo vazio. com a chave do Padeiro, do PROMeiro (js/promeiro.js); sem ela, ou
 	   com o PROMeiro fora do ar, do webhook projetos-recentes do n8n (searchInfo.recentes). a lista vale 1 min: a
-	   janela lê ao abrir e de novo sozinha, para o clique mostrar na hora. no modo local, nada.
-	   → [{ nome, aep, designer, sigla, login, quando, momento }], ou null (ninguém respondeu)
+	   janela lê ao abrir e de novo sozinha, para o clique mostrar na hora. no modo local, nada (false). a falha não fica no
+	   cache: a próxima chamada (o clique, o foco da janela) lê de novo.
+	   → [{ nome, aep, designer, sigla, login, quando, momento }], null (ninguém respondeu) ou false (modo local)
 	   --------------------------------------------------------------- */
 
 	var recentes = { list: undefined, at: 0, loading: null };
@@ -473,7 +474,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		recentes.loading = (async function () {
 			if (!source.info) source.info = await call('searchInfo');
-			if (source.info.local) return null;
+			if (source.info.local) return false;
 
 			var data = null;
 
@@ -494,7 +495,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			return null;
 		}).then(function (list) {
 			recentes.list = list;
-			recentes.at = Date.now();
+			if (list !== null) recentes.at = Date.now();
 
 			return list;
 		}).finally(function () {

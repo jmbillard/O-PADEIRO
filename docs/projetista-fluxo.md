@@ -33,6 +33,7 @@ O campo mostra o valor final, depois que a lista recolhe (sem a barra do fim). *
 | A5 | `tita/2026` | `TITA/2026` | a atração `TITA` e, dentro, o nível `2026` | pastas |
 | A6 | `são joão` | `SAO JOAO` | `…/SAO JOAO`, atração nova | pastas |
 | A7 | `tita`, tipo com padrão do .aep | `TITA` | a da atração, como em A1; o `.aep` sai do padrão com a atração (`FIM DE ANO TITA 2026.aep`) | pastas |
+| A8 | `fim de ano`, o nome igual ao tipo | não muda: o texto fica e o campo espera o nome da atração (o foco volta ao campo) | nenhuma; a atração `FIM DE ANO` não é cadastrada | pedir o nome |
 
 ### tipo fixo
 
@@ -45,7 +46,7 @@ O campo mostra o valor final, depois que a lista recolhe (sem a barra do fim). *
 | F5 | `carnaval` (o nome do tipo) | como F4 | como F4 | pastas |
 | F6 | `carnaval tita` | `CARNAVAL/TITA` (a palavra do tipo sai) | como F1 | pastas |
 | F7 | `tita/2026` | `CARNAVAL/TITA/2026` | `…/CARNAVAL 2026/TITA/2026` | pastas |
-| F8 | `são joão` | `CARNAVAL/SAO JOAO` | `…/CARNAVAL 2026/SAO JOAO`, PASTA NOVA. `bloco da praca`, com `BLOCO DA PRAÇA` no disco, entra nela (o nome fica o do disco) | pastas |
+| F8 | `são joão` | `CARNAVAL/SAO JOAO` | `…/CARNAVAL 2026/SAO JOAO`, PASTA NOVA. `bloco da praca`, com `BLOCO DA PRAÇA` no disco, entra nela: o campo mostra `CARNAVAL/BLOCO DA PRAÇA/`, o nome da pasta como está (só o nome criado sai sem acento) | pastas |
 | F9 | `tita`, padrão do .aep sem `{o_que_e}` (MOOD MENSAL, `{proximo_mes} NA GLOBO`) | `MOOD MENSAL` | `…/MOOD MENSAL/2027/01 JANEIRO`, a pasta do tipo; o `.aep` é `JANEIRO NA GLOBO.aep` | recolhe |
 | F10 | `tita`, padrão do .aep com `{o_que_e}` (`{proximo_mes} NA GLOBO {o_que_e}`) | `MOOD MENSAL`, e o o que é fica vazio para a pessoa preencher | a pasta do tipo; o `.aep` sai do padrão com o o que é | recolhe |
 | F11 | vazio, tipo com padrão do .aep | como F4 | como F4 | pastas |
@@ -64,7 +65,7 @@ O caminho que sai é o do tipo preenchido (`{ano}` do projeto), com a pasta do p
 | `carnaval tita` e Enter | `CARNAVAL/TITA` | o Enter marca o tipo do começo e segue pelo chip (F6) | como F1 | pastas |
 | tipo fixo na lista de atrações (digitar `carnaval`) | `CARNAVAL/` | a pasta do tipo | não | pastas |
 | card do Trello com atração | o nome da atração (nunca a claquete) | o da atração | não | recolhe |
-| card do Trello sem atração | o nome sugerido (editável) e os chips | o chip segue o item 2 com o nome sugerido; trocar o nome depois refaz o campo pela mesma regra | como no item 2 | como no item 2: o quadro com pastas dentro mostra as pastas |
+| card do Trello sem atração | o nome sugerido (editável) e os chips | o chip segue o item 2 com o nome sugerido, com as atrações do tipo achadas pelo nome do card (o nome de uma atração que já existe entra nela, sem cadastrar outra); trocar o nome depois refaz o campo pela mesma regra, recolhido, sem tirar o foco do nome; o `Enter` no nome aplica o passo do chip (F3 e F4: o campo entra com a barra e mostra as pastas). Nome vazio não cria nada (nunca a pasta e o `.aep` do próprio tipo) | como no item 2 | como no item 2: o quadro com pastas dentro mostra as pastas (com o `Enter` no nome) |
 | editor (projeto aberto), chip do tipo | o mesmo do item 2 | o mesmo do item 2 | como no item 2 | pastas, ou recolhe em F9 e F10 |
 | filme (lista ou card) | o nome do filme | a pasta do tipo FILME, com a letra e o ano de produção | o que ainda não existe | recolhe |
 | projeto sem tipo… | o nome digitado ou o da pasta | a pasta escolhida no navegador | não | recolhe |
