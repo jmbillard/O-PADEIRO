@@ -1889,6 +1889,101 @@ REGRAS.push({
 	}
 });
 
+REGRAS.push({
+	arquivo: 'entrada-no-tipo.js',
+	global: 'PAD_ENTRADA_NO_TIPO',
+	titulo: 'o nome digitado entra no tipo (O PROJETISTA, projeto novo; a tabela em docs/projetista-fluxo.md)',
+	casos: function (api) {
+		const R = '/Volumes/VFX/INSTITUCIONAL';
+		const FIM = R + '/FIM DE ANO/{ano}/{atracao}';
+		const QUADROS = '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}/01 PROJETOS';
+		const FIXO = R + '/CARNAVAL/CARNAVAL {ano}';
+		const dec = function (pattern, nome, existentes) {
+			const r = api.decidir({ pattern: pattern, label: 'TIPO', nome: nome, existentes: existentes || [] });
+
+			return [r.forma, r.entidade, r.campo, r.nova ? 'nova' : '-', r.passo].join(' · ');
+		};
+
+		test('a forma do caminho do tipo', function () {
+			eq(api.forma(''), 'sem-tipo');
+			eq(api.forma(FIM), 'atracao');
+			eq(api.forma(FIM + '/'), 'atracao');
+			eq(api.forma(QUADROS), 'atracao-niveis');
+			eq(api.forma(FIXO), 'fixo');
+		});
+
+		test('F1 sem tipos: o nome é a pasta livre; escolher a pasta é o próximo passo', function () {
+			eq(dec('', 'TITA'), 'sem-tipo · pasta-livre · TITA · - · escolher-pasta');
+			eq(dec('', ''), 'sem-tipo · pasta-livre ·  · - · escolher-pasta');
+		});
+
+		test('F2 {atracao} sozinho, com nome: atração nova, vai para o o que é', function () {
+			eq(dec(FIM, 'TITA'), 'atracao · atracao-nova · TITA/ · nova · o-que-e');
+		});
+
+		test('F3 {atracao} sozinho, sem nome: pede o nome', function () {
+			eq(dec(FIM, ''), 'atracao · nenhuma ·  · - · pedir-nome');
+			eq(dec(FIM, '   '), 'atracao · nenhuma ·  · - · pedir-nome');
+		});
+
+		test('F4 {atracao} com níveis depois, com nome: atração nova (os níveis vêm depois dela)', function () {
+			eq(dec(QUADROS, 'TITA'), 'atracao-niveis · atracao-nova · TITA/ · nova · o-que-e');
+		});
+
+		test('F5 {atracao} com níveis, sem nome: pede o nome', function () {
+			eq(dec(QUADROS, ''), 'atracao-niveis · nenhuma ·  · - · pedir-nome');
+		});
+
+		test('F6 tipo fixo, com nome que não é pasta ali: pasta nova dentro da pasta do tipo (TIPO/NOME)', function () {
+			eq(dec(FIXO, 'TITA', ['APOTEOSE', 'GLOBELEZA']), 'fixo · pasta-no-tipo · TIPO/TITA/ · nova · o-que-e');
+			eq(dec(FIXO, 'TITA'), 'fixo · pasta-no-tipo · TIPO/TITA/ · nova · o-que-e');
+		});
+
+		test('F7 tipo fixo, com nome que já é pasta ali (sem diferenciar caixa nem espaço): entra nela, sem pasta nova', function () {
+			eq(dec(FIXO, 'GLOBELEZA', ['APOTEOSE', 'GLOBELEZA']), 'fixo · pasta-existente · TIPO/GLOBELEZA/ · - · o-que-e');
+			eq(dec(FIXO, 'glo  na rua', ['GLO NA RUA']), 'fixo · pasta-existente · TIPO/GLO NA RUA/ · - · o-que-e');
+		});
+
+		test('F8 tipo fixo, sem nome: abre as pastas do tipo', function () {
+			eq(dec(FIXO, '', ['APOTEOSE']), 'fixo · tipo · TIPO/ · - · lista-de-pastas');
+		});
+
+		test('A1 tipo fixo com padrão do .aep: o nome do arquivo entra no lugar do digitado (pasta nova ou existente)', function () {
+			const r = function (arquivo, existentes) {
+				const x = api.decidir({ pattern: FIXO, label: 'CARNAVAL', nome: 'TITA', arquivo: arquivo, existentes: existentes || [] });
+
+				return [x.entidade, x.campo, x.nova ? 'nova' : '-', x.passo].join(' · ');
+			};
+
+			eq(r('CARNAVAL 2026 ABERTURA'), 'pasta-no-tipo · CARNAVAL/CARNAVAL 2026 ABERTURA/ · nova · o-que-e');
+			eq(r('CARNAVAL 2026 ABERTURA', ['CARNAVAL 2026 ABERTURA']), 'pasta-existente · CARNAVAL/CARNAVAL 2026 ABERTURA/ · - · o-que-e');
+		});
+
+		test('A2 tipo fixo com padrão do .aep e sem nome digitado: abre as pastas do tipo', function () {
+			eq(api.decidir({ pattern: FIXO, label: 'CARNAVAL', nome: '', arquivo: 'CARNAVAL 2026 ABERTURA' }).campo, 'CARNAVAL/');
+		});
+
+		test('A3 tipo com {atracao} e padrão do .aep: o texto continua sendo a atração (decisão em aberto)', function () {
+			eq(api.decidir({ pattern: FIM, label: 'FIM DE ANO', nome: 'TITA', arquivo: 'FIM DE ANO TITA 2026' }).campo, 'TITA/');
+			eq(api.decidir({ pattern: QUADROS, label: 'X', nome: 'TITA', arquivo: 'TITA 2026' }).campo, 'TITA/');
+		});
+
+		test('a chave de comparação do chamador (sem acento) vale na pasta existente', function () {
+			const chave = function (t) {
+				return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+			};
+			const r = api.decidir({ pattern: FIXO, label: 'CARNAVAL', nome: 'SAO JOAO', existentes: ['SÃO JOÃO'], chave: chave });
+
+			eq(r.entidade, 'pasta-existente');
+			eq(r.nova, false);
+		});
+	},
+	es3: function (g) {
+		eq(g.forma('/x/{atracao}'), 'atracao');
+		eq(g.decidir({ pattern: '/x/FIXO', label: 'FIXO', nome: 'TITA', existentes: [] }).campo, 'FIXO/TITA/');
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 

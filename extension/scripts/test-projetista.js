@@ -33,6 +33,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
+  - T1: o tipo de caminho fixo (CARNAVAL {ano}) com o nome digitado: o nome vira a pasta dentro da do tipo (TIPO/NOME), nova
+    ou a que já existe, e segue para o o que é.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -498,6 +500,54 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pick(hand, 'carnaval');
 			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
 			await hand.context().close();
+		});
+
+		await check('T1: o tipo de caminho fixo com o nome digitado: o nome vira a pasta dentro da do tipo', async () => {
+			const R = '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL';
+			const tipos = { tipos: [
+				{ name: 'FIM DE ANO', path: R + '/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/FIM DE ANO/{ano}', icon: 'presente' },
+				{ name: 'CARNAVAL', path: R + '/CARNAVAL/CARNAVAL {ano}', output: '/Volumes/OUT/CARNAVAL/{ano}', icon: 'tv' }
+			] };
+			const escolher = async (texto, chip) => {
+				const page = await open(browser, 'projetista.html', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos });
+
+				await page.click('#claq');
+				await page.type('#claq', texto, { delay: 15 });
+				await page.waitForTimeout(1400);
+				await page.locator('.tipo-chip', { hasText: chip || 'CARNAVAL' }).click();
+				await page.waitForTimeout(2500);
+
+				return page;
+			};
+			const ano = String(new Date().getFullYear());
+
+			// pasta nova: …/CARNAVAL <ano>/TITA, marcada como nova, e segue para o o que é
+			let page = await escolher('tita');
+			assert.strictEqual(await page.$eval('#claq', (e) => e.value), 'CARNAVAL/TITA');
+			assert.ok((await page.textContent('body')).indexOf('CARNAVAL ' + ano + '/TITA/01 PROJETOS') > 0, 'a pasta nova não caiu em CARNAVAL ' + ano);
+			assert.ok(/PASTA NOVA/.test(await page.textContent('body')), 'sem a etiqueta PASTA NOVA');
+			assert.strictEqual(await page.$eval('#atr-list', (e) => e.hidden), true, 'a lista não fechou');
+			await page.context().close();
+
+			// pasta que já existe: entra nela, sem pasta nova
+			page = await escolher('globeleza');
+			assert.ok((await page.textContent('body')).indexOf('CARNAVAL ' + ano + '/GLOBELEZA/01 PROJETOS') > 0, 'não entrou na pasta que existe');
+			assert.ok(!/PASTA NOVA/.test(await page.textContent('body')), 'a pasta que existe veio como nova');
+			await page.context().close();
+
+			// o tipo fixo com padrão do .aep: o nome do arquivo entra no lugar do digitado
+			tipos.tipos[1].file = 'CARNAVAL {ano} ABERTURA';
+			page = await escolher('tita');
+			assert.strictEqual(await page.$eval('#claq', (e) => e.value), 'CARNAVAL/CARNAVAL ' + ano + ' ABERTURA');
+			assert.ok((await page.textContent('body')).indexOf('CARNAVAL ' + ano + '/CARNAVAL ' + ano + ' ABERTURA/01 PROJETOS') > 0, 'o nome do arquivo não entrou no lugar do digitado');
+			await page.context().close();
+			delete tipos.tipos[1].file;
+
+			// o tipo com {atracao}: o nome vira a atração (a mesma regra, na outra forma)
+			page = await escolher('tita', 'FIM DE ANO');
+			assert.strictEqual(await page.$eval('#claq', (e) => e.value), 'TITA');
+			assert.ok((await page.textContent('body')).indexOf('FIM DE ANO/' + ano + '/TITA/01 PROJETOS') > 0, 'a atração não caiu no caminho do tipo');
+			await page.context().close();
 		});
 
 		await check('só o clique cria: montar o caminho e desistir não chamam o criar nem o salvar', async () => {

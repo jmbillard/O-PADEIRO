@@ -135,6 +135,7 @@ projetos com o nome certo).
 	var displayPath = ATR.displayPath;
 	var newBases = ATR.tipos;
 	var fillPattern = ATR.fillPattern;
+	var ENTRADA = window.PAD_ENTRADA_NO_TIPO; // o nome digitado entra no tipo (regras/entrada-no-tipo.js)
 
 	/* ---------------------------------------------------------------
 	   projeto novo, numa tela
@@ -1412,12 +1413,13 @@ projetos com o nome certo).
 		enter(keepOpen);
 	}
 
-	function enterAttraction(match, keepOpen) {
+	// campo: o texto do campo que a regra da entrada no tipo deu (TIPO/NOME/); sem ele, o nome da atração e a barra
+	function enterAttraction(match, keepOpen, campo) {
 		if (match.noBase) return asNew(match);
 		flow.attr = match;
 		flow.walk = null;
 		state.pathCustom = null; // escolher a atração de novo volta ao padrão
-		$('claq').value = match.name.toUpperCase() + '/';
+		$('claq').value = campo || match.name.toUpperCase() + '/';
 		enter(keepOpen);
 		// a lista mostra já a atração escolhida ("procurando as pastas…"), não a da busca de antes: o cabeçalho da
 		// atração nova com o texto velho (NOVA ATRAÇÃO · SUMM com o campo em SUMMER BEATS/) não fica parado na tela
@@ -1866,15 +1868,39 @@ projetos com o nome certo).
 		list.appendChild(line);
 	}
 
+	// o nome digitado entra no tipo (a regra: regras/entrada-no-tipo.js, a tabela em docs/projetista-fluxo.md): a atração
+	// nova, ou, no tipo fixo, a pasta dentro da do tipo (a nova, ou a que já existe lá). extra: o que a atração leva a mais
+	// (o card). → { d: a decisão, attr: a atração que entra no campo }
+	async function entradaNoTipo(base, nome, extra) {
+		var fixo = ENTRADA.forma(base.pattern) === 'fixo';
+		var tipoAttr = Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }, extra);
+		var existentes = [];
+
+		if (fixo && nome) {
+			var info = await listFolders(tipoAttr.path);
+
+			existentes = ((info && info.folders) || []).map(function (f) {
+				return f.name;
+			});
+		}
+
+		// o tipo fixo com padrão do .aep: o nome que o arquivo teria entra no lugar do digitado (com {o_que_e} ainda não é um nome)
+		var arquivo = fixo && base.filePattern ? attrFileName(tipoAttr) : '';
+
+		if (arquivo.indexOf(WHAT_TOKEN) >= 0) arquivo = '';
+
+		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: arquivo, existentes: existentes, chave: aepName });
+
+		return { d: d, attr: fixo ? tipoAttr : Object.assign(novaAttr(nome, base), extra) };
+	}
+
 	// escolher o tipo: a atração nova entra como uma achada (o nome e a barra; dá para seguir com os quadros)
-	function pickNovaTipo(nova, base) {
-		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }));
+	async function pickNovaTipo(nova, base) {
+		var r = await entradaNoTipo(base, aepName(nova.name));
 
-		var name = aepName(nova.name);
-
-		if (!name) return $('claq').focus();
-		ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
-		enterAttraction(novaAttr(name, base));
+		if (r.d.passo === 'pedir-nome') return $('claq').focus();
+		if (r.d.forma !== 'fixo') ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
+		enterAttraction(r.attr, false, r.d.campo);
 
 		var input = $('claq');
 
@@ -1976,13 +2002,15 @@ projetos com o nome certo).
 	}
 
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
-	function pickCardNovaType(nova, base) {
+	async function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
 
 		if (!cn || !aepName(cn.name)) return;
 		cn.base = base;
-		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true, fromCard: true }));
-		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true, cardAtr: cardAtrKept() }));
+
+		var r = await entradaNoTipo(base, aepName(cn.name), { fromCard: true, cardAtr: cardAtrKept() });
+
+		enterAttraction(r.attr, false, r.d.campo);
 	}
 
 	function clearCard() {
