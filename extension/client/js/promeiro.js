@@ -279,6 +279,23 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 		return null;
 	}
 
+	// o .aep que sumiu do disco (a pasta dele lê e o arquivo não está lá): o PROMeiro apaga os registros dele da tabela
+	// projetos. a chave pendente também vale. → true se apagou (200); false sem a chave, recusada ou fora do ar (vale o n8n)
+	async function projectGone(aep) {
+		var s = await state();
+
+		if ((s.estado !== 'ligada' && s.estado !== 'pendente') || !s.chave) return false;
+
+		try {
+			var res = await request(s.url, 'POST', '/api/padeiro/projetos-recentes/sumiu', s.chave, { aep: aep });
+
+			if (res.status === 200) return true;
+			if (res.status === 401 || res.status === 403) cache.at = 0;
+		} catch (err) { }
+
+		return false;
+	}
+
 	// o índice da busca (jmbillard/TEXTAO#143): o endereço e o cabeçalho da chave, para js/search-index.js baixar (o
 	// índice é grande e vem comprimido: o download é o dele). só a chave ligada lê. → { url, headers }, ou null (sem a
 	// chave ligada, ou na janela de teste: vale o webhook)
@@ -673,6 +690,7 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 		productions: productions,
 		films: films,
 		recentProjects: recentProjects,
+		projectGone: projectGone,
 		searchSource: searchSource,
 		project: project,
 		recheck: recheck,
