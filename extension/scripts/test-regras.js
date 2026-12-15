@@ -1908,11 +1908,11 @@ REGRAS.push({
 		const pasta = function (t) {
 			return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 		};
-		// → 'campo · passo' (e o o que é e a atração que já existe, quando vêm)
+		// → 'campo · passo' (e a atração que já existe, quando vem)
 		const dec = function (pattern, label, nome, mais) {
 			const r = api.decidir(Object.assign({ pattern: pattern, label: label, nome: nome, chave: chave, pasta: pasta, nomeDaAtracao: chave }, mais));
 
-			return [r.campo, r.passo].concat(r.oQueE ? ['o que é ' + r.oQueE] : [], r.existente ? ['existe ' + r.existente] : []).join(' · ');
+			return [r.campo, r.passo].concat(r.existente ? ['existe ' + r.existente] : []).join(' · ');
 		};
 
 		test('a forma do caminho do tipo', function () {
@@ -1955,8 +1955,8 @@ REGRAS.push({
 		});
 
 		test('A7 {atracao} com padrão do .aep: o texto continua sendo a atração (o .aep sai do padrão com ela)', function () {
-			eq(dec(FIM, 'FIM DE ANO', 'tita', { arquivo: 'pronto' }), 'TITA/ · pastas');
-			eq(dec(QUADROS, 'PROGRAMAS', 'tita', { arquivo: 'com-o-que-e' }), 'TITA/ · pastas');
+			eq(dec(FIM, 'FIM DE ANO', 'tita', { arquivo: true }), 'TITA/ · pastas');
+			eq(dec(QUADROS, 'PROGRAMAS', 'tita', { arquivo: true }), 'TITA/ · pastas');
 		});
 
 		test('F1 a F3 tipo fixo, com nome: um quadro dentro da pasta do tipo (o walkPath vê se ele existe)', function () {
@@ -1989,18 +1989,14 @@ REGRAS.push({
 			eq(dec(FIXO, 'CARNAVAL', 'são joão'), 'CARNAVAL/SAO JOAO/ · pastas');
 		});
 
-		test('F9 tipo fixo com padrão do .aep sem {o_que_e}: a pasta do tipo, o texto só troca o nome do arquivo', function () {
-			eq(dec(MOOD, 'MOOD MENSAL', 'tita', { arquivo: 'pronto' }), 'MOOD MENSAL/ · o-que-e');
-		});
-
-		test('F10 tipo fixo com padrão do .aep com {o_que_e}: a pasta do tipo, o texto vira o o que é', function () {
-			eq(dec(MOOD, 'MOOD MENSAL', 'tita', { arquivo: 'com-o-que-e' }), 'MOOD MENSAL/ · o-que-e · o que é TITA');
-			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal são joão', { arquivo: 'com-o-que-e' }), 'MOOD MENSAL/ · o-que-e · o que é SAO JOAO');
+		test('F9 e F10 tipo fixo com padrão do .aep (com ou sem {o_que_e}): a pasta do tipo, e o texto sai', function () {
+			eq(dec(MOOD, 'MOOD MENSAL', 'tita', { arquivo: true }), 'MOOD MENSAL/ · o-que-e');
+			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal são joão', { arquivo: true }), 'MOOD MENSAL/ · o-que-e');
 		});
 
 		test('F11 tipo fixo com padrão do .aep, sem nome: as pastas do tipo', function () {
-			eq(dec(MOOD, 'MOOD MENSAL', '', { arquivo: 'pronto' }), 'MOOD MENSAL/ · pastas');
-			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal', { arquivo: 'com-o-que-e' }), 'MOOD MENSAL/ · pastas');
+			eq(dec(MOOD, 'MOOD MENSAL', '', { arquivo: true }), 'MOOD MENSAL/ · pastas');
+			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal', { arquivo: true }), 'MOOD MENSAL/ · pastas');
 		});
 
 		test('sem as funções do chamador: só a caixa e os espaços', function () {

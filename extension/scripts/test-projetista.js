@@ -36,8 +36,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
     começo (Enter), o acento (a pasta nova sem ele; a que existe com ele, como está); MOOD MENSAL na pasta do mês, com
-    o mês trocado depois, e o {o_que_e} do padrão; a atração que já existe no tipo; o card sem atração com o nome
-    trocado depois do chip; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
+    o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
+    com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
@@ -628,7 +628,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('T5: tipo fixo com {o_que_e} no padrão do .aep: o texto vira o o que é', async () => {
+		await check('T5: tipo fixo com {o_que_e} no padrão do .aep: o texto sai e o o que é fica vazio', async () => {
 			const tipos = JSON.parse(JSON.stringify(TIPOS_REAIS));
 
 			tipos.tipos[2].file = '{proximo_mes} NA GLOBO {o_que_e}';
@@ -637,8 +637,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const t = await tela(page);
 
 			assert.strictEqual(t.campo, 'MOOD MENSAL');
-			assert.strictEqual(t.oQueE, 'TITA');
-			assert.ok(/ NA GLOBO TITA\.aep$/.test(t.aep), t.aep);
+			assert.strictEqual(t.oQueE, '');
+			assert.ok(/^[A-ZÇ]+ NA GLOBO\.aep$/.test(t.aep), t.aep);
 			await page.context().close();
 		});
 
@@ -666,7 +666,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('T7: card sem atração: trocar o nome depois do chip do tipo fixo refaz o quadro', async () => {
+		await check('T7: card sem atração: trocar o nome depois do chip refaz o quadro; o quadro com pastas dentro as mostra', async () => {
 			const page = await abrirTipos();
 
 			await page.evaluate(async () => {
@@ -685,6 +685,22 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(t.pasta.indexOf('/OUTRO NOME/01 PROJETOS') > 0, t.pasta);
 			assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'card-nova-name', 'o foco saiu do nome');
 			await page.context().close();
+
+			// o chip do card num quadro com pastas dentro: mostra as pastas, como no projeto novo
+			const quadro = await abrirTipos();
+
+			await quadro.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7b', claq: 'APOTEOSE 2026 VT', atr: '', card: 'cardT7b', filme: '' } });
+			});
+			await quadro.waitForTimeout(5000);
+			await quadro.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await quadro.waitForTimeout(2500);
+
+			const q = await tela(quadro);
+
+			assert.strictEqual(q.campo, 'CARNAVAL/APOTEOSE/');
+			assert.ok(q.lista && q.linhas.some((l) => /DESFILE/.test(l)), 'o card recolheu sem mostrar as pastas do quadro');
+			await quadro.context().close();
 		});
 
 		await check('T8: o editor usa a mesma regra no chip do tipo fixo', async () => {

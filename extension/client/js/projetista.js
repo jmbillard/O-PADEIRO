@@ -568,7 +568,9 @@ projetos com o nome certo).
 					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
 					// card do Trello recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro
 					if (state.autoSettle) {
-						var all = state.settleAll || !!state.card; // escolhida pelo card do Trello: recolhe mesmo com pastas
+						// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no
+						// projeto novo (o quadro com pastas dentro mostra as pastas)
+						var all = state.settleAll || (!!state.card && !state.cardNova);
 
 						state.autoSettle = false;
 						state.settleAll = false;
@@ -1872,16 +1874,12 @@ projetos com o nome certo).
 	// o nome digitado entra no tipo, num ponto só (o chip do projeto novo, o do card e o do editor): a regra em
 	// regras/entrada-no-tipo.js, a tabela em docs/projetista-fluxo.md. matches: as atrações achadas (a do tipo com o
 	// mesmo nome é usada, sem cadastrar outra); extra: o que a atração leva a mais (a do card).
-	// → { passo, campo, oQueE, attr (a atração do campo; null em pedir-nome) }
+	// → { passo, campo, attr (a atração do campo; null em pedir-nome) }
 	function entradaNoTipo(base, nome, matches, extra) {
 		var doTipo = (matches || []).filter(function (m) {
 			return !m.isFilm && !m.isFixed && !m.noBase && m.base && m.base.label === base.label;
 		});
-		var arquivo = '';
-
-		if (base.filePattern) arquivo = base.filePattern.indexOf(WHAT_TOKEN) >= 0 ? 'com-o-que-e' : 'pronto';
-
-		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: arquivo, atracoes: doTipo.map(function (m) {
+		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: !!base.filePattern, atracoes: doTipo.map(function (m) {
 			return m.name;
 		}), chave: aepName, pasta: folderName, nomeDaAtracao: aepName });
 		var attr = null;
@@ -1892,19 +1890,11 @@ projetos com o nome certo).
 		})[0], extra);
 		else if (d.passo !== 'pedir-nome') attr = Object.assign(novaAttr(d.atracao, base), extra);
 
-		return { passo: d.passo, campo: d.campo, oQueE: d.oQueE, attr: attr };
-	}
-
-	// o o que é que veio do texto digitado (o padrão do .aep com {o_que_e})
-	function whatFromText(r) {
-		if (!r.oQueE) return;
-		$('arq-what').value = r.oQueE;
-		flow.what = r.oQueE;
+		return { passo: d.passo, campo: d.campo, attr: attr };
 	}
 
 	// o campo do projeto novo com o que a regra deu: entra (as pastas do último nível) ou, no passo o-que-e, recolhe
 	function enterType(r) {
-		whatFromText(r);
 		state.settleAll = r.passo === 'o-que-e';
 		enterAttraction(r.attr, false, r.campo);
 	}
@@ -2039,7 +2029,6 @@ projetos com o nome certo).
 		flow.claquete = campo;
 		flow.attr = ok ? r.attr : null;
 		flow.walk = null;
-		if (ok) whatFromText(r);
 
 		var p = claqParts();
 		var walk = p.deep && flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
@@ -4097,7 +4086,6 @@ projetos com o nome certo).
 	// pastas do último nível aparecem; sem pastas dentro, ou no passo o-que-e, a lista recolhe
 	function edEnterType(r) {
 		if (r.passo === 'pedir-nome') return $('ed-atracao').focus();
-		if (r.oQueE) $('ed-what').value = r.oQueE;
 		state.edAttr = r.attr;
 		state.edPicked = '';
 		state.edTyped = false;
