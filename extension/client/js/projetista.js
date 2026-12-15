@@ -2845,7 +2845,7 @@ projetos com o nome certo).
 			row.type = 'button';
 			row.setAttribute('role', 'option');
 			row.setAttribute('aria-selected', String(state.openFile === full));
-			row.title = (state.openFile === full ? 'clique para desmarcar' : 'clique para marcar: o botão Abrir projeto abre este') + (f.modified ? ' · ' + pdStamp(f.modified) : '');
+			row.title = 'clique para abrir este projeto' + (f.modified ? ' · ' + pdStamp(f.modified) : '');
 			row.innerHTML = FILE_ROW_SVG;
 			if (f.sub) name.appendChild(el('small', null, f.sub + '/'));
 			name.appendChild(document.createTextNode(f.name));
@@ -2853,12 +2853,13 @@ projetos com o nome certo).
 			row.appendChild(name);
 			if (card) row.appendChild(el('em', 'wz-file-tag', 'CARD'));
 			row.appendChild(el('time', null, relDays(f.modified)));
+			// o clique (e o Enter) abre o projeto: o mesmo que marcar e apertar Abrir projeto. não desmarca; para criar
+			// outro, o "criar um novo em vez de abrir"
 			row.addEventListener('click', function () {
-				// desmarcar o de nome igual: fica desmarcado (criar com outro o que é; com o mesmo, salva como … 2)
-				if (state.openFile === full && full === plan.sameFile) state.sameOff = plan.fileBase;
-				state.openFile = state.openFile === full ? '' : full;
+				state.openFile = full;
 				state.openAuto = false;
 				renderPlan(plan);
+				openPicked();
 			});
 			list.appendChild(row);
 			if (state.openFile === full) picked = full;
@@ -4651,6 +4652,17 @@ projetos com o nome certo).
 		$('criar-go').addEventListener('click', function () {
 			if (state.openFile) openPicked();
 			else create();
+		});
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
 		});
 		$('claq-path').addEventListener('click', choosePath);
 		$('claq-path-open').addEventListener('click', function () {

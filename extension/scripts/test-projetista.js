@@ -38,6 +38,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     começo (Enter), o acento (a pasta nova sem ele; a que existe com ele, como está); MOOD MENSAL na pasta do mês, com
     o mês trocado depois, e o {o_que_e} do padrão; a atração que já existe no tipo; o card sem atração com o nome
     trocado depois do chip; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
+  - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -713,6 +714,53 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.keyboard.type('x', { delay: 10 });
 			await page.waitForTimeout(5000);
 			assert.strictEqual((await tela(page)).campo, 'CARNAVAL/TITA/x');
+			await page.context().close();
+		});
+
+		await check('T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre', async () => {
+			const existing = [{ name: 'RETROSPECTIVA 2026' }, { name: 'RETROSPECTIVA 2026 (converted)' }];
+			const abrir = async () => {
+				const page = await open(browser, 'projetista.html', {
+					fn: (a) => {
+						localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
+						window.PAD_MOCK_EXISTING = a.existing;
+					},
+					arg: { tipos: TIPOS_REAIS, existing: existing }
+				});
+
+				await page.click('#claq');
+				await page.type('#claq', 'retrospectiva 2026', { delay: 15 });
+				await page.waitForTimeout(1300);
+				await page.locator('#atr-list .tipo-chip', { hasText: 'FIM DE ANO' }).click();
+				await page.waitForTimeout(2000);
+
+				return page;
+			};
+			const aberto = (page) => page.evaluate(() => (window.PAD_MOCK_OPENED_FILE || '').split('/').pop());
+
+			// o marcado (o nome repetido): o clique nele abre, não desmarca
+			let page = await abrir();
+
+			assert.strictEqual(await page.$eval('#criar-go', (e) => e.textContent.trim()), 'Abrir projeto');
+			await page.locator('#arq-files-list .wz-file', { hasText: 'RETROSPECTIVA 2026.aep' }).click();
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), 'RETROSPECTIVA 2026.aep');
+			await page.context().close();
+
+			// outro da lista: abre direto
+			page = await abrir();
+			await page.locator('#arq-files-list .wz-file', { hasText: '(converted)' }).click();
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), 'RETROSPECTIVA 2026 (converted).aep');
+			await page.context().close();
+
+			// teclado: a seta para baixo vai à linha seguinte e o Enter abre
+			page = await abrir();
+			await page.locator('#arq-files-list .wz-file').first().focus();
+			await page.keyboard.press('ArrowDown');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), (await page.locator('#arq-files-list .wz-file .wz-file-name').nth(1).textContent()).trim());
 			await page.context().close();
 		});
 
