@@ -703,8 +703,17 @@ function padNewProjectPlan(a, mount) {
 
 	if (padIsProjectsFolderName(decodeURI(rootFolder.name))) {
 		// a de projetos pedida não existe, mas há outra com outra grafia ao lado (pediu …/PROJETOS e existe
-		// …/01_PROJETOS): é essa, pela estrutura da pasta de cima (nada de criar uma segunda pasta de projetos)
-		if (!rootExists) return { settings: settings, root: rootFolder.parent.fsName, rootExists: padListedFolder(rootFolder.parent.fsName), projectsSub: sub, projects: rootFolder.parent.fsName + '/' + sub, projectsExists: false, fileBase: fileBase };
+		// …/01_PROJETOS): é essa, a que já existe (o .aep que está nela aparece no JÁ NA PASTA), ou a da estrutura da
+		// pasta de cima, se nenhuma existir (nada de criar uma segunda pasta de projetos)
+		if (!rootExists) {
+			var top = rootFolder.parent.fsName;
+			var topExists = padListedFolder(top);
+			var other = topExists ? padExistingProjectsFolder(top, sub) : null;
+
+			if (other) return { settings: settings, root: top, rootExists: true, projectsSub: '', projects: other.fsName, projectsExists: true, fileBase: fileBase };
+
+			return { settings: settings, root: top, rootExists: topExists, projectsSub: sub, projects: top + '/' + sub, projectsExists: false, fileBase: fileBase };
+		}
 
 		return { settings: settings, root: rootFolder.parent.fsName, rootExists: true, projectsSub: '', projects: rootFolder.fsName, projectsExists: rootExists, fileBase: fileBase };
 	}
@@ -714,25 +723,29 @@ function padNewProjectPlan(a, mount) {
 	var found = false;
 
 	if (rootExists) {
-		var items = rootFolder.getFiles() || [];
+		var existing = padExistingProjectsFolder(root, sub);
 
-		for (var i = 0; i < items.length; i++) {
-			if (padIsProjectsFolderName(decodeURI(items[i].name)) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) {
-				projects = items[i].fsName;
-				found = true;
-			}
-		}
-
-		// a lista não achou: as grafias comuns, direto pelo caminho
-		var variant = found ? null : padProjectsVariant(root, sub);
-
-		if (variant) {
-			projects = variant.fsName;
+		if (existing) {
+			projects = existing.fsName;
 			found = true;
 		}
 	}
 
 	return { settings: settings, root: root, rootExists: rootExists, projectsSub: sub, projects: projects, projectsExists: found, fileBase: fileBase };
+}
+
+// A pasta de projetos que já existe dentro de root, em qualquer grafia (01_PROJETOS, 01 PROJETOS, PROJETOS…): pela
+// lista da pasta e, se a lista não achou, pelas grafias comuns, direto pelo caminho (a sub, o nome da árvore, fica
+// de fora: perguntar por ela, se não existir, faz o macOS lembrar que "não existe"). → Folder ou null
+function padExistingProjectsFolder(root, sub) {
+	var items = new Folder(root).getFiles() || [];
+	var found = null;
+
+	for (var i = 0; i < items.length; i++) {
+		if (padIsProjectsFolderName(decodeURI(items[i].name)) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) found = new Folder(items[i].fsName);
+	}
+
+	return found || padProjectsVariant(root, sub);
 }
 
 // Os .aep (e .aet) da pasta e das subpastas logo dentro dela (um nível só), o último alterado primeiro:
@@ -948,7 +961,8 @@ PADX.projectPlan = function (a) {
 	var rootFolder = new Folder(plan.root);
 	var exists = false;
 
-	for (var i = 0; i < existing.length; i++) if (existing[i].name == plan.fileBase && existing[i].ext != 'aet' && !existing[i].sub) exists = true;
+	// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam)
+	for (var i = 0; i < existing.length; i++) if (String(existing[i].name).toUpperCase() == String(plan.fileBase).toUpperCase() && existing[i].ext != 'aet' && !existing[i].sub) exists = true;
 
 	var outputPath = a.output ? padResolvedPath(padPath(padCleanSpaces(a.output))) : '';
 
@@ -980,6 +994,16 @@ PADX.pastaMaisProxima = function (a) {
 	});
 
 	return { path: found ? padDisplayPath(found) : '' };
+};
+
+// A pasta do projeto que o PROMeiro tem (o caminho do Windows, com a letra ou de rede) como este computador a vê: a
+// letra pelo mapa de drives e, no Mac, o volume montado. '' quando não dá para converter (no Mac, a letra fora do mapa
+// de drives): O PROJETISTA fica com a pasta do índice. não confere se a pasta existe. a: { path } → { path }
+PADX.localPath = function (a) {
+	var path = a.path ? padPath(padCleanSpaces(String(a.path))) : '';
+	var ok = appOs == 'Mac' ? /^\//.test(path) : /^([A-Za-z]:|\/\/|\\\\)/.test(path);
+
+	return { path: ok ? padDisplayPath(path) : '' };
 };
 
 // Abre um projeto que já está na pasta (a lista JÁ NA PASTA do projeto novo).
@@ -1120,7 +1144,7 @@ PADX.projectCreate = function (a) {
 // momento: 'criado' (projectCreate: todo projeto criado), 'aberto' (projectOpenFile: todo .aep aberto pelo JÁ NA
 // PASTA) ou 'alterado' (projectSave: o Alterar ligando o projeto a um card); a regra decide se envia (fora do
 // modo local e com a URL na configuração da equipe, aba TIPOS DE PROJETO). a: { atracao, quadro, tipo, atracaoNova,
-// card, filme } (a janela de projeto manda; filme: { ano }, só no filme). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
+// card, filme } (a janela de projeto manda; filme: { ano }, só no filme); a categoria vem do tipo (aba TIPOS DE PROJETO). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
 // projeto (ADR 0001). Com o endereço do PROMeiro na configuração (aba BUSCAR), o envio é montado mesmo sem a URL do
 // n8n: com a chave ligada, O PROJETISTA manda ao PROMeiro (jmbillard/TEXTAO#144). Um erro aqui não desfaz o que foi
 // feito: null
@@ -1132,7 +1156,7 @@ function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 			promeiro: padPromeiroUrl() != '',
 			modoLocal: padLocalMode(),
 			versao: PADX_VERSION,
-			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },
+			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: PAD_CONFIGURACAO.categoriaDoTipo(padLerSecao('tiposDeProjeto'), a.tipo) },
 			card: a.card || null,
 			designer: { login: String(system.userName || ''), sigla: padSigla() }
 		});

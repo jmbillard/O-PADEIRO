@@ -40,6 +40,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   de enviar uma mudança no host, rodar `node extension/scripts/test-scripts-de-template.js`.
 - **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/api.jsx`) têm um teste com um modelo do
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.
+- **Projeto novo e volumes:** o plano do projeto novo (`projectPlan`, `padNewProjectPlan`) e a montagem dos volumes
+  têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.
 - **Interface:** antes de enviar, rodar as checagens de `extension/scripts/` (`check-corners.js`, `check-footers.js`,
   `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com `NODE_PATH=$(npm root -g)`; as telas testadas ficam em
   `ui-states.js`.
@@ -53,6 +55,12 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   evitados no código, no texto visível e nos documentos. Exceção nova só declarada e comentada no começo do script.
 - **Output do projeto:** o output segue a subpasta da pasta do projeto (O PROJETISTA). Antes de enviar uma mudança na
   pasta do projeto ou no output, rodar `node extension/scripts/test-output-da-subpasta.js`, com `NODE_PATH=$(npm root -g)`.
+- **JÁ NA PASTA:** o .aep que já existe fica marcado (Abrir projeto), em qualquer caixa de letras. Antes de enviar uma
+  mudança no plano do projeto novo ou na lista, rodar `node extension/scripts/test-ja-na-pasta.js`, com `NODE_PATH=$(npm root -g)`.
+- **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
+  `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
+- **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
+  `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 

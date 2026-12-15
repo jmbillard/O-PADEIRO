@@ -107,6 +107,7 @@ A atração nova, sem card:
 | `atracao.pasta` | a pasta do projeto (a estrutura com `01_PROJETOS`, `02_ARQUIVOS`…), como o padeiro mostra o caminho. |
 | `atracao.output` | a pasta de output, se existir; `""` quando o designer pulou o output. |
 | `atracao.aep` | o caminho do `.aep` salvo (no `aberto`, o `.aep` aberto). |
+| `atracao.categoria` | a categoria do tipo de projeto (aba TIPOS DE PROJETO), para o cadastro da atração nova no banco das atrações: `INSTITUCIONAL` no tipo FIM DE ANO. Só vai quando o tipo tem uma; sem ela, a chave não vai. O padeiro não confere as opções do banco. |
 | `atracao.filme` | só no filme (o filme da lista de filmes recentes, do índice ou do card): `{ "ano": "2021" }`, o ano de produção que foi para a pasta e o `.aep` (o designer pode ter trocado; `""` sem ano). Fora do filme, a chave não vai. |
 | `card` | o card do Trello de onde veio a atração, ou `null` (a atração escolhida sem card). |
 | `card.id` | o id do card no Trello (o `card` do [índice do Trello](webhook-trello.md)). |
@@ -357,6 +358,17 @@ Em todo envio (com ou sem cadastro, com ou sem card), o n8n grava uma linha do p
 envio chegou: o padeiro não manda a data). No envio sem cadastro e sem card, responde `projetoRegistrado` (ou
 `{ "itens": [] }`, o sucesso silencioso).
 
+## a categoria da atração nova
+
+Ao cadastrar a atração nova, o n8n (ou o PROMeiro, com a chave ligada) escolhe a categoria dela no banco das atrações
+nesta ordem:
+
+1. a `atracao.categoria`, se for uma das opções da categoria no banco (comparada sem acentos nem caixa);
+2. senão, o `atracao.tipo`, se ele mesmo for uma das opções (o tipo SHOWS cai na categoria SHOWS);
+3. senão, a atração fica sem categoria.
+
+Nenhum palpite e nenhuma opção nova: uma categoria que não existe no banco não é criada.
+
 ## não duplicar
 
 Duas pessoas podem criar a mesma atração nova antes de o índice da busca ser atualizado. O n8n confere antes de
@@ -374,7 +386,8 @@ sozinha, em 10 minutos).
 
 - `extension/regras/webhook-do-projeto.js`: a regra do envio (`envio`, quando enviar e com quê) e da resposta
   (`avisos`, os avisos e a cópia velha). Os casos ficam em `extension/scripts/test-regras.js`.
-- `extension/regras/configuracao.js`: a seção `webhookDoProjeto` (`WEBHOOK_DO_PROJETO`), o endereço e a validação.
+- `extension/regras/configuracao.js`: a seção `webhookDoProjeto` (`WEBHOOK_DO_PROJETO`), o endereço e a validação; a
+  `categoria` de cada tipo de projeto (`limparTiposDeProjeto`) e `categoriaDoTipo`, que o host usa no envio.
 - `extension/host/project.jsx`: o host monta o envio (`padEnvioDoProjeto`), porque é ele que sabe o `.aep` salvo ou
   aberto e os dados gravados no projeto, e o devolve junto: `PADX.projectCreate` (criado), `PADX.projectOpenFile`
   (aberto, com ou sem card, se o After abriu o `.aep`) e `PADX.projectSave` (alterado, só com o card). O card entra só

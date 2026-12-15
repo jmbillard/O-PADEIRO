@@ -19,6 +19,9 @@ Folder, $, app, system) num Mac sem nenhum volume montado, e confere:
 - com o servidor respondendo, monta;
 - no modo local (ligado à mão), nem testa nem monta.
 
+E o plano do projeto novo (PADX.projectPlan) com o caminho do tipo terminando numa pasta de projetos de outra grafia
+(…/01 PROJETOS, existe …/01_PROJETOS): a de projetos é a que existe, e o .aep que já está nela aparece.
+
 Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
 
 uso: node extension/scripts/test-montagem.js   (sai com 1 se algum caso falhar)
@@ -323,6 +326,72 @@ test('no modo local (ligado à mão), nem testa nem monta', function () {
 		vm.runInContext('padLocalForced = padLocalForcedAntes;', ctx);
 	}
 	if (probes().length || mounts().length) throw new Error('chamou o sistema: ' + calls.join(' | '));
+});
+
+// o plano do projeto novo com o caminho do tipo terminando numa pasta de projetos de outra grafia (pede …/01 PROJETOS
+// ou …/PROJETOS, existe …/01_PROJETOS): a de projetos é a que existe, e o .aep que já está nela aparece (JÁ NA PASTA,
+// Abrir projeto). antes, o plano dizia "não existe" e o Criar projeto parava no "já existe"
+const ATR_FIM = '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE';
+
+function fimDeAno() {
+	reset();
+	['/Volumes/promo_ber', '/Volumes/promo_ber/PROJETOS', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026', ATR_FIM, ATR_FIM + '/01_PROJETOS', ATR_FIM + '/01_PROJETOS/Adobe After Effects Auto-Save'].forEach(function (f) {
+		disk.folders[f] = true;
+	});
+	disk.files[ATR_FIM + '/01_PROJETOS/ATRACAO TESTE.aep'] = 'aep';
+}
+
+['', '/01_PROJETOS', '/01 PROJETOS', '/PROJETOS'].forEach(function (tail) {
+	test('o plano acha o .aep que já está em 01_PROJETOS (o caminho do tipo: …/ATRACAO TESTE' + tail + ')', function () {
+		fimDeAno();
+
+		const res = run('projectPlan', { atracao: 'ATRACAO TESTE', path: ATR_FIM + tail, what: '', list: false });
+		const plan = res.data || {};
+
+		if (!res.ok) throw new Error(res.error);
+		if (plan.root !== ATR_FIM || !plan.rootExists) throw new Error('raiz: ' + JSON.stringify(plan));
+		if (!plan.projectsExists || plan.projectsFs !== ATR_FIM + '/01_PROJETOS') throw new Error('pasta de projetos: ' + JSON.stringify(plan));
+
+		const listed = run('projectPlan', { atracao: 'ATRACAO TESTE', path: ATR_FIM + tail, what: '' }).data || {};
+
+		if (!listed.exists || (listed.existing || []).map(function (f) { return f.name; }).join() !== 'ATRACAO TESTE') throw new Error('o .aep da pasta: ' + JSON.stringify(listed.existing));
+	});
+});
+
+// as pastas que a leitura do JÁ NA PASTA pelo host deixa de fora: a "X.aep Logs" que o After cria ao lado do .aep
+test('padIsJunkFolder: a pasta "X.aep Logs" do After e NÃO VALE ficam de fora; as do projeto, não', function () {
+	const junk = function (n) { return vm.runInContext('padIsJunkFolder(' + JSON.stringify(n) + ')', ctx); };
+	const out = ['ATRACAO TESTE.aep Logs', 'Logs', 'Adobe After Effects Auto-Save', 'NÃO VALE', 'nao_vale', 'OLD'];
+	const stay = ['CHAMADAS', 'VERSOES', 'BLOG', 'ATRACAO TESTE.aep'];
+
+	out.forEach(function (n) { if (!junk(n)) throw new Error('devia ficar de fora: ' + n); });
+	stay.forEach(function (n) { if (junk(n)) throw new Error('devia entrar: ' + n); });
+});
+
+// só o Criar projeto (projectCreate) e o Salvar do editor (projectSave) criam no disco: montar o caminho com uma
+// pasta nova (o Enter, a "nova pasta", a outra atração, o pedido da janela PROMeiro) só lê. desistir não deixa nada
+test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o Salvar criam)', function () {
+	fimDeAno();
+
+	const antes = Object.keys(disk.folders).sort().join('|');
+	const nova = ATR_FIM + '/BASTIDORES/FINAL';
+	const out = '/Volumes/promo_ber/OUT/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE/BASTIDORES';
+
+	run('projectFolders', { path: nova });
+	run('projectFolders', { path: nova, names: ['X'] });
+	run('projectQuadros', { root: ATR_FIM, depth: 1, here: nova });
+	run('projectPlan', { atracao: 'ATRACAO TESTE', path: nova, what: 'VT', list: false, output: out });
+	run('projectPlan', { atracao: 'ATRACAO TESTE', path: nova, what: 'VT', output: out });
+	run('pastasUteis', { names: ['BASTIDORES', 'FINAL'], plain: true });
+	run('pastaMaisProxima', { path: nova });
+	run('pastaMaisProxima', { path: out });
+	run('projectFilmsDone', { items: [{ parent: '/Volumes/promo_ber/FILMES/_N_', title: 'NOVO', year: 2026 }] });
+
+	const depois = Object.keys(disk.folders).sort().join('|');
+	const mkdir = calls.filter(function (c) { return /mkdir/.test(c); });
+
+	if (depois !== antes) throw new Error('criou pasta: ' + Object.keys(disk.folders).filter(function (f) { return antes.split('|').indexOf(f) < 0; }).join(', '));
+	if (mkdir.length) throw new Error('chamou o mkdir: ' + mkdir.join(' | '));
 });
 
 console.log('');

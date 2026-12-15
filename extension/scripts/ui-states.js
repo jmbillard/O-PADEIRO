@@ -36,8 +36,9 @@ function windowSize(url) {
 // index.html?lists: dois fixados e um recente na lista de templates do mock
 const LISTS = { 'DIA-A-DIA': { favorites: ['/mock/TARJAS/TARJA SIMPLES.aep', '/mock/RODAPES/RODAPE PLACAR.aep'], recents: ['/mock/TEMPLATES PADEIRO/LETTERING SOLTO.aep'], renderPresets: {} } };
 
-// os tipos de projeto: um com {atracao}, o de filmes e um fixo (MOOD MENSAL: o tipo é a atração, o mês pelo card)
-const TIPOS_DE_PROJETO = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }, { name: 'MOOD MENSAL', path: '/Volumes/VFX/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}', file: '{proximo_mes} NA GLOBO {o_que_e}', icon: 'calendario' }] };
+// os tipos de projeto: um com {atracao}, o de filmes e um fixo (MOOD MENSAL: o tipo é a atração, o mês pelo card,
+// com uma categoria que não está no índice do mock)
+const TIPOS_DE_PROJETO = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }, { name: 'MOOD MENSAL', path: '/Volumes/VFX/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}', file: '{proximo_mes} NA GLOBO {o_que_e}', icon: 'calendario', categoria: 'INSTITUCIONAL' }] };
 
 // a janela de projeto: digita no campo (como uma pessoa, para a busca responder) e escolhe a linha da lista
 async function projectPick(page, text, row) {
@@ -255,6 +256,51 @@ const CHECKS = [
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
+	// o pedido da janela PROMeiro com dois .aep do card: o foco na primeira linha do JÁ NA PASTA (o anel do guia, P18)
+	['projeto: pedido com dois .aep do card', 'projetista.html', async (p) => {
+		await p.evaluate(async () => {
+			await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recUi', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+		});
+		await p.waitForTimeout(5000);
+	}],
+	// a pasta nova (R7 da revisão do #79): o nome em azul e a etiqueta no fim da linha do projeto e da do output.
+	// uma pasta nova abaixo da atração
+	['projeto: pasta nova no caminho', 'projetista.html', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_MOCK_NOVAS = ['ESPECIAL DE NATAL'];
+		});
+		await p.type('#claq', 'domingao com huck/dança dos famosos/especial de natal', { delay: 15 });
+		await p.waitForTimeout(1600);
+		await p.press('#claq', 'Enter');
+		await p.waitForTimeout(2500);
+	}],
+	// a atração nova (a pasta dela e a do ano) e uma subpasta: três pastas novas, uma etiqueta só por linha
+	['projeto: pastas novas no caminho', 'projetista.html', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
+		});
+		await p.type('#claq', 'retrospectiva teste', { delay: 15 });
+		await p.waitForTimeout(1400);
+		await p.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+		await p.waitForTimeout(1200);
+		await p.click('#claq');
+		await p.press('#claq', 'End');
+		await p.type('#claq', '/bastidores', { delay: 15 });
+		await p.waitForTimeout(1400);
+		await p.press('#claq', 'Enter');
+		await p.waitForTimeout(2500);
+	}],
+	// tudo já existe: sem etiqueta
+	['projeto: caminho que já existe', 'projetista.html', async (p) => {
+		await p.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
+		await p.waitForTimeout(1600);
+		await p.press('#claq', 'Enter');
+		await p.waitForTimeout(2500);
+	}],
+	// salvo sem os dados do padeiro e sem nenhuma atração achada: a lista fica fechada, com o aviso à vista (P3)
+	['projeto: salvo sem os dados, sem atração achada', 'projetista.html?mock=saved', async (p) => {
+		await p.waitForTimeout(1200);
+	}],
 	// salvo sem os dados do padeiro, com a lista da atração aberta (os tipos da atração nova) numa janela mais baixa
 	// que a tela: ela rola, e o aviso embaixo da lista não pode encolher e passar por cima do O QUE É
 	['projeto: salvo sem os dados, com a lista', 'projetista.html?mock=saved', async (p) => {
@@ -442,6 +488,18 @@ const CHECKS = [
 		await p.waitForTimeout(400);
 	}],
 	['promeiro: chave pendente', 'promeiro.html?mock=janelapendente'],
+	// a CATEGORIA do tipo de projeto: a lista das categorias do índice aberta, filtrada pelo que se digitou
+	['configuração: tipos-de-projeto, as categorias', 'productions.html', async (p) => {
+		await p.locator('.tab[data-tab="tipos-de-projeto"]').click();
+		await p.waitForTimeout(500);
+		const campo = p.locator('[aria-label="categoria da atração nova de PROGRAMAS"]');
+
+		await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+		await campo.click();
+		await campo.type('s');
+		await p.waitForSelector('.tipo-categorias');
+		await p.waitForTimeout(400);
+	}],
 	['editor de config', 'index.html', async (p) => {
 		await openTemplate(p);
 		const edit = p.locator('[title*="editar config"]').first();

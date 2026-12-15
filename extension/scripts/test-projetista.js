@@ -1,0 +1,605 @@
+/*
+
+---------------------------------------------------------------
+> O PROJETISTA: os casos da auditoria
+---------------------------------------------------------------
+
+Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o mock-host.js (não é o After de verdade):
+
+  - P3: o projeto salvo sem os dados do padeiro, sem nenhuma atração achada: a lista não abre sozinha, o aviso fica
+    à vista, e a lista aberta pela digitação fecha com o Esc e com o clique fora;
+  - P1: o pedido da janela PROMeiro com a atração do card que a busca não acha: o nome é o da atração do card (nunca
+    o tirado da claquete), falta só o tipo, e o criar não cadastra outra atração (atracaoNova: false);
+  - P7: o Tab completa com a atração, nunca com o card de outra pessoa (que poria você no card ao criar ou salvar);
+  - P5: o pedido de filme da janela PROMeiro sem o link do card: o filme vem pelo nome mandado (dados.filme);
+  - P9: o chip do ano só aparece quando o ano entra no caminho (o tipo com {ano});
+  - P10: "festa anual <ano>" sugere primeiro a atração do índice (FESTA ANUAL, com a pasta do ano passado), e ela vai
+    para a pasta do ano do projeto; a atração nova continua logo abaixo;
+  - P11: no editor, trocar a atração troca o output para o dela (de volta à gravada, volta o gravado); o output
+    escolhido à mão fica.
+  - P12: o pedido da janela PROMeiro com a pasta do projeto do PROMeiro (o caminho do Windows): O PROJETISTA abre na
+    pasta convertida pelo mapa de drives e cria nela; a letra fora do mapa não converte, e fica a pasta do índice;
+  - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
+    atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
+  - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
+    sem nenhuma na lista, fica o digitado;
+  - R7: a pasta nova vem em azul, com a etiqueta PASTA NOVA (ou N PASTAS NOVAS) no fim da linha do projeto e da do
+    output; o que já existe vem sem etiqueta.
+  - P15: o output pela "outra pasta…": escolhida a pasta, a lista do output fecha.
+  - R1 (revisão do #79): a atração do índice com a pasta de um ano que passou e sem output no índice: o output segue
+    a pasta do projeto (…/FIM DE ANO/<ano>/FESTA ANUAL <ano>), não o nome da atração.
+  - R2: na mesma cena, o .aep leva o nome da pasta (FESTA ANUAL <ano>.aep) e o que já está nela fica marcado.
+  - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
+  - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
+    mão fica.
+  - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
+  - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
+    montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
+    projeto (ou Salvar, no editor), nem depois de desistir.
+
+  NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js
+  SO=R1 NODE_PATH=$(npm root -g) node extension/scripts/test-projetista.js   (só os casos que começam com R1)
+
+*/
+
+const assert = require('assert');
+const { chromium } = require('playwright');
+const { CLIENT, prepareContext } = require('./ui-states');
+
+let passed = 0;
+
+async function check(name, fn) {
+	if (process.env.SO && !name.startsWith(process.env.SO)) return; // SO=R1: só os casos que começam assim
+	await fn();
+	passed++;
+	console.log('✓ ' + name);
+}
+
+async function open(browser, url, init) {
+	const context = await browser.newContext({ viewport: { width: 440, height: 840 } });
+
+	await prepareContext(context);
+	if (init) await context.addInitScript(init.fn, init.arg);
+
+	const page = await context.newPage();
+
+	await page.goto(CLIENT + url);
+	await page.waitForTimeout(1800);
+
+	return page;
+}
+
+// FESTA ANUAL do índice (com a pasta do ano passado e sem output), escolhida com "festa anual <ano>" no tipo FIM DE ANO
+// existing: a lista da pasta de projetos no mock (window.PAD_MOCK_EXISTING)
+async function festaAnual(browser, ano, existing) {
+	const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
+	const page = await open(browser, 'projetista.html', {
+		fn: (a) => {
+			localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
+			if (a.existing) window.PAD_MOCK_EXISTING = a.existing;
+		},
+		arg: { tipos: tipos, existing: existing || null }
+	});
+
+	await page.click('#claq');
+	await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
+	await page.waitForTimeout(1400);
+	await page.locator('#atr-list .combo-item').first().click();
+	await page.waitForTimeout(2500);
+
+	return page;
+}
+
+const hidden = (page, id) => page.$eval('#' + id, (e) => e.hidden);
+const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textContent.trim() !== '' && parseFloat(getComputedStyle(e).opacity) > 0.9);
+
+(async () => {
+	const browser = await chromium.launch();
+
+	try {
+		await check('P3: salvo sem os dados e sem atração achada: a lista fica fechada e o aviso à vista', async () => {
+			const page = await open(browser, 'projetista.html?mock=saved');
+
+			await page.waitForTimeout(800);
+			assert.strictEqual(await hidden(page, 'ed-atr-list'), true, 'a lista abriu sozinha');
+			assert.strictEqual(await shown(page, 'ed-hint'), true, 'o aviso não está à vista');
+
+			// digitar abre; o Esc fecha
+			await page.click('#ed-atracao');
+			await page.press('#ed-atracao', 'End');
+			await page.type('#ed-atracao', 'X', { delay: 15 });
+			await page.waitForTimeout(1300);
+			assert.strictEqual(await hidden(page, 'ed-atr-list'), false, 'digitar não abriu a lista');
+			await page.press('#ed-atracao', 'Escape');
+			await page.waitForTimeout(400);
+			assert.strictEqual(await hidden(page, 'ed-atr-list'), true, 'o Esc não fechou a lista');
+
+			// digitar de novo abre; o clique fora fecha
+			await page.type('#ed-atracao', 'Y', { delay: 15 });
+			await page.waitForTimeout(1300);
+			assert.strictEqual(await hidden(page, 'ed-atr-list'), false, 'digitar de novo não abriu a lista');
+			await page.click('#ed-what');
+			await page.waitForTimeout(500);
+			assert.strictEqual(await hidden(page, 'ed-atr-list'), true, 'o clique fora não fechou a lista');
+			await page.context().close();
+		});
+
+		await check('P1: a atração do card fora da busca: o nome dela, só o tipo, sem cadastrar outra', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.waitForTimeout(800);
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recTeste', claq: 'ATRACAO NOVA 2026 VT', atr: 'Atração Nova 2026', card: 'cardTeste', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			assert.strictEqual(await page.$eval('#card-nova-name', (e) => e.value), 'ATRACAO NOVA 2026');
+			assert.ok(!/sem atração/.test(await page.$eval('#card-info', (e) => e.textContent)), 'o card diz "sem atração"');
+
+			const resp = await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }));
+
+			assert.ok(resp && resp.dados && resp.dados.pendente, 'o pedido não ficou pendente do tipo: ' + JSON.stringify(resp));
+			await page.locator('#card-nova .tipo-chip', { hasText: 'PROGRAMAS' }).first().click();
+			await page.waitForTimeout(1500);
+			await page.fill('#arq-what', 'vt');
+			await page.waitForTimeout(800);
+			await page.evaluate(() => {
+				window.PAD_MOCK_CREATE = null;
+			});
+			await page.click('#criar-go');
+			await page.waitForTimeout(1500);
+
+			const sent = await page.evaluate(() => window.PAD_MOCK_CREATE);
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.atracao, 'ATRACAO NOVA 2026');
+			assert.strictEqual(sent.atracaoNova, false, 'o criar cadastraria outra atração');
+			await page.context().close();
+		});
+
+		await check('P7: o Tab completa com a atração, não com o card de outra pessoa (projeto novo e editor)', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.click('#claq');
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await hidden(page, 'card-info'), true, 'o Tab escolheu o card');
+			assert.ok(/^DOMING/.test(await page.$eval('#claq', (e) => e.value)), 'o Tab não completou com a atração');
+			await page.context().close();
+
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await ed.fill('#ed-atracao', '');
+			await ed.type('#ed-atracao', 'domingao com huck', { delay: 15 });
+			await ed.waitForTimeout(1400);
+			await ed.press('#ed-atracao', 'Tab');
+			await ed.waitForTimeout(1500);
+			await ed.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+			});
+			await ed.click('#ed-save');
+			await ed.waitForTimeout(1500);
+
+			const saved = await ed.evaluate(() => window.PAD_MOCK_SAVE);
+
+			assert.ok(saved, 'o editor não salvou');
+			assert.ok(/DOMING/i.test(saved.atracao), 'a atração não é a do Tab: ' + saved.atracao);
+			assert.strictEqual(saved.card, null, 'o Salvar levou o card de outra pessoa');
+			await ed.context().close();
+		});
+
+		await check('P5: o pedido de filme pelo nome: o filme dos recentes, parado no o que é', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recFilme', claq: 'TELA QUENTE ENCANTO 29-11', atr: '', card: '', filme: 'Encanto' } });
+			});
+			await page.waitForTimeout(5000);
+			assert.strictEqual(await hidden(page, 'film-card'), false, 'o filme não foi escolhido');
+			assert.ok(/ENCANTO \(2021\)/.test(await page.$eval('#claq-path', (e) => e.title)), 'a pasta não é a do filme');
+
+			const resp = await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }));
+
+			assert.ok(resp && resp.dados && !resp.dados.pendente, 'o pedido ficou pendente: ' + JSON.stringify(resp && resp.dados));
+			await page.context().close();
+		});
+
+		await check('P9: o chip do ano só no tipo com {ano} no caminho', async () => {
+			const tipos = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'NOVELAS', path: '/Volumes/VFX/NOVELAS/{atracao}', output: '/Volumes/OUT/NOVELAS/{atracao}', icon: 'mascaras' }] };
+			const chip = async (tipo) => {
+				const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+
+				await page.click('#claq');
+				await page.type('#claq', 'atracao teste', { delay: 15 });
+				await page.waitForTimeout(1300);
+				await page.locator('#atr-list .tipo-chip', { hasText: tipo }).click();
+				await page.waitForTimeout(1500);
+
+				const text = await page.$eval('#claq-rules', (e) => (e.hidden ? '' : e.textContent));
+
+				await page.context().close();
+
+				return /\d{4}/.test(text);
+			};
+
+			assert.strictEqual(await chip('PROGRAMAS'), true, 'sem o chip do ano no tipo com {ano}');
+			assert.strictEqual(await chip('NOVELAS'), false, 'o chip do ano no tipo sem {ano}');
+		});
+
+		await check('P10: a atração do índice primeiro, na pasta do ano do projeto', async () => {
+			const ano = new Date().getFullYear();
+			const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
+			const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+
+			await page.click('#claq');
+			await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
+			await page.waitForTimeout(1400);
+
+			const rows = await page.$$eval('#atr-list .combo-item, #atr-list .tipo-chip', (els) => els.map((e) => (e.classList.contains('tipo-chip') ? 'chip:' : '') + e.textContent.trim()));
+
+			assert.ok(/^FESTA ANUAL/.test(rows[0]), 'a primeira sugestão não é a atração do índice: ' + rows.join(' | '));
+			assert.ok(rows.some((r) => /^chip:FIM DE ANO/.test(r)), 'a atração nova sumiu');
+			await page.locator('#atr-list .combo-item').first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(new RegExp('/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '/').test(await page.$eval('#claq-path', (e) => e.title)), 'a pasta não é a do ano do projeto: ' + await page.$eval('#claq-path', (e) => e.title));
+			await page.context().close();
+		});
+
+		await check('P11: editor: o output acompanha a atração trocada; o escolhido à mão fica', async () => {
+			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
+			const pick = async (p, text) => {
+				await p.fill('#ed-atracao', '');
+				await p.type('#ed-atracao', text, { delay: 15 });
+				await p.waitForTimeout(1400);
+				await p.press('#ed-atracao', 'Tab');
+				await p.waitForTimeout(1500);
+			};
+			const page = await open(browser, 'projetista.html?mock=created');
+			const saved = await output(page);
+
+			await pick(page, 'chef de alto');
+			assert.ok(/CHEF DE ALTO NIVEL$/.test(await output(page)), 'o output não é o da atração nova: ' + await output(page));
+			await pick(page, 'tela quente');
+			assert.strictEqual(await output(page), saved, 'de volta à atração gravada, o output não voltou');
+			await page.context().close();
+
+			const hand = await open(browser, 'projetista.html?mock=created');
+
+			await hand.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await hand.click('#ed-output-pick');
+			await pick(hand, 'chef de alto');
+			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			await hand.context().close();
+		});
+
+		await check('P12: a pasta do PROMeiro no pedido: convertida pelo mapa de drives (a letra L); fora do mapa, a do índice', async () => {
+			const pedir = (p, pasta) => p.evaluate(async (pasta) => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '', pasta: pasta } });
+			}, pasta);
+			const caminho = (p) => p.$eval('#claq-path', (e) => e.title);
+			const page = await open(browser, 'projetista.html');
+
+			await pedir(page, 'L:\\PREMIO\\PROJETOS');
+			await page.waitForTimeout(5000);
+			assert.ok(/\/Volumes\/VFX\/imagem\/drive_l\/PREMIO/.test(await caminho(page)), 'a pasta não é a do PROMeiro: ' + await caminho(page));
+			assert.ok(/PROMeiro/.test(await caminho(page)), 'a dica não diz que a pasta veio do PROMeiro');
+			await page.fill('#arq-what', 'teste');
+			await page.press('#arq-what', 'Enter');
+			await page.waitForTimeout(1500);
+			assert.ok(/\/drive_l\/PREMIO\/PROJETOS\/[^/]+\.aep$/.test(await page.evaluate(() => (window.PAD_MOCK_CUR || {}).file || '')), 'não criou na pasta do PROMeiro');
+			await page.context().close();
+
+			const fora = await open(browser, 'projetista.html');
+
+			await pedir(fora, 'Q:\\PREMIO\\PROJETOS');
+			await fora.waitForTimeout(5000);
+			assert.ok(/PREMIO REDE GLOBO/.test(await caminho(fora)), 'a letra fora do mapa não ficou com a pasta do índice: ' + await caminho(fora));
+			await fora.context().close();
+		});
+
+		await check('P13: sem projeto aberto, sem o voltar; sair do pedido responde cancelado', async () => {
+			const pedir = (p) => p.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP13', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			const resposta = (p) => p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
+			const page = await open(browser, 'projetista.html');
+
+			await pedir(page);
+			await page.waitForTimeout(5000);
+			assert.ok((await resposta(page)).termine, 'o pedido não parou aqui');
+			assert.strictEqual(await hidden(page, 'claq-back'), true, 'o voltar ao projeto aparece sem projeto aberto');
+			await page.fill('#claq', '');
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			assert.strictEqual((await resposta(page)).cancelado, true, 'outra atração não cancelou o pedido');
+			await page.context().close();
+
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await pedir(ed);
+			await ed.waitForTimeout(5000);
+			assert.ok((await resposta(ed)).termine, 'o pedido não parou aqui (com projeto aberto)');
+			assert.strictEqual(await hidden(ed, 'claq-back'), false, 'o voltar ao projeto sumiu com projeto aberto');
+			await ed.click('#claq-back');
+			await ed.waitForTimeout(800);
+			assert.strictEqual((await resposta(ed)).cancelado, true, 'o voltar não cancelou o pedido');
+			await ed.context().close();
+		});
+
+		await check('P14: Enter com o nome pela metade fica com a primeira pasta', async () => {
+			const enter = async (p, text) => {
+				await p.fill('#claq', '');
+				await p.type('#claq', text, { delay: 15 });
+				await p.waitForTimeout(1600);
+				await p.press('#claq', 'Enter');
+				await p.waitForTimeout(2500);
+			};
+			const path = (p) => p.$eval('#claq-path', (e) => ({ title: e.title, text: e.textContent }));
+			// as pastas novas (em azul) e a etiqueta de uma linha
+			const novas = (p, id) => p.$eval('#' + id, (e) => {
+				const tag = e.querySelector('.dest-new-tag') || (e.closest('.out-card') || e).querySelector('.dest-new-tag');
+
+				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '' };
+			});
+			const page = await open(browser, 'projetista.html');
+
+			await enter(page, 'domingao com huck/dança dos famosos/fin');
+
+			let line = await path(page);
+
+			assert.ok(/\/FINAL\//.test(line.title), 'o Enter não ficou com a FINAL: ' + line.title);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: [], tag: '' }, 'a FINAL, que existe, veio como nova');
+			await enter(page, 'domingao com huck/dança dos famosos/xyzw');
+			line = await path(page);
+			assert.ok(/\/XYZW\//.test(line.title), 'sem pasta na lista, não ficou o digitado: ' + line.title);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: ['XYZW'], tag: 'PASTA NOVA' }, 'a pasta nova não veio marcada');
+			await page.context().close();
+		});
+
+		await check('R7: as pastas novas em azul, com uma etiqueta só no fim da linha do projeto e da do output', async () => {
+			const novas = (p, id) => p.$eval('#' + id, (e) => {
+				const box = e.closest('.out-card') || e;
+				const tag = box.querySelector('.dest-new-tag');
+
+				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '', tags: box.querySelectorAll('.dest-new-tag').length };
+			});
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(() => {
+				window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
+			});
+			await page.type('#claq', 'retrospectiva teste', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+			await page.waitForTimeout(1200);
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.type('#claq', '/bastidores', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			assert.deepStrictEqual(await novas(page, 'claq-path'), { names: ['RETROSPECTIVA TESTE', String(new Date().getFullYear()), 'BASTIDORES'], tag: '3 PASTAS NOVAS', tags: 1 });
+			assert.deepStrictEqual(await novas(page, 'out-card-path'), { names: ['RETROSPECTIVA TESTE', 'BASTIDORES'], tag: '2 PASTAS NOVAS', tags: 1 });
+
+			// a seta segue na linha do projeto, ao lado da etiqueta, e abre a última pasta que existe antes das novas
+			const seta = await page.$eval('#claq-path-open', (b) => {
+				const r = b.getBoundingClientRect();
+				const row = b.parentElement.getBoundingClientRect();
+
+				return { hidden: b.hidden, open: b.dataset.open, dentro: r.width > 0 && r.left >= row.left && r.right <= row.right + 0.5 && r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5 };
+			});
+			assert.strictEqual(seta.hidden, false, 'a seta que abre a pasta sumiu da linha do projeto');
+			assert.ok(seta.dentro, 'a etiqueta empurrou a seta para fora da linha do projeto');
+			assert.ok(/\/PROGRAMAS$/.test(seta.open), 'a seta não abre a última pasta que existe: ' + seta.open);
+			await page.context().close();
+		});
+
+		await check('P15: outra pasta… no output: escolhida a pasta, a lista fecha', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#out-card');
+			await page.waitForTimeout(800);
+			assert.strictEqual(await hidden(page, 'out-list'), false, 'a lista do output não abriu');
+			await page.locator('#out-list .combo-item', { hasText: 'outra pasta…' }).click();
+			await page.waitForTimeout(800);
+			assert.strictEqual(await hidden(page, 'out-list'), true, 'a lista do output ficou aberta');
+			assert.ok(/OUTRA PASTA/.test(await page.$eval('#out-row', (e) => e.textContent)), 'a pasta escolhida não entrou no output');
+			await page.context().close();
+		});
+
+		await check('R1: a atração do índice sem output no índice: o output segue a pasta do projeto', async () => {
+			const ano = new Date().getFullYear();
+			const page = await festaAnual(browser, ano);
+			const out = await page.$eval('#out-card-path', (e) => e.textContent.replace(/\u200E/g, ''));
+
+			assert.ok(new RegExp('/OUT/INSTITUCIONAL/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '$').test(out), 'o output não segue a pasta do projeto: ' + out);
+			await page.context().close();
+		});
+
+		await check('R2: a atração do índice na pasta com o ano: o .aep leva o nome dela e o que existe fica marcado', async () => {
+			const ano = new Date().getFullYear();
+			const page = await festaAnual(browser, ano, [{ name: 'FESTA ANUAL ' + ano }]);
+
+			assert.strictEqual(await page.$eval('#criar-go', (e) => e.textContent.trim()), 'Abrir projeto', 'o FESTA ANUAL ' + ano + '.aep que existe não ficou marcado');
+			await page.context().close();
+
+			const nova = await festaAnual(browser, ano, []);
+
+			await nova.fill('#arq-what', '');
+			await nova.evaluate(() => {
+				window.PAD_MOCK_CREATE = null;
+			});
+			await nova.click('#criar-go');
+			await nova.waitForTimeout(1500);
+
+			const sent = await nova.evaluate(() => window.PAD_MOCK_CREATE);
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.fileName, 'FESTA ANUAL ' + ano, 'o .aep não leva o nome da pasta: ' + JSON.stringify(sent));
+			await nova.context().close();
+		});
+
+		await check('R3: o Enter logo depois de digitar no output espera a lista do texto de agora', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#out-card');
+			await page.waitForTimeout(1200); // a lista do campo vazio: a pasta 2025
+			await page.fill('#out-in', 'xyzw');
+			await page.press('#out-in', 'Enter'); // antes da leitura do xyzw
+
+			await page.waitForTimeout(1500);
+
+			const out = await page.$eval('#out-card-path', (e) => e.textContent.replace(/\u200E/g, ''));
+
+			assert.ok(/\/FINAL\/XYZW$/i.test(out), 'o Enter usou a lista de antes: ' + out);
+			await page.context().close();
+		});
+
+		await check('R5: editor: a atração sem output deixa sem output, não o da anterior', async () => {
+			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
+			const pick = async (p, text) => {
+				await p.fill('#ed-atracao', '');
+				await p.type('#ed-atracao', text, { delay: 15 });
+				await p.waitForTimeout(1400);
+				await p.press('#ed-atracao', 'Tab');
+				await p.waitForTimeout(1500);
+			};
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			await pick(page, 'chef de alto');
+			assert.ok(/CHEF DE ALTO NIVEL$/.test(await output(page)), 'o output não é o da atração: ' + await output(page));
+			await pick(page, 'carnaval');
+			assert.strictEqual(await output(page), '', 'ficou o output da atração de antes');
+			assert.strictEqual(await page.$eval('#ed-output', (e) => e.placeholder), 'sem pasta de output');
+			await page.context().close();
+
+			const hand = await open(browser, 'projetista.html?mock=created');
+
+			await hand.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await hand.click('#ed-output-pick');
+			await pick(hand, 'carnaval');
+			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			await hand.context().close();
+		});
+
+		await check('só o clique cria: montar o caminho e desistir não chamam o criar nem o salvar', async () => {
+			// as chamadas ao host, registradas no mock
+			const gravar = async (p) => p.evaluate(() => {
+				window.PAD_CALLS = [];
+
+				const call = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = function (method, args) {
+					window.PAD_CALLS.push(method);
+
+					return call.apply(this, arguments);
+				};
+			});
+			const cria = (p) => p.evaluate(() => window.PAD_CALLS.filter((m) => /^(projectCreate|projectSave)$/.test(m)));
+			const page = await open(browser, 'projetista.html');
+
+			await gravar(page);
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			// o Enter com a pasta nova
+			await page.type('#claq', 'domingao com huck/dança dos famosos/xyzw', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			// a "nova pasta" da lista
+			await page.fill('#claq', '');
+			await page.type('#claq', 'domingao com huck/dança dos famosos/fin', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.locator('#atr-list .combo-item', { hasText: 'nova pasta' }).click();
+			await page.waitForTimeout(1500);
+			// a "outra pasta…" do output
+			await page.click('#out-card');
+			await page.waitForTimeout(800);
+			await page.locator('#out-list .combo-item', { hasText: 'outra pasta…' }).click();
+			await page.waitForTimeout(800);
+			// outra atração
+			await page.fill('#claq', '');
+			await page.type('#claq', 'mais voce', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(1500);
+			// o pedido da janela PROMeiro
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recCria', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			// desistir: o campo limpo
+			await page.fill('#claq', '');
+			await page.waitForTimeout(800);
+			assert.deepStrictEqual(await cria(page), [], 'criou antes do clique');
+
+			// o clique em Criar projeto é o que cria
+			await page.type('#claq', 'domingao com huck/dança dos famosos/xyzw', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			await page.click('#criar-go');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual(await cria(page), ['projectCreate'], 'o clique não criou');
+			await page.context().close();
+
+			// no editor: trocar a atração, a pasta nova pela barra e o output não salvam; o clique em Salvar salva
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			await gravar(ed);
+			await ed.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await ed.fill('#ed-atracao', '');
+			await ed.type('#ed-atracao', 'domingao com huck/xyzw', { delay: 15 });
+			await ed.waitForTimeout(1600);
+			await ed.click('#ed-output-pick');
+			await ed.waitForTimeout(500);
+			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
+			await ed.context().close();
+		});
+
+		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recR12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+
+			const resposta = () => page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
+
+			assert.ok((await resposta()).termine, 'o pedido não parou aqui');
+			await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+			await page.waitForTimeout(500);
+			assert.strictEqual((await resposta()).cancelado, true, 'fechar a janela não cancelou o pedido');
+			await page.context().close();
+		});
+	} finally {
+		await browser.close();
+	}
+
+	console.log('\nO PROJETISTA: ' + passed + ' casos passaram.');
+})().catch((err) => {
+	console.error('✗ ' + (err && err.message ? err.message : err));
+	process.exit(1);
+});
