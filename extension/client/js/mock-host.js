@@ -1681,6 +1681,36 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			] } };
 		},
 
+		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar
+		projectRegistro: function () {
+			return { envio: null };
+		},
+
+		// os projetos recentes (o PROMeiro ou o webhook projetos-recentes do n8n), no formato da leitura
+		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora: ninguém respondeu (data null).
+		// window.PAD_MOCK_RECENTES_ESPERA (ms): a resposta demora (o "lendo" da lista)
+		projectRecentes: async function () {
+			if (window.PAD_MOCK_RECENTES_ESPERA) await wait(window.PAD_MOCK_RECENTES_ESPERA);
+			if (/mock=recentesfora/.test(location.search)) return { data: null };
+			if (/mock=semrecentes/.test(location.search)) return { data: { projetos: [] } };
+
+			var ha = function (horas) {
+				return new Date(Date.now() - horas * 3600000).toISOString();
+			};
+			var pasta = '/Volumes/VFX/imagem/drive_l/Fileserver_3/';
+			var item = function (aep, designer, sigla, login, horas, momento) {
+				return { nome: aep.split('/').pop().replace(/\.aep$/i, ''), aep: pasta + aep, designer: designer, sigla: sigla, login: login, quando: ha(horas), momento: momento };
+			};
+
+			return { data: { atualizado_em: new Date().toISOString(), projetos: [
+				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
+				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
+				item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
+				item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
+				item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'cnunes', 'CNUNES', 'cnunes', 100, 'aberto')
+			] } };
+		},
+
 		// as pastas das letras no formato do computador (o mock devolve como veio)
 		projectFilmsParents: function (a) {
 			return { paths: (a.parents || []).slice() };

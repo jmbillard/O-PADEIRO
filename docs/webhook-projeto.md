@@ -3,7 +3,9 @@
 O que **O PROJETISTA** (a janela de projeto) manda ao n8n e o que espera de volta. O padeiro avisa o n8n, em segundo
 plano, quando o projeto é criado, aberto ou alterado. **Todo projeto criado e todo `.aep` aberto pelo JÁ NA PASTA**
 (qualquer atração: nova, conhecida, tipo fixo, filme; com ou sem card) vai ao n8n, que **registra o projeto** (o
-`.aep`, a atração, o designer e a data). Além disso, ao criar o projeto:
+`.aep`, a atração, o designer e a data). Fora d'O PROJETISTA, a barra manda o mesmo registro de **todo `.aep` aberto
+no After** e de todo projeto salvo pela primeira vez ([os projetos recentes](#os-projetos-recentes)). Além disso, ao
+criar o projeto:
 
 - de uma **atração nova** (uma que ainda não está no índice da busca): o n8n cadastra a atração no **banco das
   atrações**. Depois disso, a próxima busca já a acha, e o próximo designer não cria outra pasta para a mesma atração;
@@ -65,6 +67,8 @@ enviado (e nenhum aviso aparece).
 - **não** envia no **modo local**;
 - **não** envia ao n8n com o endereço vazio (a chave `WEBHOOK_DO_PROJETO` gravada com `url: ""`). Sem a chave no
   arquivo da equipe, vale o padrão. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
+- e, fora d'O PROJETISTA, a **barra** envia o registro de todo `.aep` aberto no After e de todo projeto salvo pela
+  primeira vez, calada ([os projetos recentes](#os-projetos-recentes)).
 
 **Criar, abrir e salvar nunca esperam nem falham pelo envio.** O projeto é criado (aberto, salvo) primeiro; o envio
 sai depois, em segundo plano, pelo Node do painel (`POST` com JSON, tempo máximo de 8 s). A janela mostra o aviso e
@@ -275,7 +279,7 @@ certo, **amarelo** quando algum não deu. Sem `texto`, vale o texto padrão do c
 | `designerEntrouNoCard` | verde | `você entrou no card` | o designer foi posto no card como membro. |
 | `designerJaEstavaNoCard` | verde | `você já estava no card` | o designer já era membro do card: nada mudou. |
 | `designerNaoEncontrado` | amarelo | `o n8n não achou você na tabela de designers: peça para incluírem` | nem o login nem a sigla estão na tabela de designers: o card fica sem o designer. |
-| `projetoRegistrado` | verde | `projeto registrado` | o projeto foi registrado (o envio sem cadastro e sem card: a atração conhecida, o filme, o JÁ NA PASTA sem card). Nos outros envios, o n8n pode mandar este item junto dos outros. |
+| `projetoRegistrado` | verde | `projeto registrado` | o projeto foi registrado. O envio sem cadastro e sem card (a atração conhecida, o filme, o JÁ NA PASTA sem card, a barra) não mostra este item; nos outros envios, o n8n pode mandá-lo junto dos outros. |
 | `erro` | amarelo | `o n8n não conseguiu fazer o pedido: confira à mão` | o workflow falhou (mande o motivo no `texto`). |
 
 - **Também aceito:** a resposta embrulhada pelo n8n numa lista (`[{ "itens": [...] }]`) ou o JSON em texto.
@@ -289,19 +293,18 @@ certo, **amarelo** quando algum não deu. Sem `texto`, vale o texto padrão do c
   - a atração conhecida por card: `você não entrou no card <claquete> (o n8n não respondeu): o projeto foi criado;
     entre no card à mão`;
   - aberto ou alterado por card: o mesmo, com `o projeto foi aberto` ou `o projeto foi salvo` no lugar de `o projeto
-    foi criado`;
-  - só o registro (sem cadastro e sem card): `o projeto não foi registrado no banco (o n8n não respondeu): o projeto
-    foi criado; avise a equipe` (ou `o projeto foi aberto`).
+    foi criado`.
 - **Fora do formato** (sem `itens`, a lista vazia, um item sem `codigo`, o que não é JSON): um aviso amarelo, `não deu
   para confirmar o cadastro de <nome> no banco das atrações (a resposta do n8n veio fora do formato): o projeto foi
   criado; confira na busca` (por card: `… nem a sua entrada no card <claquete> … confira na busca e no Trello`; a
   atração conhecida por card: `não deu para confirmar a sua entrada no card <claquete> … confira no Trello`; aberto ou
-  alterado: com `o projeto foi aberto` ou `o projeto foi salvo`; só o registro: `não deu para confirmar o registro do
-  projeto … avise a equipe`).
-- **Só o registro, com `itens` vazio** (`{ "itens": [] }`): sucesso silencioso, sem aviso (a janela mostra só o
-  `projeto criado` / `projeto aberto` de sempre). Decidido assim porque o registro não tem o que contar ao designer:
-  um amarelo de "fora do formato" a cada projeto de atração conhecida seria ruído. Nos envios com cadastro ou card,
-  a lista vazia continua fora do formato (o designer precisa saber se a atração entrou ou se ele entrou no card).
+  alterado: com `o projeto foi aberto` ou `o projeto foi salvo`).
+- **Só o registro** (o envio sem cadastro e sem card): calado, com qualquer resposta. Nem o verde do
+  `projetoRegistrado`, nem o amarelo de "o n8n não respondeu" ou de "fora do formato" (a janela mostra só o `projeto
+  criado` / `projeto aberto` de sempre e fecha sem esperar). O registro existe para os
+  [projetos recentes](#os-projetos-recentes), em segundo plano: a falha dele não interrompe ninguém. Nos envios com
+  cadastro ou card, a lista vazia continua fora do formato (o designer precisa saber se a atração entrou ou se ele
+  entrou no card).
 
 Exemplos:
 
@@ -382,6 +385,74 @@ Com `atracaoCadastrada`, `atracaoJaExistia` ou `cardLigado`, a **cópia** do ín
 aparece, se o workflow da busca ler o banco na hora. Sem o Node do painel, a cópia não é marcada (ela fica velha
 sozinha, em 10 minutos).
 
+## os projetos recentes
+
+O PROJETISTA, ao **clicar** no campo vazio, mostra os `.aep` que a equipe criou ou abriu nos últimos 7 dias: os seus
+em cima (**seus · últimos 7 dias**), os da equipe embaixo (**da equipe**), com o nome do `.aep`, o nome do designer e
+quando. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
+
+### o registro: todo `.aep` aberto, em segundo plano
+
+Como as fontes, a barra percebe quando o projeto aberto no After muda (`watchProject`) e, a cada `.aep` novo (aberto
+por qualquer caminho: o menu do After, o Finder, um duplo clique, O PROJETISTA), pede ao host o envio do registro
+(`PADX.projectRegistro`) e o manda:
+
+- o corpo é o mesmo do webhook do projeto, sempre **sem card** e com `atracao.nova: false` (a barra nunca cadastra
+  atração nem mexe em card). `momento`: `criado` quando o arquivo nasceu há menos de 10 min (o projeto novo salvo
+  pela primeira vez, um "salvar como"), senão `aberto`. A atração, o quadro, a pasta e o output vêm dos dados do
+  padeiro no projeto; o `.aep` de fora do fluxo vai só com o caminho (`atracao.nome` vazio);
+- vai ao PROMeiro com a chave ligada, senão ao n8n, pelo Node do painel (sem o plano B do `curl`, que travaria o
+  After). Nada aparece: nem o sucesso, nem a falha. No modo local, e sem endereço nenhum, nada sai;
+- **sem repetir:** o mesmo `.aep` registrado há menos de 10 min (pela barra ou pel'O PROJETISTA, que marca o que ele
+  mesmo enviou) não vai de novo. As marcas ficam em `projetos-registrados.json`, na pasta de dados deste computador
+  (`regras/projetos-recentes.js`, `devoRegistrar`). Salvar de novo o mesmo `.aep` não conta como troca.
+
+### a leitura
+
+Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou com o PROMeiro fora do ar, do n8n:
+
+```
+GET <endereço do PROMeiro>/api/padeiro/projetos-recentes
+X-Chave-Do-Padeiro: <a chave deste computador>
+
+GET https://workflows.jmbillard.com/webhook/projetos-recentes
+```
+
+O endereço do n8n fica em `PS_RECENTES_URL`, no começo de `extension/host/lib/acessorista.js` (o workflow **PADEIRO -
+PROJETOS RECENTES**). Os dois respondem igual:
+
+```json
+{
+  "atualizado_em": "2026-12-15T14:38:55-03:00",
+  "projetos": [
+    {
+      "nome": "DOMINGAO COM HUCK CHAMADA",
+      "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
+      "designer": "Jean-Marc Billard",
+      "sigla": "JMBILLARD",
+      "login": "jmbillard",
+      "quando": "2026-12-15T17:18:33.621Z",
+      "momento": "aberto"
+    }
+  ]
+}
+```
+
+| campo | o que é |
+| --- | --- |
+| `nome` | o nome do `.aep`, sem a extensão. |
+| `aep` | o caminho do `.aep`, como o computador que mandou o registro o mostrou. |
+| `designer` | o nome do designer no cadastro, achado pelo `login` e, sem ele, pela `sigla` (as keys dos designers no Teable e, no PROMeiro, também a chave do Padeiro ligada do mesmo login). Sem cadastro, o login da máquina. |
+| `sigla`, `login` | os do registro. O PROJETISTA separa os **seus** (o login ou a sigla deste computador) dos **da equipe**. |
+| `quando` | a hora do registro (ISO). |
+| `momento` | `criado`, `aberto` ou `alterado`. |
+
+- **Quais:** os registros dos últimos 7 dias, **um por `.aep`** (o mais novo; o mesmo arquivo no Windows e no Mac
+  conta uma vez), o mais novo primeiro, no máximo 80.
+- **O painel** lê ao abrir a janela e guarda por 1 min (`recentProjects()` em `attractions.js`), para o clique abrir a
+  lista na hora; sem resposta, a lista diz que não deu para ler. Também aceito: o corpo embrulhado pelo n8n numa lista
+  ou o JSON em texto.
+
 ## onde está no código
 
 - `extension/regras/webhook-do-projeto.js`: a regra do envio (`envio`, quando enviar e com quê) e da resposta
@@ -402,6 +473,11 @@ sozinha, em 10 minutos).
   `sendEnvio()`, n'O PROJETISTA, pergunta a ele primeiro.
 - `extension/client/js/search-index.js`: `markStale()`, a cópia marcada como velha.
 - `extension/client/productions.html` e `js/productions.js`: o campo na aba TIPOS DE PROJETO.
-- `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`).
+- `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
+  `projectRecentes`, os projetos recentes de mentira.
+- os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a
+  hora); `PADX.projectRegistro` em `extension/host/project.jsx` (o envio da barra); `syncRegistro()` em
+  `extension/client/js/bar.js` (o envio em segundo plano); `recentProjects()` em `extension/client/js/attractions.js`
+  e `recentProjects()` em `extension/client/js/promeiro.js` (a leitura).
 
 Nada disto foi testado no After Effects de verdade ainda.

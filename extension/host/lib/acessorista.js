@@ -10,6 +10,11 @@ var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApp
 // pasta). O workflow (PROMO: FILMES PARA O PADEIRO) responde { filmes: [{ titulo, ano, exibicao, sessao, poster, … }] }.
 var PS_FILMS_URL = 'https://workflows.jmbillard.com/webhook/filmes-recentes';
 
+// Os projetos recentes (O PROJETISTA mostra ao clicar no campo vazio), para quem não tem a chave do Padeiro: o workflow
+// PADEIRO - PROJETOS RECENTES responde { atualizado_em, projetos: [{ nome, aep, designer, sigla, login, quando, momento }] }
+// (docs/webhook-projeto.md, "os projetos recentes")
+var PS_RECENTES_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes';
+
 var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)
 
 var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice antes de a janela de projeto baixar de novo
