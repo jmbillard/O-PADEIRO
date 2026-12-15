@@ -4,33 +4,42 @@
 > REGRA — o nome digitado entra no tipo
 ---------------------------------------------------------------
 
-No projeto novo, a pessoa digita um nome e escolhe o tipo (o chip). O texto digitado nunca some: ele vira a pasta do
-projeto dentro do caminho do tipo. O que muda é o lugar dele, pela forma do caminho do tipo:
+No projeto novo (e no editor), a pessoa digita um nome e escolhe o tipo (o chip). O texto digitado nunca some. O lugar
+dele depende da forma do caminho do tipo:
 
-  sem-tipo         nenhum tipo na configuração: a pasta é livre (projeto sem tipo…); o nome é o digitado
-  atracao          …/{atracao}: o nome vira a atração nova (a pasta dela é a última do caminho)
-  atracao-niveis   …/{atracao}/{ano}/…: o nome vira a atração nova; os níveis do caminho vêm depois dela
-  fixo             sem {atracao} (CARNAVAL/CARNAVAL {ano}): o caminho do tipo é a pasta da atração e o nome vira a
-                   pasta dentro dela (CARNAVAL {ano}/TITA), o mesmo que digitar CARNAVAL/TITA no campo
+  atracao          …/{atracao}: o nome vira a atração (a nova, ou a que já existe nesse tipo com o mesmo nome)
+  atracao-niveis   …/{atracao}/{ano}/…: o mesmo; os níveis do caminho vêm depois dela
+  fixo             sem {atracao} (CARNAVAL/CARNAVAL {ano}): o tipo é ele mesmo a atração e o nome vira um quadro dentro
+                   da pasta do tipo (CARNAVAL {ano}/TITA), o mesmo que digitar CARNAVAL/TITA no campo
 
-Exceção: o tipo com padrão do .aep (a aba TIPOS DE PROJETO > ARQUIVO) e sem {atracao} no caminho. O nome que o arquivo teria
-(arquivo, já preenchido pelo chamador, sem o .aep) entra no lugar do texto digitado, e a regra segue com ele (a pasta
-dentro da pasta do tipo). Num tipo com {atracao} e padrão do .aep, o texto continua sendo a atração: o arquivo já sai do
-padrão com a atração (decisão em aberto em docs/projetista-fluxo.md).
+No tipo fixo:
+  - a palavra do tipo no começo sai ("carnaval tita" → TITA); o nome igual ao tipo ("carnaval") é o mesmo que sem nome;
+  - sem nome, o campo fica TIPO/ e mostra as pastas do tipo;
+  - com padrão do .aep (a aba TIPOS DE PROJETO > ARQUIVO), o nome do arquivo vem do padrão: o campo fica só com o tipo
+    (a pasta do tipo, sem quadro) e o texto digitado só troca o nome do arquivo. Com {o_que_e} no padrão, o texto vira
+    o o que é (JANEIRO NA GLOBO TITA.aep); sem ele, o nome do padrão fica no lugar do texto (JANEIRO NA GLOBO.aep).
+A barra no texto é nível, como no campo ("tita/2026" → TITA/2026). Os níveis saem pela função pasta do chamador (no
+painel, sem acento e em maiúsculas); sem ela, só em maiúsculas e sem espaços sobrando.
 
-Sem nome digitado: o tipo fixo abre as pastas dele (campo "TIPO/"); os outros pedem o nome. Num tipo fixo, o nome que já
-é uma pasta ali dentro entra nela (sem pasta nova); o que não é vira pasta nova. O passo seguinte é o o que é; quando o
-campo ainda tem pastas para escolher (o tipo fixo sem nome), é a lista de pastas.
+→ { forma, campo, atracao, existente, oQueE, passo }
+  campo      o texto do campo (a claquete), com a barra no fim; '' em pedir-nome
+  atracao    a atração do campo (no fixo, o nome do tipo)
+  existente  a atração que já existe nesse tipo (um dos nomes de atracoes), ou ''
+  oQueE      o o que é que vem do texto digitado (o padrão do .aep com {o_que_e}), ou ''
+  passo      'pedir-nome': o tipo com {atracao} sem nome (o foco volta ao campo)
+             'pastas': o campo entra; o walkPath do painel mostra as pastas do último nível e, sem pastas dentro, recolhe
+               para o o que é. Se cada nível existe ou é pasta nova também é com o walkPath
+             'o-que-e': o campo recolhe e segue para o o que é, mesmo com pastas dentro
 
-Não vai ao disco: quem chama passa as pastas que existem dentro do caminho do tipo (existentes, só o tipo fixo usa), o nome
-do arquivo do tipo (arquivo, '' sem padrão do .aep) e a chave de comparação (sem acento e caixa; sem ela, só a caixa e os espaços). A tabela inteira, com todas as entradas,
+Não vai ao disco: quem chama passa as atrações achadas desse tipo (atracoes, os nomes), se o tipo tem padrão do .aep
+(arquivo: '' | 'pronto' | 'com-o-que-e') e as funções de chave (comparação), pasta e nomeDaAtracao. A tabela inteira
 está em docs/projetista-fluxo.md.
 
-  decidir({ pattern: '…/CARNAVAL {ano}', label: 'CARNAVAL', nome: 'TITA', existentes: ['GLOBELEZA'] })
-    → { forma: 'fixo', entidade: 'pasta-no-tipo', campo: 'CARNAVAL/TITA/', nova: true, passo: 'o-que-e' }
+  decidir({ pattern: '…/CARNAVAL {ano}', label: 'CARNAVAL', nome: 'carnaval tita' })
+    → { forma: 'fixo', campo: 'CARNAVAL/TITA/', atracao: 'CARNAVAL', existente: '', oQueE: '', passo: 'pastas' }
 
-Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global
-PAD_ENTRADA_NO_TIPO), o painel por <script> e o teste em Node por require: node extension/scripts/test-regras.js.
+Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. Só o painel usa (por <script>); o host inclui por #include,
+como toda regra do ADR, e não chama. O teste em Node é por require: node extension/scripts/test-regras.js.
 
 */
 
@@ -44,45 +53,91 @@ PAD_ENTRADA_NO_TIPO), o painel por <script> e o teste em Node por require: node 
 		var p = String(pattern == null ? '' : pattern);
 		var at = p.indexOf('{atracao}');
 
-		if (!p) return 'sem-tipo';
 		if (at < 0) return 'fixo';
 
 		return /[^\\\/\s]/.test(p.slice(at + '{atracao}'.length)) ? 'atracao-niveis' : 'atracao';
 	}
 
-	// → { forma, entidade, campo, nova, passo }
-	//   entidade: 'atracao-nova' | 'pasta-no-tipo' | 'pasta-existente' | 'tipo' | 'pasta-livre' | 'nenhuma'
-	//   campo: o texto do campo (a claquete) depois de escolher o tipo
-	//   nova: o que o campo nomeia é pasta nova (criada com o projeto)
-	//   (com arquivo, no tipo fixo, o nome do campo é o do arquivo e não o digitado)
-	//   passo: 'o-que-e' | 'lista-de-pastas' | 'pedir-nome' | 'escolher-pasta'
+	// os níveis do texto: as barras separam, menos a de uma data (QUEM AMA 17/11: o 17/11 fica junto), como no campo
+	function niveis(text) {
+		var t = String(text == null ? '' : text);
+		var parts = [''];
+
+		for (var i = 0; i < t.length; i++) {
+			var ch = t.charAt(i);
+
+			if (ch == '/' && !(/\d/.test(t.charAt(i - 1)) && /\d/.test(t.charAt(i + 1)))) parts.push('');
+			else parts[parts.length - 1] += ch;
+		}
+
+		return parts;
+	}
+
+	// o primeiro nível sem as palavras do tipo no começo ("CARNAVAL TITA" no CARNAVAL → "TITA")
+	function semOTipo(nivel, label, chave) {
+		var tipo = chave(label).split(' ');
+		var words = chaveSimples(nivel).split(' ');
+
+		if (words.length < tipo.length) return nivel;
+		for (var i = 0; i < tipo.length; i++) {
+			if (chave(words[i]) != tipo[i]) return nivel;
+		}
+
+		return words.slice(tipo.length).join(' ');
+	}
+
 	function decidir(a) {
 		var f = forma(a.pattern);
 		var chave = a.chave || chaveSimples;
-		var nome = chaveSimples(a.nome);
-		var arquivo = chaveSimples(a.arquivo);
+		var pasta = a.pasta || chaveSimples;
 		var label = chaveSimples(a.label);
-		var lista = a.existentes || [];
+		var lista = niveis(a.nome);
+		var fixo = f == 'fixo';
+		var brutos = []; // os níveis com texto, como foram digitados
+		var nomes = []; // os mesmos, pela função pasta
 
-		if (f == 'sem-tipo') return { forma: f, entidade: 'pasta-livre', campo: nome, nova: false, passo: 'escolher-pasta' };
-
-		if (f == 'fixo') {
-			if (!nome) return { forma: f, entidade: 'tipo', campo: label + '/', nova: false, passo: 'lista-de-pastas' };
-			if (arquivo) nome = arquivo; // o tipo tem padrão do .aep: o nome do arquivo no lugar do digitado
-
-			for (var i = 0; i < lista.length; i++) {
-				if (chave(lista[i]) == chave(nome)) return { forma: f, entidade: 'pasta-existente', campo: label + '/' + nome + '/', nova: false, passo: 'o-que-e' };
-			}
-
-			return { forma: f, entidade: 'pasta-no-tipo', campo: label + '/' + nome + '/', nova: true, passo: 'o-que-e' };
+		if (fixo) lista[0] = semOTipo(lista[0], label, chave);
+		for (var i = 0; i < lista.length; i++) {
+			if (!chaveSimples(lista[i])) continue;
+			brutos.push(lista[i]);
+			nomes.push(pasta(lista[i]));
 		}
 
-		if (!nome) return { forma: f, entidade: 'nenhuma', campo: '', nova: false, passo: 'pedir-nome' };
+		var r = { forma: f, campo: '', atracao: '', existente: '', oQueE: '', passo: 'pastas' };
 
-		return { forma: f, entidade: 'atracao-nova', campo: nome + '/', nova: true, passo: 'o-que-e' };
+		if (fixo) {
+			r.atracao = label;
+			if (nomes.length && a.arquivo) {
+				r.campo = label + '/';
+				r.passo = 'o-que-e';
+				if (a.arquivo == 'com-o-que-e') r.oQueE = nomes.join(' ');
+
+				return r;
+			}
+			r.campo = label + '/' + (nomes.length ? nomes.join('/') + '/' : '');
+
+			return r;
+		}
+
+		if (!nomes.length) {
+			r.passo = 'pedir-nome';
+
+			return r;
+		}
+
+		var atracoes = a.atracoes || [];
+
+		r.atracao = (a.nomeDaAtracao || pasta)(brutos[0]);
+		for (var k = 0; k < atracoes.length; k++) {
+			if (chave(atracoes[k]) == chave(r.atracao)) r.existente = atracoes[k];
+		}
+		if (r.existente) r.atracao = chaveSimples(r.existente);
+		r.campo = [r.atracao].concat(nomes.slice(1)).join('/') + '/';
+
+		return r;
 	}
 
-	var api = { forma: forma, decidir: decidir };
+	var api = { forma: forma, niveis: niveis, decidir: decidir };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_ENTRADA_NO_TIPO = api;

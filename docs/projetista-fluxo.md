@@ -1,59 +1,75 @@
 # O PROJETISTA · a lógica do projeto novo
 
-A tela do projeto novo tem uma regra só para o que a pessoa digita:
+A tela do projeto novo segue uma regra para o que a pessoa digita:
 
-> **o texto digitado nunca some.** ele vira a pasta do projeto dentro do caminho do tipo. Num tipo com `{atracao}`, é a atração. Num tipo fixo (sem `{atracao}`), é a pasta dentro da pasta do tipo, o mesmo que digitar `TIPO/NOME` no campo.
+> **o texto digitado nunca some.** num tipo com `{atracao}`, ele vira a atração. num tipo fixo (sem `{atracao}`), vira um **quadro** dentro da pasta do tipo, o mesmo que digitar `TIPO/NOME` no campo.
 
-A regra é uma função pura, `PAD_ENTRADA_NO_TIPO.decidir` (`extension/regras/entrada-no-tipo.js`, ADR 0005). O painel (`pickNovaTipo`, `pickCardNovaType`, via `entradaNoTipo` em `js/projetista.js`) só aplica o que ela devolve: o texto do campo, se é pasta nova e o próximo passo. As pastas de dentro (a barra, os níveis, o que existe) continuam pelo `walkPath`, que já marca pasta nova nível a nível. O guia do uso fica em [projeto.md](projeto.md).
+A regra é uma função pura, `PAD_ENTRADA_NO_TIPO.decidir` (`extension/regras/entrada-no-tipo.js`, ADR 0005). O painel chama a regra num ponto só, `entradaNoTipo` (`js/projetista.js`), e por ela passam o chip do projeto novo, o do card sem atração (também quando o nome do card muda depois) e o do editor. A regra devolve o texto do campo, o o que é (quando vem do texto) e o passo. Se cada pasta do caminho existe ou é nova fica com o `walkPath`, que lê as pastas nível a nível; ele também mostra as pastas do último nível e, sem pastas dentro, recolhe o campo. O guia do uso fica em [projeto.md](projeto.md).
+
+Nomes: o texto pode ter acento. A pasta nova e o `.aep` saem sempre sem acento e em maiúsculas, em todo caminho de criação (o chip, a barra digitada à mão, o editor e o card). A pasta que já existe com acento no disco é achada sem olhar o acento e fica com o nome que tem.
 
 ## 1 · as formas do caminho do tipo
 
-| forma | exemplo | o que é o caminho do tipo |
+| forma | exemplo | o caminho do tipo |
 | --- | --- | --- |
-| `sem-tipo` | nenhum tipo na configuração | a pasta é livre: **projeto sem tipo…** |
 | `atracao` | `…/FIM DE ANO/{ano}/{atracao}` | a atração é a última pasta |
-| `atracao-niveis` | `…/PROGRAMAS/{atracao}/{ano}/01 PROJETOS` | a atração, e os níveis do caminho depois dela (os quadros e os exemplos de outros anos vêm do `walkPath`) |
-| `fixo` | `…/CARNAVAL/CARNAVAL {ano}` | o caminho é a própria atração; o que vem dentro são as pastas dela (APOTEOSE, GLOBELEZA…) |
+| `atracao-niveis` | `…/PROGRAMAS/{atracao}/{ano}/01 PROJETOS` | a atração e os níveis do caminho depois dela |
+| `fixo` | `…/CARNAVAL/CARNAVAL {ano}` | o tipo é ele mesmo a atração; os quadros ficam dentro (APOTEOSE, GLOBELEZA…) |
 
-## 2 · o chip do tipo, com o texto digitado (a regra, um caso por linha em `test-regras.js`)
+O tipo sem caminho não tem chip: fica de fora da regra (veja **projeto sem tipo…** no item 3).
 
-A coluna **padrão do .aep** diz se o tipo define o nome do arquivo (configuração > tipos de projeto > ARQUIVO). Com ele, num tipo fixo, o **nome que o arquivo teria** entra no lugar do texto digitado (`CARNAVAL {ano} ABERTURA`), e a regra segue com esse nome.
+## 2 · o chip do tipo com o texto digitado (um caso por linha em `test-regras.js`)
 
-| # | forma | padrão do .aep | nome digitado | o campo fica | pasta nova | próximo passo |
-| --- | --- | --- | --- | --- | --- | --- |
-| F1 | sem-tipo | não se aplica | com ou sem | o nome | não | escolher a pasta (navegador), depois o o que é |
-| F2 | atracao | não | `tita` | `TITA/` | sim (a atração) | o que é |
-| F3 | atracao | não | vazio | não muda (o foco volta ao campo) | não | pedir o nome |
-| F4 | atracao-niveis | não | `tita` | `TITA/` | sim | o que é (os quadros se escolhem depois da barra) |
-| F5 | atracao-niveis | não | vazio | não muda | não | pedir o nome |
-| F6 | fixo | não | `tita`, que não é pasta ali | `CARNAVAL/TITA/` | sim (`CARNAVAL {ano}/TITA`) | o que é |
-| F7 | fixo | não | `globeleza`, que já é pasta ali (sem diferenciar caixa nem acento) | `CARNAVAL/GLOBELEZA/` | não | o que é |
-| F8 | fixo | não | vazio | `CARNAVAL/` | não | lista das pastas do tipo |
-| A1 | fixo | sim (sem `{o_que_e}`) | `tita` | `CARNAVAL/<NOME DO ARQUIVO>/` (o nome do arquivo no lugar de `TITA`) | sim, ou não se a pasta com esse nome já existe | o que é |
-| A2 | fixo | sim | vazio | `CARNAVAL/` | não | lista das pastas do tipo |
-| A3 | atracao, atracao-niveis | sim | `tita` | `TITA/` (o texto segue sendo a atração; o arquivo sai do padrão com ela) | sim | o que é |
+O campo mostra o valor final, depois que a lista recolhe (sem a barra do fim). **recolhe** quer dizer que a lista fecha e o foco vai para o o que é. **pastas** quer dizer que o campo entra com a barra: com pastas dentro do último nível, a lista mostra essas pastas; sem pastas dentro, recolhe. Na regra, os passos são `pastas`, `o-que-e` (recolhe mesmo com pastas dentro) e `pedir-nome`.
 
-O caminho que sai é sempre o do tipo preenchido (`{ano}` do projeto) com a pasta do projeto de dentro (`01 PROJETOS`, a estrutura) embaixo do nome: `…/CARNAVAL/CARNAVAL 2026/TITA/01 PROJETOS`. O output segue o nome do mesmo jeito (`…/OUT/CARNAVAL/2026/TITA`).
+### tipo com `{atracao}`
 
-## 3 · as outras entradas (não passam pelo chip; o que já existe hoje)
-
-| entrada | o campo mostra | caminho | pasta nova | próximo passo |
+| # | texto | o campo fica | a pasta do projeto | depois |
 | --- | --- | --- | --- | --- |
-| atração do índice (linha da lista) | `ATRAÇÃO/` | a pasta de projeto cadastrada dela | só o que for digitado depois | pastas dela, ou o que é se não tem pasta dentro |
-| texto com barra (`ATRAÇÃO/pasta/…`) | o que foi digitado | a atração, mais cada nível: o que existe é usado, o que não existe é novo | cada nível que não existe | lista do nível; sem pastas dentro, o que é |
-| `TIPO/NOME` digitado à mão, tipo fixo | o que foi digitado | igual ao chip F6 / F7 | pela existência da pasta | a lista do nível (o Enter recolhe) |
-| tipo fixo escolhido na lista de atrações (digitar `carnaval`) | `CARNAVAL/` | a pasta do tipo | não | lista das pastas do tipo |
-| card do Trello com atração | o nome da atração (nunca a claquete) | o da atração | não | o que é (recolhe sempre) |
-| card do Trello sem atração | o nome sugerido (editável) e os chips | o chip aplica a regra do item 2 com o nome sugerido | como no item 2 | o que é |
-| filme (lista ou card) | o nome do filme | a pasta do tipo FILME, com a letra e o ano de produção | o que ainda não existe | o que é (recolhe sempre) |
-| projeto sem tipo… | o nome ou o da pasta | a pasta escolhida | não | o que é |
+| A1 | `tita` | `TITA` | `…/FIM DE ANO/2026/TITA`, atração nova | pastas |
+| A2 | vazio | não muda (o foco volta ao campo) | nenhuma | pedir o nome |
+| A3 | `tita`, tipo `atracao-niveis` | `TITA` | `…/PROGRAMAS/TITA/2026/01 PROJETOS`, atração nova | pastas |
+| A4 | `festa anual`, que já é atração desse tipo no índice | `FESTA ANUAL` | a pasta dela; nenhuma atração é cadastrada | pastas |
+| A5 | `tita/2026` | `TITA/2026` | a atração `TITA` e, dentro, o nível `2026` | pastas |
+| A6 | `são joão` | `SAO JOAO` | `…/SAO JOAO`, atração nova | pastas |
+| A7 | `tita`, tipo com padrão do .aep | `TITA` | a da atração, como em A1; o `.aep` sai do padrão com a atração (`FIM DE ANO TITA 2026.aep`) | pastas |
 
-## 4 · em aberto (mais de uma saída razoável; o código fica com a regra literal e o usuário decide)
+### tipo fixo
 
-1. **Tipo fixo, nome igual ao do tipo** (digitar `carnaval` e clicar no chip CARNAVAL). Hoje, pela regra literal: `CARNAVAL {ano}/CARNAVAL`. Outra saída: a própria pasta do tipo (`CARNAVAL {ano}`), como a linha da lista de atrações.
-2. **Tipo com `{atracao}`, nome que já é uma atração do índice** (a lista mostra a atração e o chip). Hoje o chip cria atração nova com o mesmo nome (`atracaoNova`). Outra saída: entrar na atração que existe.
-3. **Tipo fixo, pasta que já existe e tem subpastas**: hoje segue a leitura de sempre (lista as subpastas ou recolhe para o o que é, conforme o que há dentro). Outra saída: sempre o o que é.
-4. **Nome com barra no chip** (`tita/2026`): o `aepName` junta tudo (`TITA 2026`). Outra saída: tratar a barra como nível (`TITA/2026`).
-5. **Tipo com `{atracao}` e padrão do .aep** (A3): o usuário decidiu que o nome do arquivo substitui o texto digitado, mas aí o texto já vira o `{atracao}` do arquivo. Hoje o texto segue sendo a atração. Opções: (a) assim, como está; (b) o campo mostra o nome do arquivo no lugar da atração (a pasta da atração passa a ter o nome do arquivo, ex. `TITA 2026`); (c) o campo mostra a atração e o nome do arquivo só aparece no destino.
-6. **Padrão do .aep com `{o_que_e}`** (tipo fixo): o nome do arquivo ainda não está pronto (falta o o que é), então hoje não substitui o texto (vale F6/F7). Opções: (a) assim; (b) substituir pela parte que já está pronta do nome.
-7. **O editor** (projeto já aberto): o chip de tipo fixo na lista do editor (`nova` em `edRenderList`) ainda entra na pasta do tipo sem o nome; o editor tem o campo e o `walk` próprios. Falta aplicar a regra lá.
+| # | texto | o campo fica | a pasta do projeto | depois |
+| --- | --- | --- | --- | --- |
+| F1 | `tita`, que não é quadro ali | `CARNAVAL/TITA` | `…/CARNAVAL 2026/TITA`, PASTA NOVA | pastas |
+| F2 | `globeleza`, quadro que já existe, sem pastas dentro | `CARNAVAL/GLOBELEZA` | `…/CARNAVAL 2026/GLOBELEZA` | pastas |
+| F3 | `apoteose`, quadro que já existe, com pastas dentro | `CARNAVAL/APOTEOSE/` e a lista com as pastas dele | `…/CARNAVAL 2026/APOTEOSE` | pastas (como digitar à mão) |
+| F4 | vazio | `CARNAVAL/` e a lista com os quadros | `…/CARNAVAL 2026` | pastas |
+| F5 | `carnaval` (o nome do tipo) | como F4 | como F4 | pastas |
+| F6 | `carnaval tita` | `CARNAVAL/TITA` (a palavra do tipo sai) | como F1 | pastas |
+| F7 | `tita/2026` | `CARNAVAL/TITA/2026` | `…/CARNAVAL 2026/TITA/2026` | pastas |
+| F8 | `são joão` | `CARNAVAL/SAO JOAO` | `…/CARNAVAL 2026/SAO JOAO`, PASTA NOVA. `bloco da praca`, com `BLOCO DA PRAÇA` no disco, entra nela (o nome fica o do disco) | pastas |
+| F9 | `tita`, padrão do .aep sem `{o_que_e}` (MOOD MENSAL, `{proximo_mes} NA GLOBO`) | `MOOD MENSAL` | `…/MOOD MENSAL/2027/01 JANEIRO`, a pasta do tipo; o `.aep` é `JANEIRO NA GLOBO.aep` | recolhe |
+| F10 | `tita`, padrão do .aep com `{o_que_e}` (`{proximo_mes} NA GLOBO {o_que_e}`) | `MOOD MENSAL`, e o o que é fica `TITA` | a pasta do tipo; o `.aep` é `JANEIRO NA GLOBO TITA.aep` | recolhe |
+| F11 | vazio, tipo com padrão do .aep | como F4 | como F4 | pastas |
+
+Em F9 e F10, o texto digitado não cria pasta: entra só no nome do arquivo. Trocar o mês ou o ano depois (os chips do mês e do ano) refaz a pasta do tipo e o nome do arquivo.
+
+O caminho que sai é o do tipo preenchido (`{ano}` do projeto), com a pasta do projeto de dentro embaixo do quadro: `…/CARNAVAL/CARNAVAL 2026/TITA/01 PROJETOS`. O output segue o quadro do mesmo jeito (`…/OUT/CARNAVAL/2026/TITA`).
+
+## 3 · as outras entradas
+
+| entrada | o campo mostra | caminho | pasta nova | depois |
+| --- | --- | --- | --- | --- |
+| atração do índice (linha da lista) | `ATRAÇÃO/` | a pasta de projeto cadastrada dela | só o que for digitado depois | pastas |
+| texto com barra (`ATRAÇÃO/pasta/…`) | o que foi digitado | a atração e cada nível: o que existe é usado, o que não existe é novo | cada nível que não existe, sem acento | pastas; o Enter recolhe |
+| `TIPO/NOME` digitado à mão, tipo fixo | o que foi digitado | igual ao chip (F1, F2, F3) | pelo que existe no disco | pastas; o Enter recolhe |
+| `carnaval tita` e Enter | `CARNAVAL/TITA` | o Enter marca o tipo do começo e segue pelo chip (F6) | como F1 | pastas |
+| tipo fixo na lista de atrações (digitar `carnaval`) | `CARNAVAL/` | a pasta do tipo | não | pastas |
+| card do Trello com atração | o nome da atração (nunca a claquete) | o da atração | não | recolhe |
+| card do Trello sem atração | o nome sugerido (editável) e os chips | o chip segue o item 2 com o nome sugerido; trocar o nome depois refaz o campo pela mesma regra | como no item 2 | recolhe (o card sempre recolhe) |
+| editor (projeto aberto), chip do tipo | o mesmo do item 2 | o mesmo do item 2 | como no item 2 | pastas, ou recolhe em F9 e F10 |
+| filme (lista ou card) | o nome do filme | a pasta do tipo FILME, com a letra e o ano de produção | o que ainda não existe | recolhe |
+| projeto sem tipo… | o nome digitado ou o da pasta | a pasta escolhida no navegador | não | recolhe |
+
+## 4 · em aberto
+
+1. **F10, padrão do .aep com `{o_que_e}` num tipo fixo.** Hoje o texto digitado vira o o que é (`JANEIRO NA GLOBO TITA.aep`), e o que já estava no o que é é trocado. Outras saídas: (a) o texto some e o arquivo fica com o padrão, como F9; (b) o texto entra no o que é só se ele estiver vazio.
+2. **O card recolhe sempre.** Com o card sem atração, F3 (quadro com pastas dentro) recolhe em vez de mostrar as pastas, como toda escolha pelo card. Outra saída: o chip do card segue F3 e mostra as pastas.

@@ -194,8 +194,9 @@ projetos com o nome certo).
 		}, out) : '';
 	}
 
+	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica como está)
 	function folderName(text) {
-		return String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 	}
 
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
@@ -495,16 +496,7 @@ projetos com o nome certo).
 
 	// as barras do campo separam as pastas, menos a de uma data da claquete (QUEM AMA 17/11: o 17/11 fica junto)
 	function splitLevels(text) {
-		var parts = [''];
-
-		for (var i = 0; i < text.length; i++) {
-			var ch = text.charAt(i);
-
-			if (ch === '/' && !(/\d/.test(text.charAt(i - 1)) && /\d/.test(text.charAt(i + 1)))) parts.push('');
-			else parts[parts.length - 1] += ch;
-		}
-
-		return parts;
+		return ENTRADA.niveis(text); // a mesma conta da regra da entrada no tipo
 	}
 
 	function claqParts() {
@@ -1936,10 +1928,19 @@ projetos com o nome certo).
 			return;
 		}
 
-		var name = aepName(nova.name) || '…';
-		var full = displayPath(fillPattern(base.pattern, name, base.label));
+		var r = entradaNoTipo(base, nova.name, flow.matches);
+		var name = r.attr ? r.attr.name : '…';
+		var full = displayPath(r.attr ? r.attr.path : fillPattern(base.pattern, name, base.label));
 
+		// o tipo fixo: a pasta do tipo e, em destaque, o quadro que o nome digitado vira (sem ele, a pasta do tipo)
 		if (base.pattern.indexOf('{atracao}') < 0) {
+			var quadro = r.campo.split('/').slice(1).filter(Boolean).join('/');
+
+			if (quadro) {
+				node.appendChild(el('span', null, full + '/'));
+				node.appendChild(el('b', null, quadro));
+				return;
+			}
 			node.appendChild(el('span', null, full.slice(0, full.lastIndexOf('/') + 1)));
 			node.appendChild(el('b', null, full.slice(full.lastIndexOf('/') + 1)));
 			return;
@@ -1991,39 +1992,53 @@ projetos com o nome certo).
 		list.appendChild(line);
 	}
 
-	// o nome digitado entra no tipo (a regra: regras/entrada-no-tipo.js, a tabela em docs/projetista-fluxo.md): a atração
-	// nova, ou, no tipo fixo, a pasta dentro da do tipo (a nova, ou a que já existe lá). extra: o que a atração leva a mais
-	// (o card). → { d: a decisão, attr: a atração que entra no campo }
-	async function entradaNoTipo(base, nome, extra) {
-		var fixo = ENTRADA.forma(base.pattern) === 'fixo';
-		var tipoAttr = Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }, extra);
-		var existentes = [];
+	// o nome digitado entra no tipo, num ponto só (o chip do projeto novo, o do card e o do editor): a regra em
+	// regras/entrada-no-tipo.js, a tabela em docs/projetista-fluxo.md. matches: as atrações achadas (a do tipo com o
+	// mesmo nome é usada, sem cadastrar outra); extra: o que a atração leva a mais (a do card).
+	// → { passo, campo, oQueE, attr (a atração do campo; null em pedir-nome) }
+	function entradaNoTipo(base, nome, matches, extra) {
+		var doTipo = (matches || []).filter(function (m) {
+			return !m.isFilm && !m.isFixed && !m.noBase && m.base && m.base.label === base.label;
+		});
+		var arquivo = '';
 
-		if (fixo && nome) {
-			var info = await listFolders(tipoAttr.path);
+		if (base.filePattern) arquivo = base.filePattern.indexOf(WHAT_TOKEN) >= 0 ? 'com-o-que-e' : 'pronto';
 
-			existentes = ((info && info.folders) || []).map(function (f) {
-				return f.name;
-			});
-		}
+		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: arquivo, atracoes: doTipo.map(function (m) {
+			return m.name;
+		}), chave: aepName, pasta: folderName, nomeDaAtracao: aepName });
+		var attr = null;
 
-		// o tipo fixo com padrão do .aep: o nome que o arquivo teria entra no lugar do digitado (com {o_que_e} ainda não é um nome)
-		var arquivo = fixo && base.filePattern ? attrFileName(tipoAttr) : '';
+		if (d.forma === 'fixo') attr = Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }, extra);
+		else if (d.existente) attr = Object.assign({}, doTipo.filter(function (m) {
+			return m.name === d.existente;
+		})[0], extra);
+		else if (d.passo !== 'pedir-nome') attr = Object.assign(novaAttr(d.atracao, base), extra);
 
-		if (arquivo.indexOf(WHAT_TOKEN) >= 0) arquivo = '';
+		return { passo: d.passo, campo: d.campo, oQueE: d.oQueE, attr: attr };
+	}
 
-		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: arquivo, existentes: existentes, chave: aepName });
+	// o o que é que veio do texto digitado (o padrão do .aep com {o_que_e})
+	function whatFromText(r) {
+		if (!r.oQueE) return;
+		$('arq-what').value = r.oQueE;
+		flow.what = r.oQueE;
+	}
 
-		return { d: d, attr: fixo ? tipoAttr : Object.assign(novaAttr(nome, base), extra) };
+	// o campo do projeto novo com o que a regra deu: entra (as pastas do último nível) ou, no passo o-que-e, recolhe
+	function enterType(r) {
+		whatFromText(r);
+		state.settleAll = r.passo === 'o-que-e';
+		enterAttraction(r.attr, false, r.campo);
 	}
 
 	// escolher o tipo: a atração nova entra como uma achada (o nome e a barra; dá para seguir com os quadros)
-	async function pickNovaTipo(nova, base) {
-		var r = await entradaNoTipo(base, aepName(nova.name));
+	function pickNovaTipo(nova, base) {
+		var r = entradaNoTipo(base, nova.name, flow.matches);
 
-		if (r.d.passo === 'pedir-nome') return $('claq').focus();
-		if (r.d.forma !== 'fixo') ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
-		enterAttraction(r.attr, false, r.d.campo);
+		if (r.passo === 'pedir-nome') return $('claq').focus();
+		if (r.attr.isNewAttr) ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
+		enterType(r);
 
 		var input = $('claq');
 
@@ -2125,15 +2140,36 @@ projetos com o nome certo).
 	}
 
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
-	async function pickCardNovaType(nova, base) {
+	function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
+		var r = cn ? entradaNoTipo(base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
 
-		if (!cn || !aepName(cn.name)) return;
+		if (!r || r.passo === 'pedir-nome') return;
 		cn.base = base;
+		enterType(r);
+	}
 
-		var r = await entradaNoTipo(base, aepName(cn.name), { fromCard: true, cardAtr: cardAtrKept() });
+	// o nome do card trocado depois do tipo: o campo e o caminho refeitos pela mesma regra do chip, sem tirar o foco do
+	// nome (o campo fica recolhido; as pastas do caminho vêm do walkPath)
+	async function retypeCardNova() {
+		var cn = state.cardNova;
+		var r = cn.base ? entradaNoTipo(cn.base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
+		var ok = r && r.passo !== 'pedir-nome';
+		var campo = ok ? r.campo.replace(/\/+$/, '') : aepName(cn.name);
+		var seq = ++state.lookupSeq;
 
-		enterAttraction(r.attr, false, r.d.campo);
+		$('claq').value = campo;
+		flow.claquete = campo;
+		flow.attr = ok ? r.attr : null;
+		flow.walk = null;
+		if (ok) whatFromText(r);
+
+		var p = claqParts();
+		var walk = p.deep && flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
+
+		if (seq !== state.lookupSeq) return;
+		flow.walk = walk;
+		updatePick();
 	}
 
 	function clearCard() {
@@ -2210,19 +2246,10 @@ projetos com o nome certo).
 			nova.appendChild(field);
 			nova.appendChild(el('div', 'card-nova-chips'));
 			input.addEventListener('input', function () {
-				var name = aepName(this.value);
-
-				var base = state.cardNova ? state.cardNova.base : null;
-
 				if (!state.cardNova) return;
-				state.cardNova.name = name;
-				// o tipo fixo é ele mesmo a atração: o nome não muda a pasta
-				if (base && base.pattern.indexOf('{atracao}') < 0) return;
-				$('claq').value = name;
-				flow.claquete = name;
+				state.cardNova.name = this.value.trim().toUpperCase(); // a barra fica: é nível, como no chip
 				// com o tipo escolhido, a pasta e o .aep acompanham o nome
-				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true, cardAtr: cardAtrKept() }) : null;
-				updatePick();
+				retypeCardNova();
 			});
 			input.addEventListener('keydown', function (e) {
 				if (e.key === 'Enter' && state.cardNova && state.cardNova.base) {
@@ -2941,7 +2968,7 @@ projetos com o nome certo).
 			row.type = 'button';
 			row.setAttribute('role', 'option');
 			row.setAttribute('aria-selected', String(state.openFile === full));
-			row.title = (state.openFile === full ? 'clique para desmarcar' : 'clique para marcar: o botão Abrir projeto abre este') + (f.modified ? ' · ' + pdStamp(f.modified) : '');
+			row.title = 'clique para abrir este projeto' + (f.modified ? ' · ' + pdStamp(f.modified) : '');
 			row.innerHTML = FILE_ROW_SVG;
 			if (f.sub) name.appendChild(el('small', null, f.sub + '/'));
 			name.appendChild(document.createTextNode(f.name));
@@ -2949,12 +2976,13 @@ projetos com o nome certo).
 			row.appendChild(name);
 			if (card) row.appendChild(el('em', 'wz-file-tag', 'CARD'));
 			row.appendChild(el('time', null, relDays(f.modified)));
+			// o clique (e o Enter) abre o projeto: o mesmo que marcar e apertar Abrir projeto. não desmarca; para criar
+			// outro, o "criar um novo em vez de abrir"
 			row.addEventListener('click', function () {
-				// desmarcar o de nome igual: fica desmarcado (criar com outro o que é; com o mesmo, salva como … 2)
-				if (state.openFile === full && full === plan.sameFile) state.sameOff = plan.fileBase;
-				state.openFile = state.openFile === full ? '' : full;
+				state.openFile = full;
 				state.openAuto = false;
 				renderPlan(plan);
+				openPicked();
 			});
 			list.appendChild(row);
 			if (state.openFile === full) picked = full;
@@ -4067,8 +4095,14 @@ projetos com o nome certo).
 				if (seq !== state.edSeq) return;
 				state.edWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 				if (state.edAutoSettle) {
+					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
+					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
+
 					state.edAutoSettle = false;
-					if (!p.last && !(state.edWalk && state.edWalk.info && state.edWalk.info.folders.length) && edAcceptLevels()) return;
+					state.edSettleAll = false;
+					// só a atração (o chip do tipo, sem pasta abaixo): fica escolhida, como na lista
+					if (settle && !state.edWalk.segs.length) return edPick(state.edAttr);
+					if (settle && edAcceptLevels()) return;
 				}
 			}
 
@@ -4119,8 +4153,7 @@ projetos com o nome certo).
 				},
 				card: edPickCard,
 				nova: function (nova, base) {
-					if (base.pattern.indexOf('{atracao}') < 0) return edPick(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }));
-					if (aepName(nova.name)) edPick(novaAttr(aepName(nova.name), base));
+					edEnterType(entradaNoTipo(base, nova.name, res.matches));
 				},
 				tail: function () {
 					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', '', false, function () {
@@ -4181,6 +4214,24 @@ projetos com o nome certo).
 		var c = state.edCard;
 
 		return c && c.card && aepName(c.name) && aepName(c.name) === aepName(atracao) ? c.card : null;
+	}
+
+	// o chip do tipo no editor: a mesma regra do projeto novo (entradaNoTipo). o campo entra com o que ela deu e as
+	// pastas do último nível aparecem; sem pastas dentro, ou no passo o-que-e, a lista recolhe
+	function edEnterType(r) {
+		if (r.passo === 'pedir-nome') return $('ed-atracao').focus();
+		if (r.oQueE) $('ed-what').value = r.oQueE;
+		state.edAttr = r.attr;
+		state.edPicked = '';
+		state.edTyped = false;
+		state.edKeep = '';
+		state.edSettleAll = r.passo === 'o-que-e';
+		$('ed-atracao').value = r.campo;
+		$('ed-atracao').focus();
+		state.edLevelsDone = false;
+		state.edAutoSettle = true;
+		edLookup(r.campo, false);
+		edFile();
 	}
 
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, a
@@ -4778,6 +4829,17 @@ projetos com o nome certo).
 		$('criar-go').addEventListener('click', function () {
 			if (state.openFile) openPicked();
 			else create();
+		});
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
 		});
 		$('claq-path').addEventListener('click', choosePath);
 		$('claq-path-open').addEventListener('click', function () {

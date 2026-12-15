@@ -1625,7 +1625,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2025': ['DANÇA DOS FAMOSOS', 'QUEM VEM PRA CANTAR', 'THE WALL', 'VOCÊ DECIDE'],
 				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2026': ['THE WALL'],
 				// o tipo de caminho fixo (CARNAVAL {ano}): as pastas das atrações que já estão nele (projeto do tipo, nos testes)
-				['CARNAVAL/CARNAVAL ' + new Date().getFullYear()]: ['APOTEOSE', 'FOGOS DUTRA', 'GLO NA RUA', 'GLOBELEZA'],
+				['CARNAVAL/CARNAVAL ' + new Date().getFullYear()]: ['APOTEOSE', 'BLOCO DA PRAÇA', 'FOGOS DUTRA', 'GLO NA RUA', 'GLOBELEZA'],
+				// o quadro do tipo fixo com pastas dentro (o chip entra e mostra as pastas dele, como digitar à mão)
+				['CARNAVAL/CARNAVAL ' + new Date().getFullYear() + '/APOTEOSE']: ['ABERTURA', 'DESFILE'],
 				// o filme que já tem projeto: as pastas da estrutura (a claquete recolhe e vai para os .aep)
 				'_A_/ANNA - O PERIGO TEM NOME (2019)': ['03BOARDS', '05SAIDA', '06EXTERNOS'],
 				'_A_/ANNA - O PERIGO TEM NOME': ['03BOARDS', '05SAIDA', '06EXTERNOS']

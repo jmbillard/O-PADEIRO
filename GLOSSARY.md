@@ -76,7 +76,8 @@ atração no meio.
 
 **Quadro**:
 Qualquer subdivisão de uma atração com pasta própria, em qualquer nível (DANÇA DOS FAMOSOS, uma semana, um
-especial).
+especial). No tipo fixo, que é ele mesmo a atração, a pasta com nome próprio dentro da pasta do tipo também é um
+quadro (CARNAVAL {ano}/TITA): é o que o nome digitado vira ao escolher o chip do tipo.
 _Avoid_: subpasta, seção
 
 **Filme**:
