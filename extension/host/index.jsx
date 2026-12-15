@@ -47,7 +47,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/lugar-do-arquivo.js"
 // a pasta mais próxima que existe: onde o navegador de pastas abre (pastaMaisProxima, project.jsx)
 #include "../regras/pasta-mais-proxima.js"
-// o nome digitado entra no tipo: a regra do projeto novo do painel (O PROJETISTA); o host só a carrega
+// o nome digitado entra no tipo (O PROJETISTA): só o painel usa; fica aqui porque toda regra do ADR 0005 entra no host
+// (o test-regras confere), e ela é pequena
 #include "../regras/entrada-no-tipo.js"
 // as referências de comp nas expressões (comp("NOME")): o preenchimento reescreve as das precomps renomeadas
 #include "../regras/referencias-de-comp.js"
