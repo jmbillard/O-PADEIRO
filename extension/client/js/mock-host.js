@@ -1688,6 +1688,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// os projetos recentes (o PROMeiro ou o webhook projetos-recentes do n8n), no formato da leitura
 		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora: ninguém respondeu (data null).
+		// window.PAD_MOCK_RECENTES_ITENS: [{ aep, horas }] no lugar da lista de exemplo (do JMBILLARD)
 		// window.PAD_MOCK_RECENTES_ESPERA (ms): a resposta demora (o "lendo" da lista)
 		projectRecentes: async function () {
 			if (window.PAD_MOCK_RECENTES_ESPERA) await wait(window.PAD_MOCK_RECENTES_ESPERA);
@@ -1702,8 +1703,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				return { nome: aep.split('/').pop().replace(/\.aep$/i, ''), aep: pasta + aep, designer: designer, sigla: sigla, login: login, quando: ha(horas), momento: momento };
 			};
 
+			if (window.PAD_MOCK_RECENTES_ITENS) return { data: { projetos: window.PAD_MOCK_RECENTES_ITENS.map(function (r) {
+				return { nome: r.aep.split('/').pop().replace(/\.aep$/i, ''), aep: r.aep, designer: 'Jean-Marc Billard', sigla: 'JMBILLARD', login: 'jmbillard', quando: ha(r.horas), momento: 'aberto' };
+			}) } };
+
 			return { data: { atualizado_em: new Date().toISOString(), projetos: [
 				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
+				item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
 				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
 				item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
 				item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
@@ -2201,6 +2207,30 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					{ code: 'MAC', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/MARCA E COMUNICACAO' }
 				]
 			};
+		},
+
+		// os .aep existem aqui? (o mock: todos, menos o RETROSPECTIVA 2, os de PAD_MOCK_AEPS_SUMIDOS e os de um volume que não está montado)
+		projectAepsExistem: function (a) {
+			var paths = a.paths || [];
+			var sumidos = window.PAD_MOCK_AEPS_SUMIDOS || [];
+			var existem = paths.map(function (p) {
+				return sumidos.indexOf(p) < 0 && !/RETROSPECTIVA 2\.aep$/.test(p) && !/^\/Volumes\/(?!VFX\/)/.test(p);
+			});
+
+			// a pasta-mãe lê, menos a de um volume que não está montado aqui
+			var pastas = paths.map(function (p) {
+				return !/^\/Volumes\/(?!VFX\/)/.test(p);
+			});
+
+			return { fs: paths.slice(), existem: a.list === false ? null : existem, pastas: a.list === false ? null : pastas };
+		},
+
+		// o aviso ao servidor de que o .aep sumiu do disco (o PROMeiro ou o webhook projetos-recentes-sumiu do n8n): o mock
+		// guarda em window.PAD_MOCK_SUMIU_ENVIADOS o que foi avisado
+		projectRecentesSumiu: function (a) {
+			(window.PAD_MOCK_SUMIU_ENVIADOS = window.PAD_MOCK_SUMIU_ENVIADOS || []).push(a.aep);
+
+			return { apagados: 1 };
 		},
 
 		// o .aep aberto pelo JÁ NA PASTA: de um card, o envio do designer no card, como no host (o .aep do teste não tem

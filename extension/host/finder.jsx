@@ -71,6 +71,7 @@ PADX.searchInfo = function () {
 		url: PS_INDEX_URL,
 		films: PS_FILMS_URL,
 		recentes: PS_RECENTES_URL,
+		sumiu: PS_SUMIU_URL,
 		copia: psCopyFile().fsName,
 		copiasAntigas: psOldCopyPaths(),
 		local: padLocalMode(),
