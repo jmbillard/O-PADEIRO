@@ -1568,12 +1568,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// janela de projeto em etapas (?mock=created: projeto já criado)
 		// ?mock=saved: projeto salvo sem os dados do padeiro
+		// window.PAD_MOCK_KEY: a chave do projeto aberto ('caminho|salvo em', ou 'novo' sem arquivo), como a do host
 		projectStatus: function () {
-			if (window.PAD_MOCK_CUR || mode === 'created') return { state: 'ok' };
+			var key = window.PAD_MOCK_KEY ? { key: window.PAD_MOCK_KEY } : {};
+
+			if (window.PAD_MOCK_CUR || mode === 'created') return Object.assign({ state: 'ok' }, key);
 
 			if (mode === 'converted') return { state: 'out', why: 'convertido de uma versão antiga do After e ainda não salvo' };
 
-			return { state: mode === 'saved' || mode === 'items' || mode === 'outside' ? 'missing' : '' };
+			return Object.assign({ state: mode === 'saved' || mode === 'items' || mode === 'outside' ? 'missing' : '' }, key);
 		},
 
 		projectCurrent: function () {
@@ -1681,8 +1684,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			] } };
 		},
 
-		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar
+		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar (window.PAD_MOCK_REGISTROS
+		// conta os pedidos)
 		projectRegistro: function () {
+			window.PAD_MOCK_REGISTROS = (window.PAD_MOCK_REGISTROS || 0) + 1;
+
 			return { envio: null };
 		},
 

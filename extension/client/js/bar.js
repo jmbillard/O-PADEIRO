@@ -1427,7 +1427,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		} catch (err) { }
 
 		registro.busy = false;
-		if (registro.aberto !== pedido) syncRegistro();
+		if (registro.aberto && registro.aberto !== pedido) syncRegistro();
 	}
 
 	/* =========================================================
@@ -1519,6 +1519,8 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// o registro do projeto: só quando o .aep aberto muda (a chave é 'caminho|salvo em'; 'novo' sem arquivo)
 			var aberto = res.key && res.key !== 'novo' ? res.key.slice(0, res.key.lastIndexOf('|')) : '';
 
+			// projeto fechado: o mesmo .aep aberto de novo conta como outra abertura (a marca de 10 min é do host)
+			if (!aberto) registro.aberto = '';
 			if (aberto && aberto !== registro.aberto) {
 				registro.aberto = aberto;
 				syncRegistro();

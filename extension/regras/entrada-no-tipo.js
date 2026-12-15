@@ -18,6 +18,8 @@ No tipo fixo:
   - com padrão do .aep (a aba TIPOS DE PROJETO > ARQUIVO), o nome do arquivo vem só do padrão: o campo fica com o tipo
     (a pasta do tipo, sem quadro) e o texto digitado sai (JANEIRO NA GLOBO.aep). Com {o_que_e} no padrão, o o que é
     fica vazio, para a pessoa preencher.
+No tipo com {atracao}, o nome igual ao tipo ("fim de ano" no FIM DE ANO) não cria a atração FIM DE ANO: fica como sem nome
+(pedir-nome), com o texto no campo, esperando o nome da atração. Só vale se não existe uma atração com esse nome no tipo.
 A barra no texto é nível, como no campo ("tita/2026" → TITA/2026). Os níveis saem pela função pasta do chamador (no
 painel, sem acento e em maiúsculas); sem ela, só em maiúsculas e sem espaços sobrando.
 
@@ -128,6 +130,14 @@ como toda regra do ADR, e não chama. O teste em Node é por require: node exten
 		r.atracao = (a.nomeDaAtracao || pasta)(brutos[0]);
 		for (var k = 0; k < atracoes.length; k++) {
 			if (chave(atracoes[k]) == chave(r.atracao)) r.existente = atracoes[k];
+		}
+
+		// o nome igual ao tipo (FIM DE ANO no FIM DE ANO) não é uma atração: fica como sem nome, esperando o nome dela
+		if (!r.existente && chave(brutos[0]) == chave(label)) {
+			r.atracao = '';
+			r.passo = 'pedir-nome';
+
+			return r;
 		}
 		if (r.existente) r.atracao = chaveSimples(r.existente);
 		r.campo = [r.atracao].concat(nomes.slice(1)).join('/') + '/';
