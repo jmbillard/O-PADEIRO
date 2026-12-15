@@ -18,6 +18,11 @@ leitura (o PROMeiro ou o n8n) fica em docs/webhook-projeto.md, "os projetos rece
     enviar: false quando o mesmo .aep (sem caixa; a barra do Windows ou a do Mac) foi registrado há menos que ESPERA.
     marcas: as de antes sem as vencidas e, quando envia, com a deste .aep agora
 
+  daRede(aep, drives) → true quando o .aep está num volume da rede: só ele vai ao registro (o .aep deste computador, na pasta do
+    usuário, na Área de Trabalho ou no Auto-Save do After, não é projeto da equipe). Rede: \\servidor\share, /Volumes/…
+    (menos o disco do Mac, Macintosh HD) e a letra do drive que está no mapa de drives (drives: { L: algo }); C: nunca.
+    O Auto-Save e o (converted) ficam de fora em qualquer volume
+
   lista(resposta) → [{ nome, aep, designer, sigla, login, quando (ms), momento }], ou null (fora do formato)
     resposta: { projetos: [...] }, o objeto ou o JSON em texto, ou embrulhado numa lista pelo n8n. o item sem .aep ou sem
     data fica de fora; sem nome, o nome do .aep; sem designer, o login (ou a sigla)
@@ -60,6 +65,18 @@ node extension/scripts/test-regras.js.
 		if (enviar) novas[k] = agora;
 
 		return { enviar: enviar, marcas: novas };
+	}
+
+	function daRede(aep, drives) {
+		var p = texto(aep).replace(/\\/g, '/');
+
+		if (!/\.aep$/i.test(p) || /(^|\/)Adobe After Effects [^\/]*Auto-Save(\/|$)/i.test(p) || /\(converted\)[^\/]*$/i.test(p)) return false;
+		if (/^\/\/[^\/]+\/[^\/]+/.test(p)) return true;
+		if (/^\/Volumes\/(?!Macintosh HD(\/|$))[^\/]+\//i.test(p)) return true;
+
+		var drive = /^([A-Za-z]):\//.exec(p);
+
+		return !!drive && drive[1].toUpperCase() != 'C' && !!(drives && drives[drive[1].toUpperCase()]);
 	}
 
 	function nomeDoAep(aep) {
@@ -131,7 +148,7 @@ node extension/scripts/test-regras.js.
 		return DIAS[d.getDay()] + ' ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + hora;
 	}
 
-	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, lista: lista, separar: separar, quandoNaTela: quandoNaTela };
+	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, separar: separar, quandoNaTela: quandoNaTela };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_PROJETOS_RECENTES = api;

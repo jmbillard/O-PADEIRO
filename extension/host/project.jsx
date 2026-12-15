@@ -1173,6 +1173,10 @@ PADX.projectCreate = function (a) {
 // feito: null
 function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 	try {
+		// o registro é da equipe: o .aep deste computador (pasta do usuário, Área de Trabalho, Auto-Save) nem vai ao servidor. o
+		// 'alterado' leva o card, e esse vai sempre
+		if (momento != 'alterado' && !PAD_PROJETOS_RECENTES.daRede(aep, DRIVE_MAP)) return null;
+
 		var envio = PAD_WEBHOOK_DO_PROJETO.envio({
 			momento: momento,
 			url: padLerSecao('webhookDoProjeto').url,
@@ -1231,7 +1235,7 @@ function padRegistroMarcar(aep) {
 }
 
 // Barra (em segundo plano): o registro do .aep aberto agora → { envio } (o webhook do projeto, sem card e sem cadastro),
-// ou { envio: null } (sem arquivo, já registrado há pouco, no modo local ou sem para onde mandar). momento 'criado'
+// ou { envio: null } (sem arquivo, fora da rede, já registrado há pouco, no modo local ou sem para onde mandar). momento 'criado'
 // quando o arquivo nasceu há pouco (o projeto novo salvo pela primeira vez, o "salvar como"), senão 'aberto'. a
 // atração, a pasta e o output vêm dos dados do padeiro no projeto; sem eles, vai só o .aep
 PADX.projectRegistro = function () {

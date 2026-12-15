@@ -1568,12 +1568,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// janela de projeto em etapas (?mock=created: projeto já criado)
 		// ?mock=saved: projeto salvo sem os dados do padeiro
+		// window.PAD_MOCK_KEY: a chave do projeto aberto ('caminho|salvo em', ou 'novo' sem arquivo), como a do host
 		projectStatus: function () {
-			if (window.PAD_MOCK_CUR || mode === 'created') return { state: 'ok' };
+			var key = window.PAD_MOCK_KEY ? { key: window.PAD_MOCK_KEY } : {};
+
+			if (window.PAD_MOCK_CUR || mode === 'created') return Object.assign({ state: 'ok' }, key);
 
 			if (mode === 'converted') return { state: 'out', why: 'convertido de uma versão antiga do After e ainda não salvo' };
 
-			return { state: mode === 'saved' || mode === 'items' || mode === 'outside' ? 'missing' : '' };
+			return Object.assign({ state: mode === 'saved' || mode === 'items' || mode === 'outside' ? 'missing' : '' }, key);
 		},
 
 		projectCurrent: function () {
@@ -1681,18 +1684,22 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			] } };
 		},
 
-		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar
+		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar (window.PAD_MOCK_REGISTROS
+		// conta os pedidos)
 		projectRegistro: function () {
+			window.PAD_MOCK_REGISTROS = (window.PAD_MOCK_REGISTROS || 0) + 1;
+
 			return { envio: null };
 		},
 
 		// os projetos recentes (o PROMeiro ou o webhook projetos-recentes do n8n), no formato da leitura
-		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora: ninguém respondeu (data null).
+		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora (ou window.PAD_MOCK_RECENTES_FALHA):
+		// ninguém respondeu (data null).
 		// window.PAD_MOCK_RECENTES_ITENS: [{ aep, horas }] no lugar da lista de exemplo (do JMBILLARD)
 		// window.PAD_MOCK_RECENTES_ESPERA (ms): a resposta demora (o "lendo" da lista)
 		projectRecentes: async function () {
 			if (window.PAD_MOCK_RECENTES_ESPERA) await wait(window.PAD_MOCK_RECENTES_ESPERA);
-			if (/mock=recentesfora/.test(location.search)) return { data: null };
+			if (window.PAD_MOCK_RECENTES_FALHA || /mock=recentesfora/.test(location.search)) return { data: null };
 			if (/mock=semrecentes/.test(location.search)) return { data: { projetos: [] } };
 
 			var ha = function (horas) {

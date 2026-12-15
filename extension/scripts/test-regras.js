@@ -1954,6 +1954,14 @@ REGRAS.push({
 			eq(dec(FIM, 'FIM DE ANO', 'são joão'), 'SAO JOAO/ · pastas');
 		});
 
+		test('A8 {atracao}, o nome igual ao tipo: não cria a atração, fica como sem nome (a existente com esse nome entra)', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'fim de ano'), ' · pedir-nome');
+			eq(dec(FIM, 'FIM DE ANO', '  Fim  de ANO/2026'), ' · pedir-nome');
+			eq(dec(QUADROS, 'PROGRAMAS', 'programas'), ' · pedir-nome');
+			eq(dec(FIM, 'FIM DE ANO', 'fim de ano tita'), 'FIM DE ANO TITA/ · pastas');
+			eq(dec(FIM, 'FIM DE ANO', 'fim de ano', { atracoes: ['FIM DE ANO'] }), 'FIM DE ANO/ · pastas · existe FIM DE ANO');
+		});
+
 		test('A7 {atracao} com padrão do .aep: o texto continua sendo a atração (o .aep sai do padrão com ela)', function () {
 			eq(dec(FIM, 'FIM DE ANO', 'tita', { arquivo: true }), 'TITA/ · pastas');
 			eq(dec(QUADROS, 'PROGRAMAS', 'tita', { arquivo: true }), 'TITA/ · pastas');
@@ -2035,6 +2043,28 @@ REGRAS.push({
 			const r = api.devoRegistrar({ '/a.aep': AGORA - 20 * MIN, '/b.aep': AGORA - 2 * MIN }, '/c.aep', AGORA);
 
 			eq(r.marcas, { '/b.aep': AGORA - 2 * MIN, '/c.aep': AGORA });
+		});
+
+		test('daRede: só o .aep em volume da rede (UNC, /Volumes, letra do mapa de drives) vai ao registro', function () {
+			const L = { L: '\\\\srv\\VFX\\drive_l' };
+
+			eq(api.daRede(MAC), true);
+			eq(api.daRede('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep', L), true);
+			eq(api.daRede('l:/SHOWS/FESTA.aep', L), true);
+			eq(api.daRede('Z:\\SHOWS\\FESTA.aep', L), false);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep'), false);
+		});
+
+		test('daRede: o .aep deste computador (pasta do usuário, Área de Trabalho, C:, disco do Mac) e o Auto-Save ficam de fora', function () {
+			eq(api.daRede('C:\\Users\\ana\\Desktop\\TESTE.aep', { C: 'x' }), false);
+			eq(api.daRede('C:\\Users\\ana\\Documents\\TESTE.aep'), false);
+			eq(api.daRede('/Users/ana/Desktop/TESTE.aep'), false);
+			eq(api.daRede('/Volumes/Macintosh HD/Users/ana/TESTE.aep'), false);
+			eq(api.daRede('/Volumes/VFX/SHOWS/Adobe After Effects 2025 Auto-Save/FESTA-auto-save1.aep'), false);
+			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA (converted).aep'), false);
+			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA.aet'), false);
+			eq(api.daRede(''), false);
 		});
 
 		test('sem .aep, nada vai', function () {

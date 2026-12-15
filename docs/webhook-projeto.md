@@ -403,9 +403,10 @@ por qualquer caminho: o menu do After, o Finder, um duplo clique, O PROJETISTA),
   padeiro no projeto; o `.aep` de fora do fluxo vai só com o caminho (`atracao.nome` vazio);
 - vai ao PROMeiro com a chave ligada, senão ao n8n, pelo Node do painel (sem o plano B do `curl`, que travaria o
   After). Nada aparece: nem o sucesso, nem a falha. No modo local, e sem endereço nenhum, nada sai;
+- **só da rede:** o `.aep` que está num volume da rede (`\\servidor\share`, `/Volumes/…`, ou a letra do mapa de drives) vai; o `.aep` deste computador (pasta do usuário, Área de Trabalho, `Auto-Save` do After, `(converted)`) nem sai da máquina, nem no registro da barra, nem no criar e no abrir d'O PROJETISTA (`regras/projetos-recentes.js`, `daRede`);
 - **sem repetir:** o mesmo `.aep` registrado há menos de 10 min (pela barra ou pel'O PROJETISTA, que marca o que ele
   mesmo enviou) não vai de novo. As marcas ficam em `projetos-registrados.json`, na pasta de dados deste computador
-  (`regras/projetos-recentes.js`, `devoRegistrar`). Salvar de novo o mesmo `.aep` não conta como troca.
+  (`regras/projetos-recentes.js`, `devoRegistrar`). Salvar de novo o mesmo `.aep` não conta como troca; fechar o projeto e abrir o mesmo `.aep` de novo conta como outra abertura (a barra zera o que lembrava; a marca de 10 min é do host).
 
 ### a leitura
 

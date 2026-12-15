@@ -43,6 +43,10 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
   - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
     e no Esc;
+  - N1 a N11 (2ª revisão): o registro da barra do mesmo .aep aberto de novo; o card trocado para uma atração que já
+    existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
+    Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
+    local, o clique no título do grupo, as notas e a falha fora do cache;
   - RC2: o .aep que não existe (apagado, ou de um volume que não está montado aqui) não aparece na lista dos recentes,
     a lista se completa com os próximos (5 seus, 8 da equipe), e o que some entre a leitura e o clique sai da lista
     sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
@@ -940,6 +944,246 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.press('#claq', 'Escape');
 			await page.waitForTimeout(400);
 			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
+			await page.context().close();
+		});
+
+		// ---- a 2ª revisão do fluxo do Projetista ----
+
+		await check('N1: o registro da barra: o mesmo .aep aberto de novo depois de fechado vai outra vez; salvar não repete', async () => {
+			const page = await open(browser, 'bar.html?mock=created');
+			const registros = () => page.evaluate(() => window.PAD_MOCK_REGISTROS || 0);
+			const chave = async (k) => {
+				await page.evaluate((x) => {
+					window.PAD_MOCK_KEY = x;
+				}, k);
+				await page.waitForTimeout(2600);
+			};
+			const antes = await registros();
+
+			await chave('/Volumes/VFX/A/FESTA.aep|100');
+			assert.strictEqual((await registros()) - antes, 1, 'o .aep aberto não foi registrado');
+			await chave('/Volumes/VFX/A/FESTA.aep|200'); // salvo de novo
+			assert.strictEqual((await registros()) - antes, 1, 'salvar registrou de novo');
+			await chave('novo'); // fechou o projeto
+			assert.strictEqual((await registros()) - antes, 1, 'o projeto fechado registrou');
+			await chave('/Volumes/VFX/A/FESTA.aep|300'); // o mesmo .aep, aberto de novo
+			assert.strictEqual((await registros()) - antes, 2, 'o mesmo .aep aberto de novo não foi registrado');
+			await page.context().close();
+		});
+
+		await check('N2: card sem atração: o nome trocado para uma atração que já existe no tipo entra nela (não cadastra outra)', async () => {
+			const pedido = (claq, card) => page0.evaluate(async (d) => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'rec' + d.card, claq: d.claq, atr: '', card: d.card, filme: '' } });
+			}, { claq: claq, card: card });
+			let page0 = await abrirTipos();
+			const cria = async () => {
+				await page0.evaluate(() => {
+					window.PAD_MOCK_CREATE = null;
+				});
+				await page0.click('#criar-go');
+				await page0.waitForTimeout(1500);
+
+				return page0.evaluate(() => window.PAD_MOCK_CREATE);
+			};
+
+			// o nome trocado depois do chip
+			await pedido('TITA ESPECIAL 2026 VT', 'cardN2a');
+			await page0.waitForTimeout(5000);
+			await page0.locator('#card-nova .tipo-chip', { hasText: 'FIM DE ANO' }).first().click();
+			await page0.waitForTimeout(2500);
+			await page0.fill('#card-nova-name', 'festa anual');
+			await page0.waitForTimeout(2500);
+
+			let sent = await cria();
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.atracaoNova, false, 'cadastrou a atração que já existe (nome trocado)');
+			await page0.context().close();
+
+			// o nome do card que já é uma atração do tipo, direto no chip
+			page0 = await abrirTipos();
+			await pedido('FESTA ANUAL 2026 VT', 'cardN2b');
+			await page0.waitForTimeout(5000);
+			await page0.locator('#card-nova .tipo-chip', { hasText: 'FIM DE ANO' }).first().click();
+			await page0.waitForTimeout(2500);
+			sent = await cria();
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.atracaoNova, false, 'cadastrou a atração que já existe (nome do card)');
+			await page0.context().close();
+		});
+
+		await check('N3: tipo com {atracao}, o nome igual ao tipo: não cria a atração; o texto fica e o campo espera o nome', async () => {
+			const page = await comChip('fim de ano', 'FIM DE ANO');
+			const t = await tela(page);
+
+			assert.strictEqual(t.campo, 'fim de ano', 'o texto digitado sumiu ou virou atração');
+			assert.ok(!/FIM DE ANO\/\d{4}\/FIM DE ANO/.test(t.pasta), 'montou a pasta da atração FIM DE ANO: ' + t.pasta);
+			assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'claq', 'o foco não voltou ao campo');
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CREATE || null), null, 'chamou o criar');
+			await page.context().close();
+		});
+
+		await check('N4: o campo mostra a pasta como está no disco (com acento); o nome criado segue sem acento', async () => {
+			let page = await comChip('bloco da praca', 'CARNAVAL');
+			let t = await tela(page);
+
+			assert.ok(/^CARNAVAL\/BLOCO DA PRAÇA\/?$/.test(t.campo), 'o campo ficou sem o acento da pasta: ' + t.campo);
+			assert.ok(t.pasta.indexOf('/BLOCO DA PRAÇA/01 PROJETOS') > 0 && !t.nova, t.pasta);
+			assert.strictEqual(t.aep, 'BLOCO DA PRACA.aep', 'o .aep deve sair sem acento');
+			await page.context().close();
+
+			page = await comChip('são joão', 'CARNAVAL');
+			t = await tela(page);
+			assert.strictEqual(t.campo, 'CARNAVAL/SAO JOAO', 'a pasta nova deve sair sem acento');
+			assert.strictEqual(t.aep, 'SAO JOAO.aep');
+			await page.context().close();
+		});
+
+		await check('N5: card sem atração: o nome vazio não cria o .aep do tipo; o Enter no nome mostra as pastas (F3 e F4)', async () => {
+			const page = await abrirTipos();
+
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recN5', claq: 'TITA ESPECIAL 2026 VT', atr: '', card: 'cardN5', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			await page.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await page.waitForTimeout(2500);
+			await page.fill('#card-nova-name', '');
+			await page.waitForTimeout(2000);
+
+			let t = await tela(page);
+
+			assert.notStrictEqual(t.aep, 'CARNAVAL.aep', 'nome vazio montou o .aep do tipo');
+			assert.ok(!/CARNAVAL \d{4}\/01 PROJETOS/.test(t.pasta), 'nome vazio montou a pasta do tipo: ' + t.pasta);
+
+			// o Enter no nome: o quadro com pastas dentro entra e mostra as pastas
+			await page.fill('#card-nova-name', 'apoteose');
+			await page.waitForTimeout(1500);
+			await page.press('#card-nova-name', 'Enter');
+			await page.waitForTimeout(2500);
+			t = await tela(page);
+			assert.strictEqual(t.campo, 'CARNAVAL/APOTEOSE/');
+			assert.ok(t.lista && t.linhas.some((l) => /DESFILE/.test(l)), 'o Enter não mostrou as pastas do quadro: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('N7: Iniciar com o Alterar aberto e com edição sem salvar: não troca de tela, avisa; sem edição, abre o fluxo', async () => {
+			const tela = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
+			const pedir = async (p) => {
+				await p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+				await p.waitForTimeout(1600);
+			};
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			assert.strictEqual(await tela(page), 'editor');
+			await page.fill('#ed-what', 'CONVIDADOS');
+			await pedir(page);
+			assert.strictEqual(await tela(page), 'editor', 'trocou de tela com edição sem salvar');
+			assert.strictEqual(await page.$eval('#ed-what', (e) => e.value), 'CONVIDADOS', 'a edição se perdeu');
+			assert.ok(/salve/i.test(await page.$eval('#proj-status', (e) => e.textContent)), 'sem o aviso para salvar');
+			await page.context().close();
+
+			const limpo = await open(browser, 'projetista.html?mock=created');
+
+			await pedir(limpo);
+			assert.strictEqual(await tela(limpo), 'claquete', 'sem edição, o Iniciar não abriu o fluxo');
+			await limpo.context().close();
+		});
+
+		await check('N8: o pedido velho não vale quando a primeira leitura falha', async () => {
+			const tela = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
+			const page = await open(browser, 'projetista.html?mock=created', {
+				fn: () => {
+					localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now() - 3600000, dados: { modo: 'fluxo' } }));
+
+					let host;
+					let falhou = false;
+
+					Object.defineProperty(window, 'PAD_MOCK_HOST', {
+						configurable: true,
+						get: () => host,
+						set: (v) => {
+							host = v;
+
+							const call = v.call;
+
+							v.call = function (name, args) {
+								if (name === 'promeiroPedido' && args && args.para === 'projetista' && !falhou) {
+									falhou = true;
+
+									return Promise.reject(new Error('falha de teste'));
+								}
+
+								return call.apply(this, arguments);
+							};
+						}
+					});
+				},
+				arg: null
+			});
+
+			await page.waitForTimeout(2500);
+			assert.strictEqual(await tela(page), 'editor', 'o pedido de uma hora atrás abriu o fluxo');
+			await page.context().close();
+		});
+
+		await check('N9: modo local: o clique no campo vazio não abre os recentes nem o "não deu para ler"', async () => {
+			const page = await open(browser, 'projetista.html?mock=modolocal');
+
+			await page.click('#claq');
+			await page.waitForTimeout(800);
+			assert.strictEqual(await page.$$eval('#sc-claquete .recente-row, #sc-claquete .recentes-nota', (rs) => rs.filter((r) => r.offsetParent !== null).length), 0, 'a lista dos recentes apareceu no modo local');
+			assert.strictEqual(await page.evaluate(() => document.getElementById('claq-hint').textContent), '');
+			await page.context().close();
+		});
+
+		await check('N10: o clique no título do grupo dos recentes não fecha a lista', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.click('#claq');
+			await page.waitForTimeout(800);
+			assert.ok((await page.$$('#sc-claquete .recente-row')).length > 0, 'sem os recentes');
+			await page.locator('#atr-list .combo-group').first().click();
+			await page.waitForTimeout(500);
+			assert.ok((await page.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length)) > 0, 'o clique no título fechou a lista');
+			assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'claq', 'o campo perdeu o foco');
+			await page.context().close();
+		});
+
+		await check('N11: os recentes: lendo, nenhum e não deu para ler; a falha não fica no cache (o próximo clique lê de novo)', async () => {
+			const nota = (p) => p.$$eval('#sc-claquete .recentes-nota', (ns) => ns.filter((n) => n.offsetParent !== null).map((n) => n.textContent).join('|'));
+
+			// lendo (a resposta demora)
+			let page = await open(browser, 'projetista.html', { fn: () => {
+				window.PAD_MOCK_RECENTES_ESPERA = 6000;
+			}, arg: null });
+
+			await page.click('#claq');
+			await page.waitForTimeout(500);
+			assert.ok(/lendo/.test(await nota(page)), 'sem a nota "lendo"');
+			await page.context().close();
+
+			// nenhum
+			page = await open(browser, 'projetista.html?mock=semrecentes');
+			await page.click('#claq');
+			await page.waitForTimeout(500);
+			assert.ok(/nenhum projeto/.test(await nota(page)), 'sem a nota "nenhum"');
+			await page.context().close();
+
+			// a falha passageira: a rede volta e o clique seguinte lista (sem esperar 1 min)
+			page = await open(browser, 'projetista.html', { fn: () => {
+				window.PAD_MOCK_RECENTES_FALHA = true;
+			}, arg: null });
+			await page.click('#claq');
+			await page.waitForTimeout(500);
+			assert.ok(/não deu para ler/.test(await nota(page)), 'sem a nota "não deu para ler"');
+			await page.evaluate(() => {
+				window.PAD_MOCK_RECENTES_FALHA = false;
+			});
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(1200);
+			assert.ok((await page.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length)) > 0, 'a falha ficou no cache: os recentes não voltaram');
 			await page.context().close();
 		});
 
