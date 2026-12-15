@@ -1383,16 +1383,6 @@ PADX.projectCurrent = function () {
 	};
 };
 
-// Barra (salvar): salva o projeto aberto onde ele está.
-PADX.projectSaveNow = function () {
-	if (!app.project.file) throw new Error('#PAD_091 - o projeto ainda não foi salvo.');
-
-	padEditorsNote();
-	app.project.save();
-
-	return PADX.projectCurrent();
-};
-
 // Editor (Salvar): grava os dados e salva o .aep onde ele deve ficar: na pasta de projetos da estrutura (criada se
 // faltar; as outras pastas, o coletar cria), com o nome da atração + o que é. com outro nome ou em outro lugar, salva lá (o arquivo antigo continua onde estava).
 // a: { atracao, quadro, what, designer, root, output, fileBase, fileName, tipo, card } → projectCurrent + { moved:

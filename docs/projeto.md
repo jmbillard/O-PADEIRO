@@ -6,7 +6,7 @@ a janela de projeto, **O PROJETISTA**, cria um projeto novo a partir da **atraç
 
 > 🚩 *coletar os arquivos é do botão **coletar** da barra ([abaixo](#-coletar-os-arquivos)).*
 
-abra pela gaveta **projeto** da barra, no botão **Iniciar** (`◖`); quando o projeto aberto já tem os dados do padeiro, o botão se chama **Alterar** e abre o editor. o `◗ clique direito` no mesmo botão salva o projeto (se ainda não foi criado pela janela, abre a janela).
+abra pela gaveta **projeto** da barra, no botão **Iniciar / Alterar**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração (com os [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre o **editor** do projeto aberto, o Alterar (o **Salvar** dele já leva o `.aep` para a pasta dele). num projeto ainda sem os dados do padeiro, o clique direito também abre o projeto novo. o nome do botão segue a bolinha: **Alterar** quando o projeto aberto já tem os dados do padeiro, **Iniciar** sem eles.
 
 <p align="center"><img src="images/anim/claquete.webp" alt="O PROJETISTA: a atração pela busca, o que é e o nome do .aep" width="480"></p>
 
@@ -32,7 +32,7 @@ tudo numa tela só, em três passos: **qual atração?** (o campo e a lista), **
 
 ### 1 · qual atração?
 
-um campo só (**atração, filme ou caminho**), com o título **ATRAÇÃO**; o título vira **PASTA DO PROJETO** quando o caminho aparece (passo 2). com ele vazio, a lista não aparece (a estrutura animada ocupa o lugar). digitando, o padeiro procura no índice da [busca](acessorista.md) (o mesmo do acessorista, na memória), nos [filmes recentes](webhook-filmes.md) e nos [cards do Trello](webhook-trello.md), e mostra uma lista na mesma caixa, com os grupos **sempre nesta ordem**:
+um campo só (**atração, filme ou caminho**), com o título **ATRAÇÃO**; o título vira **PASTA DO PROJETO** quando o caminho aparece (passo 2). com ele vazio, a lista não aparece (a estrutura animada ocupa o lugar); o clique no campo vazio mostra os [projetos recentes](#-projetos-recentes). digitando, o padeiro procura no índice da [busca](acessorista.md) (o mesmo do acessorista, na memória), nos [filmes recentes](webhook-filmes.md) e nos [cards do Trello](webhook-trello.md), e mostra uma lista na mesma caixa, com os grupos **sempre nesta ordem**:
 
 1. **NO TRELLO** → um card por linha (os que entraram nos últimos 7 dias e não estão finalizados): o **nome da atração** em destaque, a claquete embaixo (e o designer, quando o card não é seu) e o **status** do card como etiqueta (`PRODUZINDO`, `EM APROVAÇÃO`; sem status, sem etiqueta). os **seus** cards vêm primeiro, marcados **seu** (abaixo); depois, os mais novos. a atração que tem card **não aparece de novo** em ATRAÇÕES.
    - **card de filme** → o card ligado a um filme (o `trello` do filme no webhook dos filmes é o link do mesmo card) aparece com o **pôster** e o título com o ano, e leva ao filme.
@@ -57,6 +57,14 @@ com menos de 3 letras não vale, e só o primeiro nome não basta (nomes repetem
 
 - **como acha** → pelo nome completo (o nome ou um *pattern* da atração é o começo do que foi digitado: *MAIS VOCE* para `MAIS VOCE 30 10`) ou pelo nome em parte, palavra a palavra (cada palavra digitada é uma palavra do nome, na ordem; só a última, ou a que vem antes de um número, pode estar pela metade: `la na minha` → *Lá na Minha Terra*; `GREP 6 11` → *G REPORTER*), a partir de 3 letras. quando a completa acha, as parciais ficam de fora.
 - **data na claquete** → a barra entre dois números não separa pastas: `QUEM AMA 17/11` fica junto, como uma atração só.
+
+#### 🕘 projetos recentes
+
+o **clique** no campo vazio (não o foco de quando a janela abre) mostra os `.aep` abertos ou criados nos últimos 7 dias, numa lista na mesma caixa: **seus · últimos 7 dias** em cima (até 5) e **da equipe** embaixo (até 8). cada linha tem o nome do `.aep`, o **designer** (o nome do cadastro; sem cadastro, o login da máquina) e **quando** (`hoje 14:49`, `ontem 21:49`, `sex 11/12 13:49`); com o mouse numa linha, o caminho aparece embaixo. **um clique abre o `.aep`**. a lista some ao digitar, no `Esc` ou ao sair do campo.
+
+- **de onde vem** → do registro em segundo plano: todo `.aep` aberto no After e todo projeto criado ou salvo pela primeira vez vai sozinho para o registro, pelo fluxo ou por fora dele, como as fontes vão para o banco. veja [os projetos recentes no webhook do projeto](webhook-projeto.md#os-projetos-recentes).
+- **a leitura** → com a chave do Padeiro no PROMeiro, pelo PROMeiro; sem ela, pelo webhook do n8n. a janela lê ao abrir, a cada minuto e ao voltar à frente: o clique mostra a lista na hora.
+- **sem lista** → enquanto lê, *lendo os projetos da equipe…*; sem nenhum, *nenhum projeto criado ou aberto pela equipe nos últimos 7 dias*; sem acesso (rede fora, modo local), *não deu para ler os projetos recentes agora* e a busca segue normal.
 
 ### 2 · onde?
 

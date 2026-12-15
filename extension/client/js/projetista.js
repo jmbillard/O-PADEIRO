@@ -1088,6 +1088,126 @@ projetos com o nome certo).
 		return item;
 	}
 
+	/* ---------- os projetos recentes: a lista do clique no campo vazio (regras/projetos-recentes.js) ----------
+	   os .aep que a equipe criou ou abriu nos últimos 7 dias: os seus (o login ou a sigla deste computador) em cima, os
+	   da equipe embaixo; um clique abre o .aep. a lista chega em segundo plano (ATR.recentProjects: lida ao abrir a
+	   janela e de novo sozinha), para o clique mostrar na hora. some ao digitar, no Esc e ao sair do campo */
+
+	var RECENTES = window.PAD_PROJETOS_RECENTES;
+	var RECENTES_SEUS = 5; // quantos dos seus aparecem
+	var RECENTES_EQUIPE = 8; // e quantos da equipe
+
+	function loadRecentes() {
+		ATR.recentProjects().then(function () {
+			if (state.recentes) renderAttractions();
+		});
+	}
+
+	// este computador: o login da máquina (o Node do painel) e a sigla do designer
+	function recentesEu() {
+		var login = '';
+
+		try {
+			login = typeof require === 'function' ? require('os').userInfo().username : '';
+		} catch (err) { }
+
+		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
+	}
+
+	// uma linha: o .aep (o ícone do JÁ NA PASTA), o nome, e embaixo o designer e quando. o caminho aparece na linha do
+	// destino enquanto o mouse está nela (o title vira data-path, como nas outras linhas da lista)
+	function recenteRow(p) {
+		var item = el('button', 'combo-item card-row recente-row');
+		var text = el('span', 'film-text');
+
+		item.type = 'button';
+		item.setAttribute('role', 'option');
+		item.title = p.aep;
+		item.insertAdjacentHTML('afterbegin', '<span class="card-icon">' + FILE_ROW_SVG + '</span>');
+		text.appendChild(el('span', 'combo-title', p.nome.toUpperCase()));
+		text.appendChild(el('span', 'film-sub', p.designer + ' · ' + RECENTES.quandoNaTela(p.quando, Date.now())));
+		item.appendChild(text);
+		item.addEventListener('mousedown', function (e) {
+			e.preventDefault(); // o campo não perde o foco (a lista não fecha antes do clique)
+		});
+		item.addEventListener('click', function () {
+			openRecente(p);
+		});
+
+		return item;
+	}
+
+	// a lista no painel: os seus e os da equipe, ou a nota do que houve (lendo, nada nos 7 dias, sem resposta)
+	function renderRecentes(panel) {
+		var list = el('div');
+		var lidos = ATR.recentProjectsNow();
+		var nota = function (texto) {
+			list.appendChild(ATR.group('recentes · últimos 7 dias'));
+			list.appendChild(el('p', 'combo-more recentes-nota', texto));
+		};
+
+		if (lidos === undefined) nota('lendo os projetos da equipe…');
+		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
+		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
+		else {
+			var g = RECENTES.separar(lidos, recentesEu());
+
+			if (g.seus.length) list.appendChild(ATR.group('seus · últimos 7 dias'));
+			g.seus.slice(0, RECENTES_SEUS).forEach(function (p) {
+				list.appendChild(recenteRow(p));
+			});
+			if (g.seus.length && g.daEquipe.length) list.appendChild(el('hr', 'combo-sep'));
+			if (g.daEquipe.length) list.appendChild(ATR.group(g.seus.length ? 'da equipe' : 'da equipe · últimos 7 dias'));
+			g.daEquipe.slice(0, RECENTES_EQUIPE).forEach(function (p) {
+				list.appendChild(recenteRow(p));
+			});
+		}
+
+		$('claq-combo').classList.add('is-open');
+		if (list.innerHTML !== panel.innerHTML) ATR.resize(panel, function () {
+			panel.textContent = '';
+			while (list.firstChild) panel.appendChild(list.firstChild);
+		});
+		panel.hidden = false;
+		$('claq-hint').textContent = '';
+	}
+
+	function closeRecentes() {
+		if (!state.recentes) return;
+		state.recentes = false;
+		renderAttractions();
+	}
+
+	// abre o .aep do recente: o host abre e devolve o envio do registro (calado, regras/webhook-do-projeto.js)
+	async function openRecente(p) {
+		if (state.busy) return;
+		state.busy = true;
+		closeRecentes();
+
+		try {
+			await PAD_BRIDGE.prepararMontagem([p.aep]);
+
+			var res = await call('projectOpenFile', { path: p.aep });
+
+			if (!res.opened) {
+				state.busy = false;
+				return;
+			}
+
+			startEnvio(res);
+			status('projeto aberto: ' + p.nome, 'success');
+			setTimeout(function () {
+				PAD_BRIDGE.closePanel();
+				state.busy = false;
+				state.currentKey = null;
+				refresh(true);
+			}, 700);
+		} catch (err) {
+			state.busy = false;
+			status(err.message, 'error');
+		}
+	}
+
 	// os filmes do índice da busca (o nome, o ano e o output): a pasta do projeto vem do tipo de filmes da
 	// configuração (aba TIPOS DE PROJETO), como numa atração nova; sem ela, os filmes ficam de fora
 	function filmBase() {
@@ -1461,6 +1581,9 @@ projetos com o nome certo).
 
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
 		attrFieldIcon($('claq'), flow.attr);
+		// o campo vazio, depois do clique: os projetos recentes no lugar da estrutura animada
+		$('sc-claquete').classList.toggle('is-recentes', !!state.recentes && !flow.claquete);
+		if (state.recentes && !flow.claquete) return renderRecentes(panel);
 
 		if (!flow.claquete || closed) {
 			panel.hidden = true;
@@ -4334,6 +4457,38 @@ projetos com o nome certo).
 		}
 	}
 
+	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo do Iniciar / Alterar, e o
+	// direito num projeto sem os dados do padeiro) começa um projeto novo, como o do menu; 'alterar' (o clique direito)
+	// volta para o editor do projeto aberto. Sem pedido, a janela segue os dados do projeto aberto (o refresh)
+	var MODO_TTL = 15000; // o pedido mais velho que isso não vale ao abrir a janela
+	var modoVisto = 0;
+
+	// → true quando agiu num pedido
+	async function watchModo(initial) {
+		if (document.hidden && !initial) return false;
+
+		var req;
+
+		try {
+			req = await call('promeiroPedido', { para: 'projetista' });
+		} catch (err) {
+			return false;
+		}
+
+		if (!req.stamp || req.stamp <= modoVisto) return false;
+		modoVisto = req.stamp;
+		if (initial && req.now - req.stamp > MODO_TTL) return false;
+
+		var modo = req.dados && req.dados.modo;
+
+		await refresh(true);
+		// no meio do fluxo (escolhendo a pasta, o nome…), o clique esquerdo não apaga o que já foi feito
+		if (modo === 'fluxo' && (!state.screen || state.screen === 'editor' || state.screen === 'dados')) startManualNew('');
+		if (modo === 'alterar' && (state.manualNew || state.screen !== 'editor')) leaveManualNew();
+
+		return true;
+	}
+
 	/* ---------------------------------------------------------------
 	   início
 	   --------------------------------------------------------------- */
@@ -4481,6 +4636,28 @@ projetos com o nome certo).
 			renderDest();
 		});
 
+		// os projetos recentes: abrem no clique no campo vazio (não no foco da janela que abre) e somem ao digitar, no Esc
+		// e ao sair do campo
+		$('claq').addEventListener('click', function () {
+			if (state.recentes || $('claq').value.trim() || state.screen !== 'claquete') return;
+			state.recentes = true;
+			loadRecentes();
+			renderAttractions();
+		});
+		$('claq').addEventListener('input', function () {
+			state.recentes = false;
+		});
+		$('claq').addEventListener('keydown', function (e) {
+			if (e.key !== 'Escape' || !state.recentes) return;
+			e.preventDefault();
+			e.stopPropagation();
+			closeRecentes();
+		});
+		$('claq').addEventListener('blur', function () {
+			setTimeout(function () {
+				if (!$('claq-combo').contains(document.activeElement)) closeRecentes();
+			}, 150);
+		});
 		$('claq').addEventListener('input', lookup);
 		// o × no fim do campo: limpa e volta para o começo (a busca e a animação das pastas)
 		$('claq-clear').addEventListener('click', function () {
@@ -4736,13 +4913,25 @@ projetos com o nome certo).
 			}
 		});
 
-		refresh();
+		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
+		watchModo(true).then(function (acted) {
+			if (!acted) refresh();
+		});
 		setInterval(function () {
 			if (!document.hidden) refresh();
 		}, 1500);
+		setInterval(watchModo, 1000);
+		window.addEventListener('focus', function () {
+			watchModo();
+		});
 		window.addEventListener('focus', function () {
 			refresh();
 		});
+
+		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora)
+		loadRecentes();
+		setInterval(loadRecentes, 60000);
+		window.addEventListener('focus', loadRecentes);
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
 		setTimeout(function () {

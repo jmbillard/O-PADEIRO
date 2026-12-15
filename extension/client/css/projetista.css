@@ -1501,6 +1501,16 @@ body.project-page {
   display: none;
 }
 
+/* os projetos recentes (o clique no campo vazio): a lista no lugar da estrutura animada, que guarda o espaço dela */
+#sc-claquete.is-recentes #claq-shape {
+  visibility: hidden;
+}
+
+/* a nota da lista dos recentes (lendo, nada nos 7 dias, sem resposta), sem o recuo do ícone */
+.combo-more.recentes-nota {
+  padding-left: 14px;
+}
+
 /* sem o output (que empurrava o rodapé), o botão continua embaixo */
 #sc-claquete.is-choosing > .wz-foot {
   margin-top: auto;
