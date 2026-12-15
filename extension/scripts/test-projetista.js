@@ -1080,7 +1080,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pedir(page);
 			assert.strictEqual(await tela(page), 'editor', 'trocou de tela com edição sem salvar');
 			assert.strictEqual(await page.$eval('#ed-what', (e) => e.value), 'CONVIDADOS', 'a edição se perdeu');
-			assert.ok(/salve/i.test(await page.$eval('#proj-status', (e) => e.textContent)), 'sem o aviso para salvar ou desistir');
+			assert.ok(/salve/i.test(await page.$eval('#proj-status', (e) => e.textContent)), 'sem o aviso para salvar');
 			await page.context().close();
 
 			const limpo = await open(browser, 'projetista.html?mock=created');

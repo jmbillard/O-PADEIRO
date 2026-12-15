@@ -4676,7 +4676,7 @@ projetos com o nome certo).
 		await refresh(true);
 		// o editor com edição sem salvar: o clique esquerdo não troca de tela (a janela já veio à frente, com a edição)
 		if (modo === 'fluxo' && state.screen === 'editor' && edPendente()) {
-			status('salve a edição ou desista dela antes de começar um projeto novo.', '');
+			status('salve a edição antes de começar um projeto novo.', '');
 
 			return true;
 		}
