@@ -1892,10 +1892,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { status: 200, texto: JSON.stringify({ itens: itens }) };
 		},
 
-		projectSaveNow: function () {
-			return api.projectCurrent();
-		},
-
 		// Salvar do editor: o .aep vai para a pasta de projetos da estrutura, com o nome da atração + o que é
 		projectSave: function (a) {
 			window.PAD_MOCK_SAVE = a; // o que o painel pediu (os testes conferem: test-output-da-subpasta.js)

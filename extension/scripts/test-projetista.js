@@ -39,6 +39,10 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
     com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
+  - B1/B2: o botão Iniciar / Alterar da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
+    ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
+  - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
+    e no Esc;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -856,6 +860,81 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.waitForTimeout(500);
 			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
 			await ed.context().close();
+		});
+
+		await check('B1: Iniciar / Alterar na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
+			const modo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem('pad.mock.pedido.projetista') || 'null') || { dados: {} }).dados.modo);
+			const clique = async (p, tipo) => {
+				await p.evaluate((t) => document.getElementById('btn-projeto').dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })), tipo);
+				await p.waitForTimeout(400);
+			};
+			const comDados = await open(browser, 'bar.html?mock=created');
+
+			await clique(comDados, 'click');
+			assert.strictEqual(await modo(comDados), 'fluxo', 'o clique esquerdo não pediu o fluxo');
+			await clique(comDados, 'contextmenu');
+			assert.strictEqual(await modo(comDados), 'alterar', 'o clique direito não pediu o Alterar');
+			await comDados.context().close();
+
+			const semDados = await open(browser, 'bar.html?mock=saved');
+
+			await clique(semDados, 'contextmenu');
+			assert.strictEqual(await modo(semDados), 'fluxo', 'sem os dados do padeiro, o clique direito não pediu o fluxo');
+			await semDados.context().close();
+		});
+
+		await check('B2: O PROJETISTA abre no modo pedido pela barra, mesmo com o projeto já criado', async () => {
+			const tela = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
+			const pedir = async (p, m) => {
+				await p.evaluate((mm) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: mm } }), m);
+				await p.waitForTimeout(1600);
+			};
+			const page = await open(browser, 'projetista.html?mock=created', {
+				fn: () => localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now(), dados: { modo: 'fluxo' } })),
+				arg: null
+			});
+
+			assert.strictEqual(await tela(page), 'claquete', 'o pedido do fluxo ao abrir não abriu o projeto novo');
+			assert.ok(!(await page.$eval('#claq-back', (e) => e.hidden)), 'sem o voltar ao projeto aberto');
+			await pedir(page, 'alterar');
+			assert.strictEqual(await tela(page), 'editor', 'o pedido do Alterar não voltou ao editor');
+			await pedir(page, 'fluxo');
+			assert.strictEqual(await tela(page), 'claquete', 'o pedido do fluxo com a janela aberta não abriu o projeto novo');
+			// no meio do fluxo, outro clique esquerdo não apaga o digitado
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await pedir(page, 'fluxo');
+			assert.strictEqual(await page.$eval('#claq', (e) => e.value), 'domingao', 'o pedido apagou o digitado');
+			await page.context().close();
+
+			// o pedido velho (de antes de abrir a janela) não vale
+			const velho = await open(browser, 'projetista.html?mock=created', {
+				fn: () => localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now() - 60000, dados: { modo: 'fluxo' } })),
+				arg: null
+			});
+
+			assert.strictEqual(await tela(velho), 'editor', 'o pedido velho abriu o fluxo');
+			await velho.context().close();
+		});
+
+		await check('RC: os projetos recentes abrem no clique do campo vazio, não no foco; somem ao digitar e no Esc', async () => {
+			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+			const page = await open(browser, 'projetista.html');
+
+			assert.strictEqual(await linhas(page), 0, 'a lista abriu sozinha no foco');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhas(page)) > 0, 'o clique não abriu os recentes');
+			await page.type('#claq', 'd', { delay: 15 });
+			await page.waitForTimeout(400);
+			assert.strictEqual(await linhas(page), 0, 'a lista não sumiu ao digitar');
+			await page.fill('#claq', '');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhas(page)) > 0, 'o clique de novo não abriu os recentes');
+			await page.press('#claq', 'Escape');
+			await page.waitForTimeout(400);
+			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
+			await page.context().close();
 		});
 
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
