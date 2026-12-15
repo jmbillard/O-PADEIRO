@@ -15,6 +15,10 @@ var PS_FILMS_URL = 'https://workflows.jmbillard.com/webhook/filmes-recentes';
 // (docs/webhook-projeto.md, "os projetos recentes")
 var PS_RECENTES_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes';
 
+// O .aep que sumiu do disco (o Padeiro confere a pasta e o arquivo), também para quem não tem a chave: o workflow PADEIRO -
+// PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md)
+var PS_SUMIU_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu';
+
 var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)
 
 var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice antes de a janela de projeto baixar de novo

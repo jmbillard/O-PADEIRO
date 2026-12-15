@@ -454,6 +454,37 @@ PROJETOS RECENTES**). Os dois respondem igual:
   lista na hora; sem resposta, a lista diz que não deu para ler. Também aceito: o corpo embrulhado pelo n8n numa lista
   ou o JSON em texto.
 
+### só o que existe: o `.aep` que sumiu
+
+A lista só mostra o `.aep` que existe no disco **desta máquina** (`aepsEstado()` em `attractions.js`): o painel confere
+junto da leitura em segundo plano, e de novo no clique de abrir (se sumiu nesse meio tempo, a linha sai com a animação e
+nada vai ao After). O Node do painel confere; sem ele, o host (`PADX.projectAepsExistem`). Cada `.aep` cai em um estado:
+
+| estado | quando | na lista | no servidor |
+| --- | --- | --- | --- |
+| `existe` | o arquivo está lá | aparece | fica |
+| `sumiu` | a pasta-mãe lê e o arquivo não está | some | **apagado** |
+| `fora` | volume não montado aqui, pasta que não lê, erro de leitura | some | fica |
+| `incerto` | a rede não respondeu em 5 s | aparece | fica |
+
+O `.aep` que some não conta nos limites (5 seus, 8 da equipe): a lista se completa com os próximos.
+
+Só o `sumiu` vai ao servidor, em segundo plano, calado e **uma vez por `.aep`** (por janela; o cache de 1 min já esconde):
+
+```
+POST <endereço do PROMeiro>/api/padeiro/projetos-recentes/sumiu      (com a chave do Padeiro, pendente ou ligada)
+X-Chave-Do-Padeiro: <a chave deste computador>
+
+POST https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PROMeiro fora)
+
+{ "aep": "//vfx-ml-sp/VFX/…/01_PROJETOS/ZZ.aep" }   →   200 { "apagados": 2 }
+```
+
+Os dois apagam da tabela `projetos` **todos** os registros desse `.aep`, comparando o caminho como a leitura compara (o
+mesmo arquivo no Windows e no Mac é um só, sem caixa nem acento). O servidor só confere o formato (um caminho que
+termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica em
+`PS_SUMIU_URL`, em `extension/host/lib/acessorista.js` (o workflow **PADEIRO - PROJETO SUMIU**).
+
 ## onde está no código
 
 - `extension/regras/webhook-do-projeto.js`: a regra do envio (`envio`, quando enviar e com quê) e da resposta

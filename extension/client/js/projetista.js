@@ -1112,11 +1112,33 @@ projetos com o nome certo).
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
 	var RECENTES_SEUS = 5; // quantos dos seus aparecem
 	var RECENTES_EQUIPE = 8; // e quantos da equipe
+	var RECENTES_NA_BUSCA = 3; // quantos entram no topo da lista da busca, ao digitar
 
 	function loadRecentes() {
 		ATR.recentProjects().then(function () {
-			if (state.recentes) renderAttractions();
+			if (state.recentes || (flow.claquete && $('claq').value.trim())) renderAttractions();
 		});
+	}
+
+	// os recentes que batem com o digitado (o nome do .aep e as pastas de cima, sem acento e sem caixa: cada palavra
+	// digitada está no texto): os seus antes dos da equipe, no máximo RECENTES_NA_BUSCA
+	function recentesQueBatem(text) {
+		var lidos = ATR.recentProjectsNow();
+		var words = aepName(text).split(' ').filter(Boolean);
+
+		if (!lidos || !lidos.length || !words.length) return [];
+
+		var achados = lidos.filter(function (p) {
+			var dirs = String(p.aep).replace(/\\/g, '/').split('/').slice(-5);
+			var hay = ' ' + aepName(p.nome + ' ' + dirs.join(' ')) + ' ';
+
+			return words.every(function (w) {
+				return hay.indexOf(w) >= 0;
+			});
+		});
+		var g = RECENTES.separar(achados, recentesEu());
+
+		return g.seus.concat(g.daEquipe).slice(0, RECENTES_NA_BUSCA);
 	}
 
 	// este computador: o login da máquina (o Node do painel) e a sigla do designer
@@ -1147,7 +1169,7 @@ projetos com o nome certo).
 			e.preventDefault(); // o campo não perde o foco (a lista não fecha antes do clique)
 		});
 		item.addEventListener('click', function () {
-			openRecente(p);
+			openRecente(p, item);
 		});
 
 		return item;
@@ -1194,6 +1216,23 @@ projetos com o nome certo).
 		$('claq-hint').textContent = '';
 	}
 
+	// a linha que sai fecha a vaga: some e recolhe a altura (os vizinhos deslizam); com o movimento reduzido, troca direto
+	function saiLinha(row) {
+		var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (!row || !row.animate || reduzido) return Promise.resolve();
+
+		var h = row.offsetHeight;
+		var estilo = getComputedStyle(row);
+
+		row.style.overflow = 'hidden';
+
+		return row.animate([
+			{ height: h + 'px', opacity: 1, paddingTop: estilo.paddingTop, paddingBottom: estilo.paddingBottom },
+			{ height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' }
+		], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' }).finished.catch(function () { });
+	}
+
 	function closeRecentes() {
 		if (!state.recentes) return;
 		state.recentes = false;
@@ -1201,9 +1240,25 @@ projetos com o nome certo).
 	}
 
 	// abre o .aep do recente: o host abre e devolve o envio do registro (calado, regras/webhook-do-projeto.js)
-	async function openRecente(p) {
+	// o .aep conferido de novo no clique: se sumiu desde a leitura, a linha sai (a lista se completa com os próximos) e
+	// nada vai ao After
+	async function openRecente(p, row) {
 		if (state.busy) return;
 		state.busy = true;
+
+		var found = await ATR.aepsExist([p.aep]).catch(function () {
+			return null;
+		});
+
+		if (found && found[p.aep] === false) {
+			ATR.recentProjectsDrop(p.aep);
+			await saiLinha(row);
+			state.busy = false;
+			renderAttractions();
+
+			return;
+		}
+
 		closeRecentes();
 
 		try {
@@ -1680,6 +1735,7 @@ projetos com o nome certo).
 	/* ---------- os grupos da lista: as regras num ponto só, depois da busca (o projeto novo e o editor) ---------- */
 
 	// A lista da busca, em grupos, sempre nesta ordem:
+	//   RECENTES  → os projetos recentes (.aep) que batem com o digitado, os seus antes, até 3; sem nenhum, o grupo some
 	//   NO TRELLO → os cards que batem com o digitado, um por linha: os do designer desta máquina primeiro ("seu"),
 	//               depois os mais novos. o card de filme mostra o pôster e leva ao filme
 	//   FILMES    → os recentes A PRODUZIR (exibição mais próxima em cima), depois os que JÁ TÊM PROJETO, depois os
@@ -1698,6 +1754,16 @@ projetos com o nome certo).
 		var take = function (fn) {
 			if (!first) first = fn;
 		};
+
+		// RECENTES: os projetos recentes que batem com o digitado, acima de tudo (o clique abre o .aep)
+		var recentes = recentesQueBatem(text);
+
+		if (recentes.length) {
+			list.appendChild(ATR.group('recentes'));
+			recentes.forEach(function (r) {
+				list.appendChild(recenteRow(r));
+			});
+		}
 
 		// NO TRELLO
 		var cards = (res.cards || []).filter(function (c) {

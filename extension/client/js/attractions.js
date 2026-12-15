@@ -467,6 +467,135 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   --------------------------------------------------------------- */
 
 	var recentes = { list: undefined, at: 0, loading: null };
+	var AEP_LEITURA_MS = 5000; // a rede lenta: passou disso, os .aep sem resposta ficam (não dá para saber; o abrir confere de novo)
+
+	var aepsAvisados = {}; // os .aep que o servidor já foi avisado que sumiram (uma vez por .aep, nesta janela)
+
+	// o estado de cada .aep neste computador → { <aep>: 'existe' | 'sumiu' | 'fora' | 'incerto' }.
+	//   existe: está lá; sumiu: a pasta dele lê e o arquivo não está (a prova de que foi apagado); fora: o volume não está
+	//   montado aqui, a pasta não lê ou deu erro (nunca prova nada: só não aparece); incerto: a rede não respondeu a tempo.
+	// com o Node do painel (como as pastas, ADR 0003) ele confere e o host só converte o caminho; sem o Node, o host
+	// confere. nunca monta. o que sumiu de verdade é avisado ao servidor, calado (avisarSumiu)
+	async function aepsEstado(aeps) {
+		var out = {};
+
+		if (!aeps.length) return out;
+
+		var fs = nodeFs();
+
+		if (fs && fs.promises) {
+			var path = require('path');
+			var conv = await call('projectAepsExistem', { paths: aeps, list: false });
+			var late = {};
+			var reads = aeps.map(function (aep, i) {
+				var file = conv.fs[i];
+
+				if (!file) return 'fora';
+
+				return fs.promises.stat(file).then(function (st) {
+					return st.isFile() ? 'existe' : 'fora';
+				}, function (err) {
+					if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) return 'fora';
+
+					return fs.promises.readdir(path.dirname(file)).then(function () {
+						return 'sumiu';
+					}, function () {
+						return 'fora';
+					});
+				});
+			});
+			var done = await Promise.race([Promise.all(reads), new Promise(function (resolve) {
+				setTimeout(function () {
+					resolve(late);
+				}, AEP_LEITURA_MS);
+			})]);
+
+			aeps.forEach(function (aep, i) {
+				out[aep] = done === late ? 'incerto' : done[i];
+			});
+		} else {
+			var res = await call('projectAepsExistem', { paths: aeps });
+
+			aeps.forEach(function (aep, i) {
+				out[aep] = res.existem[i] ? 'existe' : res.pastas[i] ? 'sumiu' : 'fora';
+			});
+		}
+
+		aeps.forEach(function (aep) {
+			if (out[aep] === 'sumiu') avisarSumiu(aep);
+		});
+
+		return out;
+	}
+
+	// quais .aep existem aqui (ou não dá para saber) → { <aep>: true | false }
+	async function aepsExist(aeps) {
+		var estados = await aepsEstado(aeps);
+		var out = {};
+
+		aeps.forEach(function (aep) {
+			out[aep] = estados[aep] === 'existe' || estados[aep] === 'incerto';
+		});
+
+		return out;
+	}
+
+	// o .aep que provadamente não existe mais sai também do servidor (todos os registros dele): com a chave do Padeiro,
+	// do PROMeiro; sem ela, pelo webhook do n8n. em segundo plano, calado, uma vez por .aep; a falha não faz nada (o
+	// cache de 1 min já esconde, e a próxima janela tenta de novo)
+	function avisarSumiu(aep) {
+		if (aepsAvisados[aep]) return;
+		aepsAvisados[aep] = true;
+
+		(async function () {
+			if (window.PAD_PROMEIRO && await PAD_PROMEIRO.projectGone(aep).catch(function () {
+				return false;
+			})) return;
+
+			if (!source.info) source.info = await call('searchInfo');
+			if (source.info.local) return;
+
+			if (nodeFs() && source.info.sumiu) await postJson(source.info.sumiu, { aep: aep });
+			else if (!nodeFs() && window.PAD_MOCK_HOST) await window.PAD_MOCK_HOST.call('projectRecentesSumiu', { aep: aep });
+		})().catch(function () {
+			aepsAvisados[aep] = false;
+		});
+	}
+
+	function postJson(url, corpo) {
+		return new Promise(function (resolve, reject) {
+			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
+			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: 15000, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
+				res.resume();
+				res.on('error', reject);
+				res.on('end', function () {
+					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
+					resolve();
+				});
+			});
+
+			req.on('timeout', function () {
+				req.destroy(new Error('tempo esgotado'));
+			});
+			req.on('error', reject);
+			req.end(body);
+		});
+	}
+
+	// a lista só com os .aep que existem aqui; a conferência que falha deixa a lista como veio (nunca esconde por engano)
+	async function onlyExisting(list) {
+		if (!list || !list.length) return list;
+
+		var found = await aepsExist(list.map(function (p) {
+			return p.aep;
+		})).catch(function () {
+			return null;
+		});
+
+		return found ? list.filter(function (p) {
+			return found[p.aep] !== false;
+		}) : list;
+	}
 
 	function recentProjects() {
 		if (recentes.at && Date.now() - recentes.at < 60000) return Promise.resolve(recentes.list);
@@ -490,7 +619,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			} else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data;
 
-			return PAD_PROJETOS_RECENTES.lista(data);
+			return onlyExisting(PAD_PROJETOS_RECENTES.lista(data));
 		})().catch(function () {
 			return null;
 		}).then(function (list) {
@@ -508,6 +637,13 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// a última lista lida, sem esperar: undefined enquanto a primeira leitura não terminou
 	function recentProjectsNow() {
 		return recentes.list;
+	}
+
+	// o .aep que sumiu depois da leitura sai da lista guardada (a próxima leitura confere tudo de novo)
+	function recentProjectsDrop(aep) {
+		if (recentes.list) recentes.list = recentes.list.filter(function (p) {
+			return p.aep !== aep;
+		});
 	}
 
 	/* ---------------------------------------------------------------
@@ -1330,6 +1466,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		recentFilms: recentFilms,
 		recentProjects: recentProjects,
 		recentProjectsNow: recentProjectsNow,
+		recentProjectsDrop: recentProjectsDrop,
+		aepsExist: aepsExist,
+		aepsEstado: aepsEstado,
 		filmProduction: filmProduction,
 		posterSrc: posterSrc,
 		nodeFs: nodeFs,

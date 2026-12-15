@@ -1006,6 +1006,29 @@ PADX.localPath = function (a) {
 	return { path: ok ? padDisplayPath(path) : '' };
 };
 
+// Os .aep existem neste computador? (a lista dos projetos recentes d'O PROJETISTA só mostra os que existem)
+// a: { paths, list } → { fs, existem, pastas }: fs, cada caminho como o sistema o vê ('' quando o volume não está
+// montado aqui); list === false só converte (o Node do painel confere o disco, ADR 0003); sem isso o host confere:
+// existem (o arquivo está lá) e pastas (a pasta-mãe lê: só com ela o arquivo que falta é um arquivo apagado).
+// nunca monta e nunca abre nada
+PADX.projectAepsExistem = function (a) {
+	var paths = a.paths instanceof Array ? a.paths : [];
+	var fs = [];
+	var existem = [];
+	var pastas = [];
+
+	for (var i = 0; i < paths.length; i++) {
+		var resolved = padResolvedPath(padPath(String(paths[i])));
+		var file = resolved ? new File(resolved) : null;
+
+		fs.push(file ? file.fsName : '');
+		existem.push(!!(file && a.list !== false && file.exists));
+		pastas.push(!!(file && a.list !== false && file.parent && file.parent.exists));
+	}
+
+	return { fs: fs, existem: a.list === false ? null : existem, pastas: a.list === false ? null : pastas };
+};
+
 // Abre um projeto que já está na pasta (a lista JÁ NA PASTA do projeto novo).
 // a: { path, atracao, quadro, tipo, pasta, card } → { file, opened, envio }
 // envio: o aviso ao n8n de todo .aep aberto pelo JÁ NA PASTA (o registro do projeto e, com o card, o designer no

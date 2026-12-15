@@ -47,6 +47,12 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
     local, o clique no título do grupo, as notas e a falha fora do cache;
+  - RC2: o .aep que não existe (apagado, ou de um volume que não está montado aqui) não aparece na lista dos recentes,
+    a lista se completa com os próximos (5 seus, 8 da equipe), e o que some entre a leitura e o clique sai da lista
+    sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
+    e o de volume não montado nunca;
+  - RC3: ao digitar, os recentes que batem com o texto (o nome do .aep ou a pasta) ficam no topo da lista da busca
+    (até 3, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -928,7 +934,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.click('#claq');
 			await page.waitForTimeout(600);
 			assert.ok((await linhas(page)) > 0, 'o clique não abriu os recentes');
-			await page.type('#claq', 'd', { delay: 15 });
+			await page.type('#claq', 'zx', { delay: 15 }); // sem batida com nenhum recente (o que bate fica, RC3)
 			await page.waitForTimeout(400);
 			assert.strictEqual(await linhas(page), 0, 'a lista não sumiu ao digitar');
 			await page.fill('#claq', '');
@@ -1178,6 +1184,97 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.click('#claq');
 			await page.waitForTimeout(1200);
 			assert.ok((await page.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length)) > 0, 'a falha ficou no cache: os recentes não voltaram');
+			await page.context().close();
+		});
+
+		await check('RC2: o .aep que não existe não aparece na lista dos recentes e a lista se completa com os próximos', async () => {
+			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
+			const itens = [{ aep: base + 'APAGADO.aep', horas: 0.05 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/NAO MONTADO.aep', horas: 0.06 }]
+				.concat(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) })));
+			const page = await open(browser, 'projetista.html', {
+				fn: (a) => {
+					window.PAD_MOCK_RECENTES_ITENS = a.itens;
+					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'APAGADO.aep'];
+				},
+				arg: { itens: itens, base: base }
+			});
+			const nomes = (p) => p.$$eval('#sc-claquete .recente-row .combo-title', (rs) => rs.map((r) => r.textContent));
+
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+
+			const lista = await nomes(page);
+
+			assert.ok(!lista.includes('APAGADO'), 'o .aep inexistente apareceu: ' + lista);
+			assert.ok(lista.length >= 5, 'a lista não se completou com os próximos: ' + lista);
+			assert.strictEqual(lista.filter((n) => /^MEU /.test(n)).length, 5, 'os 5 seus não foram preenchidos: ' + lista);
+			assert.ok(!lista.includes('NAO MONTADO'), 'o caminho de outra máquina apareceu: ' + lista);
+
+			// o servidor é avisado do que provadamente sumiu (a pasta lê e o arquivo não está), uma vez; o volume que não está
+			// montado aqui nunca é avisado (só esconde)
+			const avisados = () => page.evaluate(() => window.PAD_MOCK_SUMIU_ENVIADOS || []);
+
+			assert.deepStrictEqual(await avisados(), [base + 'APAGADO.aep'], 'o aviso do .aep que sumiu');
+			await page.evaluate((a) => window.PAD_ATTRACTIONS.aepsExist([a]), base + 'APAGADO.aep');
+			assert.strictEqual((await avisados()).length, 1, 'o mesmo .aep foi avisado de novo');
+
+			// o arquivo some entre a leitura e o clique: a linha sai, o próximo entra e nada é aberto no After
+			await page.evaluate((b) => {
+				window.PAD_MOCK_AEPS_SUMIDOS.push(b + 'MEU A.aep');
+			}, base);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(900);
+
+			const depois = await nomes(page);
+
+			assert.ok(!depois.includes('MEU A'), 'a linha que sumiu continuou na lista: ' + depois);
+			assert.strictEqual(depois.filter((n) => /^MEU /.test(n)).length, 5, 'a lista não se completou depois da saída: ' + depois);
+			assert.ok(!(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE)), 'o .aep que sumiu foi aberto no After');
+			assert.deepStrictEqual(await avisados(), [base + 'APAGADO.aep', base + 'MEU A.aep'], 'o que sumiu no clique também é avisado ao servidor');
+			assert.ok(!(await page.$('.toast.error, .status.error')), 'apareceu erro');
+			await page.context().close();
+		});
+
+		await check('RC3: ao digitar, os recentes que batem (nome ou pasta) ficam no topo da lista, sem o apagado; sem batida, o grupo some', async () => {
+			const page = await open(browser, 'projetista.html');
+			const linhas = (p) => p.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent));
+
+			await page.click('#claq');
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await page.waitForTimeout(1400);
+			assert.deepStrictEqual(await linhas(page), ['DOMINGAO COM HUCK CHAMADA'], 'o recente da pasta não ficou no topo');
+			assert.ok((await page.$eval('#atr-list', (l) => l.firstElementChild.textContent)).toLowerCase().includes('recentes'), 'o grupo recentes não está no topo');
+			await page.fill('#claq', '');
+			await page.type('#claq', 'retro', { delay: 15 });
+			await page.waitForTimeout(1400);
+			assert.deepStrictEqual(await linhas(page), [], 'o .aep apagado apareceu na busca');
+			await page.fill('#claq', '');
+			await page.type('#claq', 'zzzxq', { delay: 15 });
+			await page.waitForTimeout(1400);
+			assert.deepStrictEqual(await linhas(page), [], 'o grupo apareceu sem batida');
+			await page.context().close();
+		});
+
+		await check('RC4: com o Node do painel, só a pasta que lê e o arquivo que falta provam que sumiu; o resto só esconde', async () => {
+			const page = await open(browser, 'projetista.html', {
+				fn: () => {
+					const erro = (code) => Object.assign(new Error(code), { code: code });
+					const fs = { promises: {
+						stat: async (f) => {
+							if (f.includes('EXISTE')) return { isFile: () => true };
+							throw erro(f.includes('ACESSO') ? 'EACCES' : 'ENOENT');
+						},
+						readdir: async (d) => {
+							if (d.includes('SEM PASTA')) throw erro('ENOENT');
+							return [];
+						}
+					} };
+					window.require = (m) => (m === 'fs' ? fs : m === 'path' ? { dirname: (f) => f.replace(/\/[^/]*$/, '') } : {});
+				}
+			});
+			const estados = await page.evaluate(() => window.PAD_ATTRACTIONS.aepsEstado(['/v/EXISTE.aep', '/v/APAGADO.aep', '/v/SEM PASTA/APAGADO.aep', '/v/ACESSO.aep']));
+
+			assert.deepStrictEqual(estados, { '/v/EXISTE.aep': 'existe', '/v/APAGADO.aep': 'sumiu', '/v/SEM PASTA/APAGADO.aep': 'fora', '/v/ACESSO.aep': 'fora' });
 			await page.context().close();
 		});
 
