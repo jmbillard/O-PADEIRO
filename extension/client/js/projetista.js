@@ -294,6 +294,16 @@ projetos com o nome certo).
 		})[0] || null;
 	}
 
+	// o Enter num nível com o nome pela metade: a primeira pasta da lista (FIN → FINAL). '' quando o digitado já é uma
+	// pasta (ou um exemplo) ou nada bate: aí fica o digitado. criar a pasta com o nome pela metade é na "nova pasta"
+	function firstLevelName(walk, last) {
+		if (!walk || !last || exactFolder(walk.info && walk.info.folders, last) || exactFolder(walk.examples, last)) return '';
+
+		var first = walk.shown[0] || matchFolders(walk.examples, last)[0];
+
+		return first ? first.name : '';
+	}
+
 	// anda pelo caminho a partir de base: parts = os níveis fechados (antes da última barra), last = o que está sendo
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
 	// → { base (a pasta de partida), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
@@ -390,25 +400,88 @@ projetos com o nome certo).
 		return more > 0 ? '+ ' + more + (more === 1 ? ' outra pasta: continue digitando' : ' outras pastas: continue digitando') : '';
 	}
 
-	// o caminho numa linha: a pasta de partida e os níveis em destaque (em negrito)
-	function destLine(node, base, segs, tail) {
+	// o caminho numa linha: a pasta de partida e os níveis em destaque (em negrito). fresh: quantas pastas do fim
+	// ainda não existem (newTailNow); elas vêm em azul e a linha termina com a etiqueta PASTA NOVA (ou N PASTAS NOVAS)
+	function destLine(node, base, segs, tail, fresh) {
 		node.textContent = '';
 		node.classList.remove('is-hint');
 		node.insertAdjacentHTML('afterbegin', FOLDER_SVG);
 
 		var span = el('span');
+		var head = String(base).replace(/\\/g, '/').replace(/\/+$/, '');
+		var news = Math.max(fresh || 0, trailingNew(segs));
+		var inHead = Math.max(0, news - segs.length); // as novas que estão na pasta de partida (a atração nova)
+		var cut = head.split('/');
+		var keep = inHead ? cut.slice(0, cut.length - inHead).join('/') : head;
 
-		span.appendChild(document.createTextNode('‎' + String(base).replace(/\\/g, '/')));
-		segs.forEach(function (s) {
+		span.appendChild(document.createTextNode('‎' + keep));
+		cut.slice(cut.length - inHead).forEach(function (name) {
 			span.appendChild(document.createTextNode('/'));
-			span.appendChild(el('b', null, s.name));
+			span.appendChild(el('b', 'dest-new', name));
+		});
+		segs.forEach(function (s, i) {
+			span.appendChild(document.createTextNode('/'));
+			span.appendChild(el('b', i >= segs.length - news ? 'dest-new' : null, s.name));
 		});
 		// a pasta de projetos do fim, mais clara: a pasta do projeto é a raiz, a que tem a estrutura dentro
 		if (tail) span.appendChild(el('i', 'dest-tail', '/' + tail));
 		node.appendChild(span);
-		node.title = String(base).replace(/\\/g, '/') + segs.map(function (s) {
+		if (news) node.appendChild(newTag(news));
+		node.title = head + segs.map(function (s) {
 			return '/' + s.name;
 		}).join('') + (tail ? '/' + tail : '');
+	}
+
+	// as pastas novas do fim dos níveis (as que não existem: criadas com o projeto)
+	function trailingNew(segs) {
+		var n = 0;
+
+		while (n < segs.length && segs[segs.length - 1 - n].isNew) n++;
+
+		return n;
+	}
+
+	// a etiqueta do fim da linha do caminho: as pastas que ainda não existem e são criadas com o projeto
+	function newTag(n) {
+		var tag = el('em', 'dest-new-tag', n === 1 ? 'PASTA NOVA' : n + ' PASTAS NOVAS');
+
+		tag.title = n === 1 ? 'a pasta em azul ainda não existe: é criada com o projeto' : 'as pastas em azul ainda não existem: são criadas com o projeto';
+
+		return tag;
+	}
+
+	// quantas pastas do fim do caminho ainda não existem, subindo até achar uma que existe (só lê: nada é criado
+	// antes do Criar projeto). a leitura com erro ou lenta conta como existente
+	async function newTail(path) {
+		var parts = String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+		var n = 0;
+
+		while (n < 6 && parts.length - n > 3) {
+			var info = await listFolders(parts.slice(0, parts.length - n).join('/'), true);
+
+			if (!info || info.exists !== false || info.slow || !info.root) break;
+			n++;
+		}
+
+		return n;
+	}
+
+	// o newTail do caminho, guardado: na primeira vez, 0 e a conta em segundo plano, e redraw() quando ela chega
+	function newTailNow(path, redraw) {
+		var cache = state.newTails || (state.newTails = {});
+		var key = pathKey(path);
+
+		if (!path) return 0;
+		if (cache[key] == null) {
+			cache[key] = 0;
+			newTail(path).then(function (n) {
+				if (n === cache[key]) return;
+				cache[key] = n;
+				redraw();
+			});
+		}
+
+		return cache[key];
 	}
 
 	function hintLine(node, text) {
@@ -609,14 +682,19 @@ projetos com o nome certo).
 		});
 	}
 
-	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele)
+	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele). o
+	// pedido da janela PROMeiro manda o nome do filme (c.filme): sem o link, vale o filme dos recentes com esse nome
 	function cardFilm(c) {
 		var id = String(c && c.card || '');
-
-		if (id.length < 6) return null;
-
-		return (state.films || []).filter(function (f) {
+		var films = state.films || [];
+		var byLink = id.length < 6 ? null : films.filter(function (f) {
 			return f.trello && f.trello.indexOf(id) >= 0;
+		})[0];
+
+		if (byLink || !(c && c.filme)) return byLink || null;
+
+		return films.filter(function (f) {
+			return filmKey(f.name) === filmKey(c.filme);
 		})[0] || null;
 	}
 
@@ -1044,7 +1122,7 @@ projetos com o nome certo).
 			var file = base.filePattern ? fillPattern(base.filePattern, name, base.label, m.year) : name + (m.year ? ' (' + m.year + ')' : '');
 
 			// a pasta já achada (o filme dos recentes que já tem projeto): fica, e o .aep leva o ano do mesmo jeito
-			if (m.path) return m.filmFile ? m : Object.assign({}, m, { filmFile: file, prodYear: m.prodYear || m.year || '', out: m.out || (base.outPattern ? fillPattern(base.outPattern, name, base.label, m.year) : '') });
+			if (m.path) return m.filmFile ? m : Object.assign({}, m, { filmFile: file, prodYear: m.prodYear || m.year || '', out: m.out || typeOut(base, name, m.year) });
 
 			var path = fillPattern(base.pattern, name, base.label, m.year);
 			var known = (state.films || []).filter(function (f) {
@@ -1061,7 +1139,7 @@ projetos com o nome certo).
 				});
 			}
 
-			return Object.assign({}, m, { path: path, display: displayPath(path), out: m.out || (base.outPattern ? fillPattern(base.outPattern, name, base.label, m.year) : ''), filmFile: file, prodYear: m.prodYear || m.year || '' });
+			return Object.assign({}, m, { path: path, display: displayPath(path), out: m.out || typeOut(base, name, m.year), filmFile: file, prodYear: m.prodYear || m.year || '' });
 		}).filter(function (m) {
 			return !m.isFilm || m.path;
 		});
@@ -1140,18 +1218,29 @@ projetos com o nome certo).
 			// a atração que já tem pasta de projeto no índice: a pasta dela, como está (BBB/BBB 2026), no ano do
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
-				var here = ATR.shiftYear(m.path);
-				var outHere = m.out ? ATR.shiftYear(m.out) : base && base.outPattern ? fillPattern(base.outPattern, name, base.label) : '';
+				var yearly = yearlyBase(base);
+				var here = ATR.shiftYear(m.path, yearly);
+				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : indexOut(base, name, here);
 
-				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true });
+				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearly) });
 			}
 
 			if (!base) return Object.assign({}, m, { oldPath: m.path, path: '', display: 'escolha o tipo', noBase: true });
 
 			var path = fillPattern(base.pattern, name, base.label);
 
-			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label) : '', base: base, tipo: base.label, newOrg: true });
+			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: typeOut(base, name), base: base, tipo: base.label, newOrg: true });
 		});
+	}
+
+	// a pasta da atração do índice que é o nome dela com o ano (FESTA ANUAL 2026), num tipo com {ano}: o .aep leva o
+	// nome da pasta, e o FESTA ANUAL 2026.aep que já está nela é o do projeto (fica marcado). '' nos outros casos
+	function yearFolderOf(here, name, yearly) {
+		var last = String(here || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop();
+
+		if (!yearly || aepName(last) === aepName(name) || aepName(last).replace(/\s+20\d\d$/, '') !== aepName(name)) return '';
+
+		return last;
 	}
 
 	// a pasta achada é a pasta de um tipo, não uma atração: a que guarda as atrações dela (INSTITUCIONAL/VTs é o
@@ -1452,7 +1541,7 @@ projetos com o nome certo).
 	//   NOVA      → só os chips dos tipos
 	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
-	// → a ação da primeira linha (o Tab completa com ela), ou null
+	// → a ação da primeira linha (o Tab completa com ela; o card de outra pessoa fica de fora), ou null
 	function pickGroups(list, text, res, h) {
 		var matches = res.matches || [];
 		var first = null;
@@ -1473,10 +1562,13 @@ projetos com o nome certo).
 		}).sort(function (a, b) {
 			return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.c.time - a.c.time;
 		});
-		var carded = {}; // as atrações e os filmes que já estão num card não aparecem de novo
+		var carded = {}; // as atrações e os filmes que já estão num card seu não aparecem de novo
 		var cardedFilm = {};
 
+		// o card de outra pessoa não esconde a atração (nem o filme): o Tab completa com ela, nunca com o card (escolher
+		// o card põe você nele ao criar ou salvar: só com o clique)
 		cards.forEach(function (x) {
+			if (!x.mine) return;
 			if (x.target.kind === 'film') cardedFilm[filmKey(x.target.film.name)] = true;
 			if (x.target.kind === 'attr') carded[aepName(x.target.name)] = true;
 		});
@@ -1487,7 +1579,7 @@ projetos com o nome certo).
 					h.card(x.c, x.target);
 				};
 
-				take(pick);
+				if (x.mine) take(pick);
 				list.appendChild(cardRow(x.c, x.target, x.mine, pick));
 			});
 			more(cards.length - LIST_MAX);
@@ -1643,12 +1735,72 @@ projetos com o nome certo).
 		}));
 	}
 
+	// o output de uma atração do tipo: o padrão de OUTPUT preenchido e, se ele não tem a {atracao} e o caminho do
+	// projeto tem, o que o caminho tem da pasta da atração em diante (FIM DE ANO/{ano} + RETROSPECTIVA 2026): duas
+	// atrações nunca caem na mesma pasta de output. sem padrão de OUTPUT, sem output
+	function typeOut(base, name, year, month) {
+		if (!base || !base.outPattern) return '';
+
+		var out = fillPattern(base.outPattern, name, base.label, year, month);
+		var segs = patternSegs(base);
+		var from = outFrom(base);
+
+		if (from < 0 || base.outPattern.indexOf('{atracao}') >= 0) return out;
+
+		return out.replace(/[\\\/]+$/, '') + '/' + fillPattern(segs.slice(from).join('/'), name, base.label, year, month);
+	}
+
+	function patternSegs(base) {
+		return String(base.pattern || '').replace(/\\/g, '/').split('/');
+	}
+
+	// o nível do caminho do tipo de onde o output passa a seguir a pasta do projeto: o da {atracao} ou, antes dele, o
+	// primeiro com um token que o output não tem (o {ano} de …/FIM DE ANO/{ano}/{atracao} com o output …/FIM DE ANO).
+	// -1: o caminho sem {atracao}
+	function outFrom(base) {
+		var segs = patternSegs(base);
+		var at = segs.map(function (seg) {
+			return seg.indexOf('{atracao}') >= 0;
+		}).indexOf(true);
+
+		if (at < 0 || base.outPattern.indexOf('{atracao}') >= 0) return at;
+		for (var i = 0; i < at; i++) {
+			var tokens = segs[i].match(/\{[a-z_]+\}/g) || [];
+
+			if (tokens.some(function (t) {
+				return base.outPattern.indexOf(t) < 0;
+			})) return i;
+		}
+
+		return at;
+	}
+
+	// o output da atração do índice sem output no índice: a pasta de output do tipo mais o que a pasta do projeto
+	// dela (here, já no ano do projeto) tem da pasta da atração em diante (…/FIM DE ANO/2026/FESTA ANUAL 2026), como
+	// a atração nova (typeOut)
+	function indexOut(base, name, here) {
+		if (!base || !base.outPattern) return '';
+
+		var from = outFrom(base);
+
+		if (from < 0) return typeOut(base, name);
+
+		var tail = String(here || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').slice(-(patternSegs(base).length - from));
+		var outSegs = String(base.outPattern).replace(/\\/g, '/').split('/');
+		var cut = outSegs.map(function (seg) {
+			return seg.indexOf('{atracao}') >= 0;
+		}).indexOf(true);
+		var head = fillPattern(cut < 0 ? base.outPattern : outSegs.slice(0, cut).join('/'), name, base.label);
+
+		return head.replace(/[\\\/]+$/, '') + '/' + tail.join('/');
+	}
+
 	// a atração nova num tipo, como uma achada: o caminho com os tokens (o ano no fim), e o que vier depois da
 	// barra fica dentro dele (ATRAÇÃO/2026/QUADRO)
 	function novaAttr(name, base, month) {
 		var path = fillPattern(base.pattern, name, base.label, '', month);
 
-		return { name: name, path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label, '', month) : '', base: base, tipo: base.label, newOrg: true, isNewAttr: true };
+		return { name: name, path: path, display: displayPath(path), out: typeOut(base, name, '', month), base: base, tipo: base.label, newOrg: true, isNewAttr: true };
 	}
 
 	// o caminho de um tipo para a atração nova, com a pasta da atração em diante em destaque
@@ -1776,6 +1928,7 @@ projetos com o nome certo).
 			state.yearBy = 'card';
 			state.cardYear = y;
 			state.folderCache = {};
+			state.newTails = {};
 		}
 		if (target.kind === 'nova') return startCardNova(c, target.name);
 
@@ -1784,15 +1937,19 @@ projetos com o nome certo).
 
 		// o campo mudou (ou foi limpo) enquanto a atração do card era procurada: o clique não vale mais
 		if (seq !== state.lookupSeq || state.card !== c) return;
+		// a atração do card que a busca não acha (cadastrada depois da cópia do índice): o nome é o dela, nunca o tirado
+		// da claquete, e só falta o tipo (ela já está no banco: o criar não cadastra outra)
+		if (!attr && target.kind !== 'film' && c.atr) return startCardNova(c, aepName(c.atr), true);
 		if (!attr) return startCardNova(c, target.kind === 'film' ? aepName(target.film.name) : suggestName(c.claq));
 		state.settleAll = true;
 		enterAttraction(atYear(attr));
 	}
 
-	// o card sem atração: a atração nova, com o nome tirado da claquete (editável) e os chips dos tipos embaixo do campo
-	function startCardNova(c, name) {
+	// o card sem atração: a atração nova, com o nome tirado da claquete (editável) e os chips dos tipos embaixo do campo.
+	// fromAtr: a atração do card que a busca não achou (o nome é o dela e ela não é cadastrada de novo)
+	function startCardNova(c, name, fromAtr) {
 		state.card = c;
-		state.cardNova = { name: name, base: null };
+		state.cardNova = { name: name, base: null, fromAtr: !!fromAtr };
 		flow.attr = null;
 		flow.walk = null;
 		$('claq').value = name;
@@ -1810,6 +1967,14 @@ projetos com o nome certo).
 		}, 30);
 	}
 
+	// a atração do card (fromAtr) com o nome dela no campo: é ela, já no banco (o criar não cadastra outra). o nome
+	// trocado no campo vira uma atração nova
+	function cardAtrKept() {
+		var cn = state.cardNova;
+
+		return !!(cn && cn.fromAtr && state.card && aepName(cn.name) === aepName(state.card.atr));
+	}
+
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
 	function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
@@ -1817,7 +1982,7 @@ projetos com o nome certo).
 		if (!cn || !aepName(cn.name)) return;
 		cn.base = base;
 		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true, fromCard: true }));
-		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true }));
+		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true, cardAtr: cardAtrKept() }));
 	}
 
 	function clearCard() {
@@ -1829,6 +1994,7 @@ projetos com o nome certo).
 			if (ATR.projectYear() === state.cardYear) ATR.setYear(0);
 			state.yearBy = '';
 			state.folderCache = {};
+			state.newTails = {};
 		}
 	}
 
@@ -1850,7 +2016,7 @@ projetos com o nome certo).
 			var text = el('span', 'card-info-text');
 			var sub = el('span', 'card-info-sub');
 			var film = cardFilm(c);
-			var what = film ? 'leva ao filme' : state.cardNova ? 'sem atração' : c.atr ? (flow.attr ? flow.attr.name : c.atr).toUpperCase() : '';
+			var what = film ? 'leva ao filme' : state.cardNova && !state.cardNova.fromAtr ? 'sem atração' : c.atr ? (flow.attr ? flow.attr.name : c.atr).toUpperCase() : '';
 
 			box.dataset.key = key;
 			box.textContent = '';
@@ -1878,7 +2044,7 @@ projetos com o nome certo).
 		if (!nova.dataset.ready) {
 			nova.dataset.ready = '1';
 			nova.textContent = '';
-			nova.appendChild(el('p', 'wz-title', 'NOVA ATRAÇÃO · NOME TIRADO DA CLAQUETE'));
+			nova.appendChild(el('p', 'wz-title card-nova-title'));
 
 			var field = el('div', 'has-field-icon');
 			var input = el('input', 'cfg-input');
@@ -1904,7 +2070,7 @@ projetos com o nome certo).
 				$('claq').value = name;
 				flow.claquete = name;
 				// com o tipo escolhido, a pasta e o .aep acompanham o nome
-				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true }) : null;
+				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true, cardAtr: cardAtrKept() }) : null;
 				updatePick();
 			});
 			input.addEventListener('keydown', function (e) {
@@ -1916,6 +2082,9 @@ projetos com o nome certo).
 		}
 
 		var nameInput = $('card-nova-name');
+
+		// a atração do card que a busca não achou: só falta o tipo; sem atração no card, o nome vem da claquete
+		nova.querySelector('.card-nova-title').textContent = cardAtrKept() ? 'ATRAÇÃO DO CARD · ESCOLHA O TIPO' : 'NOVA ATRAÇÃO · NOME TIRADO DA CLAQUETE';
 
 		if (document.activeElement !== nameInput && aepName(nameInput.value) !== aepName(cn.name)) nameInput.value = cn.name;
 		if (nova.dataset.key === nkey + '|' + state.bases.length) return;
@@ -1938,16 +2107,17 @@ projetos com o nome certo).
 		var out;
 
 		if (a.fromIndex && a.oldPath) {
-			var here = ATR.shiftYear(a.oldPath);
+			var yearly = yearlyBase(a.base);
+			var here = ATR.shiftYear(a.oldPath, yearly);
 
-			out = a.oldOut ? ATR.shiftYear(a.oldOut) : a.base && a.base.outPattern ? fillPattern(a.base.outPattern, name, a.base.label) : a.out;
+			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
-			return Object.assign({}, a, { path: here, display: displayPath(here), out: out });
+			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearly) });
 		}
 		if (a.newOrg && a.base) {
 			var path = fillPattern(a.base.pattern, name, a.base.label);
 
-			return Object.assign({}, a, { path: path, display: displayPath(path), out: a.base.outPattern ? fillPattern(a.base.outPattern, name, a.base.label) : '' });
+			return Object.assign({}, a, { path: path, display: displayPath(path), out: typeOut(a.base, name) });
 		}
 
 		return a;
@@ -1968,6 +2138,13 @@ projetos com o nome certo).
 
 		if (p.deep) {
 			if (!flow.attr) return; // escolher a atração na lista
+
+			var first = firstLevelName(flow.walk, p.last);
+
+			if (first) {
+				$('claq').value = p.parts.slice(0, -1).join('/') + '/' + first;
+				return lookupNow().then(claqEnter);
+			}
 			state.claqClosed = true;
 			// a barra do fim sai (o campo fica com o caminho), menos a da atração sozinha (ATRAÇÃO/: sem ela, voltaria à busca)
 			var trimmed = $('claq').value.replace(/\/+\s*$/, '');
@@ -1988,6 +2165,20 @@ projetos com o nome certo).
 
 		if (typed && typed.base && aepName(typed.name)) return pickNovaTipo(typed, typed.base);
 		openNova(false);
+	}
+
+	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: NODE_READ_MS)
+	function waitUntil(test, ms) {
+		var end = Date.now() + (ms || NODE_READ_MS + 1000);
+
+		return new Promise(function (resolve) {
+			var tick = function () {
+				if (test() || Date.now() > end) return resolve();
+				setTimeout(tick, 40);
+			};
+
+			tick();
+		});
 	}
 
 	// a busca de agora (o Enter não espera a pausa da digitação, mas espera a resposta: até 3 s)
@@ -2015,9 +2206,14 @@ projetos com o nome certo).
 		if (!pick) return null;
 		pick.standardKey = [pick.name, pick.path, pick.quadro].join('|');
 		pick.standardPath = pick.path;
+		// o pedido da janela PROMeiro com a pasta do projeto: o primeiro destino fica com ela, como a escolhida à mão
+		if (state.pastaDoPedido) {
+			state.pathCustom = { from: pick.standardKey, path: state.pastaDoPedido, promeiro: true };
+			state.pastaDoPedido = '';
+		}
 		if (!state.pathCustom || state.pathCustom.from !== pick.standardKey) return pick;
 
-		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true });
+		return Object.assign(pick, { path: state.pathCustom.path, display: displayPath(state.pathCustom.path), segs: [], custom: true, promeiro: !!state.pathCustom.promeiro });
 	}
 
 	// o destino do padrão: a atração (e as pastas abaixo dela) e o caminho que ela ou o tipo dão
@@ -2038,9 +2234,11 @@ projetos com o nome certo).
 	}
 
 	// o nome do .aep do tipo (aba TIPOS DE PROJETO > ARQUIVO, com tokens): na atração criada pelo tipo (a fixa, a
-	// nova dos chips); a que já existe no índice fica com o nome dela
+	// nova dos chips); a que já existe no índice fica com o nome dela, ou com o da pasta dela com o ano (yearFolderOf)
 	function attrFileName(attr) {
 		var filled = attr && attr.filmFile ? attr.filmFile : ''; // o filme: o título com o ano (resolveFilms)
+
+		if (!filled && attr && attr.fromIndex && attr.yearFolder) return ATR.aepFileName(attr.yearFolder);
 
 		if (!filled && (!attr || !attr.base || !attr.base.filePattern || attr.fromIndex)) return '';
 		if (!filled) filled = fillPattern(attr.base.filePattern, attr.name, attr.base.label, '', attr.month);
@@ -2085,6 +2283,10 @@ projetos com o nome certo).
 		$('claq-rest').classList.remove('is-opening');
 		flow.pick = pick;
 		state.plan = null;
+
+		var pedido = state.pedidoAberto || state.pedido;
+
+		if (pedido && pick && aepName(pick.name) !== pedido.attr) cancelPedido();
 		// a lista JÁ NA PASTA era da pasta de antes: sai até o plano novo chegar
 		$('arq-files').hidden = true;
 		if (!pick) {
@@ -2167,16 +2369,19 @@ projetos com o nome certo).
 			segs = [{ name: plan.rootName, isNew: true }];
 			head = cut.slice(0, -1).join('/');
 		}
-		destLine(top, head, segs, plan.projectsName);
+		var fresh = plan.rootExists ? 0 : newTailNow(plan.root, renderPath);
+
+		destLine(top, head, segs, plan.projectsName, fresh);
 		top.title = 'trocar a pasta do projeto: ' + top.title + (plan.rootExists ? '' : ' (ainda não existe: é criada com o projeto)');
-		if (pick.custom) top.title += ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
+		if (pick.custom) top.title += pick.promeiro ? ' · a pasta do projeto no PROMeiro · escolher a atração de novo volta à do índice' : ' · pasta escolhida à mão · escolher a atração de novo volta ao padrão';
 		top.insertAdjacentHTML('beforeend', SIGN_SVG);
 		$('claq-path-row').hidden = false;
 		$('claq-title').textContent = 'PASTA DO PROJETO';
 		node.hidden = true;
 
-		// a seta ao lado abre a pasta que já existe (a de projetos ou, sem ela ainda, a da estrutura)
-		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : '';
+		// a seta ao lado abre a pasta que já existe: a de projetos, a da estrutura ou, com pastas novas, a última
+		// que existe antes delas (como a do output)
+		var open = plan.projectsExists ? plan.projects : plan.rootExists ? plan.root : fresh ? root.split('/').slice(0, -fresh).join('/') : '';
 
 		openBtn.hidden = !open;
 		openBtn.dataset.open = open;
@@ -2223,17 +2428,32 @@ projetos com o nome certo).
 			? ATR.aepFileName(custom.split(WHAT_TOKEN).join(' ' + (flow.what || '') + ' ')) // o o que é no lugar do token
 			: ATR.aepFileName((levels[levels.length - 1].trim() || custom.split(WHAT_TOKEN).join(' ') || flow.pick.name) + ' ' + (flow.what || ''));
 
+		// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam: o host recusaria
+		// criar). plan.sameFile: o da lista, como está na pasta (o que fica marcado e abre)
+		var same = (plan.existing || []).filter(function (f) {
+			return sameAep(f, base); // o .aep novo vai para o topo da pasta de projetos
+		})[0];
+
 		plan.fileBase = base;
 		plan.fileName = base + '.aep';
-		plan.exists = (plan.existing || []).some(function (f) {
-			return f.name === base && f.ext !== 'aet' && !f.sub; // o .aep novo vai para o topo da pasta de projetos
-		});
+		plan.exists = !!same;
+		plan.sameFile = same ? fileId(same) : plan.fileName;
+	}
+
+	// o .aep da lista é o de nome igual ao do novo (no topo da pasta, sem olhar a caixa das letras)
+	function sameAep(f, base) {
+		return !f.sub && f.ext !== 'aet' && String(f.name).toUpperCase() === String(base).toUpperCase();
 	}
 
 	// os .aep e .aet da pasta de projetos e das subpastas logo dentro dela (um nível só), pelo Node do painel: a leitura
 	// é assíncrona e não trava o After, nem com a rede lenta (o host faria o mesmo de uma vez, parado). ficam de fora as
-	// escondidas e as pastas de autosave, logs, OLD, NÃO VALE e as sem nome (como no host, padIsJunkFolder)
-	var JUNK_FOLDER = /^(old|olds|nao ?vale|n[aã]o ?usar|logs?|thumbs\.db|desktop\.ini)$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem t[ií]tulo)([\s._-]*\(?\d+\)?)?$/i;
+	// escondidas e as pastas de autosave, logs (e a "X.aep Logs" do After), OLD, NÃO VALE e as sem nome (como no host,
+	// padIsJunkFolder). o nome é testado sem acento (junkName)
+	var JUNK_FOLDER = /^(old|olds|nao ?vale|nao ?usar|logs?|thumbs\.db|desktop\.ini)$|\.ae[pt] logs?$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem titulo)([\s._-]*\(?\d+\)?)?$/i;
+
+	function junkName(name) {
+		return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[_-]+/g, ' ').trim();
+	}
 
 	async function listAeps(fs, dir) {
 		var pathMod = require('path');
@@ -2259,7 +2479,7 @@ projetos com o nome certo).
 						st = await fs.promises.stat(full);
 					} catch (err) { }
 					out.push({ name: name.replace(/\.ae[pt]$/i, ''), ext: /\.aet$/i.test(name) ? 'aet' : 'aep', sub: sub, modified: st ? st.mtimeMs : 0 });
-				} else if (depth > 0 && d.isDirectory() && !JUNK_FOLDER.test(name.normalize('NFC').replace(/[_-]+/g, ' ').trim())) {
+				} else if (depth > 0 && d.isDirectory() && !JUNK_FOLDER.test(junkName(name))) {
 					await read(full, name, depth - 1);
 				}
 			}));
@@ -2327,12 +2547,12 @@ projetos com o nome certo).
 
 		// o nome do .aep novo já existe na pasta: ele fica marcado no JÁ NA PASTA (Abrir projeto), a não ser que a
 		// pessoa tenha desmarcado esse nome; outro nome (o o que é mudou) tira a marca que veio sozinha
-		if (state.openAuto && state.openFile !== plan.fileName) {
+		if (state.openAuto && state.openFile !== plan.sameFile) {
 			state.openFile = '';
 			state.openAuto = false;
 		}
 		if (plan.exists && !state.openFile && state.sameOff !== plan.fileBase) {
-			state.openFile = plan.fileName;
+			state.openFile = plan.sameFile;
 			state.openAuto = true;
 		}
 
@@ -2369,7 +2589,7 @@ projetos com o nome certo).
 		// a pasta escolhida à mão não leva o ano nem o mês: o chip fica apagado, e o clique não desfaz a escolha
 		if (flow.pick && flow.pick.custom) {
 			chip.disabled = true;
-			chip.title = 'a pasta foi escolhida à mão';
+			chip.title = flow.pick.promeiro ? 'a pasta veio do PROMeiro' : 'a pasta foi escolhida à mão';
 
 			return chip;
 		}
@@ -2406,7 +2626,9 @@ projetos com o nome certo).
 		var base = attr.base;
 		var monthly = attr.isFixed && base && (MONTH_TOKENS.test(base.pattern) || MONTH_TOKENS.test(base.filePattern || ''));
 
-		// no tipo fixo com mês, o ano vem do mês (o próximo janeiro): o chip do mês diz os dois
+		// no tipo fixo com mês, o ano vem do mês (o próximo janeiro): o chip do mês diz os dois. sem o ano no caminho,
+		// sem chip (ele não mudaria nada)
+		if (!monthly && !yearInPath(attr)) return;
 		if (!monthly) {
 			box.appendChild(ruleChip(CAL_SVG, String(y), note, 'o ano do projeto: clique para trocar (o de agora, o que vem, o anterior)', note === 'trocado', function () {
 				var order = [auto, auto + 1, auto - 1];
@@ -2421,6 +2643,25 @@ projetos com o nome certo).
 				changeMonth((m.index + 1) % 12);
 			}));
 		}
+	}
+
+	// o ano entra no caminho do projeto? o do tipo com {ano}; a atração do índice, se a pasta dela tem o ano de agora
+	// (é ele que o chip troca: BBB 2026 → BBB 2027)
+	function yearInPath(attr) {
+		if (attr.isCustom) return false;
+		if (attr.fromIndex && attr.oldPath) {
+			var here = attr.oldPath + ' ' + (attr.oldOut || '');
+
+			// o ano de agora na pasta ou, no tipo com {ano}, a pasta de um ano que passou (vem para o do projeto)
+			return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(here) || (yearlyBase(attr.base) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
+		}
+
+		return yearlyBase(attr.base);
+	}
+
+	// o tipo tem {ano} no caminho: a pasta do projeto muda de ano
+	function yearlyBase(base) {
+		return !!(base && /\{ano\}/.test(base.pattern || ''));
 	}
 
 	// o próximo mês (a regra de sempre do tipo fixo): { index, year }
@@ -2444,6 +2685,7 @@ projetos com o nome certo).
 	function changeYear(y) {
 		ATR.setYear(y);
 		state.folderCache = {}; // as pastas do ano novo
+		state.newTails = {};
 		// a atração escolhida continua: só a pasta dela vai para o ano novo
 		if (flow.attr) flow.attr = atYear(flow.attr);
 		rePick();
@@ -2472,7 +2714,7 @@ projetos com o nome certo).
 			var path = fillPattern(base.pattern, name, base.label, y);
 			var file = base.filePattern ? fillPattern(base.filePattern, name, base.label, y) : name + ' (' + y + ')';
 
-			flow.attr = Object.assign({}, orig, { year: String(y), path: path, display: displayPath(path), out: base.outPattern ? fillPattern(base.outPattern, name, base.label, y) : orig.out, filmFile: file, filmOrig: orig });
+			flow.attr = Object.assign({}, orig, { year: String(y), path: path, display: displayPath(path), out: base.outPattern ? typeOut(base, name, y) : orig.out, filmFile: file, filmOrig: orig });
 		}
 		rePick();
 	}
@@ -2540,7 +2782,7 @@ projetos com o nome certo).
 		shown.forEach(function (f, i) {
 			var full = fileId(f);
 			var card = byCard.indexOf(full) >= 0;
-			var row = el('button', 'wz-file' + (state.openFile === full ? ' is-on' : '') + (card ? ' is-card' : '') + (!f.sub && f.name === plan.fileBase && f.ext !== 'aet' ? ' is-same' : ''));
+			var row = el('button', 'wz-file' + (state.openFile === full ? ' is-on' : '') + (card ? ' is-card' : '') + (sameAep(f, plan.fileBase) ? ' is-same' : ''));
 			var name = el('span', 'wz-file-name');
 
 			// os do card separados dos outros por uma linha
@@ -2558,7 +2800,7 @@ projetos com o nome certo).
 			row.appendChild(el('time', null, relDays(f.modified)));
 			row.addEventListener('click', function () {
 				// desmarcar o de nome igual: fica desmarcado (criar com outro o que é; com o mesmo, salva como … 2)
-				if (state.openFile === full && full === plan.fileName) state.sameOff = plan.fileBase;
+				if (state.openFile === full && full === plan.sameFile) state.sameOff = plan.fileBase;
 				state.openFile = state.openFile === full ? '' : full;
 				state.openAuto = false;
 				renderPlan(plan);
@@ -2592,7 +2834,7 @@ projetos com o nome certo).
 
 			fresh.type = 'button';
 			fresh.addEventListener('click', function () {
-				if (picked === plan.fileName) state.sameOff = plan.fileBase;
+				if (picked === plan.sameFile) state.sameOff = plan.fileBase;
 				state.openFile = '';
 				state.openAuto = false;
 				renderPlan(plan);
@@ -2646,8 +2888,10 @@ projetos com o nome certo).
 
 	// Abrir projeto, na janela PROMeiro: ela pega a Produção e pede (pelo host, promeiro-pedido-projeto.json) o que o
 	// clique no card do NO TRELLO faz aqui (pickCard): a atração do card (ou o filme), a pasta de projetos dela e o .aep
-	// do card. Achado um .aep só do card, abre; sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi
-	// criado, ou o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
+	// do card. com a pasta do projeto que o PROMeiro tem (dados.pasta, o caminho do Windows), a pasta é essa, convertida
+	// para a deste computador (pastaDoPedido); sem ela, ou sem conversão, a do índice. Achado um .aep só do card, abre;
+	// sem ele, para no o que é (followPedido). A resposta volta pelo host (projeto-feito): o arquivo, se foi criado, ou
+	// o erro. O card sem atração (a atração nova: falta o tipo) ou que não leva a nada fica com a claquete
 	// digitada e a pessoa termina aqui (pendente). A resposta marca o pedido como atendido no host: a janela reaberta
 	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
@@ -2671,11 +2915,32 @@ projetos com o nome certo).
 		await fromPromeiro(req.stamp, req.dados || {});
 	}
 
+	// os filmes recentes carregados (até 3 s: a janela acabou de abrir)
+	async function filmsReady() {
+		loadFilms();
+		for (var i = 0; i < 75 && !(state.films && state.films.length) && state.filmsLoading; i++) {
+			await new Promise(function (resolve) {
+				setTimeout(resolve, 40);
+			});
+		}
+	}
+
+	// a pasta do projeto do PROMeiro como este computador a vê (o mapa de drives, no host); '' sem ela ou sem conversão
+	async function pastaDoPedido(pasta) {
+		if (!pasta) return '';
+
+		try {
+			return (await call('localPath', { path: String(pasta) })).path || '';
+		} catch (err) {
+			return '';
+		}
+	}
+
 	async function fromPromeiro(stamp, d) {
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
 
-		state.pedido = null;
+		cancelPedido(); // o pedido de antes, que ainda esperava aqui
 		if (state.busy) return answerPedido(pedido, { erro: 'O PROJETISTA está ocupado: tente de novo.' });
 		// o projeto aberto ainda não foi lido (a janela acabou de abrir): lê antes, para a leitura não recomeçar a tela
 		if (!state.current) await refresh(true);
@@ -2683,31 +2948,43 @@ projetos com o nome certo).
 		startManualNew('');
 
 		var res = null;
+		var filmRes = null;
+		var pasta = await pastaDoPedido(d.pasta);
 
 		try {
 			res = await searchAll(claq);
+			// o filme do pedido: os recentes carregados e a busca pelo nome dele (a claquete traz a sessão e a data)
+			if (d.filme) {
+				await filmsReady();
+				filmRes = await searchAll(String(d.filme));
+			}
 		} catch (err) { }
 
-		var matches = (res && res.matches) || [];
+		var matches = ((res && res.matches) || []).concat((filmRes && filmRes.matches) || []);
 		// o card da Produção na lista (o mesmo do NO TRELLO) ou, fora dela, um card com o que a janela mandou
 		var c = ((res && res.cards) || []).filter(function (x) {
 			return (pedido.producao && x.producao === pedido.producao) || (d.card && x.card === d.card);
-		})[0] || { claq: claq, red: '', ed: '', des: '', st: '', card: String(d.card || ''), at: '', time: 0, atr: d.atr ? aepName(d.atr) : '', fil: !!d.filme, producao: pedido.producao, words: aepName(claq).split(' ').filter(Boolean) };
+		})[0] || { claq: claq, red: '', ed: '', des: '', st: '', card: String(d.card || ''), at: '', time: 0, atr: d.atr ? aepName(d.atr) : '', fil: !!d.filme, filme: String(d.filme || ''), producao: pedido.producao, words: aepName(claq).split(' ').filter(Boolean) };
+		if (d.filme && !c.filme) c = Object.assign({}, c, { filme: String(d.filme) });
+
 		var target = cardTarget(c, matches);
 
+		// o primeiro destino da atração do card fica com a pasta do PROMeiro (currentPick)
+		state.pastaDoPedido = pasta && target.kind !== 'skip' ? pasta : '';
 		if (target.kind !== 'skip') {
 			state.lookupSeq++; // a busca de antes (do campo vazio) não vale mais
 			await pickCard(c, target);
 		}
 
 		if (target.kind === 'skip' || state.cardNova || !flow.attr) {
+			state.pastaDoPedido = '';
 			if (target.kind === 'skip') {
 				clearCard();
 				$('claq').value = claq;
 				lookup();
 			}
 
-			return answerPedido(pedido, { pendente: target.kind === 'skip' ? 'o filme: escolha na lista dos filmes.' : 'a atração da claquete não foi achada: escolha o tipo da atração nova.' });
+			return answerPedido(pedido, { pendente: target.kind === 'skip' ? 'o filme: escolha na lista dos filmes.' : state.cardNova && state.cardNova.fromAtr ? 'a atração do card ainda não está na busca: escolha o tipo dela.' : 'a atração da claquete não foi achada: escolha o tipo da atração nova.' });
 		}
 
 		state.avisoPedido = { attr: aepName(flow.attr.name) };
@@ -2748,11 +3025,23 @@ projetos com o nome certo).
 		var pedido = state.pedidoAberto;
 
 		state.pedidoAberto = null;
+		if (pedido && flow.pick && aepName(flow.pick.name) === pedido.attr) return pedido;
+		answerPedido(pedido, { cancelado: true });
 
-		return pedido && flow.pick && aepName(flow.pick.name) === pedido.attr ? pedido : null;
+		return null;
 	}
 
-	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { termine }, que espera
+	// saiu do pedido (voltou ao projeto, começou outro ou escolheu outra atração): a janela PROMeiro sabe na hora, sem
+	// esperar o tempo dela acabar
+	function cancelPedido() {
+		var pedido = state.pedidoAberto || state.pedido;
+
+		state.pedidoAberto = null;
+		state.pedido = null;
+		answerPedido(pedido, { cancelado: true });
+	}
+
+	// a resposta à janela PROMeiro (pelo host): { arquivo, criado } | { erro } | { pendente } | { cancelado } | { termine }, que espera
 	// a pessoa terminar aqui e depois manda outra resposta
 	function answerPedido(pedido, r) {
 		if (!pedido) return;
@@ -2828,11 +3117,13 @@ projetos com o nome certo).
 		}
 
 		state.outTimer = setTimeout(async function () {
+			var typed = $('out-in').value;
 			var o = outParts();
 			var walk = await walkPath(base, o.levels, o.last, true);
 
 			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
+			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 
 			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
 			if (state.outAutoSettle) {
@@ -2865,7 +3156,9 @@ projetos com o nome certo).
 		state.outCustom = picked;
 		state.outSkip = false;
 		$('out-in').value = '';
-		outLookup(true);
+		// escolhida a pasta, a lista fecha e volta a linha do output, com ela
+		outLookup(false);
+		outEdit(false);
 	}
 
 	function renderOut() {
@@ -2911,23 +3204,39 @@ projetos com o nome certo).
 		combo.hidden = !editing;
 		dest.hidden = !editing;
 		if (!base) hintLine(dest, 'a atração não tem pasta de output: escolha uma (outra pasta…)');
-		else destLine(dest, base, segs);
+		else destLine(dest, base, segs, '', newTailNow(outFull(base, segs), renderOut));
 
 		renderOutRow(base, segs);
 	}
 
 	// a linha do output: o caminho (o clique abre a lista) e o × ao lado (sem output); apagada sem output
+	function outFull(base, segs) {
+		return String(base || '').replace(/\\/g, '/') + segs.map(function (seg) {
+			return '/' + seg.name;
+		}).join('');
+	}
+
 	function renderOutRow(base, segs) {
 		var card = $('out-card');
 		var muted = !flow.pick || state.outSkip || !base;
-		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : String(base).replace(/\\/g, '/') + segs.map(function (seg) {
-			return '/' + seg.name;
-		}).join('');
+		var path = !flow.pick ? 'escolha o projeto acima' : state.outSkip ? 'sem output · clique para escolher' : !base ? 'a atração não tem: clique para escolher uma' : outFull(base, segs);
+		var news = muted ? 0 : Math.max(newTailNow(path, renderOut), trailingNew(segs));
+		var small = $('out-card-path');
+		var cut = path.split('/');
+		var old = card.querySelector('.dest-new-tag');
 
 		card.classList.toggle('is-muted', muted);
 		card.disabled = !flow.pick;
 		$('out-card-icon').innerHTML = muted && flow.pick ? SKIP_SVG : OUTPUT_SVG;
-		$('out-card-path').textContent = '\u200E' + path + '\u200E';
+		// as pastas novas do fim em azul e, depois do caminho, a etiqueta (como na pasta do projeto)
+		small.textContent = '\u200E' + (news ? cut.slice(0, cut.length - news).join('/') : path);
+		cut.slice(cut.length - news).forEach(function (name) {
+			small.appendChild(document.createTextNode('/'));
+			small.appendChild(el('b', 'dest-new', name));
+		});
+		small.appendChild(document.createTextNode('\u200E'));
+		if (old) old.remove();
+		if (news) small.parentNode.parentNode.insertBefore(newTag(news), small.parentNode.nextSibling);
 		card.title = muted ? 'escolher a pasta de output' : 'trocar a pasta de output: ' + path;
 		$('out-skip').hidden = muted;
 		$('out-open').hidden = muted;
@@ -2966,7 +3275,7 @@ projetos com o nome certo).
 		// no envio, nunca no projeto (ADR 0001): o host não o grava
 		var attr = flow.attr || {};
 
-		return planArgs(Object.assign({ mode: state.plan && state.plan.exists ? 'increment' : '', tipo: attr.tipo || '', atracaoNova: attr.isNewAttr === true, card: cardDoEnvio(), filme: filmeDoEnvio(attr) }, outTarget()));
+		return planArgs(Object.assign({ mode: state.plan && state.plan.exists ? 'increment' : '', tipo: attr.tipo || '', atracaoNova: attr.isNewAttr === true && !attr.cardAtr, card: cardDoEnvio(), filme: filmeDoEnvio(attr) }, outTarget()));
 	}
 
 	// o filme, como vai no envio ({ ano }: o ano de produção que foi para a pasta e o .aep), ou null fora do filme
@@ -3199,6 +3508,8 @@ projetos com o nome certo).
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
+			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
+			state.edSaved = { atracao: aepName(cur.atracao || ''), output: cur.output || '' }; // o gravado no projeto
 			$('ed-user').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
@@ -3565,6 +3876,7 @@ projetos com o nome certo).
 
 		var seq = state.edSeq = (state.edSeq || 0) + 1;
 		var p = auto ? null : edParts();
+		var typed = $('ed-atracao').value;
 		var first = p ? p.first : text;
 
 		if (!p || !p.deep) {
@@ -3602,14 +3914,17 @@ projetos com o nome certo).
 				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
 				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last) : null;
 				if (seq !== state.edSeq) return;
+				state.edWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 				if (state.edAutoSettle) {
 					state.edAutoSettle = false;
 					if (!p.last && !(state.edWalk && state.edWalk.info && state.edWalk.info.folders.length) && edAcceptLevels()) return;
 				}
 			}
 
-			if (auto && res.matches.length) edPick(res.matches[0], text);
-			else edRenderList();
+			if (auto && res.matches.length) return edPick(res.matches[0], text);
+			// a busca sozinha (o nome do arquivo) sem nenhuma atração: a lista não abre, ficam o nome e o aviso
+			if (auto) state.edTyped = true;
+			edRenderList();
 		}, LOOKUP_MS);
 	}
 
@@ -3691,6 +4006,17 @@ projetos com o nome certo).
 		var y = target.kind === 'film' ? 0 : cardYear(c.claq);
 		var keep = ATR.projectYear();
 
+		// a atração do card que a busca não acha: o nome dela no campo, com os tipos na lista (o Alterar não cadastra)
+		if (!attr && target.kind !== 'film' && c.atr) {
+			picked.name = aepName(c.atr);
+			$('ed-atracao').value = picked.name;
+			state.edPicked = '';
+			state.edTyped = false;
+			state.edKeep = '';
+			edLookup(picked.name, false);
+			edFile();
+			return;
+		}
 		if (!attr) return;
 		if (y) ATR.setYear(y);
 		attr = atYear(attr);
@@ -3737,11 +4063,7 @@ projetos com o nome certo).
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		if ((!state.edOutput || state.edOutputAuto) && attr.out) {
-			state.edOutput = outWithSegs(attr.out, segs);
-			state.edOutputAuto = true;
-			pathValue($('ed-output'), displayPath(state.edOutput));
-		}
+		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
 		edRenderList();
 		edFile();
 
@@ -3766,13 +4088,27 @@ projetos com o nome certo).
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		if ((!state.edOutput || state.edOutputAuto) && match.out) {
-			state.edOutput = match.out;
-			state.edOutputAuto = true;
-			pathValue($('ed-output'), displayPath(match.out));
-		}
+		edOutputOf(match.out || '', atr);
 		edRenderList();
 		edFile();
+	}
+
+	// a atração trocada no editor: o output vira o dela (o gravado no projeto também), a não ser que tenha sido escolhido
+	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica sem output
+	function edOutputOf(out, atr) {
+		if (state.edOutputHand) return;
+
+		var saved = state.edSaved || { atracao: '', output: '' };
+
+		if (saved.atracao && atr === saved.atracao && saved.output) {
+			state.edOutput = saved.output;
+			state.edOutputAuto = false;
+		} else {
+			// sem output na atração nova, fica sem output (nunca o da atração de antes)
+			state.edOutput = out || '';
+			state.edOutputAuto = !!out;
+		}
+		pathValue($('ed-output'), displayPath(state.edOutput));
 	}
 
 	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
@@ -3796,6 +4132,7 @@ projetos com o nome certo).
 
 		state.edOutput = picked;
 		state.edOutputAuto = false;
+		state.edOutputHand = true;
 		pathValue($('ed-output'), picked);
 		status('Salvar grava a pasta de output no projeto.', '');
 	}
@@ -3865,19 +4202,23 @@ projetos com o nome certo).
 	// do editor: o fluxo de projeto novo começa à mão (a atração não foi achada), com o nome digitado. o editor
 	// não volta sozinho enquanto isso (o refresh respeita o manual); '‹ voltar ao projeto' volta para ele
 	function startManualNew(typed) {
+		var cur = state.current;
+
 		// a lista do editor fecha (na volta, o editor vem limpo)
 		$('ed-atr-list').hidden = true;
 		$('ed-combo').classList.remove('is-open');
 		$('ed-combo').parentNode.classList.remove('is-listing');
 		startWizard(typed);
 		state.manualNew = state.currentKey;
-		$('claq-back').hidden = false;
-		$('claq-back-space').hidden = true;
+		// sem projeto aberto, não há para onde voltar
+		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created));
+		$('claq-back-space').hidden = !$('claq-back').hidden;
 		lookup();
 	}
 
 	// volta para o editor do projeto aberto (o refresh trata como projeto trocado: redesenha o editor)
 	function leaveManualNew() {
+		cancelPedido();
 		state.manualNew = null;
 		state.currentKey = null;
 		$('claq-back').hidden = true;
@@ -3887,7 +4228,7 @@ projetos com o nome certo).
 
 	function startWizard(typed) {
 		state.avisoPedido = null;
-		state.pedidoAberto = null;
+		cancelPedido();
 		flow.matches = [];
 		flow.pick = null;
 		flow.attr = null;
@@ -3901,6 +4242,7 @@ projetos com o nome certo).
 		state.plan = null;
 		state.outBaseFrom = null;
 		state.pathCustom = null;
+		state.pastaDoPedido = '';
 		state.outCustom = '';
 		state.outSkip = false;
 		state.outWalk = null;
@@ -4036,6 +4378,8 @@ projetos com o nome certo).
 	}
 
 	function init() {
+		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
+		window.addEventListener('pagehide', cancelPedido);
 		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
 		if (window.PAD_PROMEIRO) setTimeout(function () {
 			PAD_PROMEIRO.flush();
@@ -4183,7 +4527,23 @@ projetos com o nome certo).
 				outEdit(false);
 			}, 150);
 		});
-		onEnter('out-in', function () {
+		onEnter('out-in', async function () {
+			var typed = $('out-in').value;
+
+			// a lista do texto de agora (a leitura sai depois da tecla e lê a rede): nunca a de antes
+			if (outBase() && !state.outSkip && state.outWalkFor !== typed) {
+				outLookup(state.outOpen);
+				await waitUntil(function () {
+					return state.outWalkFor === typed || $('out-in').value !== typed;
+				});
+				if ($('out-in').value !== typed) return;
+			}
+
+			var o = outParts();
+			var first = firstLevelName(state.outWalk, o.last);
+
+			// o nome pela metade: a primeira pasta da lista
+			if (first) $('out-in').value = o.parts.slice(0, -1).concat([first]).join('/');
 			$('out-in').value = $('out-in').value.replace(/\/+\s*$/, '');
 			outLookup(false);
 			outEdit(false);
@@ -4253,12 +4613,55 @@ projetos com o nome certo).
 			edLookup(this.value, false);
 			edFile();
 		});
+		// Esc ou clique fora do campo e da lista: a lista fecha e fica o digitado (como o Enter); digitar abre de novo
+		var edCloseList = function () {
+			if ($('ed-atr-list').hidden) return;
+			state.edTyped = true;
+			edRenderList();
+		};
+
+		$('ed-atracao').addEventListener('keydown', function (e) {
+			if (e.key !== 'Escape' || $('ed-atr-list').hidden) return;
+			e.preventDefault();
+			e.stopPropagation();
+			edCloseList();
+		});
+		$('ed-atracao').addEventListener('blur', function () {
+			setTimeout(function () {
+				if (!$('ed-combo').contains(document.activeElement)) edCloseList();
+			}, 150);
+		});
 		// Enter com a lista aberta: fica o nome digitado (escolher uma atração é com o clique); de novo, salva
-		onEnter('ed-atracao', function () {
+		onEnter('ed-atracao', async function () {
 			if ($('ed-atr-list').hidden) return editorSave();
 
+			var typed = $('ed-atracao').value;
+
+			// com a barra, a lista do texto de agora (a busca e a leitura das pastas): nunca a de antes
+			if (edParts().deep && aepName(edParts().first) && state.edWalkFor !== typed) {
+				edLookup(typed);
+				await waitUntil(function () {
+					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
+				});
+				if ($('ed-atracao').value !== typed) return;
+			}
+
+			var p = edParts();
+			var first = p.deep && state.edAttr ? firstLevelName(state.edWalk, p.last) : '';
+
+			// o nome pela metade: a primeira pasta da lista
+			if (first) {
+				clearTimeout(state.edTimer);
+				state.edSeq = (state.edSeq || 0) + 1;
+				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
+
+				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
+					state.edWalk = walk;
+					edAcceptLevels();
+				});
+			}
 			// com a barra: fica o caminho digitado (o que existe é usado, o resto é novo)
-			if (edParts().deep && edAcceptLevels()) return;
+			if (p.deep && edAcceptLevels()) return;
 
 			state.edTyped = true;
 			edRenderList();

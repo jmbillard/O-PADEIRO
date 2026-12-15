@@ -754,15 +754,30 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		yearOverride = y && +y !== new Date().getFullYear() ? +y : 0;
 	}
 
-	// um caminho que já existe (o do índice) no ano escolhido: 2026 → 2027 e, num nome de pasta, 26 → 27 (BBB 26)
-	function shiftYear(path) {
+	// um caminho que já existe (o do índice) no ano escolhido: 2026 → 2027 e, num nome de pasta, 26 → 27 (BBB 26).
+	// yearly (o tipo da atração tem {ano} no caminho): a pasta de um ano que passou também vem para o ano do projeto
+	// (…/2025/RETROSPECTIVA 2025 → …/2026/RETROSPECTIVA 2026)
+	function shiftYear(path, yearly) {
 		var now = new Date().getFullYear();
 		var to = projectYear();
+		var from = now;
 
-		if (!path || to === now) return path;
+		if (!path) return path;
+		if (yearly) {
+			var years = (String(path).match(/(?:^|[^0-9])20\d\d(?![0-9])/g) || []).map(function (m) {
+				return Number(m.slice(-4));
+			});
+			var last = years.length ? Math.max.apply(null, years) : 0;
+
+			if (last && last < to) from = last;
+		}
+		if (from === to) return path;
 
 		return String(path).split(/([\\\/])/).map(function (seg) {
-			return seg.replace(new RegExp('(^|[^0-9])' + now + '(?![0-9])', 'g'), '$1' + to).replace(new RegExp('(^|[\\s_\\-])' + String(now).slice(2) + '(?![0-9A-Za-z])', 'g'), '$1' + String(to).slice(2));
+			seg = seg.replace(new RegExp('(^|[^0-9])' + from + '(?![0-9])', 'g'), '$1' + to);
+
+			// o ano curto (BBB 26) só no ano de agora: um número antigo de dois dígitos pode ser outra coisa
+			return from === now ? seg.replace(new RegExp('(^|[\\s_\\-])' + String(now).slice(2) + '(?![0-9A-Za-z])', 'g'), '$1' + String(to).slice(2)) : seg;
 		}).join('');
 	}
 

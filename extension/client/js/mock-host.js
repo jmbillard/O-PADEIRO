@@ -85,12 +85,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	if (MOCK_JANELA) {
 		var JANELA_PENDENTE = mode === 'janelapendente';
 		var JANELA_LISTA = [
-			{ producao: 'pJan1', claq: 'DOMINGAO 29/11 SP', atr: 'Domingão com Huck', card: 'cJan1', praca: 'SP', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' },
+			{ producao: 'pJan1', claq: 'DOMINGAO 29/11 SP', atr: 'Domingão com Huck', card: 'cJan1', praca: 'SP', etapa: 'entrada', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\DOMINGAO\\PROJETOS' },
 			{ producao: 'pJan2', claq: 'VERAO NA ORLA 01/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem pasta' },
 			{ producao: 'pJan3', claq: 'PRAIA LIMPA 02/12 SP', praca: 'SP', etapa: 'entrada', pronto: false, estado: 'sem atração' },
-			{ producao: 'pJan4', claq: 'NOITE DE JAZZ 28/11 SP', atr: 'Noite de Jazz', card: 'cJan4', praca: 'SP', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
-			{ producao: 'pJan5', claq: 'BAILE DA ILHA 30/11 RJ', atr: 'Baile da Ilha', card: 'cJan5', praca: 'RJ', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir' },
-			{ producao: 'pJan6', claq: 'CARNAVAL 03/12 RJ', praca: 'RJ', etapa: 'entrada', pronto: true, estado: 'pronto para abrir' }
+			{ producao: 'pJan4', claq: 'NOITE DE JAZZ 28/11 SP', atr: 'Noite de Jazz', card: 'cJan4', praca: 'SP', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\NOITE DE JAZZ\\PROJETOS' },
+			{ producao: 'pJan5', claq: 'BAILE DA ILHA 30/11 RJ', atr: 'Baile da Ilha', card: 'cJan5', praca: 'RJ', etapa: 'produzindo', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\BAILE DA ILHA\\PROJETOS' },
+			{ producao: 'pJan6', claq: 'CARNAVAL 03/12 RJ', praca: 'RJ', etapa: 'entrada', pronto: true, estado: 'pronto para abrir', pasta: 'L:\\CARNAVAL\\PROJETOS' }
 		];
 		var JANELA_ARTES = [
 			{ nome: 'LETTERING ABERTURA', fogo: 3, feita: true, marcada: { por: 'Dora Teste', em: '2026-11-27T10:00:00.000Z' } },
@@ -112,7 +112,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var j = JANELA[p.producao];
 
 			return {
-				id: p.producao, praca: p.praca, etapa: j.etapa, claquete: p.claq, versao: p.producao === 'pJan4' ? '(AH)' : '(PNAH)', pronto: p.pronto, estado: p.estado,
+				id: p.producao, praca: p.praca, etapa: j.etapa, claquete: p.claq, versao: p.producao === 'pJan4' ? '(AH)' : '(PNAH)', pronto: p.pronto, estado: p.estado, pasta: p.pasta,
 				designers: j.designers.slice(), comVoce: j.designers.indexOf('Dora Teste') >= 0, artes: JSON.parse(JSON.stringify(j.artes)),
 				contagem: { feitas: j.artes.filter(function (a) { return a.feita; }).length, total: j.artes.length }
 			};
@@ -432,7 +432,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			promeiro: !!mockPromeiroUrl(),
 			modoLocal: api.searchInfo().local,
 			versao: api.ping().version,
-			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null },
+			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: window.PAD_CONFIGURACAO.categoriaDoTipo(mockLer('tiposDeProjeto'), a.tipo) },
 			card: a.card || null,
 			designer: { login: MOCK_LOGIN.toLowerCase(), sigla: mockLer('sigla') || MOCK_LOGIN }
 		}) : null;
@@ -593,6 +593,18 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		if (window.padMockPedido) return window.padMockPedido(para, data);
 
 		localStorage.setItem('pad.mock.pedido.' + para, JSON.stringify(data));
+	}
+
+	// a pasta que ainda não existe no disco de mentira: a que tem no caminho um nome de window.PAD_MOCK_NOVAS (as
+	// telas e os testes da pasta nova: ui-states.js, test-projetista.js). sem a lista, toda pasta existe
+	function mockNova(path) {
+		var novas = (window.PAD_MOCK_NOVAS || []).map(function (n) {
+			return String(n).toUpperCase();
+		});
+
+		return String(path || '').split('/').some(function (seg) {
+			return novas.indexOf(seg.toUpperCase()) >= 0;
+		});
 	}
 
 	var api = {
@@ -1622,7 +1634,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (root.slice(-k.length - 1) === '/' + k) names = TREE[k];
 			});
 
-			return { root: root, rootName: root.split('/').pop(), exists: true, folders: names.map(function (n) {
+			return { root: root, rootName: root.split('/').pop(), exists: !mockNova(root), folders: names.map(function (n) {
 				return { name: n, path: root + '/' + n };
 			}) };
 		},
@@ -1693,6 +1705,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ name: 'Prêmio Rede Globo', pat: ['PREMIO'], path: V + '/SHOWS/PREMIO REDE GLOBO/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO/2026' },
 				{ name: 'Vem Aí', pat: ['VEM AI'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_2/PROGRAMAS/VEM AI/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/VEM AI/2026' },
 				{ name: 'Carnaval', pat: ['CARNAVAL'], path: V + '/SHOWS/CARNAVAL/2026', out: '' },
+				// a atração de todo fim de ano, com a pasta do ano passado no índice (test-projetista.js, P10)
+				{ name: 'Festa Anual', pat: ['FESTA ANUAL'], path: V + '/INSTITUCIONAL/FIM DE ANO/' + (new Date().getFullYear() - 1) + '/FESTA ANUAL ' + (new Date().getFullYear() - 1), out: '' },
 				{ name: 'Chef Especial', pat: ['CHEF QUEM'], path: V + '/PROGRAMAS/CHEF ESPECIAL' },
 				{ name: 'Quem Ama Cuida', pat: ['QUEM AMA'], path: V + '/NOVELAS/QUEM AMA CUIDA/01PROJETOS' },
 				{ name: 'Tela Quente', pat: ['TELA', 'TELA QUENTE'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS', film: true },
@@ -1774,7 +1788,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var projectsRoot = /PROJETOS?$/i.test(root.replace(/ /g, ''));
 			var H = 3600000;
 			var now = Date.now();
-			var existing = !film && /MAIS VOCE/.test(root) ? [
+			// os testes põem a lista da pasta de projetos em window.PAD_MOCK_EXISTING (test-ja-na-pasta.js)
+			var existing = window.PAD_MOCK_EXISTING ? window.PAD_MOCK_EXISTING.map(function (f) {
+				return Object.assign({ modified: now - H }, f);
+			}) : !film && /MAIS VOCE/.test(root) ? [
 				{ name: 'MAIS VOCE CREDITOS', modified: now - 2 * H },
 				{ name: 'MAIS VOCE TARJAS', ext: 'aet', modified: now - 5 * H },
 				{ name: 'MAIS VOCE CONVIDADOS', modified: now - 50 * H },
@@ -1805,7 +1822,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				// o mood do mês já começado (o card do Trello abre ele)
 				{ name: 'JANEIRO NA GLOBO', modified: now - 3 * H }
 			] : [];
-			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: !film || !!a.filmPath, projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: projectsRoot || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
+			return { root: projectsRoot ? root.replace(/\/[^\/]+$/, '') : root, rootName: (projectsRoot ? root.replace(/\/[^\/]+$/, '') : root).split('/').pop(), rootExists: (!film || !!a.filmPath) && !mockNova(root), projects: projectsRoot ? root : root + '/01 PROJETOS', projectsName: projectsRoot ? root.split('/').pop() : '01 PROJETOS', projectsExists: (projectsRoot || !!window.PAD_MOCK_EXISTING || /MAIS VOCE|MOOD MENSAL|PREMIO REDE GLOBO|ANNA - O PERIGO|FLORES DE ACO/.test(root)) && !mockNova(root), projectsFs: '', listed: true, fileBase: base, fileName: base + '.aep', existing: existing, exists: existing.some(function (f) { return f.name.toUpperCase() === base && f.ext !== 'aet' && !f.sub; }), user: 'JMBILLARD', output: a.output || '' };
 		},
 
 		projectCreate: function (a) {
@@ -2350,6 +2367,28 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { path: window.PAD_PASTA_MAIS_PROXIMA.achar(a.path, function (p) {
 				return pastas.indexOf(p) >= 0;
 			}) };
+		},
+
+		// a pasta do PROMeiro como o Mac de teste a vê, como o host: a letra pelo mapa de drives, o caminho de rede no
+		// /Volumes; a letra fora do mapa não converte ('')
+		localPath: function (a) {
+			var p = String(a.path || '').trim().replace(/\\/g, '/');
+			var letter = /^([A-Za-z]):(\/.*)?$/.exec(p);
+
+			if (letter) {
+				var drive = (mockLer('mapaDeDrives').drives || []).filter(function (d) {
+					return String(d.letter).toUpperCase() === letter[1].toUpperCase();
+				})[0];
+
+				if (!drive) return { path: '' };
+				p = drive.path + (letter[2] || '');
+			}
+
+			var net = /^\/\/[^\/]+\/(.+)$/.exec(p);
+
+			if (net) p = '/Volumes/' + net[1];
+
+			return { path: /^\//.test(p) ? p.replace(/\/+$/, '') : '' };
 		},
 
 		openFolder: function (a) {

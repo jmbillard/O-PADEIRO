@@ -23,10 +23,11 @@ mandar. Por isso, com o endereço do PROMeiro na configuração, o envio é mont
                  assim mesmo (url: ''), para ir ao PROMeiro com a chave ligada; sem a URL e sem o PROMeiro, nada
       modoLocal→ true: nada é enviado
       versao   → a versão do padeiro
-      atracao  → { nome, tipo, nova, quadro, pasta, output, aep, filme }: pasta é a pasta do projeto e aep o caminho do
+      atracao  → { nome, tipo, nova, quadro, pasta, output, aep, filme, categoria }: pasta é a pasta do projeto e aep o caminho do
                  .aep salvo (no aberto, o .aep aberto). no aberto e no alterado, o que se souber (o tipo pode vir vazio).
                  filme: só no filme, { ano } (o ano de produção que foi para a pasta e o .aep; '' sem ano); fora do
-                 filme, a chave não vai
+                 filme, a chave não vai. categoria: a do tipo de projeto (aba TIPOS DE PROJETO; FIM DE ANO →
+                 INSTITUCIONAL), para o cadastro da atração nova; sem categoria, a chave não vai
       card     → o card do Trello de onde veio a atração ({ id, claquete }) ou null (sem id vale como null). o card
                  só vai no envio, nunca no projeto (ADR 0001)
       designer → { login, sigla }: o login da máquina e a sigla do designer (o n8n acha o usuário do Trello por eles)
@@ -82,6 +83,7 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 		var atracao = { nome: texto(a.nome), tipo: texto(a.tipo), nova: nova, quadro: texto(a.quadro), pasta: texto(a.pasta), output: texto(a.output), aep: texto(a.aep) };
 
 		if (a.filme && typeof a.filme == 'object') atracao.filme = { ano: texto(a.filme.ano) };
+		if (texto(a.categoria)) atracao.categoria = texto(a.categoria);
 
 		return {
 			url: url,

@@ -2633,6 +2633,13 @@ body.is-org-dragging * {
   display: none;
 }
 
+/* a lista das categorias do banco, embaixo do campo CATEGORIA: o título sem o traço de separar grupos (é o único) */
+.tipo-categorias .dropdown-group {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .tipo-preview b {
   color: var(--blue-500);
 }

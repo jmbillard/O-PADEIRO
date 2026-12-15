@@ -1137,6 +1137,26 @@ body.project-page {
   opacity: 0.55;
 }
 
+/* a pasta que ainda não existe (é criada com o projeto): o nome em azul, e a etiqueta no fim da linha, fora do
+   caminho que corta pelo começo */
+.wz-path .dest-new,
+.wz-dest .dest-new,
+.out-card .dest-new {
+  color: var(--blue-500);
+  font-weight: 800;
+}
+
+.dest-new-tag {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: var(--blue-500);
+  font-size: 0.55rem;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
 /* a pastinha do guia à direita do caminho (o da pasta do projeto e o do output): o sinal de que o clique troca */
 .wz-path .wz-path-sign,
 .out-card .wz-path-sign {
@@ -1279,6 +1299,15 @@ body.project-page {
 .wz-file:hover {
   background: rgb(var(--accent-rgb) / 8%);
   color: var(--text-secondary);
+}
+
+/* o foco do teclado: o anel do guia (1 px azul), por dentro (a lista rola e cortaria o de fora) */
+.wz-file:focus {
+  outline: none;
+}
+
+.wz-file:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--blue-500);
 }
 
 /* o marcado: em destaque; os outros recuam */

@@ -1,0 +1,151 @@
+/*
+
+---------------------------------------------------------------
+> CATEGORIA: a linha da categoria da atração nova (aba TIPOS DE PROJETO)
+---------------------------------------------------------------
+
+Os casos da revisão do #79, no navegador com o mock-host.js (não é o After de verdade):
+
+  - R6: a prévia (a categoria do banco, ou o aviso de fora das categorias) só aparece com o campo fora do foco ou
+    com a categoria escolhida na lista, nunca no meio da digitação nem com a lista aberta.
+  - R9: com o campo perto do fim da janela, a lista abre acima dele e nunca sai do painel (o CEP corta).
+  - R11: sem a cópia do índice no primeiro foco, a lista vem no foco seguinte, quando a cópia chegou (a leitura vazia
+    não fica guardada).
+
+  NODE_PATH=$(npm root -g) node extension/scripts/test-categoria.js
+
+*/
+
+const assert = require('assert');
+const { chromium } = require('playwright');
+const { CLIENT, prepareContext } = require('./ui-states');
+
+let passed = 0;
+
+async function check(name, fn) {
+	await fn();
+	passed++;
+	console.log('✓ ' + name);
+}
+
+async function open(browser, init) {
+	const context = await browser.newContext({ viewport: { width: 640, height: 840 } });
+
+	await prepareContext(context);
+	if (init) await context.addInitScript(init);
+
+	const page = await context.newPage();
+
+	await page.goto(CLIENT + 'productions.html');
+	await page.waitForTimeout(1500);
+	await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
+	await page.waitForTimeout(500);
+
+	return page;
+}
+
+const CAMPO = '[aria-label="categoria da atração nova de PROGRAMAS"]';
+// a prévia da linha: o parágrafo logo depois dela, à vista
+const previa = (page) => page.$eval(CAMPO, (e) => {
+	const p = e.closest('.tipo-line').nextElementSibling;
+
+	return p && !p.hidden ? p.textContent.trim() : '';
+});
+
+(async () => {
+	const browser = await chromium.launch();
+
+	try {
+		await check('R6: a prévia só fora do foco ou com a categoria escolhida', async () => {
+			const page = await open(browser);
+			const campo = page.locator(CAMPO);
+
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+			await campo.click();
+			await campo.fill('');
+			await campo.type('jor', { delay: 30 });
+			await page.waitForSelector('.tipo-categorias');
+			await page.waitForTimeout(300);
+			assert.strictEqual(await previa(page), '', 'a prévia apareceu no meio da digitação');
+
+			await page.locator('.tipo-categorias .dropdown-item').first().dispatchEvent('mousedown');
+			await page.waitForTimeout(500);
+			assert.strictEqual(await page.locator('.tipo-categorias').count(), 0, 'a lista não fechou');
+			assert.ok(/entra em/.test(await previa(page)), 'a prévia não veio com a categoria escolhida: ' + await previa(page));
+
+			await campo.type('x', { delay: 30 });
+			await page.waitForTimeout(300);
+			assert.strictEqual(await previa(page), '', 'a prévia ficou com a digitação');
+			await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
+			await page.waitForTimeout(500);
+			assert.ok(/fora das categorias/.test(await previa(page)), 'fora do foco, o aviso não veio: ' + await previa(page));
+			await page.context().close();
+		});
+
+		await check('R9: o campo no fim da janela: a lista abre acima e fica dentro do painel', async () => {
+			const page = await open(browser);
+			const campo = page.locator(CAMPO);
+
+			await page.setViewportSize({ width: 640, height: 520 });
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+			await campo.click();
+			await page.waitForSelector('.tipo-categorias');
+			await page.waitForTimeout(400);
+
+			const r = await page.$eval('.tipo-categorias', (e) => {
+				const b = e.getBoundingClientRect();
+
+				return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: innerWidth, h: innerHeight };
+			});
+			const f = await campo.evaluate((e) => e.getBoundingClientRect().top);
+
+			assert.ok(r.bottom <= r.h && r.top >= 0 && r.right <= r.w && r.left >= 0, 'a lista sai do painel: ' + JSON.stringify(r));
+			assert.ok(r.bottom <= f, 'a lista não abriu acima do campo: ' + JSON.stringify(r) + ' campo em ' + f);
+			await page.context().close();
+		});
+
+		await check('R11: a cópia que chega depois aparece no foco seguinte', async () => {
+			// sem a cópia desde o começo: o searchCopy do mock responde vazio enquanto PAD_SEM_COPIA
+			const page = await open(browser, () => {
+				let host;
+
+				window.PAD_SEM_COPIA = true;
+				Object.defineProperty(window, 'PAD_MOCK_HOST', {
+					configurable: true,
+					get: () => host,
+					set: (h) => {
+						const call = h.call;
+
+						h.call = function (method) {
+							if (method === 'searchCopy' && window.PAD_SEM_COPIA) return Promise.resolve({ text: '', modified: 0 });
+
+							return call.apply(this, arguments);
+						};
+						host = h;
+					}
+				});
+			});
+			const campo = page.locator(CAMPO);
+
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+			await campo.click();
+			await page.waitForTimeout(600);
+			assert.strictEqual(await page.locator('.tipo-categorias').count(), 0, 'sem a cópia, a lista abriu');
+			await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
+			await page.evaluate(() => {
+				window.PAD_SEM_COPIA = false;
+			});
+			await campo.click();
+			await page.waitForTimeout(800);
+			assert.strictEqual(await page.locator('.tipo-categorias').count(), 1, 'a cópia que chegou depois não apareceu');
+			await page.context().close();
+		});
+	} finally {
+		await browser.close();
+	}
+
+	console.log('\nCATEGORIA: ' + passed + ' casos passaram.');
+})().catch((err) => {
+	console.error('✗ ' + (err && err.message ? err.message : err));
+	process.exit(1);
+});

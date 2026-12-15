@@ -209,32 +209,7 @@ Com a lista aberta, digitar filtra os itens (o termo aparece no lugar do rótulo
 		// posição: abaixo do botão, ou acima se não couber
 		var rect = trigger.getBoundingClientRect();
 
-		popover.style.maxWidth = window.innerWidth - 16 + 'px'; // nada fora do painel: o CEP corta
-		popover.style.minWidth = Math.min(rect.width, window.innerWidth - 16) + 'px';
-
-		// a lista fica no lado com mais espaço e rola quando não cabe; sem espaço útil em nenhum dos lados
-		// (painel baixo, como a barra), usa a janela inteira, por cima do botão
-		var MIN_ROOM = 140;
-		var natural = popover.offsetHeight;
-		var below = window.innerHeight - rect.bottom - 6 - 8;
-		var above = rect.top - 6 - 8;
-		var top;
-		var maxHeight;
-
-		if (below >= natural || (below >= above && below >= MIN_ROOM)) {
-			maxHeight = below;
-			top = rect.bottom + 6;
-		} else if (above >= MIN_ROOM) {
-			maxHeight = above;
-			top = rect.top - 6 - Math.min(natural, above);
-		} else {
-			maxHeight = window.innerHeight - 16;
-			top = window.innerHeight - 8 - Math.min(natural, maxHeight);
-		}
-
-		popover.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8)) + 'px';
-		popover.style.top = Math.max(8, top) + 'px';
-		popover.style.maxHeight = maxHeight + 'px';
+		place(popover, rect);
 
 		// painel baixo (a barra): a lista fica por cima do botão e o termo digitado aparece nela
 		var popRect = popover.getBoundingClientRect();
@@ -415,5 +390,36 @@ Com a lista aberta, digitar filtra os itens (o termo aparece no lugar do rótulo
 		refresh(select);
 	}
 
-	window.PAD_DROPDOWN = { enhance: enhance, refresh: refresh, ICONS: ICONS };
+	// a lista aberta junto de rect (o botão ou o campo): abaixo, ou acima se não couber, sem sair do painel (o CEP
+	// corta o que sai). também a lista da CATEGORIA (productions.js)
+	function place(popover, rect) {
+		popover.style.maxWidth = window.innerWidth - 16 + 'px'; // nada fora do painel: o CEP corta
+		popover.style.minWidth = Math.min(rect.width, window.innerWidth - 16) + 'px';
+
+		// a lista fica no lado com mais espaço e rola quando não cabe; sem espaço útil em nenhum dos lados
+		// (painel baixo, como a barra), usa a janela inteira, por cima do botão
+		var MIN_ROOM = 140;
+		var natural = popover.offsetHeight;
+		var below = window.innerHeight - rect.bottom - 6 - 8;
+		var above = rect.top - 6 - 8;
+		var top;
+		var maxHeight;
+
+		if (below >= natural || (below >= above && below >= MIN_ROOM)) {
+			maxHeight = below;
+			top = rect.bottom + 6;
+		} else if (above >= MIN_ROOM) {
+			maxHeight = above;
+			top = rect.top - 6 - Math.min(natural, above);
+		} else {
+			maxHeight = window.innerHeight - 16;
+			top = window.innerHeight - 8 - Math.min(natural, maxHeight);
+		}
+
+		popover.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8)) + 'px';
+		popover.style.top = Math.max(8, top) + 'px';
+		popover.style.maxHeight = maxHeight + 'px';
+	}
+
+	window.PAD_DROPDOWN = { enhance: enhance, refresh: refresh, place: place, ICONS: ICONS };
 })();
