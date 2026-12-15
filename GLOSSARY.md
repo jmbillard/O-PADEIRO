@@ -76,7 +76,8 @@ atração no meio.
 
 **Quadro**:
 Qualquer subdivisão de uma atração com pasta própria, em qualquer nível (DANÇA DOS FAMOSOS, uma semana, um
-especial).
+especial). No tipo fixo, que é ele mesmo a atração, a pasta com nome próprio dentro da pasta do tipo também é um
+quadro (CARNAVAL {ano}/TITA): é o que o nome digitado vira ao escolher o chip do tipo.
 _Avoid_: subpasta, seção
 
 **Filme**:
@@ -130,6 +131,12 @@ _Avoid_: projeto
 **Já na pasta**:
 Os projetos que já existem na pasta do projeto escolhida; escolher um faz a janela abrir esse projeto em vez de criar
 outro.
+
+**Projetos recentes**:
+Os `.aep` que a equipe criou ou abriu no After nos últimos 7 dias, um por arquivo, com o designer e quando. A barra
+registra cada `.aep` aberto em segundo plano; O PROJETISTA mostra a lista ao clicar no campo vazio (os seus em cima, os
+da equipe embaixo).
+_Avoid_: últimos arquivos
 
 **Pasta antiga sem ano**:
 A pasta de um filme criada antes de o ano de produção entrar no nome (`NAO NAO OLHE`), que continua valendo para o

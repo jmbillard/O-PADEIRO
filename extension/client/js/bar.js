@@ -483,22 +483,16 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 
-		// O PROJETISTA, a janela de projeto: um projeto novo pela atração, ou o editor do atual
+		// O PROJETISTA no fluxo: sempre um projeto novo pela atração (com os projetos recentes), mesmo com um projeto
+		// aberto que já tem os dados do padeiro. o modo vai pelo pedido entre as janelas (promeiro-pedido-projetista.json)
 		project: function () {
-			PAD_BRIDGE.openPanel(PROJETISTA_PANEL_ID);
+			openProjetista('fluxo');
 		},
 
-		// salvar: projeto com os dados do padeiro (na pasta dele) salva na hora; senão abre O PROJETISTA
-		saveProject: async function () {
-			var cur = await call('projectCurrent');
-
-			if (!cur.created) {
-				PAD_BRIDGE.openPanel(PROJETISTA_PANEL_ID);
-				return;
-			}
-
-			await call('projectSaveNow');
-			toast('success', 'projeto salvo: ' + cur.fileName);
+		// O PROJETISTA no Alterar: o editor dos dados do projeto aberto (salvar ali já leva o .aep para a pasta dele);
+		// sem os dados do padeiro, o fluxo, como no clique esquerdo
+		alterProject: function () {
+			openProjetista(projectHasData() ? 'alterar' : 'fluxo');
 		},
 
 		// conversor de caminhos Windows / macOS: painel próprio, já com a pasta do último output da fila de render
@@ -548,9 +542,9 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			label: 'Iniciar', // Alterar quando o projeto aberto já tem os dados do padeiro (paintProjectDot)
 			icon: 'form',
 			name: 'O PROJETISTA',
-			tips: [L_CLICK + 'iniciar o projeto pela atração', R_CLICK + 'salvar o projeto na pasta dele'],
+			tips: [L_CLICK + 'projeto novo pela atração', R_CLICK + 'alterar os dados do projeto aberto'],
 			left: actions.project,
-			right: actions.saveProject
+			right: actions.alterProject
 		},
 		{
 			key: 'coletar',
@@ -1256,19 +1250,34 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	var projectWhy = ''; // por que está laranja (o host diz: sem salvar, ou o arquivo sem a atração nos dados)
 	var projectError = ''; // a conferência falhou: aparece na dica, em vez de a bolinha ficar parada no estado de antes
 
+	// o projeto aberto já tem os dados do padeiro (salvo na pasta dele ou fora dela): o clique direito é o Alterar
+	function projectHasData() {
+		return projectState === 'ok' || projectState === 'out';
+	}
+
+	// o modo d'O PROJETISTA ('fluxo' ou 'alterar') vai antes de abrir: a janela, aberta ou não, lê o pedido e muda
+	async function openProjetista(modo) {
+		try {
+			await call('promeiroPedir', { para: 'projetista', dados: { modo: modo } });
+		} catch (err) {
+			// sem o pedido, a janela abre como antes (pelos dados do projeto aberto)
+		}
+		PAD_BRIDGE.openPanel(PROJETISTA_PANEL_ID);
+	}
+
 	// Iniciar (o projeto aberto não tem os dados do padeiro) ou Alterar (já tem): o nome, a dica e a bolinha
 	function paintProjectDot() {
 		var btn = $('btn-projeto');
 
 		if (!btn) return;
 
-		var has = projectState === 'ok' || projectState === 'out';
+		var has = projectHasData();
 		var label = btn.querySelector('.bar-label');
 
 		if (label && !btn.classList.contains('is-running')) label.textContent = has ? 'Alterar' : 'Iniciar';
 		btn.setAttribute('aria-label', has ? 'Alterar' : 'Iniciar');
-		btn.dataset.baseTip = (has ? 'Alterar' : 'Iniciar') + '\n\n' + L_CLICK + 'O PROJETISTA: ' + (has ? 'alterar os dados do projeto' : 'iniciar o projeto pela atração') + '\n' + R_CLICK + 'salvar o projeto na pasta dele';
-		setTip(btn, projectError ? '!# Projeto:\n! não consegui conferir: ' + projectError : projectState === 'missing' ? '!# Projeto:\n! ainda sem atração: clique para iniciar' + (projectWhy ? '\n! ' + projectWhy : '') : projectState === 'out' ? '!# Projeto:\n! ' + (projectWhy ? projectWhy + ': clique para ver os dados e salvar' : 'salvo fora da pasta dele: clique e Salvar leva o .aep de volta') : '');
+		btn.dataset.baseTip = (has ? 'Alterar' : 'Iniciar') + '\n\n' + L_CLICK + 'O PROJETISTA: projeto novo pela atração' + '\n' + R_CLICK + 'O PROJETISTA: ' + (has ? 'alterar os dados do projeto aberto' : 'iniciar o projeto pela atração');
+		setTip(btn, projectError ? '!# Projeto:\n! não consegui conferir: ' + projectError : projectState === 'missing' ? '!# Projeto:\n! ainda sem atração: clique para iniciar' + (projectWhy ? '\n! ' + projectWhy : '') : projectState === 'out' ? '!# Projeto:\n! ' + (projectWhy ? projectWhy + ': clique direito para ver os dados e salvar' : 'salvo fora da pasta dele: clique direito e Salvar leva o .aep de volta') : '');
 		setDot(btn, projectState);
 		if (projectState) btn.setAttribute('data-project', projectState);
 		else btn.removeAttribute('data-project');
@@ -1372,6 +1381,56 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	}
 
 	/* =========================================================
+	   Projetos recentes: todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela primeira vez vão ao
+	   registro do projeto, sozinhos e calados, como as fontes: quando o projeto aberto muda (watchProject). O host
+	   monta o envio (PADX.projectRegistro, regras/projetos-recentes.js) e não repete o mesmo .aep por 10 min; daqui
+	   ele vai ao PROMeiro, com a chave ligada, ou ao n8n, pelo Node do painel (docs/webhook-projeto.md). Nenhuma
+	   falha aparece: é dele que sai a lista d'O PROJETISTA, e mais nada depende disso
+	   ========================================================= */
+
+	var REGISTRO_TIMEOUT = 8000;
+	// aberto: o .aep do último envio pedido; busy: um envio por vez (o .aep que mudou no meio vai em seguida)
+	var registro = { aberto: '', busy: false };
+
+	function postJson(url, corpo) {
+		return new Promise(function (resolve, reject) {
+			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
+			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: REGISTRO_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
+				res.resume();
+				res.on('end', resolve);
+				res.on('error', reject);
+			});
+
+			req.on('timeout', function () {
+				req.destroy(new Error('tempo esgotado'));
+			});
+			req.on('error', reject);
+			req.end(body);
+		});
+	}
+
+	async function syncRegistro() {
+		if (registro.busy) return;
+
+		var pedido = registro.aberto;
+
+		registro.busy = true;
+
+		try {
+			var envio = (await call('projectRegistro')).envio;
+			var doPromeiro = envio && window.PAD_PROMEIRO ? await PAD_PROMEIRO.project(envio.corpo).catch(function () {
+				return null;
+			}) : null;
+
+			// sem o Node (o navegador de teste) não há o n8n: o plano B do curl travaria o After, e o registro não vale isso
+			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && typeof require === 'function') await postJson(envio.url, envio.corpo);
+		} catch (err) { }
+
+		registro.busy = false;
+		if (registro.aberto !== pedido) syncRegistro();
+	}
+
+	/* =========================================================
 	   Coletar: a mesma bolinha das fontes. laranja quando o projeto tem arquivo fora das pastas de projetos
 	   (fora da rede), verde quando está tudo na rede; o balão diz quantos e quais
 	   ========================================================= */
@@ -1455,6 +1514,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (fontsSync.auto && res.key !== fontsSync.key) {
 				fontsSync.key = res.key;
 				syncFonts();
+			}
+
+			// o registro do projeto: só quando o .aep aberto muda (a chave é 'caminho|salvo em'; 'novo' sem arquivo)
+			var aberto = res.key && res.key !== 'novo' ? res.key.slice(0, res.key.lastIndexOf('|')) : '';
+
+			if (aberto && aberto !== registro.aberto) {
+				registro.aberto = aberto;
+				syncRegistro();
 			}
 		} catch (err) {
 			var msg = String((err && err.message) || err);

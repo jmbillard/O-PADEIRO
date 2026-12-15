@@ -16,6 +16,9 @@ X-Chave-Do-Padeiro (o resto do PROMeiro fica atrás do login, que o After Effect
   - com a chave (pendente ou ligada), os filmes recentes d'O PROJETISTA vêm do PROMeiro (jmbillard/TEXTAO#142):
     GET /api/padeiro/filmes → { atualizado_em, filmes: [...] }, no mesmo formato do webhook filmes-recentes do n8n,
     com o pôster no endereço público do PROMeiro. Sem a chave, revogada ou com o PROMeiro fora do ar, o webhook.
+  - com a chave (pendente ou ligada), os projetos recentes d'O PROJETISTA vêm do PROMeiro:
+    GET /api/padeiro/projetos-recentes → { atualizado_em, projetos: [...] }, no mesmo formato do webhook
+    projetos-recentes do n8n (docs/webhook-projeto.md). Sem a chave, revogada ou com o PROMeiro fora do ar, o webhook.
   - com a chave ligada, o índice da busca (o acessorista, O PROJETISTA e O CONFEITEIRO) vem do PROMeiro
     (jmbillard/TEXTAO#143): GET /api/padeiro/buscar → { v: 2, stamp, generated, teams, trello, atracoes, filmes },
     no formato do fluxo PROMO - BUSCAR do n8n, comprimido (js/search-index.js baixa). Com 503, o webhook ou a cópia.
@@ -252,6 +255,24 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 			if (res.status === 200 && res.body && res.body.filmes instanceof Array) return res.body;
 
 			// a chave mudou de estado no meio do caminho (revogada, ou trocada por outro cadastro): lê de novo na próxima
+			if (res.status === 401 || res.status === 403) cache.at = 0;
+		} catch (err) { }
+
+		return null;
+	}
+
+	// os projetos recentes d'O PROJETISTA, no mesmo formato do webhook projetos-recentes do n8n ({ atualizado_em,
+	// projetos: [{ nome, aep, designer, sigla, login, quando, momento }] }). a chave pendente também lê. → o corpo, ou
+	// null (sem a chave, revogada ou com o PROMeiro fora do ar: vale o webhook)
+	async function recentProjects() {
+		var s = await state();
+
+		if ((s.estado !== 'ligada' && s.estado !== 'pendente') || !s.chave) return null;
+
+		try {
+			var res = await request(s.url, 'GET', '/api/padeiro/projetos-recentes', s.chave);
+
+			if (res.status === 200 && res.body && res.body.projetos instanceof Array) return res.body;
 			if (res.status === 401 || res.status === 403) cache.at = 0;
 		} catch (err) { }
 
@@ -651,6 +672,7 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 		state: state,
 		productions: productions,
 		films: films,
+		recentProjects: recentProjects,
 		searchSource: searchSource,
 		project: project,
 		recheck: recheck,

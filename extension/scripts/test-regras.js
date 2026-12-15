@@ -1690,22 +1690,24 @@ REGRAS.push({
 		const SO_REGISTRO = api.envio(situacao({ atracao: Object.assign(situacao().atracao, { nova: false }) }));
 		const ABERTO_SO_REGISTRO = api.envio(situacao({ momento: 'aberto', atracao: ABERTO }));
 
-		test('projetoRegistrado → aviso verde (texto padrão: projeto registrado); a cópia do índice continua valendo', function () {
-			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado' }]), SO_REGISTRO), { avisos: [{ kind: 'success', codigo: 'projetoRegistrado', texto: 'projeto registrado' }], copiaVelha: false });
-			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado', texto: 'registrado no banco' }]), ABERTO_SO_REGISTRO).avisos, [{ kind: 'success', codigo: 'projetoRegistrado', texto: 'registrado no banco' }]);
+		// o registro roda calado (os projetos recentes, em segundo plano): nem o verde, nem o amarelo da falha
+		test('o envio só de registro não mostra aviso nenhum: o projetoRegistrado, os itens vazios, sem resposta e fora do formato', function () {
+			const calado = { avisos: [], copiaVelha: false };
+
+			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado' }]), SO_REGISTRO), calado);
+			eq(api.avisos(resposta([{ codigo: 'projetoRegistrado', texto: 'registrado no banco' }]), ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos(resposta([]), SO_REGISTRO), calado);
+			eq(api.avisos('{"itens":[]}', ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos(null, SO_REGISTRO), calado);
+			eq(api.avisos(null, ABERTO_SO_REGISTRO), calado);
+			eq(api.avisos({}, SO_REGISTRO), calado);
+			eq(api.avisos(resposta([{ codigo: 'erro', texto: 'o banco não respondeu' }]), SO_REGISTRO), calado);
 		});
 
-		test('o registro: itens vazio é sucesso silencioso (sem aviso); fora dele, itens vazio continua fora do formato', function () {
-			eq(api.avisos(resposta([]), SO_REGISTRO), { avisos: [], copiaVelha: false });
-			eq(api.avisos('{"itens":[]}', ABERTO_SO_REGISTRO), { avisos: [], copiaVelha: false });
+		test('com cadastro ou card, itens vazio continua fora do formato, e o projetoRegistrado junto dos outros é verde', function () {
 			eq(api.avisos(resposta([]), ENVIO).avisos[0].codigo, 'foraDoFormato');
 			eq(api.avisos(resposta([]), CONHECIDA_POR_CARD).avisos[0].codigo, 'foraDoFormato');
-		});
-
-		test('o registro, sem resposta ou fora do formato: um aviso amarelo sobre o registro do projeto', function () {
-			eq(api.avisos(null, SO_REGISTRO).avisos, [{ kind: 'warn', codigo: 'semResposta', texto: 'o projeto não foi registrado no banco (o n8n não respondeu): o projeto foi criado; avise a equipe' }]);
-			eq(api.avisos(null, ABERTO_SO_REGISTRO).avisos[0].texto, 'o projeto não foi registrado no banco (o n8n não respondeu): o projeto foi aberto; avise a equipe');
-			eq(api.avisos({}, SO_REGISTRO).avisos, [{ kind: 'warn', codigo: 'foraDoFormato', texto: 'não deu para confirmar o registro do projeto (a resposta do n8n veio fora do formato): o projeto foi criado; avise a equipe' }]);
+			eq(api.avisos(resposta([{ codigo: 'designerEntrouNoCard' }, { codigo: 'projetoRegistrado' }]), CONHECIDA_POR_CARD).avisos[1], { kind: 'success', codigo: 'projetoRegistrado', texto: 'projeto registrado' });
 		});
 
 		test('um código desconhecido vira amarelo (com o texto do n8n, ou o código)', function () {
@@ -1724,7 +1726,7 @@ REGRAS.push({
 		eq(api.envio(situacao({ momento: 'aberto' })).corpo.card, null);
 		eq(api.envio(situacao({ atracao: { nome: 'X', nova: false, filme: { ano: 2021 } } })).corpo.atracao.filme.ano, '2021');
 		eq(api.avisos('{"itens":[]}', api.envio(situacao({ atracao: { nome: 'X', nova: false } }))).avisos.length, 0);
-		eq(api.avisos('{"itens":[{"codigo":"projetoRegistrado"}]}', api.envio(situacao({ momento: 'aberto' }))).avisos[0].kind, 'success');
+		eq(api.avisos('{"itens":[{"codigo":"projetoRegistrado"}]}', api.envio(situacao({ momento: 'aberto' }))).avisos.length, 0);
 	}
 });
 
@@ -1886,6 +1888,210 @@ REGRAS.push({
 		eq(g.achar('/Volumes/VFX/PROGRAMAS/NOVA', function (p) {
 			return p !== '/Volumes/VFX/PROGRAMAS/NOVA';
 		}), '/Volumes/VFX/PROGRAMAS');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'entrada-no-tipo.js',
+	global: 'PAD_ENTRADA_NO_TIPO',
+	titulo: 'o nome digitado entra no tipo (O PROJETISTA, o chip do tipo; a tabela em docs/projetista-fluxo.md)',
+	casos: function (api) {
+		const R = '/Volumes/VFX/INSTITUCIONAL';
+		const FIM = R + '/FIM DE ANO/{ano}/{atracao}';
+		const QUADROS = '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}/01 PROJETOS';
+		const FIXO = R + '/CARNAVAL/CARNAVAL {ano}';
+		const MOOD = R + '/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}';
+		// as funções do painel: a chave (sem acento e símbolo) e a pasta nova (sem acento, em maiúsculas)
+		const chave = function (t) {
+			return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+		};
+		const pasta = function (t) {
+			return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+		};
+		// → 'campo · passo' (e a atração que já existe, quando vem)
+		const dec = function (pattern, label, nome, mais) {
+			const r = api.decidir(Object.assign({ pattern: pattern, label: label, nome: nome, chave: chave, pasta: pasta, nomeDaAtracao: chave }, mais));
+
+			return [r.campo, r.passo].concat(r.existente ? ['existe ' + r.existente] : []).join(' · ');
+		};
+
+		test('a forma do caminho do tipo', function () {
+			eq(api.forma(FIM), 'atracao');
+			eq(api.forma(FIM + '/'), 'atracao');
+			eq(api.forma(QUADROS), 'atracao-niveis');
+			eq(api.forma(FIXO), 'fixo');
+			eq(api.forma(MOOD), 'fixo');
+		});
+
+		test('os níveis: a barra separa, menos a de uma data', function () {
+			eq(api.niveis('TITA/2026'), ['TITA', '2026']);
+			eq(api.niveis('QUEM AMA 17/11/'), ['QUEM AMA 17/11', '']);
+		});
+
+		test('A1 {atracao}, com nome: a atração nova', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'tita'), 'TITA/ · pastas');
+		});
+
+		test('A2 {atracao}, sem nome: pede o nome', function () {
+			eq(dec(FIM, 'FIM DE ANO', ''), ' · pedir-nome');
+			eq(dec(QUADROS, 'PROGRAMAS', '   '), ' · pedir-nome');
+		});
+
+		test('A3 {atracao} com níveis depois: a atração nova (os níveis vêm depois dela)', function () {
+			eq(dec(QUADROS, 'PROGRAMAS', 'tita'), 'TITA/ · pastas');
+		});
+
+		test('A4 {atracao}, o nome que já é atração desse tipo: entra nela, sem cadastrar outra', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'festa  anual', { atracoes: ['FESTA ANUAL', 'RETROSPECTIVA'] }), 'FESTA ANUAL/ · pastas · existe FESTA ANUAL');
+			eq(dec(FIM, 'FIM DE ANO', 'festa', { atracoes: ['FESTA ANUAL'] }), 'FESTA/ · pastas');
+		});
+
+		test('A5 {atracao}, a barra no texto é nível', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'tita/2026'), 'TITA/2026/ · pastas');
+		});
+
+		test('A6 {atracao}, o acento sai do nome da atração nova', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'são joão'), 'SAO JOAO/ · pastas');
+		});
+
+		test('A7 {atracao} com padrão do .aep: o texto continua sendo a atração (o .aep sai do padrão com ela)', function () {
+			eq(dec(FIM, 'FIM DE ANO', 'tita', { arquivo: true }), 'TITA/ · pastas');
+			eq(dec(QUADROS, 'PROGRAMAS', 'tita', { arquivo: true }), 'TITA/ · pastas');
+		});
+
+		test('F1 a F3 tipo fixo, com nome: um quadro dentro da pasta do tipo (o walkPath vê se ele existe)', function () {
+			eq(dec(FIXO, 'CARNAVAL', 'tita'), 'CARNAVAL/TITA/ · pastas');
+			eq(dec(FIXO, 'CARNAVAL', 'globeleza'), 'CARNAVAL/GLOBELEZA/ · pastas');
+			eq(dec(FIXO, 'CARNAVAL', 'apoteose'), 'CARNAVAL/APOTEOSE/ · pastas');
+		});
+
+		test('F4 tipo fixo, sem nome: as pastas do tipo', function () {
+			eq(dec(FIXO, 'CARNAVAL', ''), 'CARNAVAL/ · pastas');
+		});
+
+		test('F5 tipo fixo, o nome igual ao tipo: como sem nome', function () {
+			eq(dec(FIXO, 'CARNAVAL', 'carnaval'), 'CARNAVAL/ · pastas');
+			eq(dec(MOOD, 'MOOD MENSAL', 'mood  mensal'), 'MOOD MENSAL/ · pastas');
+		});
+
+		test('F6 tipo fixo, a palavra do tipo no começo sai', function () {
+			eq(dec(FIXO, 'CARNAVAL', 'carnaval tita'), 'CARNAVAL/TITA/ · pastas');
+			eq(dec(FIXO, 'CARNAVAL', 'carnaval/tita'), 'CARNAVAL/TITA/ · pastas');
+			eq(dec(FIXO, 'CARNAVAL', 'carnavalesco'), 'CARNAVAL/CARNAVALESCO/ · pastas');
+		});
+
+		test('F7 tipo fixo, a barra no texto é nível', function () {
+			eq(dec(FIXO, 'CARNAVAL', 'tita/2026'), 'CARNAVAL/TITA/2026/ · pastas');
+			eq(dec(FIXO, 'CARNAVAL', 'tita//2026/'), 'CARNAVAL/TITA/2026/ · pastas');
+		});
+
+		test('F8 tipo fixo, o acento sai do quadro novo', function () {
+			eq(dec(FIXO, 'CARNAVAL', 'são joão'), 'CARNAVAL/SAO JOAO/ · pastas');
+		});
+
+		test('F9 e F10 tipo fixo com padrão do .aep (com ou sem {o_que_e}): a pasta do tipo, e o texto sai', function () {
+			eq(dec(MOOD, 'MOOD MENSAL', 'tita', { arquivo: true }), 'MOOD MENSAL/ · o-que-e');
+			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal são joão', { arquivo: true }), 'MOOD MENSAL/ · o-que-e');
+		});
+
+		test('F11 tipo fixo com padrão do .aep, sem nome: as pastas do tipo', function () {
+			eq(dec(MOOD, 'MOOD MENSAL', '', { arquivo: true }), 'MOOD MENSAL/ · pastas');
+			eq(dec(MOOD, 'MOOD MENSAL', 'mood mensal', { arquivo: true }), 'MOOD MENSAL/ · pastas');
+		});
+
+		test('sem as funções do chamador: só a caixa e os espaços', function () {
+			eq(api.decidir({ pattern: FIXO, label: 'carnaval', nome: ' glo  na rua ' }).campo, 'CARNAVAL/GLO NA RUA/');
+		});
+	},
+	es3: function (g) {
+		eq(g.forma('/x/{atracao}'), 'atracao');
+		eq(g.decidir({ pattern: '/x/FIXO', label: 'FIXO', nome: 'fixo tita' }).campo, 'FIXO/TITA/');
+	}
+});
+
+// ---- os projetos recentes: o registro de cada .aep aberto (sem repetir) e a lista d'O PROJETISTA ----
+REGRAS.push({
+	arquivo: 'projetos-recentes.js',
+	global: 'PAD_PROJETOS_RECENTES',
+	titulo: "os projetos recentes (o registro de cada .aep aberto e a lista d'O PROJETISTA)",
+	casos: function (api) {
+		const AGORA = new Date(2026, 11, 15, 14, 30).getTime();
+		const MIN = 60000;
+		const MAC = '/Volumes/VFX/SHOWS/FESTA/01_PROJETOS/FESTA CHAMADA.aep';
+
+		test('o .aep que não foi registrado vai, e fica marcado', function () {
+			eq(api.devoRegistrar({}, MAC, AGORA), { enviar: true, marcas: { '/volumes/vfx/shows/festa/01_projetos/festa chamada.aep': AGORA } });
+		});
+
+		test('o mesmo .aep (sem caixa, com a barra do Windows) registrado há menos de 10 min não vai de novo', function () {
+			const marcas = api.devoRegistrar({}, MAC, AGORA).marcas;
+
+			eq(api.devoRegistrar(marcas, MAC.toUpperCase(), AGORA + 9 * MIN).enviar, false);
+			eq(api.devoRegistrar({ '//srv/vfx/festa.aep': AGORA }, '\\\\srv\\VFX\\FESTA.aep', AGORA + MIN).enviar, false);
+			eq(api.devoRegistrar(marcas, MAC, AGORA + 11 * MIN).enviar, true);
+		});
+
+		test('as marcas vencidas saem; as outras ficam', function () {
+			const r = api.devoRegistrar({ '/a.aep': AGORA - 20 * MIN, '/b.aep': AGORA - 2 * MIN }, '/c.aep', AGORA);
+
+			eq(r.marcas, { '/b.aep': AGORA - 2 * MIN, '/c.aep': AGORA });
+		});
+
+		test('sem .aep, nada vai', function () {
+			eq(api.devoRegistrar({}, '', AGORA).enviar, false);
+		});
+
+		test('a lista: o objeto, o texto ou embrulhado pelo n8n; o item sem .aep ou sem data fica de fora; sem designer, o login', function () {
+			const resposta = {
+				atualizado_em: '2026-12-15T14:30:00-03:00',
+				projetos: [
+					{ nome: 'FESTA CHAMADA', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z', momento: 'aberto' },
+					{ aep: '//srv/VFX/X/01_PROJETOS/OUTRO.aep', sigla: 'BL', login: 'bruno', quando: '2026-12-14T12:00:00.000Z', momento: 'criado' },
+					{ nome: 'SEM AEP', aep: '', quando: '2026-12-14T12:00:00.000Z' },
+					{ nome: 'SEM DATA', aep: '/x.aep', quando: '' },
+					null
+				]
+			};
+			const lida = api.lista(resposta);
+
+			eq(lida, [
+				{ nome: 'FESTA CHAMADA', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: Date.parse('2026-12-15T17:18:33.621Z'), momento: 'aberto' },
+				{ nome: 'OUTRO', aep: '//srv/VFX/X/01_PROJETOS/OUTRO.aep', designer: 'bruno', sigla: 'BL', login: 'bruno', quando: Date.parse('2026-12-14T12:00:00.000Z'), momento: 'criado' }
+			]);
+			eq(api.lista(JSON.stringify(resposta)), lida);
+			eq(api.lista([resposta]), lida);
+			eq(api.lista({ projetos: [] }), []);
+		});
+
+		test('a lista fora do formato: null', function () {
+			eq(api.lista(null), null);
+			eq(api.lista('não é json'), null);
+			eq(api.lista({ itens: [] }), null);
+			eq(api.lista([{ projetos: [] }, { projetos: [] }]), null);
+		});
+
+		test('separar: os seus pelo login ou pela sigla (sem caixa); os outros são da equipe', function () {
+			const a = { login: 'ana.souza', sigla: 'ANA' };
+			const b = { login: 'ana-mac', sigla: 'ana' };
+			const c = { login: 'bruno', sigla: 'BL' };
+
+			eq(api.separar([a, b, c], { login: 'ANA.SOUZA', sigla: 'ANA' }), { seus: [a, b], daEquipe: [c] });
+			eq(api.separar([a, c], { login: '', sigla: '' }), { seus: [], daEquipe: [a, c] });
+		});
+
+		test('quando: hoje, ontem ou o dia da semana com a data', function () {
+			eq(api.quandoNaTela(new Date(2026, 11, 15, 14, 18).getTime(), AGORA), 'hoje 14:18');
+			eq(api.quandoNaTela(new Date(2026, 11, 15, 0, 5).getTime(), AGORA), 'hoje 00:05');
+			eq(api.quandoNaTela(new Date(2026, 11, 14, 9, 10).getTime(), AGORA), 'ontem 09:10');
+			eq(api.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), AGORA), 'sex 11/12 09:34');
+		});
+	},
+	es3: function (g) {
+		eq(g.devoRegistrar({}, '/a.aep', 1000).enviar, true);
+		eq(g.devoRegistrar({ '/a.aep': 1000 }, '/A.aep', 2000).enviar, false);
+		eq(g.lista('{"projetos":[{"aep":"/x/A.aep","quando":"2026-12-15T10:00:00.000Z"}]}')[0].nome, 'A');
+		eq(g.separar([{ login: 'a', sigla: '' }], { login: 'A' }).seus.length, 1);
+		eq(g.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), new Date(2026, 11, 15).getTime()), 'sex 11/12 09:34');
 	}
 });
 

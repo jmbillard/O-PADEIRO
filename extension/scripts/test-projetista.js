@@ -33,6 +33,16 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
+  - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
+    real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
+    começo (Enter), o acento (a pasta nova sem ele; a que existe com ele, como está); MOOD MENSAL na pasta do mês, com
+    o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
+    com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
+  - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
+  - B1/B2: o botão Iniciar / Alterar da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
+    ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
+  - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
+    e no Esc;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -500,6 +510,280 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await hand.context().close();
 		});
 
+		// o chip do tipo com o texto digitado (docs/projetista-fluxo.md): os tipos da configuração real (CARNAVAL sem
+		// padrão do .aep, MOOD MENSAL com ele) e um com {atracao}
+		const RAIZ = '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL';
+		const TIPOS_REAIS = { tipos: [
+			{ name: 'FIM DE ANO', path: RAIZ + '/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/FIM DE ANO/{ano}', icon: 'presente' },
+			{ name: 'CARNAVAL', path: RAIZ + '/CARNAVAL/CARNAVAL {ano}', output: '/Volumes/OUT/CARNAVAL/{ano}', icon: 'tv' },
+			{ name: 'MOOD MENSAL', path: RAIZ + '/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', file: '{proximo_mes} NA GLOBO', icon: 'calendario' }
+		] };
+		const ANO = String(new Date().getFullYear());
+		const abrirTipos = (url, tipos) => open(browser, url || 'projetista.html', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos || TIPOS_REAIS });
+		const comChip = async (texto, chip, url, tipos) => {
+			const page = await abrirTipos(url, tipos);
+
+			await page.click('#claq');
+			await page.type('#claq', texto, { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.locator('#atr-list .tipo-chip', { hasText: chip }).first().click();
+			await page.waitForTimeout(2500);
+
+			return page;
+		};
+		const tela = (page) => page.evaluate(() => ({
+			campo: document.getElementById('claq').value,
+			pasta: (document.getElementById('claq-path').title || document.getElementById('claq-path').textContent).replace(/[\u200E]/g, '').replace(/PASTAS? NOVAS?$/, '').replace(/\s+/g, ' '),
+			nova: /PASTA NOVA/.test(document.getElementById('claq-path').textContent),
+			aep: document.getElementById('arq-file').textContent.trim(),
+			oQueE: document.getElementById('arq-what').value,
+			lista: !document.getElementById('atr-list').hidden,
+			linhas: Array.prototype.map.call(document.querySelectorAll('#atr-list .combo-item'), (e) => e.textContent.trim())
+		}));
+
+		await check('T1: tipo fixo, com nome: um quadro dentro da pasta do tipo (o novo, o que existe, o com pastas dentro)', async () => {
+			let page = await comChip('tita', 'CARNAVAL');
+			let t = await tela(page);
+
+			assert.strictEqual(t.campo, 'CARNAVAL/TITA');
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/TITA/01 PROJETOS') > 0, t.pasta);
+			assert.ok(t.nova, 'sem a etiqueta PASTA NOVA');
+			assert.strictEqual(t.lista, false, 'a lista não recolheu');
+			await page.context().close();
+
+			page = await comChip('globeleza', 'CARNAVAL');
+			t = await tela(page);
+			assert.strictEqual(t.campo, 'CARNAVAL/GLOBELEZA');
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/GLOBELEZA/01 PROJETOS') > 0 && !t.nova, 'não entrou no quadro que existe');
+			await page.context().close();
+
+			// o quadro com pastas dentro: entra e mostra as pastas dele, como digitar à mão
+			page = await comChip('apoteose', 'CARNAVAL');
+			t = await tela(page);
+			assert.strictEqual(t.campo, 'CARNAVAL/APOTEOSE/');
+			assert.strictEqual(t.lista, true, 'a lista das pastas do quadro não abriu');
+			assert.ok(t.linhas.some((l) => /DESFILE/.test(l)), 'sem as pastas do quadro: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('T2: tipo fixo, o nome igual ao tipo e a palavra do tipo no começo', async () => {
+			// "carnaval" no chip CARNAVAL: como sem nome (a pasta do tipo e os quadros dela)
+			let page = await comChip('carnaval', 'CARNAVAL');
+			let t = await tela(page);
+
+			assert.strictEqual(t.campo, 'CARNAVAL/');
+			assert.ok(t.linhas.some((l) => /GLOBELEZA/.test(l)), 'sem os quadros do tipo');
+			await page.context().close();
+
+			// "carnaval tita" e Enter: a palavra do tipo sai
+			page = await abrirTipos();
+			await page.click('#claq');
+			await page.type('#claq', 'carnaval tita', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			t = await tela(page);
+			assert.strictEqual(t.campo, 'CARNAVAL/TITA');
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/TITA/01 PROJETOS') > 0, t.pasta);
+			await page.context().close();
+		});
+
+		await check('T3: o acento: a pasta nova sai sem ele (no chip e à mão); a que existe com acento é usada como está', async () => {
+			let page = await comChip('são joão', 'CARNAVAL');
+			let t = await tela(page);
+
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/SAO JOAO/01 PROJETOS') > 0, t.pasta);
+			assert.strictEqual(t.aep, 'SAO JOAO.aep');
+			await page.context().close();
+
+			page = await abrirTipos();
+			await page.click('#claq');
+			await page.type('#claq', 'carnaval/são joão', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(2500);
+			t = await tela(page);
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/SAO JOAO/01 PROJETOS') > 0, 'à mão, a pasta nova ficou com acento: ' + t.pasta);
+			await page.context().close();
+
+			page = await comChip('bloco da praca', 'CARNAVAL');
+			t = await tela(page);
+			assert.ok(t.pasta.indexOf('CARNAVAL ' + ANO + '/BLOCO DA PRAÇA/01 PROJETOS') > 0 && !t.nova, 'não entrou na pasta com acento: ' + t.pasta);
+			await page.context().close();
+		});
+
+		await check('T4: MOOD MENSAL (a configuração real): a pasta do mês, sem pasta a mais; o mês trocado refaz a pasta e o .aep', async () => {
+			const page = await comChip('tita', 'MOOD MENSAL');
+			let t = await tela(page);
+			const mes = t.aep.replace(/ NA GLOBO\.aep$/, '');
+
+			assert.strictEqual(t.campo, 'MOOD MENSAL');
+			assert.ok(/^[A-ZÇ]+ NA GLOBO\.aep$/.test(t.aep), t.aep);
+			assert.ok(new RegExp('/MOOD MENSAL/\\d{4}/\\d\\d ' + mes + '/01 PROJETOS$').test(t.pasta), 'pasta a mais dentro da do mês: ' + t.pasta);
+
+			await page.locator('#claq-rules .wz-rule', { hasText: mes }).first().click();
+			await page.waitForTimeout(1500);
+			t = await tela(page);
+
+			const outro = t.aep.replace(/ NA GLOBO\.aep$/, '');
+
+			assert.notStrictEqual(outro, mes, 'o mês não mudou');
+			assert.ok(new RegExp('/MOOD MENSAL/\\d{4}/\\d\\d ' + outro + '/01 PROJETOS$').test(t.pasta), 'a pasta ficou com o mês velho: ' + t.pasta);
+			await page.context().close();
+		});
+
+		await check('T5: tipo fixo com {o_que_e} no padrão do .aep: o texto sai e o o que é fica vazio', async () => {
+			const tipos = JSON.parse(JSON.stringify(TIPOS_REAIS));
+
+			tipos.tipos[2].file = '{proximo_mes} NA GLOBO {o_que_e}';
+
+			const page = await comChip('tita', 'MOOD MENSAL', null, tipos);
+			const t = await tela(page);
+
+			assert.strictEqual(t.campo, 'MOOD MENSAL');
+			assert.strictEqual(t.oQueE, '');
+			assert.ok(/^[A-ZÇ]+ NA GLOBO\.aep$/.test(t.aep), t.aep);
+			await page.context().close();
+		});
+
+		await check('T6: tipo com {atracao}: a atração nova, ou a que já existe nesse tipo (sem cadastrar outra)', async () => {
+			let page = await comChip('tita', 'FIM DE ANO');
+			let t = await tela(page);
+
+			assert.strictEqual(t.campo, 'TITA');
+			assert.ok(t.pasta.indexOf('FIM DE ANO/' + ANO + '/TITA/01 PROJETOS') > 0, t.pasta);
+			await page.context().close();
+
+			page = await comChip('festa anual', 'FIM DE ANO');
+			t = await tela(page);
+			assert.ok(t.pasta.indexOf('FIM DE ANO/' + ANO + '/FESTA ANUAL ' + ANO + '/01 PROJETOS') > 0, 'não entrou na atração do índice: ' + t.pasta);
+			await page.evaluate(() => {
+				window.PAD_MOCK_CREATE = null;
+			});
+			await page.click('#criar-go');
+			await page.waitForTimeout(1500);
+
+			const sent = await page.evaluate(() => window.PAD_MOCK_CREATE);
+
+			assert.ok(sent, 'o criar não chegou ao host');
+			assert.strictEqual(sent.atracaoNova, false, 'cadastrou a atração de novo');
+			await page.context().close();
+		});
+
+		await check('T7: card sem atração: trocar o nome depois do chip refaz o quadro; o quadro com pastas dentro as mostra', async () => {
+			const page = await abrirTipos();
+
+			await page.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7', claq: 'TITA ESPECIAL 2026 VT', atr: '', card: 'cardT7', filme: '' } });
+			});
+			await page.waitForTimeout(5000);
+			await page.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await page.waitForTimeout(2500);
+			assert.strictEqual((await tela(page)).campo, 'CARNAVAL/TITA ESPECIAL');
+			await page.fill('#card-nova-name', 'outro nome');
+			await page.waitForTimeout(2000);
+
+			const t = await tela(page);
+
+			assert.strictEqual(t.campo, 'CARNAVAL/OUTRO NOME');
+			assert.ok(t.pasta.indexOf('/OUTRO NOME/01 PROJETOS') > 0, t.pasta);
+			assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'card-nova-name', 'o foco saiu do nome');
+			await page.context().close();
+
+			// o chip do card num quadro com pastas dentro: mostra as pastas, como no projeto novo
+			const quadro = await abrirTipos();
+
+			await quadro.evaluate(async () => {
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7b', claq: 'APOTEOSE 2026 VT', atr: '', card: 'cardT7b', filme: '' } });
+			});
+			await quadro.waitForTimeout(5000);
+			await quadro.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await quadro.waitForTimeout(2500);
+
+			const q = await tela(quadro);
+
+			assert.strictEqual(q.campo, 'CARNAVAL/APOTEOSE/');
+			assert.ok(q.lista && q.linhas.some((l) => /DESFILE/.test(l)), 'o card recolheu sem mostrar as pastas do quadro');
+			await quadro.context().close();
+		});
+
+		await check('T8: o editor usa a mesma regra no chip do tipo fixo', async () => {
+			const page = await abrirTipos('projetista.html?mock=saved');
+
+			await page.waitForTimeout(800);
+			await page.fill('#ed-atracao', '');
+			await page.type('#ed-atracao', 'tita', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.locator('#ed-atr-list .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await page.waitForTimeout(2500);
+
+			const ed = await page.evaluate(() => ({ campo: document.getElementById('ed-atracao').value, pasta: document.getElementById('ed-root').value }));
+
+			assert.strictEqual(ed.campo, 'CARNAVAL/TITA');
+			assert.ok(/CARNAVAL \d{4}\/TITA$/.test(ed.pasta), ed.pasta);
+			await page.context().close();
+		});
+
+		await check('T9: a leitura lenta das pastas não apaga o que se digita depois do chip', async () => {
+			const page = await abrirTipos('projetista.html?mock=slow');
+
+			await page.click('#claq');
+			await page.type('#claq', 'tita', { delay: 15 });
+			await page.waitForTimeout(2600);
+			await page.locator('#atr-list .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
+			await page.keyboard.type('x', { delay: 10 });
+			await page.waitForTimeout(5000);
+			assert.strictEqual((await tela(page)).campo, 'CARNAVAL/TITA/x');
+			await page.context().close();
+		});
+
+		await check('T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre', async () => {
+			const existing = [{ name: 'RETROSPECTIVA 2026' }, { name: 'RETROSPECTIVA 2026 (converted)' }];
+			const abrir = async () => {
+				const page = await open(browser, 'projetista.html', {
+					fn: (a) => {
+						localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
+						window.PAD_MOCK_EXISTING = a.existing;
+					},
+					arg: { tipos: TIPOS_REAIS, existing: existing }
+				});
+
+				await page.click('#claq');
+				await page.type('#claq', 'retrospectiva 2026', { delay: 15 });
+				await page.waitForTimeout(1300);
+				await page.locator('#atr-list .tipo-chip', { hasText: 'FIM DE ANO' }).click();
+				await page.waitForTimeout(2000);
+
+				return page;
+			};
+			const aberto = (page) => page.evaluate(() => (window.PAD_MOCK_OPENED_FILE || '').split('/').pop());
+
+			// o marcado (o nome repetido): o clique nele abre, não desmarca
+			let page = await abrir();
+
+			assert.strictEqual(await page.$eval('#criar-go', (e) => e.textContent.trim()), 'Abrir projeto');
+			await page.locator('#arq-files-list .wz-file', { hasText: 'RETROSPECTIVA 2026.aep' }).click();
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), 'RETROSPECTIVA 2026.aep');
+			await page.context().close();
+
+			// outro da lista: abre direto
+			page = await abrir();
+			await page.locator('#arq-files-list .wz-file', { hasText: '(converted)' }).click();
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), 'RETROSPECTIVA 2026 (converted).aep');
+			await page.context().close();
+
+			// teclado: a seta para baixo vai à linha seguinte e o Enter abre
+			page = await abrir();
+			await page.locator('#arq-files-list .wz-file').first().focus();
+			await page.keyboard.press('ArrowDown');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(1000);
+			assert.strictEqual(await aberto(page), (await page.locator('#arq-files-list .wz-file .wz-file-name').nth(1).textContent()).trim());
+			await page.context().close();
+		});
+
 		await check('só o clique cria: montar o caminho e desistir não chamam o criar nem o salvar', async () => {
 			// as chamadas ao host, registradas no mock
 			const gravar = async (p) => p.evaluate(() => {
@@ -576,6 +860,81 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.waitForTimeout(500);
 			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
 			await ed.context().close();
+		});
+
+		await check('B1: Iniciar / Alterar na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
+			const modo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem('pad.mock.pedido.projetista') || 'null') || { dados: {} }).dados.modo);
+			const clique = async (p, tipo) => {
+				await p.evaluate((t) => document.getElementById('btn-projeto').dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })), tipo);
+				await p.waitForTimeout(400);
+			};
+			const comDados = await open(browser, 'bar.html?mock=created');
+
+			await clique(comDados, 'click');
+			assert.strictEqual(await modo(comDados), 'fluxo', 'o clique esquerdo não pediu o fluxo');
+			await clique(comDados, 'contextmenu');
+			assert.strictEqual(await modo(comDados), 'alterar', 'o clique direito não pediu o Alterar');
+			await comDados.context().close();
+
+			const semDados = await open(browser, 'bar.html?mock=saved');
+
+			await clique(semDados, 'contextmenu');
+			assert.strictEqual(await modo(semDados), 'fluxo', 'sem os dados do padeiro, o clique direito não pediu o fluxo');
+			await semDados.context().close();
+		});
+
+		await check('B2: O PROJETISTA abre no modo pedido pela barra, mesmo com o projeto já criado', async () => {
+			const tela = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
+			const pedir = async (p, m) => {
+				await p.evaluate((mm) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: mm } }), m);
+				await p.waitForTimeout(1600);
+			};
+			const page = await open(browser, 'projetista.html?mock=created', {
+				fn: () => localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now(), dados: { modo: 'fluxo' } })),
+				arg: null
+			});
+
+			assert.strictEqual(await tela(page), 'claquete', 'o pedido do fluxo ao abrir não abriu o projeto novo');
+			assert.ok(!(await page.$eval('#claq-back', (e) => e.hidden)), 'sem o voltar ao projeto aberto');
+			await pedir(page, 'alterar');
+			assert.strictEqual(await tela(page), 'editor', 'o pedido do Alterar não voltou ao editor');
+			await pedir(page, 'fluxo');
+			assert.strictEqual(await tela(page), 'claquete', 'o pedido do fluxo com a janela aberta não abriu o projeto novo');
+			// no meio do fluxo, outro clique esquerdo não apaga o digitado
+			await page.type('#claq', 'domingao', { delay: 15 });
+			await pedir(page, 'fluxo');
+			assert.strictEqual(await page.$eval('#claq', (e) => e.value), 'domingao', 'o pedido apagou o digitado');
+			await page.context().close();
+
+			// o pedido velho (de antes de abrir a janela) não vale
+			const velho = await open(browser, 'projetista.html?mock=created', {
+				fn: () => localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now() - 60000, dados: { modo: 'fluxo' } })),
+				arg: null
+			});
+
+			assert.strictEqual(await tela(velho), 'editor', 'o pedido velho abriu o fluxo');
+			await velho.context().close();
+		});
+
+		await check('RC: os projetos recentes abrem no clique do campo vazio, não no foco; somem ao digitar e no Esc', async () => {
+			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+			const page = await open(browser, 'projetista.html');
+
+			assert.strictEqual(await linhas(page), 0, 'a lista abriu sozinha no foco');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhas(page)) > 0, 'o clique não abriu os recentes');
+			await page.type('#claq', 'd', { delay: 15 });
+			await page.waitForTimeout(400);
+			assert.strictEqual(await linhas(page), 0, 'a lista não sumiu ao digitar');
+			await page.fill('#claq', '');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhas(page)) > 0, 'o clique de novo não abriu os recentes');
+			await page.press('#claq', 'Escape');
+			await page.waitForTimeout(400);
+			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
+			await page.context().close();
 		});
 
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {

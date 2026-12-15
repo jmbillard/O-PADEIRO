@@ -135,6 +135,7 @@ projetos com o nome certo).
 	var displayPath = ATR.displayPath;
 	var newBases = ATR.tipos;
 	var fillPattern = ATR.fillPattern;
+	var ENTRADA = window.PAD_ENTRADA_NO_TIPO; // o nome digitado entra no tipo (regras/entrada-no-tipo.js)
 
 	/* ---------------------------------------------------------------
 	   projeto novo, numa tela
@@ -193,8 +194,9 @@ projetos com o nome certo).
 		}, out) : '';
 	}
 
+	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica como está)
 	function folderName(text) {
-		return String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 	}
 
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
@@ -494,16 +496,7 @@ projetos com o nome certo).
 
 	// as barras do campo separam as pastas, menos a de uma data da claquete (QUEM AMA 17/11: o 17/11 fica junto)
 	function splitLevels(text) {
-		var parts = [''];
-
-		for (var i = 0; i < text.length; i++) {
-			var ch = text.charAt(i);
-
-			if (ch === '/' && !(/\d/.test(text.charAt(i - 1)) && /\d/.test(text.charAt(i + 1)))) parts.push('');
-			else parts[parts.length - 1] += ch;
-		}
-
-		return parts;
+		return ENTRADA.niveis(text); // a mesma conta da regra da entrada no tipo
 	}
 
 	function claqParts() {
@@ -575,7 +568,9 @@ projetos com o nome certo).
 					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
 					// card do Trello recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro
 					if (state.autoSettle) {
-						var all = state.settleAll || !!state.card; // escolhida pelo card do Trello: recolhe mesmo com pastas
+						// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no
+						// projeto novo (o quadro com pastas dentro mostra as pastas)
+						var all = state.settleAll || (!!state.card && !state.cardNova);
 
 						state.autoSettle = false;
 						state.settleAll = false;
@@ -1087,6 +1082,126 @@ projetos com o nome certo).
 		return item;
 	}
 
+	/* ---------- os projetos recentes: a lista do clique no campo vazio (regras/projetos-recentes.js) ----------
+	   os .aep que a equipe criou ou abriu nos últimos 7 dias: os seus (o login ou a sigla deste computador) em cima, os
+	   da equipe embaixo; um clique abre o .aep. a lista chega em segundo plano (ATR.recentProjects: lida ao abrir a
+	   janela e de novo sozinha), para o clique mostrar na hora. some ao digitar, no Esc e ao sair do campo */
+
+	var RECENTES = window.PAD_PROJETOS_RECENTES;
+	var RECENTES_SEUS = 5; // quantos dos seus aparecem
+	var RECENTES_EQUIPE = 8; // e quantos da equipe
+
+	function loadRecentes() {
+		ATR.recentProjects().then(function () {
+			if (state.recentes) renderAttractions();
+		});
+	}
+
+	// este computador: o login da máquina (o Node do painel) e a sigla do designer
+	function recentesEu() {
+		var login = '';
+
+		try {
+			login = typeof require === 'function' ? require('os').userInfo().username : '';
+		} catch (err) { }
+
+		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
+	}
+
+	// uma linha: o .aep (o ícone do JÁ NA PASTA), o nome, e embaixo o designer e quando. o caminho aparece na linha do
+	// destino enquanto o mouse está nela (o title vira data-path, como nas outras linhas da lista)
+	function recenteRow(p) {
+		var item = el('button', 'combo-item card-row recente-row');
+		var text = el('span', 'film-text');
+
+		item.type = 'button';
+		item.setAttribute('role', 'option');
+		item.title = p.aep;
+		item.insertAdjacentHTML('afterbegin', '<span class="card-icon">' + FILE_ROW_SVG + '</span>');
+		text.appendChild(el('span', 'combo-title', p.nome.toUpperCase()));
+		text.appendChild(el('span', 'film-sub', p.designer + ' · ' + RECENTES.quandoNaTela(p.quando, Date.now())));
+		item.appendChild(text);
+		item.addEventListener('mousedown', function (e) {
+			e.preventDefault(); // o campo não perde o foco (a lista não fecha antes do clique)
+		});
+		item.addEventListener('click', function () {
+			openRecente(p);
+		});
+
+		return item;
+	}
+
+	// a lista no painel: os seus e os da equipe, ou a nota do que houve (lendo, nada nos 7 dias, sem resposta)
+	function renderRecentes(panel) {
+		var list = el('div');
+		var lidos = ATR.recentProjectsNow();
+		var nota = function (texto) {
+			list.appendChild(ATR.group('recentes · últimos 7 dias'));
+			list.appendChild(el('p', 'combo-more recentes-nota', texto));
+		};
+
+		if (lidos === undefined) nota('lendo os projetos da equipe…');
+		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
+		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
+		else {
+			var g = RECENTES.separar(lidos, recentesEu());
+
+			if (g.seus.length) list.appendChild(ATR.group('seus · últimos 7 dias'));
+			g.seus.slice(0, RECENTES_SEUS).forEach(function (p) {
+				list.appendChild(recenteRow(p));
+			});
+			if (g.seus.length && g.daEquipe.length) list.appendChild(el('hr', 'combo-sep'));
+			if (g.daEquipe.length) list.appendChild(ATR.group(g.seus.length ? 'da equipe' : 'da equipe · últimos 7 dias'));
+			g.daEquipe.slice(0, RECENTES_EQUIPE).forEach(function (p) {
+				list.appendChild(recenteRow(p));
+			});
+		}
+
+		$('claq-combo').classList.add('is-open');
+		if (list.innerHTML !== panel.innerHTML) ATR.resize(panel, function () {
+			panel.textContent = '';
+			while (list.firstChild) panel.appendChild(list.firstChild);
+		});
+		panel.hidden = false;
+		$('claq-hint').textContent = '';
+	}
+
+	function closeRecentes() {
+		if (!state.recentes) return;
+		state.recentes = false;
+		renderAttractions();
+	}
+
+	// abre o .aep do recente: o host abre e devolve o envio do registro (calado, regras/webhook-do-projeto.js)
+	async function openRecente(p) {
+		if (state.busy) return;
+		state.busy = true;
+		closeRecentes();
+
+		try {
+			await PAD_BRIDGE.prepararMontagem([p.aep]);
+
+			var res = await call('projectOpenFile', { path: p.aep });
+
+			if (!res.opened) {
+				state.busy = false;
+				return;
+			}
+
+			startEnvio(res);
+			status('projeto aberto: ' + p.nome, 'success');
+			setTimeout(function () {
+				PAD_BRIDGE.closePanel();
+				state.busy = false;
+				state.currentKey = null;
+				refresh(true);
+			}, 700);
+		} catch (err) {
+			state.busy = false;
+			status(err.message, 'error');
+		}
+	}
+
 	// os filmes do índice da busca (o nome, o ano e o output): a pasta do projeto vem do tipo de filmes da
 	// configuração (aba TIPOS DE PROJETO), como numa atração nova; sem ela, os filmes ficam de fora
 	function filmBase() {
@@ -1412,12 +1527,13 @@ projetos com o nome certo).
 		enter(keepOpen);
 	}
 
-	function enterAttraction(match, keepOpen) {
+	// campo: o texto do campo que a regra da entrada no tipo deu (TIPO/NOME/); sem ele, o nome da atração e a barra
+	function enterAttraction(match, keepOpen, campo) {
 		if (match.noBase) return asNew(match);
 		flow.attr = match;
 		flow.walk = null;
 		state.pathCustom = null; // escolher a atração de novo volta ao padrão
-		$('claq').value = match.name.toUpperCase() + '/';
+		$('claq').value = campo || match.name.toUpperCase() + '/';
 		enter(keepOpen);
 		// a lista mostra já a atração escolhida ("procurando as pastas…"), não a da busca de antes: o cabeçalho da
 		// atração nova com o texto velho (NOVA ATRAÇÃO · SUMM com o campo em SUMMER BEATS/) não fica parado na tela
@@ -1459,6 +1575,9 @@ projetos com o nome certo).
 
 		$('claq-combo').classList.toggle('is-open', !!flow.claquete && !closed);
 		attrFieldIcon($('claq'), flow.attr);
+		// o campo vazio, depois do clique: os projetos recentes no lugar da estrutura animada
+		$('sc-claquete').classList.toggle('is-recentes', !!state.recentes && !flow.claquete);
+		if (state.recentes && !flow.claquete) return renderRecentes(panel);
 
 		if (!flow.claquete || closed) {
 			panel.hidden = true;
@@ -1811,10 +1930,19 @@ projetos com o nome certo).
 			return;
 		}
 
-		var name = aepName(nova.name) || '…';
-		var full = displayPath(fillPattern(base.pattern, name, base.label));
+		var r = entradaNoTipo(base, nova.name, flow.matches);
+		var name = r.attr ? r.attr.name : '…';
+		var full = displayPath(r.attr ? r.attr.path : fillPattern(base.pattern, name, base.label));
 
+		// o tipo fixo: a pasta do tipo e, em destaque, o quadro que o nome digitado vira (sem ele, a pasta do tipo)
 		if (base.pattern.indexOf('{atracao}') < 0) {
+			var quadro = r.campo.split('/').slice(1).filter(Boolean).join('/');
+
+			if (quadro) {
+				node.appendChild(el('span', null, full + '/'));
+				node.appendChild(el('b', null, quadro));
+				return;
+			}
 			node.appendChild(el('span', null, full.slice(0, full.lastIndexOf('/') + 1)));
 			node.appendChild(el('b', null, full.slice(full.lastIndexOf('/') + 1)));
 			return;
@@ -1866,15 +1994,41 @@ projetos com o nome certo).
 		list.appendChild(line);
 	}
 
+	// o nome digitado entra no tipo, num ponto só (o chip do projeto novo, o do card e o do editor): a regra em
+	// regras/entrada-no-tipo.js, a tabela em docs/projetista-fluxo.md. matches: as atrações achadas (a do tipo com o
+	// mesmo nome é usada, sem cadastrar outra); extra: o que a atração leva a mais (a do card).
+	// → { passo, campo, attr (a atração do campo; null em pedir-nome) }
+	function entradaNoTipo(base, nome, matches, extra) {
+		var doTipo = (matches || []).filter(function (m) {
+			return !m.isFilm && !m.isFixed && !m.noBase && m.base && m.base.label === base.label;
+		});
+		var d = ENTRADA.decidir({ pattern: base.pattern, label: base.label, nome: nome, arquivo: !!base.filePattern, atracoes: doTipo.map(function (m) {
+			return m.name;
+		}), chave: aepName, pasta: folderName, nomeDaAtracao: aepName });
+		var attr = null;
+
+		if (d.forma === 'fixo') attr = Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }, extra);
+		else if (d.existente) attr = Object.assign({}, doTipo.filter(function (m) {
+			return m.name === d.existente;
+		})[0], extra);
+		else if (d.passo !== 'pedir-nome') attr = Object.assign(novaAttr(d.atracao, base), extra);
+
+		return { passo: d.passo, campo: d.campo, attr: attr };
+	}
+
+	// o campo do projeto novo com o que a regra deu: entra (as pastas do último nível) ou, no passo o-que-e, recolhe
+	function enterType(r) {
+		state.settleAll = r.passo === 'o-que-e';
+		enterAttraction(r.attr, false, r.campo);
+	}
+
 	// escolher o tipo: a atração nova entra como uma achada (o nome e a barra; dá para seguir com os quadros)
 	function pickNovaTipo(nova, base) {
-		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }));
+		var r = entradaNoTipo(base, nova.name, flow.matches);
 
-		var name = aepName(nova.name);
-
-		if (!name) return $('claq').focus();
-		ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
-		enterAttraction(novaAttr(name, base));
+		if (r.passo === 'pedir-nome') return $('claq').focus();
+		if (r.attr.isNewAttr) ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
+		enterType(r);
 
 		var input = $('claq');
 
@@ -1978,11 +2132,33 @@ projetos com o nome certo).
 	// o tipo da atração nova do card: entra nela como uma atração nova dos chips
 	function pickCardNovaType(nova, base) {
 		var cn = state.cardNova;
+		var r = cn ? entradaNoTipo(base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
 
-		if (!cn || !aepName(cn.name)) return;
+		if (!r || r.passo === 'pedir-nome') return;
 		cn.base = base;
-		if (base.pattern.indexOf('{atracao}') < 0) return enterAttraction(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true, fromCard: true }));
-		enterAttraction(Object.assign(novaAttr(aepName(cn.name), base), { fromCard: true, cardAtr: cardAtrKept() }));
+		enterType(r);
+	}
+
+	// o nome do card trocado depois do tipo: o campo e o caminho refeitos pela mesma regra do chip, sem tirar o foco do
+	// nome (o campo fica recolhido; as pastas do caminho vêm do walkPath)
+	async function retypeCardNova() {
+		var cn = state.cardNova;
+		var r = cn.base ? entradaNoTipo(cn.base, cn.name, flow.matches, { cardAtr: cardAtrKept() }) : null;
+		var ok = r && r.passo !== 'pedir-nome';
+		var campo = ok ? r.campo.replace(/\/+$/, '') : aepName(cn.name);
+		var seq = ++state.lookupSeq;
+
+		$('claq').value = campo;
+		flow.claquete = campo;
+		flow.attr = ok ? r.attr : null;
+		flow.walk = null;
+
+		var p = claqParts();
+		var walk = p.deep && flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
+
+		if (seq !== state.lookupSeq) return;
+		flow.walk = walk;
+		updatePick();
 	}
 
 	function clearCard() {
@@ -2059,19 +2235,10 @@ projetos com o nome certo).
 			nova.appendChild(field);
 			nova.appendChild(el('div', 'card-nova-chips'));
 			input.addEventListener('input', function () {
-				var name = aepName(this.value);
-
-				var base = state.cardNova ? state.cardNova.base : null;
-
 				if (!state.cardNova) return;
-				state.cardNova.name = name;
-				// o tipo fixo é ele mesmo a atração: o nome não muda a pasta
-				if (base && base.pattern.indexOf('{atracao}') < 0) return;
-				$('claq').value = name;
-				flow.claquete = name;
+				state.cardNova.name = this.value.trim().toUpperCase(); // a barra fica: é nível, como no chip
 				// com o tipo escolhido, a pasta e o .aep acompanham o nome
-				flow.attr = base && name ? Object.assign(novaAttr(name, base), { fromCard: true, cardAtr: cardAtrKept() }) : null;
-				updatePick();
+				retypeCardNova();
 			});
 			input.addEventListener('keydown', function (e) {
 				if (e.key === 'Enter' && state.cardNova && state.cardNova.base) {
@@ -2790,7 +2957,7 @@ projetos com o nome certo).
 			row.type = 'button';
 			row.setAttribute('role', 'option');
 			row.setAttribute('aria-selected', String(state.openFile === full));
-			row.title = (state.openFile === full ? 'clique para desmarcar' : 'clique para marcar: o botão Abrir projeto abre este') + (f.modified ? ' · ' + pdStamp(f.modified) : '');
+			row.title = 'clique para abrir este projeto' + (f.modified ? ' · ' + pdStamp(f.modified) : '');
 			row.innerHTML = FILE_ROW_SVG;
 			if (f.sub) name.appendChild(el('small', null, f.sub + '/'));
 			name.appendChild(document.createTextNode(f.name));
@@ -2798,12 +2965,13 @@ projetos com o nome certo).
 			row.appendChild(name);
 			if (card) row.appendChild(el('em', 'wz-file-tag', 'CARD'));
 			row.appendChild(el('time', null, relDays(f.modified)));
+			// o clique (e o Enter) abre o projeto: o mesmo que marcar e apertar Abrir projeto. não desmarca; para criar
+			// outro, o "criar um novo em vez de abrir"
 			row.addEventListener('click', function () {
-				// desmarcar o de nome igual: fica desmarcado (criar com outro o que é; com o mesmo, salva como … 2)
-				if (state.openFile === full && full === plan.sameFile) state.sameOff = plan.fileBase;
-				state.openFile = state.openFile === full ? '' : full;
+				state.openFile = full;
 				state.openAuto = false;
 				renderPlan(plan);
+				openPicked();
 			});
 			list.appendChild(row);
 			if (state.openFile === full) picked = full;
@@ -3916,8 +4084,14 @@ projetos com o nome certo).
 				if (seq !== state.edSeq) return;
 				state.edWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 				if (state.edAutoSettle) {
+					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
+					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
+
 					state.edAutoSettle = false;
-					if (!p.last && !(state.edWalk && state.edWalk.info && state.edWalk.info.folders.length) && edAcceptLevels()) return;
+					state.edSettleAll = false;
+					// só a atração (o chip do tipo, sem pasta abaixo): fica escolhida, como na lista
+					if (settle && !state.edWalk.segs.length) return edPick(state.edAttr);
+					if (settle && edAcceptLevels()) return;
 				}
 			}
 
@@ -3968,8 +4142,7 @@ projetos com o nome certo).
 				},
 				card: edPickCard,
 				nova: function (nova, base) {
-					if (base.pattern.indexOf('{atracao}') < 0) return edPick(Object.assign(novaAttr(base.label, base), { isNewAttr: false, isFixed: true }));
-					if (aepName(nova.name)) edPick(novaAttr(aepName(nova.name), base));
+					edEnterType(entradaNoTipo(base, nova.name, res.matches));
 				},
 				tail: function () {
 					list.appendChild(ATR.row(PLUS_SVG, 'começar projeto novo', '', false, function () {
@@ -4030,6 +4203,23 @@ projetos com o nome certo).
 		var c = state.edCard;
 
 		return c && c.card && aepName(c.name) && aepName(c.name) === aepName(atracao) ? c.card : null;
+	}
+
+	// o chip do tipo no editor: a mesma regra do projeto novo (entradaNoTipo). o campo entra com o que ela deu e as
+	// pastas do último nível aparecem; sem pastas dentro, ou no passo o-que-e, a lista recolhe
+	function edEnterType(r) {
+		if (r.passo === 'pedir-nome') return $('ed-atracao').focus();
+		state.edAttr = r.attr;
+		state.edPicked = '';
+		state.edTyped = false;
+		state.edKeep = '';
+		state.edSettleAll = r.passo === 'o-que-e';
+		$('ed-atracao').value = r.campo;
+		$('ed-atracao').focus();
+		state.edLevelsDone = false;
+		state.edAutoSettle = true;
+		edLookup(r.campo, false);
+		edFile();
 	}
 
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, a
@@ -4306,6 +4496,38 @@ projetos com o nome certo).
 		}
 	}
 
+	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo do Iniciar / Alterar, e o
+	// direito num projeto sem os dados do padeiro) começa um projeto novo, como o do menu; 'alterar' (o clique direito)
+	// volta para o editor do projeto aberto. Sem pedido, a janela segue os dados do projeto aberto (o refresh)
+	var MODO_TTL = 15000; // o pedido mais velho que isso não vale ao abrir a janela
+	var modoVisto = 0;
+
+	// → true quando agiu num pedido
+	async function watchModo(initial) {
+		if (document.hidden && !initial) return false;
+
+		var req;
+
+		try {
+			req = await call('promeiroPedido', { para: 'projetista' });
+		} catch (err) {
+			return false;
+		}
+
+		if (!req.stamp || req.stamp <= modoVisto) return false;
+		modoVisto = req.stamp;
+		if (initial && req.now - req.stamp > MODO_TTL) return false;
+
+		var modo = req.dados && req.dados.modo;
+
+		await refresh(true);
+		// no meio do fluxo (escolhendo a pasta, o nome…), o clique esquerdo não apaga o que já foi feito
+		if (modo === 'fluxo' && (!state.screen || state.screen === 'editor' || state.screen === 'dados')) startManualNew('');
+		if (modo === 'alterar' && (state.manualNew || state.screen !== 'editor')) leaveManualNew();
+
+		return true;
+	}
+
 	/* ---------------------------------------------------------------
 	   início
 	   --------------------------------------------------------------- */
@@ -4453,6 +4675,28 @@ projetos com o nome certo).
 			renderDest();
 		});
 
+		// os projetos recentes: abrem no clique no campo vazio (não no foco da janela que abre) e somem ao digitar, no Esc
+		// e ao sair do campo
+		$('claq').addEventListener('click', function () {
+			if (state.recentes || $('claq').value.trim() || state.screen !== 'claquete') return;
+			state.recentes = true;
+			loadRecentes();
+			renderAttractions();
+		});
+		$('claq').addEventListener('input', function () {
+			state.recentes = false;
+		});
+		$('claq').addEventListener('keydown', function (e) {
+			if (e.key !== 'Escape' || !state.recentes) return;
+			e.preventDefault();
+			e.stopPropagation();
+			closeRecentes();
+		});
+		$('claq').addEventListener('blur', function () {
+			setTimeout(function () {
+				if (!$('claq-combo').contains(document.activeElement)) closeRecentes();
+			}, 150);
+		});
 		$('claq').addEventListener('input', lookup);
 		// o × no fim do campo: limpa e volta para o começo (a busca e a animação das pastas)
 		$('claq-clear').addEventListener('click', function () {
@@ -4573,6 +4817,17 @@ projetos com o nome certo).
 		$('criar-go').addEventListener('click', function () {
 			if (state.openFile) openPicked();
 			else create();
+		});
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
 		});
 		$('claq-path').addEventListener('click', choosePath);
 		$('claq-path-open').addEventListener('click', function () {
@@ -4708,13 +4963,25 @@ projetos com o nome certo).
 			}
 		});
 
-		refresh();
+		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
+		watchModo(true).then(function (acted) {
+			if (!acted) refresh();
+		});
 		setInterval(function () {
 			if (!document.hidden) refresh();
 		}, 1500);
+		setInterval(watchModo, 1000);
+		window.addEventListener('focus', function () {
+			watchModo();
+		});
 		window.addEventListener('focus', function () {
 			refresh();
 		});
+
+		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora)
+		loadRecentes();
+		setInterval(loadRecentes, 60000);
+		window.addEventListener('focus', loadRecentes);
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
 		setTimeout(function () {

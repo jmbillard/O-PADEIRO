@@ -177,6 +177,12 @@ const CHECKS = [
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);
 	}],
+	// o clique no campo vazio: os projetos recentes (os seus em cima, os da equipe embaixo)
+	['projeto: projetos recentes', 'projetista.html', async (p) => {
+		await p.waitForTimeout(600);
+		await p.click('#claq');
+		await p.waitForTimeout(800);
+	}],
 	// digitando: os filmes recentes que batem (o webhook dos filmes), com o pôster; um clique escolhe o filme (o cartão)
 	['projeto: filmes recentes', 'projetista.html', async (p) => {
 		await p.fill('#claq', 'nao');

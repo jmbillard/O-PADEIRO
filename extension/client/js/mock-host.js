@@ -1624,6 +1624,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK': ['2025', '2026'],
 				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2025': ['DANÇA DOS FAMOSOS', 'QUEM VEM PRA CANTAR', 'THE WALL', 'VOCÊ DECIDE'],
 				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2026': ['THE WALL'],
+				// o tipo de caminho fixo (CARNAVAL {ano}): as pastas das atrações que já estão nele (projeto do tipo, nos testes)
+				['CARNAVAL/CARNAVAL ' + new Date().getFullYear()]: ['APOTEOSE', 'BLOCO DA PRAÇA', 'FOGOS DUTRA', 'GLO NA RUA', 'GLOBELEZA'],
+				// o quadro do tipo fixo com pastas dentro (o chip entra e mostra as pastas dele, como digitar à mão)
+				['CARNAVAL/CARNAVAL ' + new Date().getFullYear() + '/APOTEOSE']: ['ABERTURA', 'DESFILE'],
 				// o filme que já tem projeto: as pastas da estrutura (a claquete recolhe e vai para os .aep)
 				'_A_/ANNA - O PERIGO TEM NOME (2019)': ['03BOARDS', '05SAIDA', '06EXTERNOS'],
 				'_A_/ANNA - O PERIGO TEM NOME': ['03BOARDS', '05SAIDA', '06EXTERNOS']
@@ -1674,6 +1678,36 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ titulo: 'Anna - O Perigo Tem Nome', ano: 2019, exibicao: '2026-12-19', sessao: 'Temperatura Máxima', poster: '' },
 				// fora do índice da busca (cadastrado depois da última cópia): entra pelos dados do webhook
 				{ titulo: 'Um Sonho de Liberdade', ano: 1994, exibicao: '2026-12-26', sessao: 'Corujão', poster: '' }
+			] } };
+		},
+
+		// o registro do .aep aberto, em segundo plano (a barra): no modo de teste, nada a enviar
+		projectRegistro: function () {
+			return { envio: null };
+		},
+
+		// os projetos recentes (o PROMeiro ou o webhook projetos-recentes do n8n), no formato da leitura
+		// (docs/webhook-projeto.md). ?mock=semrecentes: a lista vazia; ?mock=recentesfora: ninguém respondeu (data null).
+		// window.PAD_MOCK_RECENTES_ESPERA (ms): a resposta demora (o "lendo" da lista)
+		projectRecentes: async function () {
+			if (window.PAD_MOCK_RECENTES_ESPERA) await wait(window.PAD_MOCK_RECENTES_ESPERA);
+			if (/mock=recentesfora/.test(location.search)) return { data: null };
+			if (/mock=semrecentes/.test(location.search)) return { data: { projetos: [] } };
+
+			var ha = function (horas) {
+				return new Date(Date.now() - horas * 3600000).toISOString();
+			};
+			var pasta = '/Volumes/VFX/imagem/drive_l/Fileserver_3/';
+			var item = function (aep, designer, sigla, login, horas, momento) {
+				return { nome: aep.split('/').pop().replace(/\.aep$/i, ''), aep: pasta + aep, designer: designer, sigla: sigla, login: login, quando: ha(horas), momento: momento };
+			};
+
+			return { data: { atualizado_em: new Date().toISOString(), projetos: [
+				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
+				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
+				item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
+				item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
+				item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'cnunes', 'CNUNES', 'cnunes', 100, 'aberto')
 			] } };
 		},
 
@@ -1856,10 +1890,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			if (corpo.card) itens.push({ codigo: 'designerEntrouNoCard', texto: 'você entrou no card' });
 
 			return { status: 200, texto: JSON.stringify({ itens: itens }) };
-		},
-
-		projectSaveNow: function () {
-			return api.projectCurrent();
 		},
 
 		// Salvar do editor: o .aep vai para a pasta de projetos da estrutura, com o nome da atração + o que é
