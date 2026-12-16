@@ -2100,6 +2100,38 @@ REGRAS.push({
 			eq(api.lista([{ projetos: [] }, { projetos: [] }]), null);
 		});
 
+		test('nomes: o mapa da resposta e o designer de cada projeto, por login ou sigla sem caixa; sem nome, vazio', function () {
+			const resposta = {
+				designers: { TMarta: 'Tatiane Marta', vazio: '', ' ': 'Sem chave' },
+				projetos: [
+					{ nome: 'A', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' },
+					{ nome: 'B', aep: MAC, designer: 'bruno', sigla: 'BL', login: 'bruno', quando: '2026-12-15T17:18:33.621Z' },
+					{ nome: 'C', aep: MAC, designer: 'Outra Ana', sigla: 'TMARTA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' }
+				]
+			};
+			const mapa = { tmarta: 'Tatiane Marta', ana: 'Ana Souza', 'ana.souza': 'Ana Souza' };
+
+			eq(api.nomes(resposta), mapa);
+			eq(api.nomes(JSON.stringify(resposta)), mapa);
+			eq(api.nomes([resposta]), mapa);
+			eq(api.nomes({ projetos: [] }), {});
+			eq(api.nomes(null), {});
+			eq(api.nomes('não é json'), {});
+			eq(api.nomes([{ projetos: [] }, { projetos: [] }]), {});
+		});
+
+		test('nomeNaTela: o nome do login ou da sigla (sem caixa); sem cadastro, o próprio usuário', function () {
+			const mapa = { jmbillard: 'Jean-Marc Billard', tmarta: 'Tatiane Marta' };
+
+			eq(api.nomeNaTela(mapa, 'JMBILLARD'), 'Jean-Marc Billard');
+			eq(api.nomeNaTela(mapa, ' tmarta '), 'Tatiane Marta');
+			eq(api.nomeNaTela(mapa, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela({}, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela(null, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela(mapa, ''), '');
+			eq(api.nomeNaTela(mapa, 'constructor'), 'constructor');
+		});
+
 		test('separar: os seus pelo login ou pela sigla (sem caixa); os outros são da equipe', function () {
 			const a = { login: 'ana.souza', sigla: 'ANA' };
 			const b = { login: 'ana-mac', sigla: 'ana' };

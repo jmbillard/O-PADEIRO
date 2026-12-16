@@ -27,6 +27,13 @@ leitura (o PROMeiro ou o n8n) fica em docs/webhook-projeto.md, "os projetos rece
     resposta: { projetos: [...] }, o objeto ou o JSON em texto, ou embrulhado numa lista pelo n8n. o item sem .aep ou sem
     data fica de fora; sem nome, o nome do .aep; sem designer, o login (ou a sigla)
 
+  nomes(resposta) → { <login ou sigla, sem caixa>: nome do designer }
+    o que a resposta sabe dos nomes: o mapa `designers` (login/sigla → nome, do PROMeiro) e, de cada projeto, o designer
+    que não é o próprio login ou sigla (o n8n não manda o mapa, mas o nome vem em cada projeto). Resposta fora do
+    formato ou sem nenhum nome: {}. O mapa vale só para mostrar: o metadado do .aep guarda o login e não muda
+
+  nomeNaTela(mapa, usuario) → o nome do designer desse login (ou sigla), sem caixa; sem cadastro, o próprio usuario
+
   separar(lista, eu) → { seus, daEquipe }
     eu: { login, sigla } deste computador. seus: o login ou a sigla iguais (sem caixa); os outros são da equipe
 
@@ -85,7 +92,8 @@ node extension/scripts/test-regras.js.
 		return partes[partes.length - 1].replace(/\.aep$/i, '');
 	}
 
-	function lista(resposta) {
+	// a resposta como objeto: o JSON em texto, ou embrulhada numa lista pelo n8n (uma só)
+	function abrir(resposta) {
 		var r = resposta;
 
 		if (typeof r == 'string') {
@@ -97,7 +105,14 @@ node extension/scripts/test-regras.js.
 		}
 
 		if (r instanceof Array) r = r.length == 1 ? r[0] : null;
-		if (!r || typeof r != 'object' || !(r.projetos instanceof Array)) return null;
+
+		return r && typeof r == 'object' ? r : null;
+	}
+
+	function lista(resposta) {
+		var r = abrir(resposta);
+
+		if (!r || !(r.projetos instanceof Array)) return null;
 
 		var out = [];
 
@@ -115,6 +130,48 @@ node extension/scripts/test-regras.js.
 		}
 
 		return out;
+	}
+
+	function chaveDoNome(usuario) {
+		return texto(usuario).toLowerCase();
+	}
+
+	function nomes(resposta) {
+		var r = abrir(resposta);
+		var mapa = {};
+		var i;
+		var k;
+
+		if (!r) return mapa;
+
+		if (r.designers && typeof r.designers == 'object' && !(r.designers instanceof Array)) {
+			for (k in r.designers) {
+				if (r.designers.hasOwnProperty(k) && chaveDoNome(k) && texto(r.designers[k])) mapa[chaveDoNome(k)] = texto(r.designers[k]);
+			}
+		}
+
+		if (r.projetos instanceof Array) {
+			for (i = 0; i < r.projetos.length; i++) {
+				var p = r.projetos[i];
+				var nome = p && typeof p == 'object' ? texto(p.designer) : '';
+				var chaves = p && typeof p == 'object' ? [chaveDoNome(p.login), chaveDoNome(p.sigla)] : [];
+
+				// o designer igual ao login ou à sigla é o "sem cadastro" do n8n: não é nome
+				if (!nome || chaveDoNome(nome) == chaves[0] || chaveDoNome(nome) == chaves[1]) continue;
+
+				for (k = 0; k < chaves.length; k++) {
+					if (chaves[k] && !mapa.hasOwnProperty(chaves[k])) mapa[chaves[k]] = nome;
+				}
+			}
+		}
+
+		return mapa;
+	}
+
+	function nomeNaTela(mapa, usuario) {
+		var k = chaveDoNome(usuario);
+
+		return k && mapa && mapa.hasOwnProperty(k) ? mapa[k] : texto(usuario);
 	}
 
 	function separar(itens, eu) {
@@ -148,7 +205,7 @@ node extension/scripts/test-regras.js.
 		return DIAS[d.getDay()] + ' ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + hora;
 	}
 
-	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, separar: separar, quandoNaTela: quandoNaTela };
+	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, quandoNaTela: quandoNaTela };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_PROJETOS_RECENTES = api;

@@ -466,7 +466,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   → [{ nome, aep, designer, sigla, login, quando, momento }], null (ninguém respondeu) ou false (modo local)
 	   --------------------------------------------------------------- */
 
-	var recentes = { list: undefined, at: 0, loading: null };
+	var recentes = { list: undefined, at: 0, loading: null, nomes: {} }; // nomes: login ou sigla (sem caixa) → o nome do designer
 	var AEP_LEITURA_MS = 5000; // a rede lenta: passou disso, os .aep sem resposta ficam (não dá para saber; o abrir confere de novo)
 
 	var aepsAvisados = {}; // os .aep que o servidor já foi avisado que sumiram (uma vez por .aep, nesta janela)
@@ -619,6 +619,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			} else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data;
 
+			// os nomes dos designers vêm da mesma leitura (só para mostrar); sem resposta, ficam os da última
+			if (data) recentes.nomes = PAD_PROJETOS_RECENTES.nomes(data);
+
 			return onlyExisting(PAD_PROJETOS_RECENTES.lista(data));
 		})().catch(function () {
 			return null;
@@ -637,6 +640,11 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// a última lista lida, sem esperar: undefined enquanto a primeira leitura não terminou
 	function recentProjectsNow() {
 		return recentes.list;
+	}
+
+	// o nome de cada designer (login ou sigla, sem caixa → nome) da última leitura dos recentes, sem esperar; {} antes dela
+	function designerNamesNow() {
+		return recentes.nomes;
 	}
 
 	// o .aep que sumiu depois da leitura sai da lista guardada (a próxima leitura confere tudo de novo)
@@ -1466,6 +1474,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		recentFilms: recentFilms,
 		recentProjects: recentProjects,
 		recentProjectsNow: recentProjectsNow,
+		designerNamesNow: designerNamesNow,
 		recentProjectsDrop: recentProjectsDrop,
 		aepsExist: aepsExist,
 		aepsEstado: aepsEstado,

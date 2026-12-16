@@ -53,6 +53,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     e o de volume não montado nunca;
   - RC3: ao digitar, os recentes que batem com o texto (o nome do .aep ou a pasta) ficam no topo da lista da busca
     (até 3, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
+  - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
+    recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
+    resposta sem o mapa), o login; o metadado do projeto não muda;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -1292,6 +1295,60 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
 			await page.waitForTimeout(500);
 			assert.strictEqual((await resposta()).cancelado, true, 'fechar a janela não cancelou o pedido');
+			await page.context().close();
+		});
+		// os dados do projeto: o texto do "criado por" e as linhas do "quem salvou"
+		const dadosDoProjeto = async (page) => {
+			await page.click('#ed-info');
+			await page.waitForTimeout(600);
+
+			return page.evaluate(() => ({
+				criado: [...document.querySelectorAll('#pd-body .pd-k')].filter((k) => k.textContent.trim() === 'criado por').map((k) => k.nextElementSibling.firstChild.textContent)[0],
+				quem: [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent)
+			}));
+		};
+		// o init roda no navegador: a mudança de cada caso vem em `arg`, sem variável de fora
+		const projetoDosNomes = (extra) => {
+			if (extra && extra.itens) window.PAD_MOCK_RECENTES_ITENS = extra.itens;
+			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
+			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMARTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
+		};
+
+		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: {} });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JEAN-MARC BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TATIANE MARTA', 'JEAN-MARC BILLARD']);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR.designer), 'JMBILLARD', 'o metadado do projeto mudou');
+			await page.context().close();
+		});
+
+		await check('ND2: a resposta sem o mapa (o n8n): o nome de cada projeto vale; quem não aparece fica pelo login', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: { itens: [{ aep: '/Volumes/VFX/X/01_PROJETOS/A.aep', horas: 1 }] } });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JEAN-MARC BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMARTA', 'JEAN-MARC BILLARD']);
+			await page.context().close();
+		});
+
+		await check('ND3: sem rede (os recentes não leram): o login, como antes', async () => {
+			const page = await open(browser, 'projetista.html?mock=created&mock=recentesfora', { fn: projetoDosNomes, arg: {} });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JMBILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMARTA', 'JMBILLARD']);
+			await page.context().close();
+		});
+
+		await check('ND4: o nome que chega depois de abrir a tela entra sozinho na tela aberta', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: { espera: 2500 } });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JMBILLARD', 'o nome apareceu antes da leitura');
+			await page.waitForTimeout(3500);
+			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TATIANE MARTA|JEAN-MARC BILLARD');
 			await page.context().close();
 		});
 	} finally {

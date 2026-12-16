@@ -425,6 +425,7 @@ PROJETOS RECENTES**). Os dois respondem igual:
 ```json
 {
   "atualizado_em": "2026-12-15T14:38:55-03:00",
+  "designers": { "jmbillard": "Jean-Marc Billard", "jbillard": "Jean-Marc Billard" },
   "projetos": [
     {
       "nome": "DOMINGAO COM HUCK CHAMADA",
@@ -445,6 +446,7 @@ PROJETOS RECENTES**). Os dois respondem igual:
 | `aep` | o caminho do `.aep`, como o computador que mandou o registro o mostrou. |
 | `designer` | o nome do designer no cadastro, achado pelo `login` e, sem ele, pela `sigla` (as keys dos designers no Teable e, no PROMeiro, também a chave do Padeiro ligada do mesmo login). Sem cadastro, o login da máquina. |
 | `sigla`, `login` | os do registro. O PROJETISTA separa os **seus** (o login ou a sigla deste computador) dos **da equipe**. |
+| `designers` | só do PROMeiro, opcional: o mapa login ou sigla (sem caixa) → nome do designer, de todas as keys (não só dos projetos da lista). O PROJETISTA usa nos dados do projeto, no "criado por" e no "quem salvou", no lugar do login que o `.aep` guarda; o n8n não manda, e aí valem os nomes dos próprios projetos da lista (`designer`, quando difere do login). Sem cadastro ou sem a leitura, o login. Só a exibição: o metadado do `.aep` não muda (`nomes` e `nomeNaTela`, `regras/projetos-recentes.js`). |
 | `quando` | a hora do registro (ISO). |
 | `momento` | `criado`, `aberto` ou `alterado`. |
 

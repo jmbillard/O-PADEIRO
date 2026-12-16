@@ -3920,6 +3920,14 @@ projetos com o nome certo).
 		return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 	}
 
+	// o designer de um login (ou sigla) do metadado do projeto: o nome do cadastro, na mesma caixa alta do login; sem cadastro
+	// (ou sem a leitura dos recentes), o login. Só a exibição: o metadado do .aep não muda
+	function pdQuem(user) {
+		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), user);
+
+		return nome.toLowerCase() === String(user).toLowerCase() ? user : nome.toUpperCase();
+	}
+
 	// quem salvou, o mais recente primeiro: quem salvou por último (padeiro:salvo) em cima; depois pelo dia e, no
 	// mesmo dia, pela ordem das linhas (a de baixo salvou depois)
 	function pdEditors(cur) {
@@ -4016,7 +4024,7 @@ projetos com o nome certo).
 		body.appendChild(el('p', 'wz-title', 'PROJETO'));
 		row('atração', String(cur.atracao).toUpperCase());
 		if (cur.oQueE) row('o que é', String(cur.oQueE).toUpperCase());
-		if (cur.designer) row('criado por', cur.designer, pdFriendlyDay(cur.criado), pdDay(cur.criado));
+		if (cur.designer) row('criado por', pdQuem(cur.designer), pdFriendlyDay(cur.criado), pdDay(cur.criado));
 		// o último salvamento do arquivo, com a hora: os editores abaixo são por dia (salvar de novo no mesmo dia não
 		// muda a lista), e é aqui que se vê que o projeto foi salvo agora
 		if (cur.modified) row('salvo em', pdFriendlyStamp(cur.modified), '', pdStamp(cur.modified));
@@ -4033,7 +4041,7 @@ projetos com o nome certo).
 				var line = el('div', 'pd-person' + (i ? '' : ' is-last'));
 
 				line.appendChild(el('i'));
-				line.appendChild(document.createTextNode(e.user));
+				line.appendChild(document.createTextNode(pdQuem(e.user)));
 				if (!i) line.appendChild(el('em', null, 'ÚLTIMO'));
 				var friendly = pdFriendlyDay(e.day);
 				var when2 = el('small');
@@ -4069,10 +4077,10 @@ projetos com o nome certo).
 		var lines = [cur.fileName || '', 'atração: ' + String(cur.atracao).toUpperCase()];
 
 		if (cur.oQueE) lines.push('o que é: ' + String(cur.oQueE).toUpperCase());
-		if (cur.designer) lines.push('criado por: ' + cur.designer + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
+		if (cur.designer) lines.push('criado por: ' + pdQuem(cur.designer) + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
 
 		var editors = pdEditors(cur).map(function (e) {
-			return e.user + ' ' + pdDay(e.day);
+			return pdQuem(e.user) + ' ' + pdDay(e.day);
 		});
 
 		if (editors.length) lines.push('salvo por: ' + editors.join(' · '));
@@ -4111,6 +4119,14 @@ projetos com o nome certo).
 		if (!state.current) return;
 		show('dados');
 		renderDados(state.current);
+
+		// os nomes dos designers chegam com a leitura dos recentes (em segundo plano): se vierem depois de abrir a tela,
+		// ela se refaz uma vez; sem rede, ficam os logins
+		var antes = JSON.stringify(ATR.designerNamesNow());
+
+		ATR.recentProjects().then(function () {
+			if (state.screen === 'dados' && state.current && JSON.stringify(ATR.designerNamesNow()) !== antes) renderDados(state.current);
+		});
 	}
 
 	// volta para o editor (o refresh redesenha)
