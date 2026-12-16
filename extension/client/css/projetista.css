@@ -1501,9 +1501,40 @@ body.project-page {
   display: none;
 }
 
-/* os projetos recentes (o clique no campo vazio): a lista no lugar da estrutura animada, que guarda o espaço dela */
+/* os projetos recentes numa caixa que rola: na busca, até umas três linhas e meia (a meia linha diz que rola), e as
+   atrações logo abaixo */
+.recentes-rolagem {
+  min-height: 0;
+  max-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* o clique no campo vazio: os abertos hoje no lugar da estrutura animada, e a caixa vai até o rodapé */
 #sc-claquete.is-recentes #claq-shape {
-  visibility: hidden;
+  display: none;
+}
+
+#sc-claquete.is-recentes > .wz-foot {
+  margin-top: auto;
+}
+
+#sc-claquete.is-recentes #claq-combo {
+  min-height: 0;
+  flex-shrink: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+#sc-claquete.is-recentes #atr-list {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* a rolagem termina antes da curva do canto de baixo: o respiro do painel (6) e mais 2 px */
+#sc-claquete.is-recentes .recentes-rolagem {
+  max-height: none;
+  margin-bottom: 2px;
 }
 
 /* a nota da lista dos recentes (lendo, nada nos 7 dias, sem resposta), sem o recuo do ícone */

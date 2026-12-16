@@ -70,6 +70,16 @@ function scan() {
 		await page.waitForTimeout(1200);
 		report(file, await page.evaluate(scan));
 
+		// os projetos recentes: a caixa que rola no clique no campo vazio (até o fundo da caixa da busca) e na busca
+		if (file === 'projetista.html') {
+			await page.click('#claq');
+			await page.waitForTimeout(900);
+			report(file + ' [recentes de hoje]', await page.evaluate(scan));
+			await page.type('#claq', 'chef', { delay: 20 });
+			await page.waitForTimeout(1300);
+			report(file + ' [recentes na busca]', await page.evaluate(scan));
+		}
+
 		// as abas da configuração
 		if (file === 'productions.html') {
 			const tabs = await page.$$eval('.tab[data-tab]', (all) => all.map((t) => t.getAttribute('data-tab')));

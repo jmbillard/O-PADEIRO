@@ -1714,6 +1714,34 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				return { nome: r.aep.split('/').pop().replace(/\.aep$/i, ''), aep: r.aep, designer: 'Jean-Marc Billard', sigla: 'JMBILLARD', login: 'jmbillard', quando: ha(r.horas), momento: 'aberto' };
 			}) } };
 
+			// um dia cheio: as claquetes de hoje (de vários designers, espalhadas entre a meia-noite e agora) e as dos dias
+			// anteriores. os nomes dos designers são inventados
+			var desdeMeiaNoite = (Date.now() - new Date().setHours(0, 0, 0, 0)) / 3600000;
+			var equipe = [['Ana Souza', 'asouza'], ['Bruno Lima', 'blima'], ['Diego Ramos', 'dramos'], ['Elisa Prado', 'eprado'], ['Fábio Teixeira', 'fteixeira'], ['Gabriela Rocha', 'grocha'], ['Heitor Campos', 'hcampos']];
+			var claquetes = [
+				'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 17-12 G5', 'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 142', 'SHOWS/SHOW DA NOITE/2026/01_PROJETOS/SHOW DA NOITE CH 20-12 SP',
+				'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 18-12 SP', 'SHOWS/CARNAVAL/2026/01_PROJETOS/CARNAVAL CONTAGEM 60 DIAS', 'SHOWS/FESTA NA PRACA/01 PROJETOS/FESTA NA PRACA CH 19-12 RJ',
+				'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 143', 'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH FINAL', 'SHOWS/SHOW DA NOITE/2026/01_PROJETOS/SHOW DA NOITE TARJAS',
+				'PROGRAMAS/VEM AI/2026/01_PROJETOS/VEM AI CH JANEIRO', 'SHOWS/CARNAVAL/2026/01_PROJETOS/CARNAVAL CH DESFILES SP', 'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 19-12 G5'
+			];
+			var dia = [];
+
+			// 26 de hoje: 4 seus e 22 da equipe (com os 2 seus de hoje lá embaixo, 28 aparecem)
+			for (var i = 0; i < 26; i++) {
+				var seu = i % 7 === 3;
+				var quem = seu ? ['Jean-Marc Billard', 'jmbillard'] : equipe[i % equipe.length];
+
+				dia.push(item(claquetes[i % claquetes.length] + (i >= claquetes.length ? ' V' + (Math.floor(i / claquetes.length) + 1) : '') + '.aep', quem[0], quem[1].toUpperCase(), quem[1], desdeMeiaNoite * (0.03 + 0.92 * i / 26), i % 3 ? 'aberto' : 'criado'));
+			}
+			// 20 dos dias anteriores (de ontem até 6 dias atrás)
+			for (var j = 0; j < 20; j++) {
+				var antes = equipe[(j * 3) % equipe.length];
+				var dataAntes = new Date(Date.now() - (desdeMeiaNoite + 2 + j * 7) * 3600000);
+				var nomeAntes = claquetes[j % claquetes.length].replace(/ CH .*$/, '') + ' CH ' + ('0' + dataAntes.getDate()).slice(-2) + '-' + ('0' + (dataAntes.getMonth() + 1)).slice(-2) + ' ' + ['SP', 'RJ', 'G5', 'BH'][j % 4];
+
+				dia.push(item(nomeAntes + '.aep', j % 6 ? antes[0] : 'Jean-Marc Billard', j % 6 ? antes[1].toUpperCase() : 'JMBILLARD', j % 6 ? antes[1] : 'jmbillard', desdeMeiaNoite + 2 + j * 7, 'aberto'));
+			}
+
 			return { data: { atualizado_em: new Date().toISOString(), designers: { tmarta: 'Tânia Mota' }, projetos: [
 				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
 				item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
@@ -1721,7 +1749,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
 				item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
 				item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'cnunes', 'CNUNES', 'cnunes', 100, 'aberto')
-			] } };
+			].concat(dia).sort(function (a, b) {
+				return Date.parse(b.quando) - Date.parse(a.quando);
+			}) } };
 		},
 
 		// as pastas das letras no formato do computador (o mock devolve como veio)

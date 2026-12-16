@@ -1105,14 +1105,12 @@ projetos com o nome certo).
 	}
 
 	/* ---------- os projetos recentes: a lista do clique no campo vazio (regras/projetos-recentes.js) ----------
-	   os .aep que a equipe criou ou abriu nos últimos 7 dias: os seus (o login ou a sigla deste computador) em cima, os
-	   da equipe embaixo; um clique abre o .aep. a lista chega em segundo plano (ATR.recentProjects: lida ao abrir a
-	   janela e de novo sozinha), para o clique mostrar na hora. some ao digitar, no Esc e ao sair do campo */
+	   os .aep que a equipe criou ou abriu hoje: os seus (o login ou a sigla deste computador) em cima, os da equipe
+	   embaixo, todos, numa lista que rola; um clique abre o .aep. os dos outros dias dos últimos 7 aparecem na busca. a
+	   lista chega em segundo plano (ATR.recentProjects: lida ao abrir a janela e de novo sozinha), para o clique mostrar
+	   na hora. some ao digitar, no Esc e ao sair do campo */
 
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
-	var RECENTES_SEUS = 5; // quantos dos seus aparecem
-	var RECENTES_EQUIPE = 8; // e quantos da equipe
-	var RECENTES_NA_BUSCA = 3; // quantos entram no topo da lista da busca, ao digitar
 
 	function loadRecentes() {
 		ATR.recentProjects().then(function () {
@@ -1121,7 +1119,7 @@ projetos com o nome certo).
 	}
 
 	// os recentes que batem com o digitado (o nome do .aep e as pastas de cima, sem acento e sem caixa: cada palavra
-	// digitada está no texto): os seus antes dos da equipe, no máximo RECENTES_NA_BUSCA
+	// digitada está no texto), dos últimos 7 dias: todos, os seus antes dos da equipe
 	function recentesQueBatem(text) {
 		var lidos = ATR.recentProjectsNow();
 		var words = aepName(text).split(' ').filter(Boolean);
@@ -1138,7 +1136,7 @@ projetos com o nome certo).
 		});
 		var g = RECENTES.separar(achados, recentesEu());
 
-		return g.seus.concat(g.daEquipe).slice(0, RECENTES_NA_BUSCA);
+		return g.seus.concat(g.daEquipe);
 	}
 
 	// este computador: o login da máquina (o Node do painel) e a sigla do designer
@@ -1175,13 +1173,15 @@ projetos com o nome certo).
 		return item;
 	}
 
-	// a lista no painel: os seus e os da equipe, ou a nota do que houve (lendo, nada nos 7 dias, sem resposta)
+	// a lista no painel: os seus e os da equipe abertos hoje, ou a nota do que houve (lendo, nada hoje, sem resposta),
+	// na mesma caixa que rola dos recentes da busca (aqui, até o rodapé)
 	function renderRecentes(panel) {
 		var list = el('div');
+		var caixa = list.appendChild(el('div', 'recentes-rolagem'));
 		var lidos = ATR.recentProjectsNow();
 		var nota = function (texto) {
-			list.appendChild(ATR.group('recentes · últimos 7 dias'));
-			list.appendChild(el('p', 'combo-more recentes-nota', texto));
+			caixa.appendChild(ATR.group('recentes'));
+			caixa.appendChild(el('p', 'combo-more recentes-nota', texto));
 		};
 
 		// o modo local não tem a lista da equipe: o clique no campo vazio não abre nada
@@ -1190,21 +1190,26 @@ projetos com o nome certo).
 
 			return renderAttractions();
 		}
+
+		var hoje = lidos ? RECENTES.deHoje(lidos, Date.now()) : [];
+
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
+		else if (!hoje.length) nota('nenhum projeto aberto hoje: digite para buscar nos últimos 7 dias');
 		else {
-			var g = RECENTES.separar(lidos, recentesEu());
+			var g = RECENTES.separar(hoje, recentesEu());
 
-			if (g.seus.length) list.appendChild(ATR.group('seus · últimos 7 dias'));
-			g.seus.slice(0, RECENTES_SEUS).forEach(function (p) {
-				list.appendChild(recenteRow(p));
+			if (g.seus.length) caixa.appendChild(ATR.group('seus · hoje'));
+			g.seus.forEach(function (p) {
+				caixa.appendChild(recenteRow(p));
 			});
-			if (g.seus.length && g.daEquipe.length) list.appendChild(el('hr', 'combo-sep'));
-			if (g.daEquipe.length) list.appendChild(ATR.group(g.seus.length ? 'da equipe' : 'da equipe · últimos 7 dias'));
-			g.daEquipe.slice(0, RECENTES_EQUIPE).forEach(function (p) {
-				list.appendChild(recenteRow(p));
+			if (g.seus.length && g.daEquipe.length) caixa.appendChild(ATR.sep());
+			if (g.daEquipe.length) caixa.appendChild(ATR.group('da equipe · hoje'));
+			g.daEquipe.forEach(function (p) {
+				caixa.appendChild(recenteRow(p));
 			});
+			if (hoje.length < lidos.length) caixa.appendChild(el('p', 'combo-more recentes-nota', 'os dos outros dias aparecem na busca'));
 		}
 
 		$('claq-combo').classList.add('is-open');
@@ -1735,7 +1740,8 @@ projetos com o nome certo).
 	/* ---------- os grupos da lista: as regras num ponto só, depois da busca (o projeto novo e o editor) ---------- */
 
 	// A lista da busca, em grupos, sempre nesta ordem:
-	//   RECENTES  → os projetos recentes (.aep) que batem com o digitado, os seus antes, até 3; sem nenhum, o grupo some
+	//   RECENTES  → os projetos recentes (.aep) que batem com o digitado, os seus antes, todos numa caixa que rola (as
+	//               atrações ficam logo abaixo dela); sem nenhum, o grupo some
 	//   NO TRELLO → os cards que batem com o digitado, um por linha: os do designer desta máquina primeiro ("seu"),
 	//               depois os mais novos. o card de filme mostra o pôster e leva ao filme
 	//   FILMES    → os recentes A PRODUZIR (exibição mais próxima em cima), depois os que JÁ TÊM PROJETO, depois os
@@ -1755,14 +1761,19 @@ projetos com o nome certo).
 			if (!first) first = fn;
 		};
 
-		// RECENTES: os projetos recentes que batem com o digitado, acima de tudo (o clique abre o .aep)
+		// RECENTES: os projetos recentes que batem com o digitado, acima de tudo (o clique abre o .aep), numa caixa que
+		// rola: muitos não empurram as atrações para longe
 		var recentes = recentesQueBatem(text);
 
 		if (recentes.length) {
-			list.appendChild(ATR.group('recentes'));
+			var caixa = el('div', 'recentes-rolagem');
+
+			list.appendChild(ATR.group(recentes.length > 1 ? 'recentes · ' + recentes.length : 'recentes'));
 			recentes.forEach(function (r) {
-				list.appendChild(recenteRow(r));
+				caixa.appendChild(recenteRow(r));
 			});
+			list.appendChild(caixa);
+			list.appendChild(ATR.sep());
 		}
 
 		// NO TRELLO
@@ -1833,7 +1844,7 @@ projetos com o nome certo).
 		});
 
 		if (attrs.length) {
-			if (cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
+			if (recentes.length || cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
 			attrs.slice(0, LIST_MAX).forEach(function (m) {
 				var pick = function () {
 					h.attr(m);
