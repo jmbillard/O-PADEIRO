@@ -1,4 +1,4 @@
-# 🥖 O PADEIRO · v2.0 RC2
+# 🥖 O PADEIRO · v2.1.0
 
 🗨️ **pt-BR** ⚡ preenchimento em massa de templates e outras utilidades para o After Effects ⚡
 
