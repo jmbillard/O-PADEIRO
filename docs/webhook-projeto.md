@@ -12,8 +12,8 @@ criar o projeto:
 - de uma atração escolhida por um **card** do Trello: o n8n põe o **designer** no card (achado na tabela de
   designers) e, se a atração é nova, também liga o card à atração nova no banco.
 
-E, com um card, também ao **abrir** um `.aep` pelo JÁ NA PASTA e ao **alterar** o projeto pelo Alterar: o n8n põe o
-designer no card. O Alterar sem card não envia nada.
+E, com um card, também ao **abrir** um `.aep` pelo JÁ NA PASTA e ao **alterar** o projeto pelo editor (o clique direito em **Projetos**): o n8n
+põe o designer no card. O editor sem card não envia nada.
 
 Este é o primeiro webhook que pede mudanças no banco: os outros (a [busca](acessorista.md), os
 [filmes recentes](webhook-filmes.md) e o [Trello](webhook-trello.md)) só leem.
@@ -59,11 +59,11 @@ enviado (e nenhum aviso aparece).
 - ao **abrir** um `.aep` pelo JÁ NA PASTA (momento `aberto`), com ou sem card: o registro do projeto e, com o card, o
   designer no card. Só depois de o After abrir o `.aep` (se o designer cancela no "salvar o projeto aberto?", nada
   sai);
-- ao **salvar** pelo Alterar (o editor do projeto já criado) depois de trocar a atração por um card da lista (momento
+- ao **salvar** pelo editor do projeto já criado (o clique direito em **Projetos**) depois de trocar a atração por um card da lista (momento
   `alterado`): só para pôr o designer no card, e só depois de salvar. Se o designer escolhe o card e depois troca a
   atração do campo por outra, o card não vai;
-- **não** envia ao salvar pelo Alterar sem card, nem quando só se olha um card na lista (no projeto novo ou no
-  Alterar), sem criar, abrir nem salvar;
+- **não** envia ao salvar pelo editor sem card, nem quando só se olha um card na lista (no projeto novo ou no
+  editor), sem criar, abrir nem salvar;
 - **não** envia no **modo local**;
 - **não** envia ao n8n com o endereço vazio (a chave `WEBHOOK_DO_PROJETO` gravada com `url: ""`). Sem a chave no
   arquivo da equipe, vale o padrão. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
@@ -76,7 +76,7 @@ só então fecha. Sem o Node (o plano B, ADR 0003), o host envia pelo `curl` (co
 tempo máximo.
 
 **Abrir e alterar nunca cadastram a atração** (`atracao.nova` é sempre `false`): só ligam o projeto ao card. Mesmo
-quando o card do Alterar não tem atração (o nome tirado da claquete e um tipo dos chips), o Alterar cria as pastas e
+quando o card do editor não tem atração (o nome tirado da claquete e um tipo dos chips), o editor cria as pastas e
 salva o `.aep` nelas, mas a atração não entra no banco das atrações: o cadastro é só ao criar o projeto pela janela.
 
 ## envio
@@ -103,7 +103,7 @@ A atração nova, sem card:
 
 | campo | o que é |
 | --- | --- |
-| `momento` | `criado` (o projeto criado), `aberto` (o `.aep` aberto pelo JÁ NA PASTA, com ou sem card) ou `alterado` (o projeto salvo pelo Alterar, ligado a um card). |
+| `momento` | `criado` (o projeto criado), `aberto` (o `.aep` aberto pelo JÁ NA PASTA, com ou sem card) ou `alterado` (o projeto salvo pelo editor, ligado a um card). |
 | `atracao.nome` | o nome da atração, como foi digitado ou tirado da claquete. |
 | `atracao.tipo` | o tipo de projeto (PROGRAMAS, NOVELAS, SHOWS…), o da aba TIPOS DE PROJETO. |
 | `atracao.nova` | `true`: a atração não estava no índice da busca (o n8n cadastra; só no `criado`). `false`: a atração conhecida (com card ou sem: o filme da lista também), ou qualquer `aberto` e `alterado` (o n8n só registra o projeto e, com o card, põe o designer nele). |
@@ -232,7 +232,7 @@ janela e a pasta dela, e o output vai vazio:
 }
 ```
 
-O projeto salvo pelo Alterar depois de trocar a atração por um card (o n8n só põe o designer no card). A atração, a
+O projeto salvo pelo editor (o clique direito em **Projetos**) depois de trocar a atração por um card (o n8n só põe o designer no card). A atração, a
 pasta, o output e o `.aep` são os do projeto já salvo:
 
 ```json
@@ -387,9 +387,10 @@ sozinha, em 10 minutos).
 
 ## os projetos recentes
 
-O PROJETISTA, ao **clicar** no campo vazio, mostra os `.aep` que a equipe criou ou abriu nos últimos 7 dias: os seus
-em cima (**seus · últimos 7 dias**), os da equipe embaixo (**da equipe**), com o nome do `.aep`, o nome do designer e
-quando. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
+O PROJETISTA, ao **clicar** no campo vazio, mostra todos os `.aep` que a equipe criou ou abriu **hoje**: os seus em
+cima (**seus · hoje**), os da equipe embaixo (**da equipe · hoje**), numa caixa que rola, com o nome do `.aep`, o nome
+do designer e quando. Ao **digitar**, mostra todos os que batem com o texto, dos últimos 7 dias, no topo da lista, numa
+caixa de 3,5 linhas que rola. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
 
 ### o registro: todo `.aep` aberto, em segundo plano
 
@@ -451,16 +452,19 @@ PROJETOS RECENTES**). Os dois respondem igual:
 | `momento` | `criado`, `aberto` ou `alterado`. |
 
 - **Quais:** os registros dos últimos 7 dias, **um por `.aep`** (o mais novo; o mesmo arquivo no Windows e no Mac
-  conta uma vez), o mais novo primeiro, no máximo 80.
+  conta uma vez, agrupados por arquivo na consulta), o mais novo primeiro, no máximo 400.
 - **O painel** lê ao abrir a janela e guarda por 1 min (`recentProjects()` em `attractions.js`), para o clique abrir a
   lista na hora; sem resposta, a lista diz que não deu para ler. Também aceito: o corpo embrulhado pelo n8n numa lista
   ou o JSON em texto.
 
 ### só o que existe: o `.aep` que sumiu
 
-A lista só mostra o `.aep` que existe no disco **desta máquina** (`aepsEstado()` em `attractions.js`): o painel confere
-junto da leitura em segundo plano, e de novo no clique de abrir (se sumiu nesse meio tempo, a linha sai com a animação e
-nada vai ao After). O Node do painel confere; sem ele, o host (`PADX.projectAepsExistem`). Cada `.aep` cai em um estado:
+A lista esconde o `.aep` que não existe no disco **desta máquina** (`aepsEstado()` em `attractions.js`). A leitura traz
+até 400, e o painel confere só **os que aparecem** (`conferirRecentes()`): os de hoje, junto da leitura em segundo
+plano, e os que batem na busca, quando ela muda. Cada `.aep` vai à rede no máximo uma vez por minuto
+(`regras/projetos-recentes.js`, `aConferir`); o que nunca foi conferido aparece como veio. No clique de abrir, o painel
+confere de novo (se sumiu nesse meio tempo, a linha sai com a animação e nada vai ao After). O Node do painel confere;
+sem ele, o host (`PADX.projectAepsExistem`). Cada `.aep` cai em um estado:
 
 | estado | quando | na lista | no servidor |
 | --- | --- | --- | --- |
@@ -469,7 +473,7 @@ nada vai ao After). O Node do painel confere; sem ele, o host (`PADX.projectAeps
 | `fora` | volume não montado aqui, pasta que não lê, erro de leitura | some | fica |
 | `incerto` | a rede não respondeu em 5 s | aparece | fica |
 
-O `.aep` que some não conta nos limites (5 seus, 8 da equipe): a lista se completa com os próximos.
+O `.aep` que some sai da lista e os vizinhos sobem para a vaga dele.
 
 Só o `sumiu` vai ao servidor, em segundo plano, calado e **uma vez por `.aep`** (por janela; o cache de 1 min já esconde):
 
@@ -500,7 +504,7 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
 - `extension/client/js/projetista.js`: `createArgs()` manda o tipo, se a atração é nova, o card escolhido (`{ id,
   claquete }`, só para o envio) e o filme (`filmeDoEnvio()`: `{ ano }`); `openPicked()` (o JÁ NA PASTA) manda o
   card, o filme e a atração escolhida; `editorSave()`
-  (o Alterar) manda o card escolhido na lista do editor (`edCardDoEnvio()`: só enquanto a atração do campo for a do
+  (o editor) manda o card escolhido na lista do editor (`edCardDoEnvio()`: só enquanto a atração do campo for a do
   card). `startEnvio()` / `webhookDoProjeto()` enviam (`postJson()`, o Node do painel) e `waitAvisos()` mostra os
   avisos (`showAvisos()`) antes de a janela fechar.
 - `extension/client/js/promeiro.js`: `project()`, o envio ao PROMeiro com a chave ligada (`null`: vale o n8n);
