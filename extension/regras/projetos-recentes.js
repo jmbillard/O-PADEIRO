@@ -43,6 +43,16 @@ digitando, todos os que batem com o texto. O formato da leitura (o PROMeiro ou o
 
   quandoNaTela(ms, agora) → 'hoje 14:18', 'ontem 09:10' ou 'sex 11/12 09:34' (o dia da semana e a data)
 
+  PRAZO_DA_CONFERENCIA → ms: quanto vale a conferência de um .aep na rede (1 min, o mesmo da lista)
+
+  aConferir(aeps, conferidos, agora) → os .aep (sem repetir) que precisam ir à rede: os que nunca foram conferidos ou
+    cuja conferência venceu. A lista pode ter centenas; só os que aparecem (os de hoje no campo vazio, os que batem na
+    busca) passam por aqui, e cada um vai à rede no máximo uma vez por PRAZO_DA_CONFERENCIA.
+    conferidos: { <aep>: { existe: true | false | null, em: ms } } (null: a conferência está em andamento)
+
+  semOsQueSumiram(lista, conferidos) → a lista sem os .aep que a última conferência achou fora; o que nunca foi
+    conferido (ou está sendo) continua na lista
+
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (PAD_PROJETOS_RECENTES:
 devoRegistrar, no projectRegistro), o painel por <script> (a lista, n'O PROJETISTA) e o teste em Node por require:
 node extension/scripts/test-regras.js.
@@ -51,6 +61,7 @@ node extension/scripts/test-regras.js.
 
 (function (root) {
 	var ESPERA = 10 * 60 * 1000;
+	var PRAZO_DA_CONFERENCIA = 60 * 1000;
 	var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 	function texto(value) {
@@ -226,7 +237,36 @@ node extension/scripts/test-regras.js.
 		return DIAS[d.getDay()] + ' ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + hora;
 	}
 
-	var api = { ESPERA: ESPERA, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, deHoje: deHoje, quandoNaTela: quandoNaTela };
+	function aConferir(aeps, conferidos, agora) {
+		var out = [];
+		var vistos = {};
+
+		for (var i = 0; i < aeps.length; i++) {
+			var aep = aeps[i];
+			var c = conferidos && conferidos.hasOwnProperty(aep) ? conferidos[aep] : null;
+
+			if (!aep || vistos.hasOwnProperty(aep)) continue;
+			vistos[aep] = true;
+			if (c && agora - c.em < PRAZO_DA_CONFERENCIA) continue;
+			out.push(aep);
+		}
+
+		return out;
+	}
+
+	function semOsQueSumiram(itens, conferidos) {
+		var out = [];
+
+		for (var i = 0; i < itens.length; i++) {
+			var c = conferidos && conferidos.hasOwnProperty(itens[i].aep) ? conferidos[itens[i].aep] : null;
+
+			if (!c || c.existe !== false) out.push(itens[i]);
+		}
+
+		return out;
+	}
+
+	var api = { ESPERA: ESPERA, PRAZO_DA_CONFERENCIA: PRAZO_DA_CONFERENCIA, aConferir: aConferir, semOsQueSumiram: semOsQueSumiram, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, deHoje: deHoje, quandoNaTela: quandoNaTela };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_PROJETOS_RECENTES = api;

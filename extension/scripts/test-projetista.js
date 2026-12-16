@@ -1446,6 +1446,42 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(busca.atracaoAVista, 'a atração ficou longe, fora da tela');
 			await page.context().close();
 		});
+		await check('RC8: com 400 recentes, a rede confere só os que aparecem (os de hoje no campo vazio, os que batem na busca)', async () => {
+			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
+			const itens = [];
+
+			for (let i = 0; i < 6; i++) itens.push({ aep: base + 'HOJE ' + i + '.aep', horas: 0.02 * (i + 1) });
+			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 30 + i * 0.3 });
+			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 40 + i }));
+
+			const page = await open(browser, 'projetista.html', {
+				fn: (a) => {
+					window.PAD_MOCK_RECENTES_ITENS = a.itens;
+					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'ESPECIAL B.aep'];
+					window.PAD_MOCK_AEPS_PEDIDOS = [];
+				},
+				arg: { itens: itens, base: base }
+			});
+			const pedidos = () => page.evaluate(() => window.PAD_MOCK_AEPS_PEDIDOS.map((p) => p.split('/').pop()));
+
+			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjects().then((l) => l.length)), 400, 'a lista não veio inteira');
+			await page.click('#claq');
+			await page.waitForTimeout(800);
+			assert.deepStrictEqual((await pedidos()).sort(), ['HOJE 0.aep', 'HOJE 1.aep', 'HOJE 2.aep', 'HOJE 3.aep', 'HOJE 4.aep', 'HOJE 5.aep'], 'a leitura conferiu além dos de hoje');
+			assert.strictEqual((await page.$$('#sc-claquete .recente-row')).length, 6, 'os de hoje não apareceram');
+
+			// a busca confere só os que batem; o que se mostra fora sai da lista; digitar de novo não confere outra vez
+			await page.type('#claq', 'especial', { delay: 15 });
+			await page.waitForTimeout(1400);
+			assert.deepStrictEqual((await pedidos()).slice(6).sort(), ['ESPECIAL A.aep', 'ESPECIAL B.aep', 'ESPECIAL C.aep'], 'a busca conferiu além dos que batem');
+			assert.deepStrictEqual(await page.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent).sort()), ['ESPECIAL A', 'ESPECIAL C'], 'o que sumiu ficou na busca');
+			await page.press('#claq', 'Backspace');
+			await page.type('#claq', 'l', { delay: 15 });
+			await page.waitForTimeout(1200);
+			assert.strictEqual((await pedidos()).length, 9, 'a mesma busca conferiu de novo antes do prazo');
+			assert.ok(!(await page.$('.toast.error, .status.error')), 'apareceu erro');
+			await page.context().close();
+		});
 
 		await check('RC4: com o Node do painel, só a pasta que lê e o arquivo que falta provam que sumiu; o resto só esconde', async () => {
 			const page = await open(browser, 'projetista.html', {

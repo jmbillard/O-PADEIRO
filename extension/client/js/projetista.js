@@ -1113,8 +1113,22 @@ projetos com o nome certo).
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
 
 	function loadRecentes() {
-		ATR.recentProjects().then(function () {
-			if (state.recentes || (flow.claquete && $('claq').value.trim())) renderAttractions();
+		ATR.recentProjects().then(redesenhaRecentes);
+	}
+
+	function redesenhaRecentes() {
+		if (state.recentes || (flow.claquete && $('claq').value.trim())) renderAttractions();
+	}
+
+	// os recentes que aparecem são conferidos na rede (só eles, no máximo uma vez por minuto, js/attractions.js); o que
+	// se mostrar fora sai da lista na próxima volta
+	function conferirOsQueAparecem(itens) {
+		if (!itens.length) return;
+
+		ATR.conferirRecentes(itens.map(function (p) {
+			return p.aep;
+		})).then(function (sumiu) {
+			if (sumiu) redesenhaRecentes();
 		});
 	}
 
@@ -1200,6 +1214,7 @@ projetos com o nome certo).
 		else {
 			var g = RECENTES.separar(hoje, recentesEu());
 
+			conferirOsQueAparecem(hoje);
 			if (g.seus.length) caixa.appendChild(ATR.group('seus · hoje'));
 			g.seus.forEach(function (p) {
 				caixa.appendChild(recenteRow(p));
@@ -1765,6 +1780,7 @@ projetos com o nome certo).
 		// rola: muitos não empurram as atrações para longe
 		var recentes = recentesQueBatem(text);
 
+		conferirOsQueAparecem(recentes);
 		if (recentes.length) {
 			var caixa = el('div', 'recentes-rolagem');
 

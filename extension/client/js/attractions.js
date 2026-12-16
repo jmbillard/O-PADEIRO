@@ -463,6 +463,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   com o PROMeiro fora do ar, do webhook projetos-recentes do n8n (searchInfo.recentes). a lista vale 1 min: a
 	   janela lê ao abrir e de novo sozinha, para o clique mostrar na hora. no modo local, nada (false). a falha não fica no
 	   cache: a próxima chamada (o clique, o foco da janela) lê de novo.
+	   a lista pode ter centenas de .aep: na rede, só os que aparecem são conferidos (conferirRecentes: os de hoje, já na
+	   leitura, e os que batem na busca, quando ela muda), cada um no máximo uma vez por minuto. o que nunca foi
+	   conferido aparece como veio (o clique confere de novo antes de abrir).
 	   → [{ nome, aep, designer, sigla, login, quando, momento }], null (ninguém respondeu) ou false (modo local)
 	   --------------------------------------------------------------- */
 
@@ -470,6 +473,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	var AEP_LEITURA_MS = 5000; // a rede lenta: passou disso, os .aep sem resposta ficam (não dá para saber; o abrir confere de novo)
 
 	var aepsAvisados = {}; // os .aep que o servidor já foi avisado que sumiram (uma vez por .aep, nesta janela)
+	var conferidos = {}; // <aep> → { existe: true | false | null (conferindo), em: ms } (regras/projetos-recentes.js)
 
 	// o estado de cada .aep neste computador → { <aep>: 'existe' | 'sumiu' | 'fora' | 'incerto' }.
 	//   existe: está lá; sumiu: a pasta dele lê e o arquivo não está (a prova de que foi apagado); fora: o volume não está
@@ -582,19 +586,37 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		});
 	}
 
-	// a lista só com os .aep que existem aqui; a conferência que falha deixa a lista como veio (nunca esconde por engano)
-	async function onlyExisting(list) {
-		if (!list || !list.length) return list;
+	// confere na rede só estes .aep (os que aparecem), menos os conferidos no último minuto → true quando algum que
+	// estava na lista se mostrou fora (a tela desenha de novo). a conferência que falha não fica guardada e não esconde nada
+	async function conferirRecentes(aeps) {
+		var faltam = PAD_PROJETOS_RECENTES.aConferir(aeps, conferidos, Date.now());
+		var antes = {};
 
-		var found = await aepsExist(list.map(function (p) {
-			return p.aep;
-		})).catch(function () {
-			return null;
+		if (!faltam.length) return false;
+
+		faltam.forEach(function (aep) {
+			antes[aep] = conferidos[aep];
+			conferidos[aep] = { existe: antes[aep] ? antes[aep].existe : null, em: Date.now() };
 		});
 
-		return found ? list.filter(function (p) {
-			return found[p.aep] !== false;
-		}) : list;
+		var found = await aepsExist(faltam).catch(function () {
+			return null;
+		});
+		var agora = Date.now();
+		var sumiu = false;
+
+		faltam.forEach(function (aep) {
+			if (!found) {
+				if (antes[aep]) conferidos[aep] = antes[aep];
+				else delete conferidos[aep];
+
+				return;
+			}
+			if (found[aep] === false && !(antes[aep] && antes[aep].existe === false)) sumiu = true;
+			conferidos[aep] = { existe: found[aep] !== false, em: agora };
+		});
+
+		return sumiu;
 	}
 
 	function recentProjects() {
@@ -622,7 +644,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			// os nomes dos designers vêm da mesma leitura (só para mostrar); sem resposta, ficam os da última
 			if (data) recentes.nomes = PAD_PROJETOS_RECENTES.nomes(data);
 
-			return onlyExisting(PAD_PROJETOS_RECENTES.lista(data));
+			var list = PAD_PROJETOS_RECENTES.lista(data);
+
+			// os de hoje (o campo vazio) chegam conferidos; os dos outros dias, só quando a busca os mostra
+			if (list) await conferirRecentes(PAD_PROJETOS_RECENTES.deHoje(list, Date.now()).map(function (p) {
+				return p.aep;
+			}));
+
+			return list;
 		})().catch(function () {
 			return null;
 		}).then(function (list) {
@@ -637,9 +666,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return recentes.loading;
 	}
 
-	// a última lista lida, sem esperar: undefined enquanto a primeira leitura não terminou
+	// a última lista lida, sem esperar (sem os que a conferência achou fora): undefined enquanto a primeira leitura não
+	// terminou
 	function recentProjectsNow() {
-		return recentes.list;
+		return recentes.list ? PAD_PROJETOS_RECENTES.semOsQueSumiram(recentes.list, conferidos) : recentes.list;
 	}
 
 	// o nome de cada designer (login ou sigla, sem caixa → nome) da última leitura dos recentes, sem esperar; {} antes dela
@@ -649,6 +679,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	// o .aep que sumiu depois da leitura sai da lista guardada (a próxima leitura confere tudo de novo)
 	function recentProjectsDrop(aep) {
+		conferidos[aep] = { existe: false, em: Date.now() };
 		if (recentes.list) recentes.list = recentes.list.filter(function (p) {
 			return p.aep !== aep;
 		});
@@ -1476,6 +1507,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		recentProjectsNow: recentProjectsNow,
 		designerNamesNow: designerNamesNow,
 		recentProjectsDrop: recentProjectsDrop,
+		conferirRecentes: conferirRecentes,
 		aepsExist: aepsExist,
 		aepsEstado: aepsEstado,
 		filmProduction: filmProduction,

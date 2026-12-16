@@ -2156,8 +2156,47 @@ REGRAS.push({
 			eq(api.deHoje(itens, new Date(2026, 11, 16, 0, 1).getTime()), []);
 			eq(api.deHoje([], AGORA), []);
 		});
+
+		test('aConferir: com 400 recentes, só os que aparecem vão à rede, e cada um no máximo uma vez por minuto', function () {
+			const todos = [];
+
+			for (let i = 0; i < 400; i++) todos.push({ aep: '/Volumes/VFX/X/01_PROJETOS/P' + i + '.aep', quando: AGORA - i * MIN });
+
+			const visiveis = todos.slice(0, 5).map((p) => p.aep);
+			const pedidos = api.aConferir(visiveis, {}, AGORA);
+
+			eq(pedidos, visiveis);
+
+			const conferidos = {};
+
+			pedidos.forEach((aep) => {
+				conferidos[aep] = { existe: true, em: AGORA };
+			});
+			eq(api.aConferir(visiveis.concat(visiveis), conferidos, AGORA + 30000), []);
+			eq(api.aConferir([todos[2].aep, todos[7].aep], conferidos, AGORA + 30000), [todos[7].aep]);
+			eq(api.aConferir(visiveis, conferidos, AGORA + api.PRAZO_DA_CONFERENCIA), visiveis);
+			eq(api.aConferir(['/a.aep', '', '/a.aep'], null, AGORA), ['/a.aep']);
+		});
+
+		test('aConferir: a conferência em andamento (existe: null) não vai de novo', function () {
+			eq(api.aConferir(['/a.aep', '/b.aep'], { '/a.aep': { existe: null, em: AGORA } }, AGORA + 1000), ['/b.aep']);
+		});
+
+		test('semOsQueSumiram: sai só o que a conferência achou fora; o que não foi conferido fica', function () {
+			const a = { aep: '/a.aep' };
+			const b = { aep: '/b.aep' };
+			const c = { aep: '/c.aep' };
+			const d = { aep: '/d.aep' };
+			const conferidos = { '/a.aep': { existe: true, em: AGORA }, '/b.aep': { existe: false, em: AGORA - 5 * MIN }, '/c.aep': { existe: null, em: AGORA } };
+
+			eq(api.semOsQueSumiram([a, b, c, d], conferidos), [a, c, d]);
+			eq(api.semOsQueSumiram([a, b], {}), [a, b]);
+			eq(api.semOsQueSumiram([], conferidos), []);
+		});
 	},
 	es3: function (g) {
+		eq(g.aConferir(['/a.aep', '/b.aep', '/a.aep'], { '/b.aep': { existe: true, em: 1000 } }, 2000).join('|'), '/a.aep');
+		eq(g.semOsQueSumiram([{ aep: '/a.aep' }, { aep: '/b.aep' }], { '/a.aep': { existe: false, em: 1 } }).length, 1);
 		eq(g.devoRegistrar({}, '/a.aep', 1000).enviar, true);
 		eq(g.devoRegistrar({ '/a.aep': 1000 }, '/A.aep', 2000).enviar, false);
 		eq(g.lista('{"projetos":[{"aep":"/x/A.aep","quando":"2026-12-15T10:00:00.000Z"}]}')[0].nome, 'A');

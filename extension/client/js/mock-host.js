@@ -2247,8 +2247,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		// os .aep existem aqui? (o mock: todos, menos o RETROSPECTIVA 2, os de PAD_MOCK_AEPS_SUMIDOS e os de um volume que não está montado)
+		// window.PAD_MOCK_AEPS_PEDIDOS (uma lista): o mock guarda nela cada .aep que o painel pediu para conferir
 		projectAepsExistem: function (a) {
 			var paths = a.paths || [];
+
+			if (window.PAD_MOCK_AEPS_PEDIDOS) window.PAD_MOCK_AEPS_PEDIDOS.push.apply(window.PAD_MOCK_AEPS_PEDIDOS, paths);
 			var sumidos = window.PAD_MOCK_AEPS_SUMIDOS || [];
 			var existem = paths.map(function (p) {
 				return sumidos.indexOf(p) < 0 && !/RETROSPECTIVA 2\.aep$/.test(p) && !/^\/Volumes\/(?!VFX\/)/.test(p);
