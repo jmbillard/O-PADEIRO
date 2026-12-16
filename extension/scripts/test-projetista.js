@@ -51,6 +51,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     a lista se completa com os próximos (5 seus, 8 da equipe), e o que some entre a leitura e o clique sai da lista
     sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
     e o de volume não montado nunca;
+  - RC5: abrir um recente (lista do campo vazio ou grupo da busca) fecha a janela; a abertura que falha e o .aep que
+    sumiu entre a leitura e o clique a deixam aberta;
   - RC3: ao digitar, os recentes que batem com o texto (o nome do .aep ou a pasta) ficam no topo da lista da busca
     (até 3, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
@@ -1232,6 +1234,68 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(!(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE)), 'o .aep que sumiu foi aberto no After');
 			assert.deepStrictEqual(await avisados(), [base + 'APAGADO.aep', base + 'MEU A.aep'], 'o que sumiu no clique também é avisado ao servidor');
 			assert.ok(!(await page.$('.toast.error, .status.error')), 'apareceu erro');
+			await page.context().close();
+		});
+
+		await check('RC5: abrir um recente fecha a janela (lista do campo vazio e grupo da busca); a abertura que falha ou o .aep que sumiu a deixam aberta', async () => {
+			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
+			const itens = ['A', 'B'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) }));
+			const preparo = {
+				fn: (a) => {
+					window.PAD_MOCK_RECENTES_ITENS = a.itens;
+					window.PAD_MOCK_AEPS_SUMIDOS = [];
+				},
+				arg: { itens: itens }
+			};
+			const fechou = (p) => p.evaluate(() => !!window.PAD_MOCK_CLOSED);
+
+			// o clique no campo vazio: o .aep abre e a janela fecha
+			let page = await open(browser, 'projetista.html', preparo);
+
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE), base + 'MEU A.aep', 'o .aep não abriu');
+			assert.ok(await fechou(page), 'a janela não fechou depois de abrir o recente da lista do campo vazio');
+			await page.context().close();
+
+			// o grupo "recentes" no topo da busca
+			page = await open(browser, 'projetista.html', preparo);
+			await page.click('#claq');
+			await page.type('#claq', 'meu b', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.locator('#atr-list .recente-row', { hasText: 'MEU B' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE), base + 'MEU B.aep', 'o .aep da busca não abriu');
+			assert.ok(await fechou(page), 'a janela não fechou depois de abrir o recente do grupo da busca');
+			await page.context().close();
+
+			// a abertura que falha (opened: false): a janela fica aberta
+			page = await open(browser, 'projetista.html', preparo);
+			await page.evaluate(() => {
+				const chamar = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async (m, a) => (m === 'projectOpenFile' ? { file: a.path, opened: false, envio: null } : chamar(m, a));
+			});
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(!(await fechou(page)), 'a janela fechou com a abertura que falhou');
+			await page.context().close();
+
+			// o .aep que sumiu entre a leitura e o clique: nada abre e a janela fica aberta
+			page = await open(browser, 'projetista.html', preparo);
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.evaluate((b) => {
+				window.PAD_MOCK_AEPS_SUMIDOS.push(b + 'MEU A.aep');
+			}, base);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(!(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE)), 'o .aep que sumiu abriu');
+			assert.ok(!(await fechou(page)), 'a janela fechou com o .aep que sumiu');
 			await page.context().close();
 		});
 
