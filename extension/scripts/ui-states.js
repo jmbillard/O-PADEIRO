@@ -177,11 +177,18 @@ const CHECKS = [
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);
 	}],
-	// o clique no campo vazio: os projetos recentes (os seus em cima, os da equipe embaixo)
+	// o clique no campo vazio: os abertos hoje (os seus em cima, os da equipe embaixo), numa caixa que rola até o rodapé
 	['projeto: projetos recentes', 'projetista.html', async (p) => {
 		await p.waitForTimeout(600);
 		await p.click('#claq');
 		await p.waitForTimeout(800);
+	}],
+	// digitando: todos os recentes que batem numa caixa que rola, e as atrações logo abaixo
+	['projeto: recentes na busca', 'projetista.html', async (p) => {
+		await p.waitForTimeout(600);
+		await p.click('#claq');
+		await p.type('#claq', 'chef', { delay: 20 });
+		await p.waitForTimeout(1300);
 	}],
 	// digitando: os filmes recentes que batem (o webhook dos filmes), com o pôster; um clique escolhe o filme (o cartão)
 	['projeto: filmes recentes', 'projetista.html', async (p) => {
