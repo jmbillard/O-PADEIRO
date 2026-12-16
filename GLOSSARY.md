@@ -114,8 +114,9 @@ _Avoid_: peça (para esse campo), nome do template; formato (é o do renomear)
 
 **Janela de projeto**:
 A janela do painel onde se escolhe a atração (ou o filme, ou o card), a pasta do projeto e o **o que é**, e se cria ou
-abre o projeto. O apelido dela é O PROJETISTA.
-_Avoid_: claquete, A CLAQUETE, wizard
+abre o projeto. O apelido dela é O PROJETISTA. O botão dela, na gaveta Projeto da barra, se chama sempre Projetos: o
+clique esquerdo abre o projeto novo ou um recente; o direito altera os dados do projeto aberto.
+_Avoid_: claquete, A CLAQUETE, wizard; Iniciar / Alterar (como nome do botão)
 
 ### Pastas e arquivos
 
@@ -389,7 +390,7 @@ Minhas) e a Produção aberta, com Abrir projeto, Preencher templates, as artes,
 | preencher | A FORMA |
 | duplicar | A FORMINHA |
 | criar (template) | O CONFEITEIRO |
-| janela de projeto (Iniciar / Alterar) | O PROJETISTA |
+| janela de projeto (o botão Projetos) | O PROJETISTA |
 | fontes | O TIPÓGRAFO |
 | coletar | O CATADOR |
 | render | O FORNO |

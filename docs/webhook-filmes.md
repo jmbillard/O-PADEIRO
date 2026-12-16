@@ -78,7 +78,7 @@ outro lugar, use o token no caminho:
 ```
 
 O `.aep` do filme leva o título com o ano (`NAO NAO OLHE (2022) CHAMADA.aep`), ou o nome do campo ARQUIVO do tipo,
-se ele estiver preenchido. No editor (o botão **Alterar**), o ano fica no nome ao salvar, enquanto a atração for o
+se ele estiver preenchido. No editor (o clique direito em **Projetos**, o Alterar), o ano fica no nome ao salvar, enquanto a atração for o
 filme.
 
 ## vindo do PROMeiro

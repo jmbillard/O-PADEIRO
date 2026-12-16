@@ -6,7 +6,7 @@ a janela de projeto, **O PROJETISTA**, cria um projeto novo a partir da **atraç
 
 > 🚩 *coletar os arquivos é do botão **coletar** da barra ([abaixo](#-coletar-os-arquivos)).*
 
-abra pela gaveta **projeto** da barra, no botão **Iniciar / Alterar**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração (com os [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre o **editor** do projeto aberto, o Alterar (o **Salvar** dele já leva o `.aep` para a pasta dele). num projeto ainda sem os dados do padeiro, o clique direito também abre o projeto novo. o nome do botão segue a bolinha: **Alterar** quando o projeto aberto já tem os dados do padeiro, **Iniciar** sem eles.
+abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre o **editor** do projeto aberto, o Alterar (o **Salvar** dele já leva o `.aep` para a pasta dele). num projeto ainda sem os dados do padeiro, o clique direito também abre o projeto novo. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica.
 
 <p align="center"><img src="images/anim/claquete.webp" alt="O PROJETISTA: a atração pela busca, o que é e o nome do .aep" width="480"></p>
 
@@ -161,10 +161,10 @@ abrir outro projeto troca os dados da janela.
 
 ### bolinha na barra
 
-o botão **Iniciar / Alterar** (na gaveta **projeto**) mostra uma bolinha; com a gaveta fechada, o botão **projeto** mostra a pior das bolinhas de dentro (projeto, fontes e coletar):
+o botão **Projetos** (na gaveta **projeto**) mostra uma bolinha; com a gaveta fechada, o botão **projeto** mostra a pior das bolinhas de dentro (projeto, fontes e coletar):
 
 - 🟢 **verde** → o projeto aberto está salvo com os dados do padeiro, dentro da pasta dele.
-- 🟠 **laranja** → falta algo, e a dica do botão diz o quê: **ainda sem atração** (o projeto não foi criado pela janela: clique para iniciar) ou **salvo fora da pasta dele** (ex: um "salvar como" na Área de Trabalho: o editor avisa e o **Salvar** leva o `.aep` de volta para a pasta). um **projeto antigo convertido** (o After abre, converte e deixa "(converted)", sem salvar) também fica laranja, mas com o botão **Alterar**: a janela mostra os dados que ele já tinha, antes mesmo de salvar; ao salvar, se o original ainda estiver na pasta com o mesmo nome, mude o "o que é" para gravar o convertido ao lado dele.
+- 🟠 **laranja** → falta algo, e a dica do botão diz o quê: **ainda sem atração** (o projeto não foi criado pela janela: clique para iniciar) ou **salvo fora da pasta dele** (ex: um "salvar como" na Área de Trabalho: o editor avisa e o **Salvar** leva o `.aep` de volta para a pasta). um **projeto antigo convertido** (o After abre, converte e deixa "(converted)", sem salvar) também fica laranja, mas com o clique direito em **Projetos** (o Alterar): a janela mostra os dados que ele já tinha, antes mesmo de salvar; ao salvar, se o original ainda estiver na pasta com o mesmo nome, mude o "o que é" para gravar o convertido ao lado dele.
 - sem bolinha → projeto vazio (sem arquivo e sem itens).
 
 ## 📍 coletar os arquivos

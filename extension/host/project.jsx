@@ -1319,10 +1319,10 @@ function padInRoot(file) {
 	}
 }
 
-// O estado do projeto aberto para a bolinha do botão Iniciar / Alterar (gaveta Projeto da barra): 'ok' (salvo com
+// O estado do projeto aberto para a bolinha do botão Projetos (gaveta Projeto da barra): 'ok' (salvo com
 // os dados do padeiro, na pasta dele), 'out' (com eles, mas salvo fora da pasta dele), 'missing' (sem eles: salvo
 // sem a atração, ou com itens e sem arquivo) ou '' (projeto vazio). leve: só o XMP.
-// state: a bolinha do Iniciar / Alterar. key: muda quando o projeto muda (outro projeto, ou salvo de novo): a barra
+// state: a bolinha de Projetos. key: muda quando o projeto muda (outro projeto, ou salvo de novo): a barra
 // confere as fontes só nessa hora (fontsCheck: a chave deste computador)
 PADX.projectStatus = function () {
 	var file = app.project.file;

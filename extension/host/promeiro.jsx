@@ -358,7 +358,7 @@ PADX.promeiroRecusadas = function (a) {
 //   projeto       → O PROJETISTA abre (ou cria) o projeto da Produção, como pelo card: { producao, claq, atr, card }
 //   templates     → A FORMA abre nos templates da atração: { atr, claq }
 //   projeto-feito → a resposta d'O PROJETISTA à janela PROMeiro: { pedido, producao, arquivo, criado, erro, pendente }
-//   projetista    → da barra (Iniciar / Alterar): O PROJETISTA abre no fluxo ou no Alterar: { modo: 'fluxo' | 'alterar' }
+//   projetista    → da barra (Projetos): O PROJETISTA abre no fluxo ou no Alterar: { modo: 'fluxo' | 'alterar' }
 // Cada pedido novo toma o lugar do anterior. { stamp, dados, atendido }
 // A resposta marca o pedido que ela atende (atendido: true), e nenhuma janela age duas vezes no mesmo pedido: O
 // PROJETISTA reaberto logo depois de criar não repete o pedido (jmbillard/o-padeiro#61).
