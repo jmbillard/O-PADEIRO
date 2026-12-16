@@ -1714,7 +1714,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				return { nome: r.aep.split('/').pop().replace(/\.aep$/i, ''), aep: r.aep, designer: 'Jean-Marc Billard', sigla: 'JMBILLARD', login: 'jmbillard', quando: ha(r.horas), momento: 'aberto' };
 			}) } };
 
-			return { data: { atualizado_em: new Date().toISOString(), designers: { tmarta: 'Tatiane Marta' }, projetos: [
+			return { data: { atualizado_em: new Date().toISOString(), designers: { tmarta: 'Tânia Mota' }, projetos: [
 				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
 				item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
 				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),

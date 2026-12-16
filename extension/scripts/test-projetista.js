@@ -1383,7 +1383,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const d = await dadosDoProjeto(page);
 
 			assert.strictEqual(d.criado, 'JEAN-MARC BILLARD');
-			assert.deepStrictEqual(d.quem, ['ZECA', 'TATIANE MARTA', 'JEAN-MARC BILLARD']);
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TÂNIA MOTA', 'JEAN-MARC BILLARD']);
 			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR.designer), 'JMBILLARD', 'o metadado do projeto mudou');
 			await page.context().close();
 		});
@@ -1412,7 +1412,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.strictEqual(d.criado, 'JMBILLARD', 'o nome apareceu antes da leitura');
 			await page.waitForTimeout(3500);
-			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TATIANE MARTA|JEAN-MARC BILLARD');
+			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TÂNIA MOTA|JEAN-MARC BILLARD');
 			await page.context().close();
 		});
 	} finally {
