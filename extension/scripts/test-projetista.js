@@ -39,7 +39,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
     com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
-  - B1/B2: o botão Iniciar / Alterar da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
+  - B1/B2: o botão Projetos da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
     ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
   - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
     e no Esc;
@@ -882,7 +882,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.context().close();
 		});
 
-		await check('B1: Iniciar / Alterar na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
+		await check('B1: Projetos na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
 			const modo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem('pad.mock.pedido.projetista') || 'null') || { dados: {} }).dados.modo);
 			const clique = async (p, tipo) => {
 				await p.evaluate((t) => document.getElementById('btn-projeto').dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })), tipo);

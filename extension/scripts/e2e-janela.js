@@ -593,7 +593,7 @@ async function capturar(page, nome) {
 		assert.deepEqual(proj.errors, []);
 		passo('Abrir projeto: pega a Produção (a Dora no card e na Produção) e O PROJETISTA, depois do o que é, cria na pasta do PROMeiro; "Projeto criado: SHOW DA NOITE ABERTURA.aep", com o × na ponta direita');
 
-		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica em Alterar
+		// 9b. O PROJETISTA reaberto em menos de 60 segundos (no After, ele fecha depois de criar; quem clica com o direito em Projetos
 		// logo depois abre outro): o pedido atendido não age de novo (#61). Um pedido novo é atendido
 		for (let fim = Date.now() + 2000; !host.pedidos.projeto.atendido && Date.now() < fim;) await page.waitForTimeout(100);
 		const pedido = host.pedidos.projeto;

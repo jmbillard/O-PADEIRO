@@ -25,7 +25,7 @@ a pasta do banco fica na [configuração > fontes](producoes.md). com o campo va
 
 ## 📍 o botão fontes (barra)
 
-fica na gaveta **projeto** da barra (com Iniciar / Alterar e Coletar).
+fica na gaveta **projeto** da barra (com Projetos e Coletar).
 
 a bolinha no botão:
 

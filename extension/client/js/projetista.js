@@ -3689,7 +3689,7 @@ projetos com o nome certo).
 	}
 
 	// os avisos na linha do rodapé: verde quando todos deram certo, amarelo quando algum não. antes: um texto que fica
-	// na frente (o "salvo como" do Alterar)
+	// na frente (o "salvo como" do clique direito de Projetos)
 	function showAvisos(lido, antes) {
 		var warn = lido.avisos.some(function (a) {
 			return a.kind !== 'success';
@@ -4683,7 +4683,7 @@ projetos com o nome certo).
 		}
 	}
 
-	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo do Iniciar / Alterar, e o
+	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo de Projetos, e o
 	// direito num projeto sem os dados do padeiro) começa um projeto novo, como o do menu; 'alterar' (o clique direito)
 	// volta para o editor do projeto aberto. Sem pedido, a janela segue os dados do projeto aberto (o refresh)
 	var MODO_TTL = 15000; // o pedido mais velho que isso não vale ao abrir a janela

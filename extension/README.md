@@ -231,7 +231,7 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 
 ## 📍 onde mudar o quê
 
-- **ferramentas da barra** → `TOOLS` em `client/js/bar.js` (rótulo, ícone, apelido, dicas e ações dos cliques esquerdo e direito; o botão do projeto diz **Iniciar** ou **Alterar**) e `GROUPS`, as gavetas **Templates**, **Projeto** e **Organização**. as ações ficam em `actions`, no mesmo arquivo. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
+- **ferramentas da barra** → `TOOLS` em `client/js/bar.js` (rótulo, ícone, apelido, dicas e ações dos cliques esquerdo e direito; o botão do projeto se chama sempre **Projetos**) e `GROUPS`, as gavetas **Templates**, **Projeto** e **Organização**. as ações ficam em `actions`, no mesmo arquivo. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
 - **links da barra** → a aba **links** da configuração (os da equipe e os deste computador).
 - **documentação de cada painel** → `docs/<painel>.md` (templates, criador, produções, acessorista, conversor); o `DOCS_URL` de cada `client/js/<painel>.js` aponta para ela (o ⋯ > ajuda abre).
 - **formatos do renomear** (prefixos e termos) → o padrão na seção `regraDoRenomear` de `regras/configuracao.js` (a tabela de seções; a aba renomear da configuração substitui); a regra do renomear em `regras/regra-do-renomear.js` (a mesma no host, na prévia da configuração e no host de teste), as chamadas do After em `host/lib/functions/rename lib.js`.
