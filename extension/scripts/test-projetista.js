@@ -115,6 +115,7 @@ async function festaAnual(browser, ano, existing) {
 	return page;
 }
 
+const tela2 = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
 const hidden = (page, id) => page.$eval('#' + id, (e) => e.hidden);
 const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textContent.trim() !== '' && parseFloat(getComputedStyle(e).opacity) > 0.9);
 
@@ -950,6 +951,38 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(400);
 			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
 			await page.context().close();
+		});
+
+		await check('RF: ao abrir, o foco já está no campo da busca (sem abrir a lista); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
+			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
+			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+			const page = await open(browser, 'projetista.html');
+
+			assert.strictEqual(await foco(page), 'claq', 'sem projeto: o foco não está no campo da busca');
+			assert.strictEqual(await linhas(page), 0, 'o foco abriu os recentes');
+			// a janela volta à frente com o foco perdido: o campo o recebe de novo
+			await page.evaluate(() => document.activeElement.blur());
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await page.waitForTimeout(300);
+			assert.strictEqual(await foco(page), 'claq', 'a janela voltou à frente e o foco não voltou ao campo');
+			await page.context().close();
+
+			// o editor (projeto aberto) não tem esse campo à vista: nada de foco roubado
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			assert.strictEqual(await tela2(ed), 'editor');
+			assert.notStrictEqual(await foco(ed), 'claq', 'o foco foi para o campo escondido');
+			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'o editor roubou o foco');
+			await ed.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await ed.waitForTimeout(300);
+			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'a janela à frente roubou o foco no editor');
+
+			// o botão da gaveta (modo fluxo) abre o projeto novo e o foco vai ao campo
+			await ed.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+			await ed.waitForTimeout(2500);
+			assert.strictEqual(await tela2(ed), 'claquete');
+			assert.strictEqual(await foco(ed), 'claq', 'o pedido da gaveta não deu foco ao campo');
+			await ed.context().close();
 		});
 
 		// ---- a 2ª revisão do fluxo do Projetista ----

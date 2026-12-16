@@ -4584,6 +4584,14 @@ projetos com o nome certo).
 		refresh(true);
 	}
 
+	// a janela voltou à frente com o foco em lugar nenhum: a busca (a tela do projeto novo) já o recebe, para digitar
+	// direto. o foco não abre os recentes (só o clique). Outra tela, ou o foco já num campo, ficam como estão
+	function focusBusca() {
+		var ativo = document.activeElement;
+
+		if (state.screen === 'claquete' && (!ativo || ativo === document.body)) $('claq').focus();
+	}
+
 	function startWizard(typed) {
 		state.avisoPedido = null;
 		cancelPedido();
@@ -5156,6 +5164,7 @@ projetos com o nome certo).
 		});
 		window.addEventListener('focus', function () {
 			refresh();
+			focusBusca();
 		});
 
 		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora)
