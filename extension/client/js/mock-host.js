@@ -472,17 +472,17 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		};
 
 		return [
-			{ claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', des: 'J M Billard', st: 'EM APROVAÇÃO', red: 'Felipe Souza', card: '6750aa11bb22cc33dd44ee01', at: at(1) },
+			{ claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', des: 'J M Billard', st: 'EM APROVAÇÃO', red: 'Osmar Calandra', card: '6750aa11bb22cc33dd44ee01', at: at(1) },
 			{ claq: 'VEM AI(2027)', atr: 'Vem Aí', des: 'J M Billard', st: 'PRODUZINDO', card: '6750aa11bb22cc33dd44ee02', at: at(2) },
-			{ claq: 'RIO SUMMER BEATS 5-12', atr: '', des: 'Ana Paula Reis', st: 'PRODUZINDO', card: '6750aa11bb22cc33dd44ee03', at: at(0) },
-			{ claq: 'PREMIO 2026 CH PGM REGIONAL G5', atr: 'Prêmio Rede Globo', des: 'Carla Souza', st: '', card: '6750aa11bb22cc33dd44ee04', at: at(0) },
-			{ claq: 'Premio 2026 Ch Jor Esp Afil', atr: 'Prêmio Rede Globo', des: 'Cristina Vianna', st: 'EM APROVAÇÃO', card: '6750aa11bb22cc33dd44ee05', at: at(2) },
+			{ claq: 'RIO SUMMER BEATS 5-12', atr: '', des: 'Lívia Paranhos', st: 'PRODUZINDO', card: '6750aa11bb22cc33dd44ee03', at: at(0) },
+			{ claq: 'PREMIO 2026 CH PGM REGIONAL G5', atr: 'Prêmio Rede Globo', des: 'Dora Quintela', st: '', card: '6750aa11bb22cc33dd44ee04', at: at(0) },
+			{ claq: 'Premio 2026 Ch Jor Esp Afil', atr: 'Prêmio Rede Globo', des: 'Clarice Valadares', st: 'EM APROVAÇÃO', card: '6750aa11bb22cc33dd44ee05', at: at(2) },
 			{ claq: 'Premio 2026 Ch Pgm Regional Afil', atr: 'Prêmio Rede Globo', des: 'Bruno Lima', st: 'PRODUZINDO', card: '6750aa11bb22cc33dd44ee06', at: at(3) },
-			{ claq: 'Premio 2026 Conteudo Rede', atr: 'Prêmio Rede Globo', des: 'Diego Prado', st: 'EM APROVAÇÃO', card: '6750aa11bb22cc33dd44ee07', at: at(4) },
-			{ claq: 'TELA QUENTE ENCANTO 29-11', atr: '', fil: true, des: 'Fernanda Lima', st: 'PRODUZINDO', card: MOCK_FILM_CARD, at: at(1) },
-			{ claq: 'DOMINGAO 25/11', atr: 'Domingão com Huck', des: 'Ana Paula Reis', st: 'PRODUZINDO', red: 'ANA', ed: 'BETO', card: '6750aa11bb22cc33dd44ee09', at: at(2) },
+			{ claq: 'Premio 2026 Conteudo Rede', atr: 'Prêmio Rede Globo', des: 'Hugo Albernaz', st: 'EM APROVAÇÃO', card: '6750aa11bb22cc33dd44ee07', at: at(4) },
+			{ claq: 'TELA QUENTE ENCANTO 29-11', atr: '', fil: true, des: 'Iara Montenegro', st: 'PRODUZINDO', card: MOCK_FILM_CARD, at: at(1) },
+			{ claq: 'DOMINGAO 25/11', atr: 'Domingão com Huck', des: 'Lívia Paranhos', st: 'PRODUZINDO', red: 'ANA', ed: 'BETO', card: '6750aa11bb22cc33dd44ee09', at: at(2) },
 			{ claq: 'JANEIRO NA GLOBO', atr: 'MOOD MENSAL', des: 'J M Billard', st: 'PRODUZINDO', card: '6750aa11bb22cc33dd44ee10', at: at(1) },
-			{ claq: 'CARNAVAL 2026 ESCOLAS', atr: 'Carnaval', des: 'Diego Prado', st: 'FINALIZADO', fim: true, card: '6750aa11bb22cc33dd44ee11', at: at(1) },
+			{ claq: 'CARNAVAL 2026 ESCOLAS', atr: 'Carnaval', des: 'Hugo Albernaz', st: 'FINALIZADO', fim: true, card: '6750aa11bb22cc33dd44ee11', at: at(1) },
 			{ claq: 'PREMIO 2025 VINHETA', atr: 'Prêmio Rede Globo', des: 'J M Billard', st: '', card: '6750aa11bb22cc33dd44ee12', at: at(30) }
 		];
 	}
@@ -515,23 +515,23 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			stamp: 'mock01',
 			generated: iso(age || 0),
 			teams: [
-				{ at: iso(1), msg: '1793719190975', chat: '19:71c26c3266a7442394fac2e6fd73e284@thread.v2', from: 'Jean Billard', role: 'DESIGNER III', path: srv + '/ARTE SP/FAVELA POTENCIA/DUPLAS' },
-				{ at: iso(2), msg: '1793719049291', chat: '19:48b78d8f31f64d99a1ea36ae91d84840@thread.v2', from: 'Marcelo Nathan', role: 'DESIGNER I', path: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026/LETTERINGS/G REPORTER 6 11' },
-				{ at: iso(3), msg: '1793718145025', chat: '19:48b78d8f31f64d99a1ea36ae91d84840@thread.v2', from: 'Thiago Fornari', role: 'EDITOR MIDIAS AUDIOVISUAIS III', path: '//cpp-ml-hp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE/PROMO/edit_output/_C# ABERTA & INTER/PARA_CDESIGN/EDIT_RJ/G REPORTER 6-11 N' },
-				{ at: iso(50), msg: '1793670338781', chat: '19:48b78d8f31f64d99a1ea36ae91d84840@thread.v2', from: 'Victor Mendes', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE-2/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/PROGRAMAS/AUDITORIO/CALDEIRAO/2026/NA ORDEM CERTA' },
-				{ at: iso(30), msg: '1793670338780', chat: '19:48b78d8f31f64d99a1ea36ae91d84840@thread.v2', from: 'Victor Mendes', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/SHOWS/POR DENTRO_NEY MATOGROSSO' }
+				{ at: iso(1), msg: '1700000000005', chat: '19:a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6@thread.v2', from: 'J M Billard', role: 'DESIGNER III', path: srv + '/ARTE SP/FAVELA POTENCIA/DUPLAS' },
+				{ at: iso(2), msg: '1700000000004', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Teodoro Valim', role: 'DESIGNER I', path: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026/LETTERINGS/G REPORTER 6 11' },
+				{ at: iso(3), msg: '1700000000003', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Silas Carrara', role: 'EDITOR MIDIAS AUDIOVISUAIS III', path: '//cpp-ml-hp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE/PROMO/edit_output/_C# ABERTA & INTER/PARA_CDESIGN/EDIT_RJ/G REPORTER 6-11 N' },
+				{ at: iso(50), msg: '1700000000002', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Otto Barreto', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE-2/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/PROGRAMAS/AUDITORIO/CALDEIRAO/2026/NA ORDEM CERTA' },
+				{ at: iso(30), msg: '1700000000001', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Otto Barreto', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/SHOWS/POR DENTRO_NEY MATOGROSSO' }
 			],
 			trello: [
-				{ claq: 'G REPORTER 6 11', red: 'Felipe Salgado Souza', ed: 'Manuel Victor', card: '6a234fa81e187570432a5c12' },
-				{ claq: 'G REPORTER ESP 13 11', red: 'Renata Alves', ed: 'Bruno Teixeira', card: '693365db28fe6d3ed097f363' },
-				{ claq: 'G REPORTER 30 10', red: 'Felipe Salgado Souza', card: '692791339e921ddf5ca3dc4d' },
-				{ claq: 'Encontro 8/6', red: 'Juliana Amorim', ed: 'Bruno Regis', card: '6927932650d09a079178dcff' },
-				{ claq: 'VERT(G REPORTER/FUT) 4/11', card: '6927932650d09a079178dd00' },
-				{ claq: 'G REPORTER(Prologo) 31/10', red: 'Mila Teixeira', card: '6927932650d09a079178dd01' },
-				{ claq: 'G REPORTER 29/10', red: 'Mila Teixeira', ed: 'Alan Csouza', card: '6927932650d09a079178dd02' },
-				{ claq: 'G REPORTER 3/11 C-C', ed: 'Luiz Dutra', card: '6927932650d09a079178dd03' },
-				{ claq: 'G REPORTER(Prologo) 28/10', red: 'Mila Teixeira', card: '6927932650d09a079178dd04' },
-				{ claq: 'G REPORTER 27/10', red: 'Mila Teixeira', ed: 'Elisa Varajão', card: '6927932650d09a079178dd05' }
+				{ claq: 'G REPORTER 6 11', red: 'Gilda Sampaio Leme', ed: 'Ciro Damasceno', card: '6750aa11bb22cc33dd44ff01' },
+				{ claq: 'G REPORTER ESP 13 11', red: 'Yara Bettencourt', ed: 'Nestor Pimenta', card: '6750aa11bb22cc33dd44ff02' },
+				{ claq: 'G REPORTER 30 10', red: 'Gilda Sampaio Leme', card: '6750aa11bb22cc33dd44ff03' },
+				{ claq: 'Encontro 8/6', red: 'Lúcia Fontoura', ed: 'Davi Arantes', card: '6750aa11bb22cc33dd44ff04' },
+				{ claq: 'VERT(G REPORTER/FUT) 4/11', card: '6750aa11bb22cc33dd44ff05' },
+				{ claq: 'G REPORTER(Prologo) 31/10', red: 'Zélia Moura', card: '6750aa11bb22cc33dd44ff06' },
+				{ claq: 'G REPORTER 29/10', red: 'Zélia Moura', ed: 'Ivo Saldanha', card: '6750aa11bb22cc33dd44ff07' },
+				{ claq: 'G REPORTER 3/11 C-C', ed: 'Edgar Lobato', card: '6750aa11bb22cc33dd44ff08' },
+				{ claq: 'G REPORTER(Prologo) 28/10', red: 'Zélia Moura', card: '6750aa11bb22cc33dd44ff09' },
+				{ claq: 'G REPORTER 27/10', red: 'Zélia Moura', ed: 'Vera Cotrim', card: '6750aa11bb22cc33dd44ff10' }
 			],
 			atracoes: [
 				{ name: 'Globo Repórter', cat: 'JORNALISMO', pattern: ['G REPORTER', 'GLOBO REPORTER'], proj: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/JORNALISMO/GLOBO REPORTER/2021-2026/01 PROJETOS', out: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026' },
@@ -1580,7 +1580,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		projectCurrent: function () {
-			var c = window.PAD_MOCK_CUR || (window.PAD_MOCK_CUR = mode === 'created' ? { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_N_/NAO NAO OLHE', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMARTA', day: '2026-11-15' }], atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE/01 PROJETOS/NAO NAO OLHE.aep' } : null);
+			var c = window.PAD_MOCK_CUR || (window.PAD_MOCK_CUR = mode === 'created' ? { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_N_/NAO NAO OLHE', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMOTA', day: '2026-11-15' }], atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE/01 PROJETOS/NAO NAO OLHE.aep' } : null);
 
 			// ?mock=outside: com os dados do padeiro, mas salvo na Área de Trabalho
 			if (!c && mode === 'outside') return { created: false, outside: true, oQueE: 'CONVIDADOS', designer: 'JMBILLARD', defaultUser: 'JMBILLARD', atracao: 'Domingão com Huck', output: '', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', file: '/Users/jmbillard/Desktop/teste.aep', fileName: 'teste.aep', hasItems: true, user: 'JMBILLARD' };
@@ -1711,7 +1711,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			};
 
 			if (window.PAD_MOCK_RECENTES_ITENS) return { data: { projetos: window.PAD_MOCK_RECENTES_ITENS.map(function (r) {
-				return { nome: r.aep.split('/').pop().replace(/\.aep$/i, ''), aep: r.aep, designer: 'Jean-Marc Billard', sigla: 'JMBILLARD', login: 'jmbillard', quando: ha(r.horas), momento: 'aberto' };
+				return { nome: r.aep.split('/').pop().replace(/\.aep$/i, ''), aep: r.aep, designer: 'J M Billard', sigla: 'JMBILLARD', login: 'jmbillard', quando: ha(r.horas), momento: 'aberto' };
 			}) } };
 
 			// um dia cheio: as claquetes de hoje (de vários designers, espalhadas entre a meia-noite e agora) e as dos dias
@@ -1729,7 +1729,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			// 26 de hoje: 4 seus e 22 da equipe (com os 2 seus de hoje lá embaixo, 28 aparecem)
 			for (var i = 0; i < 26; i++) {
 				var seu = i % 7 === 3;
-				var quem = seu ? ['Jean-Marc Billard', 'jmbillard'] : equipe[i % equipe.length];
+				var quem = seu ? ['J M Billard', 'jmbillard'] : equipe[i % equipe.length];
 
 				dia.push(item(claquetes[i % claquetes.length] + (i >= claquetes.length ? ' V' + (Math.floor(i / claquetes.length) + 1) : '') + '.aep', quem[0], quem[1].toUpperCase(), quem[1], desdeMeiaNoite * (0.03 + 0.92 * i / 26), i % 3 ? 'aberto' : 'criado'));
 			}
@@ -1739,16 +1739,16 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				var dataAntes = new Date(Date.now() - (desdeMeiaNoite + 2 + j * 7) * 3600000);
 				var nomeAntes = claquetes[j % claquetes.length].replace(/ CH .*$/, '') + ' CH ' + ('0' + dataAntes.getDate()).slice(-2) + '-' + ('0' + (dataAntes.getMonth() + 1)).slice(-2) + ' ' + ['SP', 'RJ', 'G5', 'BH'][j % 4];
 
-				dia.push(item(nomeAntes + '.aep', j % 6 ? antes[0] : 'Jean-Marc Billard', j % 6 ? antes[1].toUpperCase() : 'JMBILLARD', j % 6 ? antes[1] : 'jmbillard', desdeMeiaNoite + 2 + j * 7, 'aberto'));
+				dia.push(item(nomeAntes + '.aep', j % 6 ? antes[0] : 'J M Billard', j % 6 ? antes[1].toUpperCase() : 'JMBILLARD', j % 6 ? antes[1] : 'jmbillard', desdeMeiaNoite + 2 + j * 7, 'aberto'));
 			}
 
-			return { data: { atualizado_em: new Date().toISOString(), designers: { tmarta: 'Tânia Mota' }, projetos: [
-				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
-				item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
-				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'Jean-Marc Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
+			return { data: { atualizado_em: new Date().toISOString(), designers: { tmota: 'Tânia Mota' }, projetos: [
+				item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
+				item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
+				item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
 				item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
 				item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
-				item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'cnunes', 'CNUNES', 'cnunes', 100, 'aberto')
+				item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'lpaiva', 'LPAIVA', 'lpaiva', 100, 'aberto')
 			].concat(dia).sort(function (a, b) {
 				return Date.parse(b.quando) - Date.parse(a.quando);
 			}) } };

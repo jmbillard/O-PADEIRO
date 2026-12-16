@@ -1385,7 +1385,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.deepStrictEqual(lista.grupos, ['seus · hoje', 'da equipe · hoje'], 'os grupos');
 			assert.strictEqual(lista.quando.length, lista.esperados, 'nem todos os de hoje apareceram: ' + lista.quando.length);
 			assert.ok(lista.quando.every((q) => /\bhoje /.test(q)), 'um de outro dia apareceu: ' + lista.quando);
-			assert.ok(lista.designers.slice(0, lista.seus).every((d) => d === 'Jean-Marc Billard'), 'os seus não estão em cima');
+			assert.ok(lista.designers.slice(0, lista.seus).every((d) => d === 'J M Billard'), 'os seus não estão em cima');
 			assert.deepStrictEqual(lista.nota, ['os dos outros dias aparecem na busca'], 'a nota dos outros dias');
 			assert.ok(lista.rola, 'a caixa não rola');
 			assert.ok(lista.acimaDoRodape, 'a caixa passou para baixo do rodapé');
@@ -1438,9 +1438,9 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(busca.titulo, 'recentes · 16');
 			assert.ok(busca.nomes.every((n) => n.startsWith('CHEF DE ALTO NIVEL')), 'um recente que não bate: ' + busca.nomes);
 			assert.ok(busca.nomes.some((n) => / CH \d\d-12 (SP|RJ|G5|BH)$/.test(n)), 'os de outros dias não entraram na busca');
-			const seus = busca.designers.filter((d) => d === 'Jean-Marc Billard').length;
+			const seus = busca.designers.filter((d) => d === 'J M Billard').length;
 
-			assert.ok(seus > 0 && busca.designers.slice(0, seus).every((d) => d === 'Jean-Marc Billard'), 'os seus não vêm antes: ' + busca.designers);
+			assert.ok(seus > 0 && busca.designers.slice(0, seus).every((d) => d === 'J M Billard'), 'os seus não vêm antes: ' + busca.designers);
 			assert.ok(busca.rola, 'a caixa dos recentes não rola');
 			assert.deepStrictEqual(busca.grupoDepois.slice(0, 2), ['recentes · 16', 'atrações'], 'sem o título das atrações depois dos recentes');
 			assert.ok(busca.atracaoAVista, 'a atração ficou longe, fora da tela');
@@ -1500,15 +1500,15 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		const projetoDosNomes = (extra) => {
 			if (extra && extra.itens) window.PAD_MOCK_RECENTES_ITENS = extra.itens;
 			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
-			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMARTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
+			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMOTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
 		};
 
 		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {
 			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: {} });
 			const d = await dadosDoProjeto(page);
 
-			assert.strictEqual(d.criado, 'JEAN-MARC BILLARD');
-			assert.deepStrictEqual(d.quem, ['ZECA', 'TÂNIA MOTA', 'JEAN-MARC BILLARD']);
+			assert.strictEqual(d.criado, 'J M BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TÂNIA MOTA', 'J M BILLARD']);
 			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR.designer), 'JMBILLARD', 'o metadado do projeto mudou');
 			await page.context().close();
 		});
@@ -1517,8 +1517,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: { itens: [{ aep: '/Volumes/VFX/X/01_PROJETOS/A.aep', horas: 1 }] } });
 			const d = await dadosDoProjeto(page);
 
-			assert.strictEqual(d.criado, 'JEAN-MARC BILLARD');
-			assert.deepStrictEqual(d.quem, ['ZECA', 'TMARTA', 'JEAN-MARC BILLARD']);
+			assert.strictEqual(d.criado, 'J M BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMOTA', 'J M BILLARD']);
 			await page.context().close();
 		});
 
@@ -1527,7 +1527,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const d = await dadosDoProjeto(page);
 
 			assert.strictEqual(d.criado, 'JMBILLARD');
-			assert.deepStrictEqual(d.quem, ['ZECA', 'TMARTA', 'JMBILLARD']);
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMOTA', 'JMBILLARD']);
 			await page.context().close();
 		});
 
@@ -1537,7 +1537,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			assert.strictEqual(d.criado, 'JMBILLARD', 'o nome apareceu antes da leitura');
 			await page.waitForTimeout(3500);
-			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TÂNIA MOTA|JEAN-MARC BILLARD');
+			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TÂNIA MOTA|J M BILLARD');
 			await page.context().close();
 		});
 	} finally {

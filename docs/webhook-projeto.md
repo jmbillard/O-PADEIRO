@@ -309,7 +309,7 @@ certo, **amarelo** quando algum não deu. Sem `texto`, vale o texto padrão do c
 Exemplos:
 
 ```json
-{ "itens": [ { "codigo": "atracaoJaExistia", "texto": "LA NA MINHA TERRA já estava no banco (cadastrada por TMARTA)" } ] }
+{ "itens": [ { "codigo": "atracaoJaExistia", "texto": "LA NA MINHA TERRA já estava no banco (cadastrada por TMOTA)" } ] }
 ```
 
 ```json
@@ -425,12 +425,12 @@ PROJETOS RECENTES**). Os dois respondem igual:
 ```json
 {
   "atualizado_em": "2026-12-15T14:38:55-03:00",
-  "designers": { "jmbillard": "Jean-Marc Billard", "jbillard": "Jean-Marc Billard" },
+  "designers": { "jmbillard": "J M Billard", "jbillard": "J M Billard" },
   "projetos": [
     {
       "nome": "DOMINGAO COM HUCK CHAMADA",
       "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
-      "designer": "Jean-Marc Billard",
+      "designer": "J M Billard",
       "sigla": "JMBILLARD",
       "login": "jmbillard",
       "quando": "2026-12-15T17:18:33.621Z",

@@ -717,10 +717,10 @@ projetos com o nome certo).
 
 	// O card é do designer desta máquina? o login (o usuário do padeiro, ex. JMBILLARD) comparado com o designer do
 	// card ('des', o nome completo, ex. "J M Billard"), os dois sem acento, em maiúsculas e sem espaços nem símbolos.
-	// bate se o login for: o nome todo junto (J M BILLARD → JMBILLARD; CRISTINA VIANNA → CRISTINAVIANNA), as iniciais
-	// de todos menos o último + o último (JMBILLARD, CVIANNA), a inicial do primeiro + um sobrenome (CVIANNA,
-	// JBILLARD), o primeiro nome + um sobrenome (CRISTINAVIANNA) ou o primeiro nome + a inicial de um sobrenome
-	// (CRISTINAV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
+	// bate se o login for: o nome todo junto (J M BILLARD → JMBILLARD; CLARICE VALADARES → CLARICEVALADARES), as iniciais
+	// de todos menos o último + o último (JMBILLARD, CVALADARES), a inicial do primeiro + um sobrenome (CVALADARES,
+	// JBILLARD), o primeiro nome + um sobrenome (CLARICEVALADARES) ou o primeiro nome + a inicial de um sobrenome
+	// (CLARICEV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
 	function loginMatches(login, name) {
 		var user = aepName(login).replace(/ /g, '');
 		var words = aepName(name).split(' ').filter(Boolean);
@@ -4147,7 +4147,7 @@ projetos com o nome certo).
 		refresh(true);
 	}
 
-	// quem já salvou o projeto, o mais recente primeiro: 'salvo por: TMARTA 16/11 · JMBILLARD 14/11'
+	// quem já salvou o projeto, o mais recente primeiro: 'salvo por: TMOTA 16/11 · JMBILLARD 14/11'
 	function edEditors(cur) {
 		var list = pdEditors(cur);
 		var text = list.map(function (e) {

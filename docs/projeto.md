@@ -47,11 +47,11 @@ cada grupo mostra **até 4 linhas**; com mais, uma linha discreta diz *+N outros
 
 **o "seu"** → o padeiro adivinha se o card é seu comparando o **login desta máquina** (o usuário do padeiro, ex: `JMBILLARD`) com o **designer do card** (`des`, o nome completo, ex: *J M Billard*), os dois sem acento, em maiúsculas e sem espaços nem símbolos. o login bate quando é:
 
-- o **nome todo junto**: *J M Billard* → `JMBILLARD`; *Cristina Vianna* → `CRISTINAVIANNA`;
-- as **iniciais de todos menos o último + o último**: `JMBILLARD`, `CVIANNA`;
-- a **inicial do primeiro + um sobrenome**: `JBILLARD`, `CVIANNA`;
-- o **primeiro nome + um sobrenome**: `CRISTINAVIANNA`;
-- o **primeiro nome + a inicial de um sobrenome**: `CRISTINAV`.
+- o **nome todo junto**: *J M Billard* → `JMBILLARD`; *Clarice Valadares* → `CLARICEVALADARES`;
+- as **iniciais de todos menos o último + o último**: `JMBILLARD`, `CVALADARES`;
+- a **inicial do primeiro + um sobrenome**: `JBILLARD`, `CVALADARES`;
+- o **primeiro nome + um sobrenome**: `CLARICEVALADARES`;
+- o **primeiro nome + a inicial de um sobrenome**: `CLARICEV`.
 
 com menos de 3 letras não vale, e só o primeiro nome não basta (nomes repetem). sem casar, o card fica sem **seu** (vem depois, pela data).
 
@@ -140,7 +140,7 @@ ao abrir a janela com um projeto criado por ela:
 - **atração** e **designer** (bonequinho) → a atração é buscada **como no projeto novo, com a mesma lista**: os grupos **NO TRELLO** (com o **seu** e o status), **FILMES**, **ATRAÇÕES** e a **NOVA** (os chips dos tipos), na mesma ordem e com as mesmas regras; com a lista aberta, ela fica com a largura toda (o designer recolhe). a escolhida fica com o nome oficial e a pasta dela; o card leva à atração dele (o filme, a pasta do filme; o ano escrito na claquete vale para a pasta); o card sem atração põe o nome sugerido no campo e a lista mostra os tipos da atração nova. o designer vazio vale o da [configuração > deste computador](producoes.md#-deste-computador) (por padrão, o login do computador, completo).
 - **o que é** → embaixo, o nome do `.aep` (a atração + o que é); quando ele muda, o nome de hoje fica na dica. o **tipo com ARQUIVO próprio** (ex: MOOD MENSAL, `{proximo_mes} NA GLOBO {o_que_e}`) mantém o nome pelo padrão do tipo ao salvar, com o mês do nome de hoje do `.aep` (`JANEIRO NA GLOBO SERVICO` → `JANEIRO NA GLOBO CHAMADA`), em vez de virar a atração + o que é. um projeto antigo com o nome fora desse padrão fica com o nome dele até a atração ou o o que é mudarem.
 - **pasta do projeto** → o caminho do projeto. o clique no campo (ou na pastinha dentro dele) escolhe outra pasta; a **seta** ao lado abre a pasta.
-- **salvo por** → embaixo, quem já salvou o projeto, o mais recente primeiro (`salvo por: TMARTA 16/11 · JMBILLARD 14/11`).
+- **salvo por** → embaixo, quem já salvou o projeto, o mais recente primeiro (`salvo por: TMOTA 16/11 · JMBILLARD 14/11`).
 - **output** → embaixo, logo acima do rodapé (como no projeto novo): a pasta de output do projeto. o clique no campo (ou na pastinha) escolhe outra; a **seta** ao lado abre a pasta. trocar a atração troca também o output para o da atração nova (com as subpastas criadas embaixo da pasta do projeto, como no projeto novo); a atração nova sem output deixa o projeto **sem output** (*sem pasta de output*), nunca com o da atração de antes. **Salvar** cria essa pasta se ela ainda não existe. de volta à atração gravada, volta o output gravado. o output escolhido à mão aqui fica como está, troque a atração ou não.
 - **os dados do projeto** (o botão redondo com o **i**, no rodapé, antes do **⋯**) → uma tela só de leitura: o arquivo e onde está, a situação (**na pasta dele**, **fora da pasta** ou **sem os dados**), a atração, o o que é, quem criou e quando, **salvo em** (a data e a hora do último salvamento do arquivo), quem salvou (uma linha por pessoa, com o último dia dela: salvar de novo no mesmo dia não muda a lista, só o **salvo em**; as datas aparecem como se fala: **HOJE**, **ONTEM** ou, mais para trás, a data, com a data inteira na dica. nos de **hoje**, a hora fica à esquerda: a do último vem da data do arquivo; a dos outros é a do último salvamento de cada um antes de outra pessoa salvar), a pasta do projeto e a de output (a **seta** ao lado de cada uma abre a pasta). **copiar** leva tudo em texto (para colar no Teams); a seta volta para o editor.
 - **Salvar** → grava os campos e salva o `.aep` **na pasta de projetos da estrutura, com o nome de baixo** (cria a pasta de projetos se faltar; as outras pastas da estrutura o [coletar](#-coletar-os-arquivos) cria quando precisar). com outro nome ou em outro lugar, o arquivo antigo continua onde estava e a janela avisa onde; senão, ela fecha.

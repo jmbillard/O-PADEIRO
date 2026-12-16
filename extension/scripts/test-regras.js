@@ -1470,7 +1470,7 @@ REGRAS.push({
 		});
 
 		test('o card: só o id e a claquete (o resto do card fica fora), sem espaços nas pontas', function () {
-			const e = api.envio(situacao({ card: { id: ' abc ', claquete: ' X 01/12 ', atr: 'Y', des: 'TMARTA', lista: 'FAZENDO' } }));
+			const e = api.envio(situacao({ card: { id: ' abc ', claquete: ' X 01/12 ', atr: 'Y', des: 'TMOTA', lista: 'FAZENDO' } }));
 
 			eq(e.corpo.card, { id: 'abc', claquete: 'X 01/12' });
 		});
@@ -2102,14 +2102,14 @@ REGRAS.push({
 
 		test('nomes: o mapa da resposta e o designer de cada projeto, por login ou sigla sem caixa; sem nome, vazio', function () {
 			const resposta = {
-				designers: { TMarta: 'Tânia Mota', vazio: '', ' ': 'Sem chave' },
+				designers: { TMota: 'Tânia Mota', vazio: '', ' ': 'Sem chave' },
 				projetos: [
 					{ nome: 'A', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' },
 					{ nome: 'B', aep: MAC, designer: 'bruno', sigla: 'BL', login: 'bruno', quando: '2026-12-15T17:18:33.621Z' },
-					{ nome: 'C', aep: MAC, designer: 'Outra Ana', sigla: 'TMARTA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' }
+					{ nome: 'C', aep: MAC, designer: 'Outra Ana', sigla: 'TMOTA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' }
 				]
 			};
-			const mapa = { tmarta: 'Tânia Mota', ana: 'Ana Souza', 'ana.souza': 'Ana Souza' };
+			const mapa = { tmota: 'Tânia Mota', ana: 'Ana Souza', 'ana.souza': 'Ana Souza' };
 
 			eq(api.nomes(resposta), mapa);
 			eq(api.nomes(JSON.stringify(resposta)), mapa);
@@ -2121,10 +2121,10 @@ REGRAS.push({
 		});
 
 		test('nomeNaTela: o nome do login ou da sigla (sem caixa); sem cadastro, o próprio usuário', function () {
-			const mapa = { jmbillard: 'Jean-Marc Billard', tmarta: 'Tânia Mota' };
+			const mapa = { jmbillard: 'J M Billard', tmota: 'Tânia Mota' };
 
-			eq(api.nomeNaTela(mapa, 'JMBILLARD'), 'Jean-Marc Billard');
-			eq(api.nomeNaTela(mapa, ' tmarta '), 'Tânia Mota');
+			eq(api.nomeNaTela(mapa, 'JMBILLARD'), 'J M Billard');
+			eq(api.nomeNaTela(mapa, ' tmota '), 'Tânia Mota');
 			eq(api.nomeNaTela(mapa, 'ZECA'), 'ZECA');
 			eq(api.nomeNaTela({}, 'ZECA'), 'ZECA');
 			eq(api.nomeNaTela(null, 'ZECA'), 'ZECA');
