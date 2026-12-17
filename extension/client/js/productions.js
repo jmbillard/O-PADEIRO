@@ -2214,7 +2214,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		arquivos: ['Arquivos', 'O ARQUIVISTA: renomear os arquivos e as pastas de uma pasta', 'files'],
 		importar: ['Importar AEP', 'O VERSIONADOR: importar um projeto de qualquer versão · salvar em versões mais velhas', 'import'],
 		pastas: ['Pastas', 'pasta do output · pasta do projeto (clique direito)', 'folders'],
-		'copiar-output': ['Copiar output', 'O CONTINUÍSTA: copiar a imagem e os caminhos do último render da fila', 'clipboard'],
+		'copiar-output': ['Copiar output', 'O CONTINUÍSTA: o texto do último render da fila, com os caminhos · a imagem', 'clipboard'],
 		buscar: ['Buscar', 'busca de caminhos · busca em textos', 'search'],
 		'logo-globo': ['Logo Globo', 'logo animado · logo parado', 'logo-globo']
 	};

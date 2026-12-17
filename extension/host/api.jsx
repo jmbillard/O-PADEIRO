@@ -2321,7 +2321,7 @@ PADX.openLastOutput = function () {
 	return { messages: [], data: { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) } };
 };
 
-// Abre a pasta do projeto aberto (a que tem o .aep): o clique esquerdo em Pastas. projeto nunca salvo: erro, que o
+// Abre a pasta do projeto aberto (a que tem o .aep): o clique direito em Pastas. projeto nunca salvo: erro, que o
 // painel mostra como aviso (o host não abre a caixa do After).
 PADX.openProjectFolder = function () {
 	var file = app.project.file;

@@ -192,8 +192,8 @@ O render de avaliação, que vai para a saída; também a imagem ou o vídeo que
 
 **Último render**:
 O item mais embaixo da fila de render que já renderizou (sem nenhum, o último com arquivo do render), com um arquivo
-por output module (o render final e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: a imagem da pasta
-e, só no texto, os caminhos do Mac e do Windows.
+por output module (o render final e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: o clique esquerdo,
+o texto com os dados e os caminhos do Mac e do Windows; o direito, a imagem da pasta.
 
 ### Templates
 
