@@ -58,6 +58,14 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
 	}
 
+	// o nome e os caminhos do envio com o acento do Mac consertado (regras/acento-do-mac.js): a pasta lida como
+	// LUISAÃÉO vai ao banco das atrações como LUISÃO. sem a regra carregada, o texto como está
+	function semAcentoDoMac(value) {
+		var acento = typeof PAD_ACENTO_DO_MAC != 'undefined' ? PAD_ACENTO_DO_MAC : root.PAD_ACENTO_DO_MAC;
+
+		return acento ? texto(acento.consertar(texto(value))) : texto(value);
+	}
+
 	// o card do envio: só o id e a claquete (o resto do card do índice fica fora); sem id, null
 	function cardDo(c) {
 		if (!c || typeof c != 'object' || !texto(c.id)) return null;
@@ -80,7 +88,7 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 		if (s.momento != 'criado') nova = false;
 		if (s.momento == 'alterado' && !card) return null;
 
-		var atracao = { nome: texto(a.nome), tipo: texto(a.tipo), nova: nova, quadro: texto(a.quadro), pasta: texto(a.pasta), output: texto(a.output), aep: texto(a.aep) };
+		var atracao = { nome: semAcentoDoMac(a.nome), tipo: texto(a.tipo), nova: nova, quadro: semAcentoDoMac(a.quadro), pasta: semAcentoDoMac(a.pasta), output: semAcentoDoMac(a.output), aep: semAcentoDoMac(a.aep) };
 
 		if (a.filme && typeof a.filme == 'object') atracao.filme = { ano: texto(a.filme.ano) };
 		if (texto(a.categoria)) atracao.categoria = texto(a.categoria);
