@@ -137,7 +137,7 @@ a aba **tipos de projeto** define os **tipos de projeto** da atração nova: os 
 - **{letra}** → só um token do caminho, como os outros: os filmes seguem o mesmo fluxo de todos os tipos (o `.aep` é a atração + o que é).
 - **ícone** → o escolhido no seletor (clique no ícone, dentro do campo do nome): todos os desenhos do padeiro, estáticos. vale nos chips da janela de projeto. o tipo novo começa com a pasta.
 - a ordem na janela de projeto: primeiro a atração que já existe (achada pelo nome, na pasta dela); se não existe ou é nova, o chip do tipo; se nenhum serve, **projeto sem tipo…** (livre). sem tipos de projeto na configuração, só o livre.
-- **webhook do projeto** → embaixo dos tipos: o endereço do webhook do n8n que a janela de projeto avisa ao criar o projeto de uma **atração nova**, em segundo plano, para cadastrá-la no banco das atrações (a busca passa a achá-la), e ao criar, abrir (pelo JÁ NA PASTA) ou alterar (pelo editor, o clique direito em **Projetos**) o projeto pelo **card** do Trello, para pôr o designer no card. **vazio, nada é enviado** (o padrão). a validação é a mesma da URL do registro de uso: uma inválida é recusada ao salvar. o envio e a resposta: [webhook do projeto](webhook-projeto.md).
+- **webhook do projeto** → o endereço fica na aba [telemetria](#-telemetria), com os projetos recentes; embaixo dos tipos, só a linha que aponta para lá.
 
 
 **👤 deste computador** (embaixo):
@@ -290,7 +290,7 @@ a aba **rede** junta o que é configurado uma vez para a equipe e quase nunca mu
 
 ## 📍 telemetria
 
-a aba **telemetria** concentra o que sai do padeiro para fora: em cima, o 🌐 da equipe (o **registro de uso** e o **cadastro no banco**, em breve); embaixo, 👤 **deste computador**, se este computador envia o registro dele.
+a aba **telemetria** concentra o que sai do padeiro para fora: em cima, o 🌐 da equipe (o **registro de uso** e o **webhook do projeto**, com os projetos recentes e o cadastro da atração nova); embaixo, 👤 **deste computador**, se este computador envia o registro de uso dele.
 
 ### registro de uso (da equipe)
 
@@ -307,9 +307,17 @@ define onde o padeiro registra cada preenchimento (uma opção por vez; embaixo,
 > • o endereço do webhook fica guardado mesmo com o CSV ou o registro desligado: basta voltar para "webhook".\
 > • se o CSV não puder ser gravado na hora (aberto no Excel, rede fora), a linha fica guardada na máquina e entra no arquivo no próximo preenchimento.
 
-### cadastro no banco *(em breve, desligado)*
+### webhook do projeto (da equipe)
 
-reservado: ao criar o projeto de uma atração ou de um filme novo, a etapa CRIAR da janela de projeto **propõe** o cadastro (o nome, o tipo e a pasta vão para um webhook que atualiza o banco das atrações e a busca). na hora, **pular** (o padrão, para testes) ou **cadastrar**.
+faz duas coisas, em segundo plano: cada **`.aep` da rede** criado ou aberto no After vai ao **registro**, e é dele que O PROJETISTA lê os [projetos recentes](projeto.md#-projetos-recentes) (os seus e os da equipe); e, ao criar pel'O PROJETISTA o projeto de uma **atração nova**, ela é **cadastrada** no banco das atrações (a busca passa a achá-la). o mesmo envio põe o designer no **card** do Trello quando o projeto é criado, aberto (pelo JÁ NA PASTA) ou alterado pelo card. com a chave do Padeiro, o PROMeiro faz tudo no lugar do n8n. o envio e a resposta: [webhook do projeto](webhook-projeto.md).
+
+| campo | o que faz |
+| --- | --- |
+| **registro** | o endereço do webhook do projeto (a seção `webhookDoProjeto`, chave `WEBHOOK_DO_PROJETO`). **vazio, nada é enviado**, nem o cadastro |
+| **leitura** | o endereço de onde O PROJETISTA lê a lista dos projetos recentes, sem a chave do Padeiro (a seção `projetosRecentes`, chave `PROJETOS_RECENTES`). vazio: a lista não aparece |
+| **registrar os projetos abertos e mostrar a lista n'O PROJETISTA** | ligado (o padrão). desligado, nenhum `.aep` vai ao registro e o clique no campo vazio d'O PROJETISTA não abre a lista; o **cadastro da atração nova continua**, e o card também |
+
+a validação dos dois endereços é a mesma da URL do registro de uso: um inválido é recusado ao salvar (`#PAD_129`).
 
 ### deste computador
 

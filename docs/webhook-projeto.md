@@ -24,9 +24,12 @@ Este é o primeiro webhook que pede mudanças no banco: os outros (a [busca](ace
 POST https://workflows.jmbillard.com/webhook/projeto
 ```
 
-O endereço fica na configuração da equipe: configuração > **TIPOS DE PROJETO** > **webhook do projeto** (a chave
-`WEBHOOK_DO_PROJETO` do arquivo da equipe). O padrão é o endereço acima, o workflow da equipe; **vazio, nada é enviado** (é assim que se desliga o envio). A validação é a mesma da URL do registro de uso (`http://` ou `https://`,
-sem espaços, aspas nem símbolos do terminal): uma URL inválida é recusada ao salvar (`#PAD_089`).
+O endereço fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **registro** (a
+chave `WEBHOOK_DO_PROJETO` do arquivo da equipe). O padrão é o endereço acima, o workflow da equipe; **vazio, nada é
+enviado** (é assim que se desliga o envio todo, o cadastro junto). Para desligar só o registro dos projetos recentes,
+há o switch da mesma seção ([os projetos recentes](#os-projetos-recentes)). A validação é a mesma da URL do registro de
+uso (`http://` ou `https://`, sem espaços, aspas nem símbolos do terminal): uma URL inválida é recusada ao salvar
+(`#PAD_129`).
 
 ### com a chave do Padeiro ligada: o PROMeiro
 
@@ -392,6 +395,12 @@ O PROJETISTA, ao **clicar** no campo vazio (e sozinho, ao abrir, quando a leitur
 do designer e quando. Ao **digitar**, mostra todos os que batem com o texto, dos últimos 7 dias, no topo da lista, numa
 caixa de 3,5 linhas que rola. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
 
+**Ligar e desligar:** configuração > **TELEMETRIA** > **webhook do projeto** > *registrar os projetos abertos e mostrar a
+lista n'O PROJETISTA* (a chave `PROJETOS_RECENTES`, `ligado`; o padrão é ligado). Desligado, nenhum `.aep` vai ao
+registro (nem pela barra, nem o criar e o abrir d'O PROJETISTA sem cadastro e sem card) e o clique no campo vazio não
+abre a lista, como no modo local. O **cadastro da atração nova** e o **card** continuam: o envio que leva um deles vai
+assim mesmo (`regras/webhook-do-projeto.js`, `registro: false`).
+
 ### o registro: todo `.aep` aberto, em segundo plano
 
 Como as fontes, a barra percebe quando o projeto aberto no After muda (`watchProject`) e, a cada `.aep` novo (aberto
@@ -420,8 +429,9 @@ X-Chave-Do-Padeiro: <a chave deste computador>
 GET https://workflows.jmbillard.com/webhook/projetos-recentes
 ```
 
-O endereço do n8n fica em `PS_RECENTES_URL`, no começo de `extension/host/lib/acessorista.js` (o workflow **PADEIRO -
-PROJETOS RECENTES**). Os dois respondem igual:
+O endereço do n8n fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **leitura**
+(a chave `PROJETOS_RECENTES` do arquivo da equipe, `{ ligado, leitura }`; o padrão é o endereço acima, o workflow
+**PADEIRO - PROJETOS RECENTES**). Os dois respondem igual:
 
 ```json
 {

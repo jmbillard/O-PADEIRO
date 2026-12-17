@@ -10,10 +10,8 @@ var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApp
 // pasta). O workflow (PROMO: FILMES PARA O PADEIRO) responde { filmes: [{ titulo, ano, exibicao, sessao, poster, … }] }.
 var PS_FILMS_URL = 'https://workflows.jmbillard.com/webhook/filmes-recentes';
 
-// Os projetos recentes (O PROJETISTA mostra ao clicar no campo vazio), para quem não tem a chave do Padeiro: o workflow
-// PADEIRO - PROJETOS RECENTES responde { atualizado_em, projetos: [{ nome, aep, designer, sigla, login, quando, momento }] }
-// (docs/webhook-projeto.md, "os projetos recentes")
-var PS_RECENTES_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes';
+// Os projetos recentes (O PROJETISTA mostra ao clicar no campo vazio), para quem não tem a chave do Padeiro: o endereço
+// da leitura fica na configuração da equipe, aba TELEMETRIA (regras/configuracao.js: projetosRecentes; PADX.searchInfo)
 
 // O .aep que sumiu do disco (o Padeiro confere a pasta e o arquivo), também para quem não tem a chave: o workflow PADEIRO -
 // PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md)

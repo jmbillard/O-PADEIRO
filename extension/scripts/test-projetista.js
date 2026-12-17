@@ -46,6 +46,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - RC: os projetos recentes abrem no clique do campo vazio e somem ao digitar e no Esc;
   - RC9: ao abrir a janela (e ao voltar à frente), a lista dos recentes abre sozinha quando a leitura termina, com o
     foco no campo vazio; não abre depois do Esc, do digitado ou com o foco fora do campo;
+  - RC10: com os projetos recentes desligados pela equipe (aba TELEMETRIA), o clique no campo vazio não abre nada;
   - N1 a N11 (2ª revisão): o registro da barra do mesmo .aep aberto de novo; o card trocado para uma atração que já
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
@@ -1324,6 +1325,25 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(800);
 			assert.strictEqual(await page.$$eval('#sc-claquete .recente-row, #sc-claquete .recentes-nota', (rs) => rs.filter((r) => r.offsetParent !== null).length), 0, 'a lista dos recentes apareceu no modo local');
 			assert.strictEqual(await page.evaluate(() => document.getElementById('claq-hint').textContent), '');
+			await page.context().close();
+		});
+
+		await check('RC10: os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre a lista nem a nota', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.evaluate(async () => {
+				const prods = await window.PAD_MOCK_HOST.call('productions', {});
+
+				await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' } });
+			});
+			await page.reload();
+			// a leitura terminou (com a máquina lenta, o clique antes dela mostra o "lendo…"): desligados, ela volta false
+			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
+			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjectsNow()), false);
+			await page.click('#claq');
+			await page.waitForTimeout(800);
+			assert.strictEqual(await page.$$eval('#sc-claquete .recente-row, #sc-claquete .recentes-nota', (rs) => rs.filter((r) => r.offsetParent !== null).length), 0, 'a lista dos recentes apareceu desligada');
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado)), '|false');
 			await page.context().close();
 		});
 

@@ -604,7 +604,8 @@ PADX.productions = function () {
 		links: padLerSecao('links'),
 		appearance: padLerSecao('aparencia'), // a da equipe (cada computador pode personalizar: personalizadas)
 		tiposDeProjeto: padLerSecao('tiposDeProjeto'),
-		webhookDoProjeto: padLerSecao('webhookDoProjeto'), // aba TIPOS DE PROJETO: o webhook do projeto (vazio: nada é enviado)
+		webhookDoProjeto: padLerSecao('webhookDoProjeto'), // aba TELEMETRIA: o webhook do projeto (vazio: nada é enviado)
+		projetosRecentes: padLerSecao('projetosRecentes'), // aba TELEMETRIA: { ligado, leitura } dos projetos recentes
 		promeiro: padLerSecao('promeiro'), // aba BUSCAR: o endereço do PROMeiro (vazio: nada fala com ele)
 		coletar: padLerSecao('coletar'),
 		bar: padLerSecao('barra'),
