@@ -473,11 +473,11 @@ body.prods-page {
 }
 
 .prod-dot.is-ok {
-  background: #27a874;
+  background: var(--success-dot);
 }
 
 .prod-dot.is-missing {
-  background: #dd5656;
+  background: var(--danger-dot);
 }
 
 .prod-path-actions {
@@ -522,43 +522,10 @@ body.prods-page {
   font-weight: 700;
 }
 
-.finder-toast {
-  position: fixed;
-  z-index: 20;
-  right: 12px;
-  bottom: 20px;
-  left: 12px;
-  max-width: 520px;
-  margin-inline: auto;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 18px 45px rgb(30 42 80 / 22%),
-    0 4px 12px rgb(30 42 80 / 10%);
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 620;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  animation: menu-enter 220ms var(--ease-soft) both;
-}
-
-.finder-toast.is-error {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-
-.finder-toast.is-success {
-  border-color: #bde5d2;
-  background: var(--success-bg);
-  color: var(--success);
-}
-
-.finder-toast[hidden] {
-  display: none;
+/* o aviso flutuante (.toast, componentes.css) nesta janela: a configuração */
+:root {
+  --toast-bottom: 20px;
+  --toast-max-width: 520px;
 }
 
 /* título da lista com o filtro ao lado (versão clara e compacta da busca do painel de templates) */
@@ -593,7 +560,7 @@ body.prods-page {
 }
 
 /* carregar a lista de um arquivo (a seta desce) · salvar uma cópia (a seta sobe), como o importar e o exportar dos
-   outros painéis (panel.css) */
+   outros painéis (componentes.css) */
 #btn-carregar:hover .io-arrow {
   transform: translateY(2.5px);
 }
@@ -2594,7 +2561,7 @@ body.is-org-dragging * {
 
 .tipo-del:hover,
 .tipo-del:focus-visible {
-  color: #d64545;
+  color: var(--danger-vivid);
 }
 
 .tipo-icon svg,
@@ -2645,7 +2612,7 @@ body.is-org-dragging * {
 }
 
 .tipo-preview i {
-  color: #d64545;
+  color: var(--danger-vivid);
   font-style: normal;
 }
 

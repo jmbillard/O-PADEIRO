@@ -54,13 +54,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		return node;
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = text || '';
-		node.title = text || '';
-		node.className = 'fw-status' + (kind === 'error' ? ' is-error' : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status', { title: true });
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);

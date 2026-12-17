@@ -48,12 +48,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		return node;
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status');
 
 	function norm(text) {
 		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');

@@ -478,39 +478,6 @@ body.finder-page {
   font-size: 0.92rem;
 }
 
-.finder-toast {
-  position: fixed;
-  z-index: 20;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
-  max-width: 460px;
-  margin-inline: auto;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 18px 45px rgb(30 42 80 / 22%),
-    0 4px 12px rgb(30 42 80 / 10%);
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 620;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  animation: menu-enter 220ms var(--ease-soft) both;
-}
-
-.finder-toast.is-error {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-
-.finder-toast[hidden] {
-  display: none;
-}
-
 @media (max-width: 420px) {
   .tab {
     padding-inline: 12px;

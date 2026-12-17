@@ -630,7 +630,7 @@ body.bar-page {
 }
 
 .bar-toast.is-success {
-  border-color: #bde5d2;
+  border-color: var(--success-border);
   background: var(--success-bg);
   color: var(--success);
 }

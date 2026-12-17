@@ -1,5 +1,5 @@
 /* =========================================================
-   COLETAR — as mídias do projeto (as linhas são as da janela de fontes: css/fonts.css)
+   COLETAR — as mídias do projeto (as linhas são as das janelas de uma coluna: componentes.css)
    ========================================================= */
 
 /* o resumo no topo: quantos arquivos em cada situação. cada etiqueta liga e desliga a situação na lista (ligada,
@@ -98,42 +98,6 @@
   letter-spacing: 0.02em;
 }
 
-.cw-row {
-  padding: 8px 12px 8px 8px;
-  border-radius: 19px; /* concêntrico com a miniatura: raio (10) + respiro (8) + borda (1) */
-}
-
-/* a miniatura: a imagem ou o primeiro quadro; sem prévia, o ícone do tipo. ocupa a altura da linha, com a mesma
-   margem em cima, embaixo e à esquerda */
-.cw-thumb {
-  display: grid;
-  width: 92px;
-  height: 60px;
-  flex: 0 0 auto;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--surface-soft);
-  color: var(--text-tertiary);
-}
-
-.cw-thumb img,
-.cw-thumb video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cw-thumb svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
 /* o tipo, na linha do meio: o ícone na cor do tipo (styles.css) e o nome, com as comps que usam o arquivo */
 .cw-kind,
 .cw-where {
@@ -196,19 +160,6 @@
   font-size: 0.58rem;
   font-weight: 750;
   vertical-align: 1px;
-}
-
-.cw-row .fw-text {
-  gap: 3px;
-}
-
-.cw-name {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 750;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* fora da árvore do coletar: neutro */

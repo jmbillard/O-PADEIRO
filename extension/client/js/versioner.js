@@ -53,12 +53,7 @@ para trás", e valem em qualquer versão do After.
 		} catch (err) { }
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status');
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);

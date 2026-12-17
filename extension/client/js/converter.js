@@ -18,23 +18,23 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/conversor.md';
 		var REQUEST_TTL = 15000; // ms: um pedido da barra feito há pouco vale ao abrir o painel
 
-	var state = { os: 'Mac', seq: 0, lastStamp: 0, timer: null, statusTimer: null, opening: false };
+	var state = { os: 'Mac', seq: 0, lastStamp: 0, timer: null, opening: false };
 
 	function $(id) {
 		return document.getElementById(id);
 	}
 
 	// A mensagem ocupa o lugar do breadcrumb; as que não são erro somem sozinhas.
+	var statusLine = PAD_UTIL.statusLine('cv-status', {
+		title: true,
+		clearAfter: 2600,
+		onChange: function (text) {
+			$('converter').classList.toggle('has-status', text !== '');
+		}
+	});
+
 	function status(text, isError) {
-		var node = $('cv-status');
-
-		clearTimeout(state.statusTimer);
-		node.textContent = isError ? PAD_UTIL.errorText(text) : text || '';
-		node.title = node.textContent;
-		node.classList.toggle('is-error', !!isError);
-		$('converter').classList.toggle('has-status', node.textContent !== '');
-
-		if (text && !isError) state.statusTimer = setTimeout(status, 2600);
+		statusLine(text, isError ? 'error' : '');
 	}
 
 	/* ---------------------------------------------------------------

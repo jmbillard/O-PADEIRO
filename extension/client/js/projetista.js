@@ -27,7 +27,7 @@ projetos com o nome certo).
 	// pausa); a busca é na memória e volta logo
 	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
-	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
+	var FOLDER_SVG = PAD_UTIL.iconMarkup('pasta');
 	// a pastinha do campo de caminho do guia, à direita do caminho: o sinal de que o clique troca a pasta
 	var SIGN_SVG = '<svg class="wz-path-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg>';
 	var OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
@@ -65,6 +65,8 @@ projetos com o nome certo).
 		return node;
 	}
 
+	var statusLine = PAD_UTIL.statusLine('proj-status', { title: true, clearAfter: 4200 });
+
 	function status(text, kind) {
 		var node = $('proj-status');
 
@@ -75,17 +77,12 @@ projetos com o nome certo).
 				return SERVIDOR_FORA.test(line);
 			}).join(' · ');
 		}
-		clearTimeout(state.statusTimer);
 		// no rodapé da tela aberta, em cima dos botões: o aviso ocupa o lugar dele e não cobre o fim da tela
 		var foot = document.querySelector('.wz-screen:not([hidden]) > .wz-foot');
 
 		if (foot && node.parentNode !== foot) foot.insertBefore(node, foot.firstChild);
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.title = node.textContent;
-		node.className = 'proj-status' + (kind ? ' is-' + kind : '');
-
 		// o verde some sozinho; o erro e o amarelo (o que não foi feito) ficam
-		if (text && kind !== 'error' && kind !== 'warn') state.statusTimer = setTimeout(status, 4200);
+		statusLine(text, kind);
 	}
 
 	// o aviso que o host mandou junto de uma resposta (o servidor fora da rede, que não foi montado): amarelo, no rodapé

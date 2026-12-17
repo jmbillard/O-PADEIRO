@@ -65,10 +65,14 @@
 
   --success: #168055;
   --success-bg: #e7f7ef;
+  --success-border: #bde5d2;
+  --success-dot: #27a874; /* a bolinha do caminho que existe */
 
   --danger: #c23b3b;
   --danger-bg: #ffeded;
   --danger-border: #f0c3c3;
+  --danger-vivid: #d64545; /* o vermelho da lixeira no hover e do que falta na prévia do caminho */
+  --danger-dot: #dd5656; /* a bolinha do caminho que não existe */
 
   --shadow-shell:
     0 34px 100px rgb(24 35 85 / 24%),
@@ -90,7 +94,7 @@
 }
 
 /* as barras de rolagem, as mesmas em todo lugar: finas, sem trilho, arredondadas e discretas (na cor do contorno;
-   sobre o degradê, na cor do texto dele: panel.css). o After Effects usa um Chromium que não entende scrollbar-color:
+   sobre o degradê, na cor do texto dele: componentes.css). o After Effects usa um Chromium que não entende scrollbar-color:
    sem estas regras, aparece a barra cinza do sistema */
 ::-webkit-scrollbar {
   width: 8px;
@@ -1027,7 +1031,7 @@ body.motion-ready .queue-content {
 
 @keyframes completed-flash {
   40% {
-    border-color: #bde5d2;
+    border-color: var(--success-border);
     background: var(--success-surface);
   }
 }
