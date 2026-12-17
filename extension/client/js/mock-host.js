@@ -563,15 +563,20 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		]);
 	}
 
+	// o texto da fila, aparado e cortado como no host (host/promeiro.jsx padPromeiroText)
+	function mockQueueText(v, max) {
+		return String(v == null ? '' : v).trim().substring(0, max);
+	}
+
 	// os dados de uma ação da janela PROMeiro · produções na fila (host/promeiro.jsx padPromeiroActionData)
 	function mockActionData(d) {
 		var out = {};
 
 		if (!d || typeof d !== 'object') return out;
-		if (d.arte != null) out.arte = String(d.arte);
+		if (d.arte != null) out.arte = mockQueueText(d.arte, 200);
 		if (d.feita === true || d.feita === false) out.feita = d.feita;
-		if ([1, 2, 3].indexOf(d.nivel) >= 0) out.nivel = d.nivel;
-		if (d.desfaz != null) out.desfaz = String(d.desfaz);
+		if (d.nivel == 1 || d.nivel == 2 || d.nivel == 3) out.nivel = Number(d.nivel);
+		if (d.desfaz != null) out.desfaz = mockQueueText(d.desfaz, 100);
 
 		return out;
 	}
@@ -716,14 +721,14 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		promeiroQueueAdd: async function (a) {
 			var url = mockPromeiroUrl();
 			var list = (await api.promeiroQueue()).itens;
-			var item = { aviso: String(a.aviso || ''), abertoEm: String(a.abertoEm || '') || new Date().toISOString(), producao: String(a.producao || ''), card: String(a.card || ''), filme: String(a.filme || ''), url: url };
+			var item = { aviso: mockQueueText(a.aviso, 100), abertoEm: mockQueueText(a.abertoEm, 40) || new Date().toISOString(), producao: mockQueueText(a.producao, 100), card: mockQueueText(a.card, 100), filme: mockQueueText(a.filme, 100), url: url };
 
 			// as ações da janela PROMeiro · produções (#150): a rota, os dados dela e a claquete
 			if (a.rota) {
-				if (!/^(aviso|arte|fogo|entregar|voltar|desfazer)$/.test(String(a.rota))) return { queued: false, itens: list.length };
-				item.rota = String(a.rota);
+				if (!/^(aviso|arte|fogo|entregar|voltar|desfazer)$/.test(mockQueueText(a.rota, 20))) return { queued: false, itens: list.length };
+				item.rota = mockQueueText(a.rota, 20);
 				item.dados = mockActionData(a.dados);
-				item.claq = String(a.claq || '');
+				item.claq = mockQueueText(a.claq, 120);
 			}
 
 			if (!url || !/^[\w.:-]{1,100}$/.test(item.aviso) || !(item.producao || item.card || item.filme)) return { queued: false, itens: list.length };

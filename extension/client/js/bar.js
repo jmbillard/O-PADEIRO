@@ -1752,7 +1752,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   com o script novo (ou o contrário) não se entendem nos argumentos
 	   ========================================================= */
 
-	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'client/js/copiar-output.js', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'regras/ultimo-render.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	// os scripts e as folhas de estilo saem da própria página (os <script src> do bar.html): o que entrar nela já é
+	// conferido. à mão, só o que a página não carrega: ela mesma, os scripts do Copiar output e o host
+	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	var CODE_FILES = CODE_EXTRA.concat(PAD_UTIL.codeFilesOf(document, location.href).filter(function (f) {
+		return CODE_EXTRA.indexOf(f) < 0;
+	}));
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende
@@ -1983,20 +1988,25 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			horizontal: true
 		});
 
+		var links = PAD_UTIL.vigiar(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
 		// a barra é montada na ordem da configuração; sem ela (rede fora), na ordem padrão
-		loadLinks().then(function () {
+		links().then(function () {
 			if (!toolsLayout) buildTools(DEFAULT_ITEMS, []);
 		});
-		setInterval(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
-		watchProject();
-		setInterval(watchProject, 2000); // o projeto aberto (a bolinha de Projetos): abrir, salvar, criar pela atração
+		var project = PAD_UTIL.vigiar(watchProject, 2000); // o projeto aberto (a bolinha de Projetos): abrir, salvar, criar pela atração
+
+		project();
 		// as bolinhas ficam presas ao ícone (css); ao virar a barra, o lado redondo das gavetas é medido de novo
 		window.addEventListener('resize', roundDrawers);
-		window.addEventListener('focus', watchProject);
-		document.documentElement.addEventListener('mouseenter', function () {
-			watchProject(true);
+		window.addEventListener('focus', function () {
+			project();
 		});
-		window.addEventListener('focus', loadLinks);
+		document.documentElement.addEventListener('mouseenter', function () {
+			project(true);
+		});
+		window.addEventListener('focus', function () {
+			links();
+		});
 		watchCode();
 		setInterval(watchCode, 5 * 60000);
 		document.documentElement.addEventListener('mouseenter', watchCode);
@@ -2029,7 +2039,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		// o tour achou (ou criou) a configuração: a barra relê os links e as ferramentas
 		document.addEventListener('pad-tour-setup', function () {
 			linksStamp = null;
-			loadLinks();
+			links();
 		});
 
 		try {
