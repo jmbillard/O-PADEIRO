@@ -78,13 +78,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		return node;
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-		node.title = '';
-	}
+	var status = PAD_UTIL.statusLine('fw-status', { title: false });
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);

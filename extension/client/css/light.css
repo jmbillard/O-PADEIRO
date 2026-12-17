@@ -274,7 +274,7 @@
   padding-block: 2px;
 }
 
-/* os chips são os da configuração (.tag-chip, panel.css), sem o × */
+/* os chips são os da configuração (.tag-chip, componentes.css), sem o × */
 .lt-chips .tag-chip {
   min-width: 0;
   padding: 3px 9px;

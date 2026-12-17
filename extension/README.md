@@ -45,7 +45,8 @@ O-PADEIRO/
    ├─ client/                    → painéis (HTML / CSS / JS)
    │  ├─ *.html                  → uma página por painel
    │  ├─ css/styles.css          → tokens e componentes da linguagem visual (degradê, folha branca, contornos finos)
-   │  ├─ css/panel.css           → componentes comuns (busca, árvore, dropdown, foco) e o painel de templates
+   │  ├─ css/componentes.css     → componentes de todas as janelas (seletor, dropdown, foco, lixeira, avisos, toast, layout fw-)
+   │  ├─ css/forma.css           → só da A FORMA, o painel de templates (busca e árvore, fila de render, editor de config)
    │  ├─ css/loader.css          → o forninho (loader)
    │  ├─ css/<painel>.css        → bar, finder, converter, productions, confeiteiro, projetista, catador…
    │  ├─ css/attractions.css     → o seletor de atração (cartões e atração nova): janela de projeto, criador e editor de config

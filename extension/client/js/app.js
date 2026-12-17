@@ -129,7 +129,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	var OPEN_HEIGHT = 1160; // alta de cara: a lista e a folha inteiras sem rolar (nunca maior que a tela)
 
 	// A janela abre larga e não muda mais de tamanho (mudar de tamanho estica a imagem da tela e pisca): só a
-	// interface anima (panel.css): a busca desliza do meio para a esquerda e a folha entra pela direita
+	// interface anima (forma.css): a busca desliza do meio para a esquerda e a folha entra pela direita
 	function setExpanded(on) {
 		if (on === app.classList.contains('is-expanded')) return;
 
@@ -1080,14 +1080,14 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 	// a miniatura da lista cresce (hover / escolhido) até o tamanho das dos cartões em destaque (fixados, recentes,
 	// novos): a largura vem de um cartão na tela ou, sem nenhum, da mesma conta das três colunas
-	var CARD_THUMB = 114; // a miniatura do cartão de 130 px (panel.css): 130 menos o respiro e a borda
+	var CARD_THUMB = 114; // a miniatura do cartão de 130 px (forma.css): 130 menos o respiro e a borda
 
 	function syncCardThumb() {
 		var list = $('tree');
 		var card = list.querySelector('.tree-item:not([data-section=""]) .tree-thumb');
 		var w = card ? card.getBoundingClientRect().width : 0;
 
-		// janela larga: os cartões têm tamanho fixo (panel.css), a miniatura também, com ou sem cartão na tela
+		// janela larga: os cartões têm tamanho fixo (forma.css), a miniatura também, com ou sem cartão na tela
 		if (!w && window.innerWidth > 900) w = CARD_THUMB;
 
 		if (!w) {

@@ -1,84 +1,7 @@
 /* =========================================================
    FONTES DO PROJETO — uma linha por fonte, com o estado; a troca abre embaixo dela
+   (a folha, as linhas e o rodapé são os das janelas de uma coluna: componentes.css)
    ========================================================= */
-
-html,
-body.fonts-page {
-  height: 100%;
-}
-
-body.fonts-page {
-  display: block;
-  min-height: 0;
-  padding: 0;
-  background: var(--surface);
-}
-
-.fonts {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 16px 0; /* o respiro de todas as janelas: 16 em volta */
-  --queue-pad: 16px;
-}
-
-.fw-file {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 2px;
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fw-list {
-  display: grid;
-  gap: 6px;
-}
-
-.fw-empty {
-  margin: 0 2px;
-  color: var(--text-tertiary);
-  font-size: 0.76rem;
-}
-
-.fw-empty[hidden] {
-  display: none;
-}
-
-/* a linha da fonte: o selo, o nome e os layers, a amostra na própria fonte e o estado; clicar abre a troca */
-.fw-row {
-  display: grid;
-  gap: 10px;
-  padding: 10px 12px 10px 10px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius-small) + 11px); /* concêntrico: raio dos campos + respiro (10) + borda (1) */
-  background: var(--surface);
-  transition: border-color 160ms ease;
-}
-
-.fw-row:hover {
-  border-color: var(--border-hover);
-}
-
-.fw-head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
 
 .fw-badge {
   display: grid;
@@ -100,23 +23,6 @@ body.fonts-page {
   font-family: inherit;
   font-size: 0.86rem;
   font-weight: 800;
-}
-
-.fw-text {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.fw-name {
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.64rem;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fw-name b {
@@ -144,56 +50,6 @@ body.fonts-page {
   font-size: 0.74rem;
   font-style: italic;
   line-height: 1.75;
-}
-
-/* o .aep na frente do projeto: só o contorno, na cor do texto */
-.fw-file svg {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
-.fw-file span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* o estado: só o ícone, na cor (o texto fica no balão) */
-.fw-state {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 0.7rem;
-  font-weight: 800;
-}
-
-.fw-state.is-ok {
-  background: var(--success-bg);
-  color: var(--success);
-}
-
-.fw-state.is-up {
-  background: var(--processing-bg);
-  color: var(--processing);
-}
-
-.fw-state.is-install {
-  background: var(--waiting-bg);
-  color: var(--waiting);
-}
-
-.fw-state.is-nofile {
-  background: var(--danger-bg);
-  color: var(--danger);
 }
 
 /* a troca: embaixo, separada por uma linha tracejada, "substituir por" e a lista com busca */
@@ -246,110 +102,6 @@ body.fonts-page {
   color: var(--text-tertiary);
   font-size: 0.74rem;
   font-style: italic;
-}
-
-.fw-bar {
-  margin-top: auto;
-}
-
-/* o rodapé numa linha só, em qualquer largura: o status encolhe (com reticências) e o principal fica à direita */
-.fw-bar.action-bar {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-}
-
-.fw-bar .button-primary {
-  min-width: 120px;
-  flex: 0 1 auto;
-  margin-left: auto;
-}
-
-.fw-status {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fw-status.is-error {
-  color: var(--danger);
-}
-
-/* o aviso amarelo (o coletar com arquivos ausentes): o resto foi feito. o mesmo tom do "atenção" da barra */
-.fw-status.is-warn {
-  color: var(--waiting);
-}
-
-.fw-menu .menu-popover {
-  top: auto;
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: auto;
-  width: 240px;
-  transform: none;
-}
-
-/* o andamento: a seta sobe (copiando para o banco e a pasta do projeto) ou desce (instalando), em loop */
-.fw-state i {
-  display: block;
-  font-style: normal;
-}
-
-.fw-state.is-moving {
-  overflow: hidden;
-}
-
-.fw-state.is-moving i {
-  animation: fw-up 900ms ease-in-out infinite;
-}
-
-.fw-state.is-moving.is-down i {
-  animation-name: fw-down;
-}
-
-@keyframes fw-up {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  35%,
-  65% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-
-@keyframes fw-down {
-  0% {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-
-  35%,
-  65% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-/* coletar as fontes: o botão redondo no canto esquerdo do rodapé */
-.fw-bar .io-button {
-  flex: 0 0 auto;
 }
 
 /* coletar as fontes: a pasta com o T de fonte dentro; no hover, o T sobe um pouco (vai para a pasta) */

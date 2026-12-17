@@ -1,0 +1,1490 @@
+/* =========================================================
+   A FORMA — o painel de templates (index.html, app.js, config-editor.js)
+   O que só ela usa: a busca e o trabalho lado a lado, a árvore de
+   templates, a fila de render e o editor de config. Vem depois
+   de componentes.css.
+   ========================================================= */
+
+/* =========================================================
+   Painel maximizado (sem moldura, sem barra superior)
+   ========================================================= */
+
+.app-shell,
+.app-shell.is-expanded,
+.app-shell:not(.is-expanded) {
+  width: 100%;
+  height: 100vh;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.workspace,
+.app-shell:not(.is-expanded) .workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+
+/* busca (esquerda) e trabalho (direita) rolam separadamente */
+.app-shell.is-expanded .workspace {
+  grid-template-columns: var(--search-width) minmax(0, 1fr);
+}
+
+.upload-side,
+.app-shell:not(.is-expanded) .upload-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 16px calc(var(--footer-center) - 19px); /* 19 = meio botão do rodapé da lista */
+}
+
+.upload-side-content,
+.app-shell:not(.is-expanded) .upload-side-content {
+  min-height: 0;
+  flex: 1;
+}
+
+.upload-section,
+.app-shell:not(.is-expanded) .upload-section {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  margin-top: 0;
+}
+
+.upload-side .eyebrow {
+  margin-bottom: 14px;
+}
+
+.queue-side,
+.app-shell.is-expanded .queue-side {
+  --queue-pad: 16px;
+
+  min-height: 0;
+  padding: 16px var(--queue-pad) 0;
+  overflow-y: auto;
+}
+
+.app-shell.is-expanded .queue-side {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell:not(.is-expanded) .workspace {
+  display: block;
+}
+
+.app-shell:not(.is-expanded) .upload-side {
+  height: 100%;
+}
+
+/* uma coluna só (painel estreito): rola a página inteira; a busca fica compacta */
+@media (max-width: 900px) {
+  .app-shell.is-expanded {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible; /* quem rola é a página: com o corte aqui, o rodapé (sticky) não gruda no fim da janela */
+  }
+
+  .app-shell.is-expanded .workspace {
+    display: block;
+  }
+
+  .app-shell.is-expanded .upload-side {
+    padding-bottom: calc(var(--footer-center) - 19px);
+  }
+
+  .app-shell.is-expanded .picker-list {
+    max-height: 220px;
+  }
+
+  .app-shell.is-expanded .picker {
+    flex: none;
+  }
+
+  .app-shell.is-expanded .queue-side {
+    min-height: 100vh;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 480px) {
+  .upload-side,
+  .app-shell:not(.is-expanded) .upload-side {
+    padding: 16px 16px calc(var(--footer-center) - 19px);
+  }
+
+  .queue-side,
+  .app-shell.is-expanded .queue-side {
+    --queue-pad: 16px;
+  }
+}
+
+/* a janela abre larga e não muda de tamanho (mudar de tamanho estica a imagem e pisca): só a interface anima.
+   sem template, a busca fica no meio do degradê; escolhido um, a coluna do degradê encolhe até a largura da busca
+   (ela desliza do meio para a esquerda) e a folha, que já tem a largura final (o conteúdo não se rearranja no
+   caminho), entra pela direita. no painel estreito (até 900 px), as regras de cima */
+@media (min-width: 901px) {
+  .app-shell:not(.is-expanded) .workspace,
+  .app-shell.is-expanded .workspace {
+    display: flex;
+    overflow: hidden;
+    transition: none;
+  }
+
+  .app-shell:not(.is-expanded) .upload-side,
+  .app-shell.is-expanded .upload-side {
+    height: auto;
+    flex: 0 0 100%;
+    transition: flex-basis 520ms var(--ease-enter);
+  }
+
+  .app-shell.is-expanded .upload-side {
+    flex-basis: var(--search-width);
+  }
+
+  /* a busca ocupa a coluna azul inteira, larga ou estreita: no caminho, ela acompanha a coluna */
+  .app-shell:not(.is-expanded) .upload-side .upload-side-content,
+  .app-shell.is-expanded .upload-side .upload-side-content {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  /* fixados, recentes e novos: cartões de tamanho fixo (o das 3 colunas da coluna estreita): na coluna larga
+     cabem mais por linha, e a miniatura não muda de tamanho entre um estado e outro */
+  .upload-side .tree-item:not([data-section=""]) {
+    width: 130px;
+  }
+
+  .app-shell:not(.is-expanded) .queue-side,
+  .app-shell.is-expanded .queue-side {
+    display: flex;
+    flex: 0 0 calc(100% - var(--search-width));
+    flex-direction: column;
+    animation: none;
+    opacity: 0;
+    transform: translateX(28px);
+    visibility: hidden;
+    transition:
+      opacity 280ms ease,
+      transform 520ms var(--ease-enter),
+      visibility 0s linear 520ms;
+  }
+
+  .app-shell.is-expanded .queue-side {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition:
+      opacity 360ms ease 160ms,
+      transform 520ms var(--ease-enter),
+      visibility 0s;
+  }
+}
+
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .app-shell .upload-side,
+  .app-shell .queue-side {
+    transition: none !important;
+  }
+}
+
+/* =========================================================
+   Coluna da busca
+   ========================================================= */
+
+.picker-list {
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 2px 8px 18px 0; /* 8 à direita: o respiro entre a lista e a barra de rolagem */
+  scrollbar-color: rgb(var(--on-brand) / 40%) transparent;
+  scrollbar-width: thin;
+  /* a transição para o rodapé: a lista some num degradê (sem linha) */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+
+.tree-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: rgb(var(--on-brand));
+  font-size: 0.88rem;
+  text-align: left;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 220ms var(--ease-soft);
+}
+
+.tree-row:hover {
+  background: rgb(var(--on-brand) / 8%);
+}
+
+.tree-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgb(var(--on-brand) / 80%); /* o foco por dentro (a lista rola e cortaria): só um contorno fino */
+}
+
+.tree-row>svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.tree-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-folder>.tree-row {
+  color: rgb(var(--on-brand) / 88%);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tree-chevron {
+  width: 12px !important;
+  height: 12px !important;
+  transition: transform 220ms var(--ease-soft);
+}
+
+.tree-folder.is-open>.tree-row .tree-chevron {
+  transform: rotate(90deg);
+}
+
+.tree-count {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: rgb(var(--on-brand) / 16%);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+}
+
+.tree-children {
+  margin-left: 14px;
+  padding-left: 6px;
+  border-left: 1px solid rgb(var(--on-brand) / 14%);
+}
+
+.tree-folder:not(.is-open)>.tree-children {
+  display: none;
+}
+
+.tree-item>.tree-row {
+  font-weight: 600;
+}
+
+.tree-item>.tree-row .tree-ext {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid rgb(var(--on-brand) / 25%);
+  border-radius: 6px;
+  color: rgb(var(--on-brand) / 88%);
+  font-size: 0.56rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+}
+
+/* o escolhido: contorno fino e fundo translúcido, a tinta continua a do degradê */
+.tree-item.is-selected>.tree-row,
+.tree-item.is-selected>.tree-row:hover {
+  border-color: rgb(var(--on-brand) / 80%);
+  background: rgb(var(--on-brand) / 14%);
+  color: rgb(var(--on-brand));
+}
+
+.picker-state {
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 24px 18px;
+  color: rgb(var(--on-brand) / 88%);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.picker-state strong {
+  color: rgb(var(--on-brand));
+  font-size: 0.9rem;
+}
+
+/* =========================================================
+   Coluna de trabalho
+   ========================================================= */
+
+.queue-title-row {
+  min-width: 0;
+}
+
+.queue-header h2 {
+  overflow-wrap: anywhere;
+}
+
+.view[hidden] {
+  display: none !important;
+}
+
+.view {
+  animation: reveal-up 520ms var(--ease-enter) both;
+  transition: opacity 160ms ease;
+}
+
+/* trocando de template: o anterior fica apagado até o novo chegar (o loader só aparece se demorar) */
+.queue-side.is-switching .view:not(#view-loading) {
+  opacity: 0.45;
+}
+
+.view-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+#view-run {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+#view-run[hidden] {
+  display: none;
+}
+
+.run-footer.is-anchored {
+  margin-top: auto;
+}
+
+.preview-fallback {
+  position: absolute;
+  display: grid;
+  inset: 0;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.preview-fallback svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.preview-card.has-image .preview-fallback,
+.preview-card.has-video .preview-fallback {
+  display: none;
+}
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-label {
+  margin: 0;
+  color: var(--blue-500);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.field-hint {
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-textarea {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  max-height: 46vh;
+  resize: vertical;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  background: var(--surface-soft);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  outline: none;
+  transition:
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.field-textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+.field-textarea:focus {
+  border-color: var(--blue-500);
+  background: var(--surface);
+}
+
+.field-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tip-card {
+  padding: 10px 12px;
+  border: 1px solid var(--blue-200);
+  border-radius: var(--radius-medium);
+  background: var(--blue-50);
+}
+
+.tip-card p {
+  margin: 0;
+}
+
+.tip-title {
+  margin-bottom: 6px !important;
+  color: var(--blue-500);
+  font-size: 0.64rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* =========================================================
+   Avisos
+   ========================================================= */
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  animation: message-enter 350ms var(--ease-enter) both;
+}
+
+.notice-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.notice-close {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1.2;
+  opacity: 0.6;
+}
+
+.notice-close:hover {
+  opacity: 1;
+}
+
+.notice.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.notice.is-success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.notice.is-warning {
+  border-color: #f1dca0;
+  background: var(--waiting-bg);
+  color: var(--waiting);
+}
+
+/* =========================================================
+   Execução (progresso, resumo e itens)
+   ========================================================= */
+
+/* o resumo tem 4 estados: em telas estreitas vira uma grade 2 × 2 */
+
+.render-options {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-small) + 13px); /* concêntrico: raio dos campos + respiro (12) + borda (1) */
+  background: var(--surface-soft);
+}
+
+/* títulos de seção da fila, como os das outras telas */
+.rq-head {
+  display: grid;
+  gap: 3px;
+}
+
+.rq-head .cfg-title,
+.rq-head .cfg-hint {
+  margin: 0;
+}
+
+/* o preset da fila no título (escolhido no rodapé, antes de preencher): o nome como o After escreve */
+.rq-preset {
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.rq-list-head {
+  margin: 18px 0 10px;
+}
+
+.file-list.is-editing {
+  gap: 8px;
+}
+
+.rq-count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-50);
+  color: var(--blue-500);
+  font-size: 0.62rem;
+  letter-spacing: 0;
+  vertical-align: 1px;
+}
+
+/* as linhas da fila: o cartão no meio; puxador à esquerda e lixeira à direita (fora do cartão), só antes de criar a
+   fila. a lixeira tira da fila (a comp fica no projeto); a nota embaixo desfaz */
+.rq-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
+}
+
+.rq-row > .file-item {
+  min-width: 0;
+  flex: 1;
+  border-color: var(--border); /* o contorno fino dos cartões da folha */
+}
+
+/* com o título "comps criadas" em cima, a lista vem logo abaixo dele */
+.rq-list-head:not([hidden]) + .queue-content {
+  margin-top: 0;
+}
+
+.rq-row.is-gone {
+  opacity: 0;
+  transform: translateX(16px);
+}
+
+.rq-row .row-del,
+.rq-row .rq-del-space {
+  flex: 0 0 auto;
+}
+
+.rq-del-space {
+  width: 30px;
+}
+
+/* criada a fila (ou preenchendo), a lista é só leitura */
+.file-list:not(.is-editing) .rq-row > .drag-handle,
+.file-list:not(.is-editing) .rq-row > .row-del,
+.file-list:not(.is-editing) .rq-row > .rq-del-space {
+  display: none;
+}
+
+.rq-note {
+  margin: 8px 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.rq-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue-500);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#queue-footer #btn-queue {
+  margin-left: auto;
+}
+
+.render-outputs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  list-style: none;
+}
+
+.render-outputs li {
+  min-width: 0;
+}
+
+.file-item.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
+}
+
+.file-item.is-success .file-type {
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.file-item.is-processing .file-type {
+  border-color: var(--blue-200);
+}
+
+.file-type {
+  font-variant-numeric: tabular-nums;
+}
+
+.run-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.run-footer .button-primary {
+  margin-left: auto;
+}
+
+/* =========================================================
+   Estado vazio / template sem input
+   ========================================================= */
+
+.empty-state .button {
+  margin-top: 22px;
+}
+
+/* =========================================================
+   Movimento reduzido
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .view,
+  .notice {
+    animation: none;
+  }
+}
+
+/* a busca tem largura fixa: centralizada no início e à esquerda com um template escolhido */
+.upload-side-content {
+  width: 100%;
+  max-width: var(--search-width);
+  margin-inline: auto;
+}
+
+.app-shell.is-expanded .upload-side-content {
+  max-width: none;
+  margin-inline: 0;
+}
+
+@media (max-width: 900px) {
+  .app-shell.is-expanded .upload-side-content {
+    max-width: var(--search-width);
+    margin-inline: auto;
+  }
+}
+
+/* =========================================================
+   Preview em vídeo (navegação pelo mouse)
+   ========================================================= */
+
+.preview-scrub {
+  position: absolute;
+  height: 4px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgb(var(--on-brand) / 30%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.preview-scrub span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg,
+      var(--blue-400),
+      var(--blue-600));
+}
+
+.preview-card.is-scrubbing .preview-scrub {
+  opacity: 1;
+}
+
+/* =========================================================
+   Ajustes: ícone sólido dos templates, dicas em lista, eyebrow
+   ========================================================= */
+
+/* templates com ícone sólido (separa das pastas, que são só contorno) */
+.tree-item>.tree-row>svg {
+  fill: currentcolor;
+}
+
+.tree-item>.tree-row>svg {
+  --file-fold: var(--fold-on-brand); /* a dobra do ícone (o desenho vem do <symbol>: a cor passa pela variável) */
+}
+
+.upload-side .eyebrow {
+  padding-left: 0; /* na mesma linha da busca e da lista */
+}
+
+.tip-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tip-list li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--text-label);
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.tip-list li::before {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  top: 0.62em;
+  left: 3px;
+  border-radius: 50%;
+  background: var(--blue-500);
+  content: "";
+}
+
+/* =========================================================
+   Editor de config do template
+   ========================================================= */
+
+.queue-title-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.queue-title-line h2 {
+  min-width: 0;
+  margin: 0;
+}
+
+/* lápis: dá uma "escrita" a cada hover */
+.icon-button:hover .anim-pencil {
+  animation: icon-write 620ms var(--ease-soft);
+}
+
+#view-config {
+  gap: 0;
+}
+
+.cfg-form {
+  display: grid;
+  gap: 16px;
+}
+
+.cfg-alert:empty {
+  display: none;
+}
+
+.cfg-alert .notice {
+  margin: 0;
+}
+
+.cfg-num {
+  width: 64px;
+  flex: 0 0 auto;
+}
+
+.cfg-row-prefix {
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+}
+
+.cfg-row-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* =========================================================
+   Dropdown arredondado (mesmo estilo do menu "⋯")
+   ========================================================= */
+
+/* ---------- o preset de render no rodapé do preenchimento (entre os botões redondos e o Preencher) ---------- */
+
+.fill-preset {
+  min-width: 0;
+  max-width: 260px;
+  flex: 1 1 140px;
+  margin-left: auto;
+}
+
+.action-bar .fill-preset + .button-primary {
+  margin-left: 0;
+}
+
+.fill-preset .dropdown-icon {
+  width: 18px;
+  flex-basis: 18px;
+  margin-right: 8px;
+}
+
+.fill-preset .dropdown-svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fill-preset .dropdown-trigger {
+  min-height: 46px; /* a altura dos botões do rodapé */
+  padding: 4px 34px 4px 16px;
+  line-height: 1.2;
+}
+
+.fill-preset.select::after {
+  right: 16px;
+}
+
+/* o nome que não cabe numa linha (já o curto): duas linhas, nunca cortado (app.js: fitPresetLabel) */
+.fill-preset .dropdown-label.is-two-lines {
+  line-height: 1.2;
+  white-space: normal;
+}
+
+/* sem espaço nem em duas linhas: o rótulo fica sem o ícone */
+.fill-preset .dropdown-trigger.is-no-icon .dropdown-icon {
+  display: none;
+}
+
+/* a lista dos presets: o nome inteiro, quebrando em duas linhas se precisar */
+.preset-popover .dropdown-item {
+  line-height: 1.25;
+  white-space: normal;
+}
+
+/* estreita: o seletor fica na linha dos botões redondos, o botão principal na de baixo, inteiro */
+@media (max-width: 520px) {
+  .fill-preset {
+    max-width: none;
+    margin-left: 0; /* ocupa o vão da linha: ao recolher, o espaço se divide entre os botões redondos */
+  }
+
+  .action-bar .fill-preset + .button-primary {
+    flex: 1 1 100%;
+  }
+}
+
+/* =========================================================
+   Entrada mais curta (o loader precisa aparecer logo)
+   ========================================================= */
+
+.app-shell {
+  animation-duration: 420ms;
+}
+
+body.motion-ready .upload-section,
+body.motion-ready .eyebrow {
+  animation-duration: 380ms;
+  animation-delay: 0ms;
+}
+
+/* =========================================================
+   Entradas sem desfoque
+   O After Effects ocupado pode congelar uma animação no meio:
+   sem blur (e sem sumir) o conteúdo, como o loader, nunca fica "borrado".
+   ========================================================= */
+
+/* a coluna do preenchimento entra depois que a janela terminou de crescer: um fade curto, deslizando um pouco */
+.app-shell.is-expanded .queue-side {
+  animation: queue-side-enter 280ms var(--ease-enter) both;
+}
+
+/* =========================================================
+   Fixados e recentes (árvore de templates)
+   ========================================================= */
+
+.tree-item {
+  position: relative;
+}
+
+/* a coluna da estrela (favorito) é reservada também nas pastas: contadores e selos AEP alinhados */
+.tree-item>.tree-row,
+.tree-folder>.tree-row {
+  padding-right: 38px;
+}
+
+/* a prévia de cada template ('<template>_preview.png'): na lista, uma miniatura pequena no lugar do ícone, que
+   cresce no template escolhido e ao passar o mouse; nos fixados, recentes e novos, cartões em três colunas (a prévia
+   16:9 em cima, o nome embaixo e a estrela no canto). sem prévia, o ícone de arquivo */
+.tree-thumb {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  width: 40px;
+  height: 22.5px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 6px;
+  background: rgb(var(--on-brand) / 10%);
+  box-shadow: inset 0 0 0 1px rgb(var(--shine-rgb) / 16%);
+  transition:
+    width 320ms var(--ease-soft),
+    height 320ms var(--ease-soft),
+    border-radius 320ms var(--ease-soft);
+}
+
+.tree-thumb>svg {
+  width: 15px !important;
+  height: 15px !important;
+  opacity: 0.7;
+}
+
+.tree-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.tree-thumb.has-image>svg {
+  visibility: hidden;
+}
+
+/* prévia com transparência (alpha): o quadriculado por baixo, translúcido (o vidro aparece através, como na
+   miniatura sem alpha: não vira um bloco branco) */
+.tree-thumb.has-image {
+  background: repeating-conic-gradient(rgb(var(--shine-rgb) / 30%) 0 25%, rgb(var(--shine-rgb) / 10%) 0 50%) 0 0 / 8px 8px;
+}
+
+.tree-item:not([data-section=""]) .tree-thumb.has-image {
+  background-size: 12px 12px;
+}
+
+.tree-thumb.has-image .tree-thumb-img {
+  opacity: 1;
+}
+
+/* C · a lista: a miniatura cresce no escolhido e no hover (só as que têm prévia) até o tamanho das dos cartões
+   em destaque (--card-thumb-w, medido no app.js) */
+.tree-item[data-section=""]:hover .tree-thumb.has-image,
+.tree-item[data-section=""].is-selected .tree-thumb.has-image {
+  width: var(--card-thumb-w, 128px);
+  height: calc(var(--card-thumb-w, 128px) * 9 / 16);
+  border-radius: 10px; /* o mesmo canto dos cartões */
+}
+
+/* a linha em volta da miniatura: respiro igual dos lados (10 + a borda) e o canto concêntrico com ela
+   (raio da miniatura + 10 + 1): 6 + 11 pequena, 10 + 11 crescida */
+.tree-item[data-section=""]>.tree-row {
+  padding-left: 10px !important;
+  border-radius: 17px;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    border-radius 320ms var(--ease-soft),
+    transform 220ms var(--ease-soft);
+}
+
+.tree-item[data-section=""]:hover>.tree-row.has-thumb,
+.tree-item[data-section=""].is-selected>.tree-row.has-thumb {
+  border-radius: 21px;
+}
+
+/* B · fixados, recentes e novos: cartões em três colunas */
+.tree-item:not([data-section=""]) {
+  display: inline-block;
+  width: calc(33.333% - 6px);
+  margin: 3px;
+  vertical-align: top;
+}
+
+.tree-item:not([data-section=""])>.tree-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 7px 7px 9px !important;
+  border-radius: 18px; /* concêntrico com a miniatura: raio (10) + respiro (7) + borda (1) */
+}
+
+.tree-item:not([data-section=""])>.tree-row .tree-label {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* o nome inteiro em até duas linhas (três colunas: os cartões são estreitos) */
+}
+
+.tree-item:not([data-section=""]) .tree-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+
+.tree-item:not([data-section=""]) .tree-thumb>svg {
+  width: 26px !important;
+  height: 26px !important;
+}
+
+/* nos cartões, sem o selo (AEP / AET): a prévia fica limpa */
+.tree-item:not([data-section=""])>.tree-row .tree-ext {
+  display: none;
+}
+
+.tree-item:not([data-section=""])>.tree-row .tree-trail {
+  max-width: 100%;
+}
+
+.tree-item:not([data-section=""])>.tree-star {
+  top: 11px;
+  right: 11px;
+  background: rgb(0 0 0 / 28%);
+  color: #fff;
+  transform: none;
+}
+
+.tree-item:not([data-section=""])>.tree-star:hover {
+  background: rgb(0 0 0 / 42%);
+  transform: rotate(-14deg) scale(1.12);
+}
+
+.tree-trail {
+  max-width: 100%;
+}
+
+.tree-item>.tree-star {
+  top: 11px;
+  right: 11px;
+  background: rgb(0 0 0 / 28%);
+  color: #fff;
+  transform: none;
+}
+
+.tree-item>.tree-star:hover {
+  background: rgb(0 0 0 / 42%);
+  transform: rotate(-14deg) scale(1.12);
+}
+
+.tree-trail {
+  min-width: 0;
+  max-width: 45%;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: rgb(var(--on-brand) / 58%);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tree-star {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgb(var(--on-brand) / 88%);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity 160ms ease,
+    background-color 160ms ease,
+    transform 260ms var(--ease-soft);
+}
+
+.tree-star svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  transition: fill 160ms ease;
+}
+
+.tree-item:hover>.tree-star,
+.tree-item:focus-within>.tree-star,
+.tree-item.is-favorite>.tree-star {
+  opacity: 1;
+}
+
+.tree-star:hover {
+  background: rgb(var(--on-brand) / 18%);
+  transform: translateY(-50%) rotate(-14deg) scale(1.12);
+}
+
+.tree-star:focus-visible {
+  outline: 1px solid rgb(var(--on-brand) / 80%); /* foco: um contorno fino, sem halo */
+  outline-offset: 2px;
+}
+
+.tree-item.is-favorite>.tree-star svg {
+  fill: #ffd36b;
+  stroke: #ffd36b;
+}
+
+.tree-section>.tree-row svg:not(.tree-chevron) {
+  stroke-width: 1.8;
+}
+
+/* fixados / recentes: só um espaço maior antes do resto da lista */
+.tree-section+.tree-folder:not(.tree-section),
+.tree-section+.tree-item {
+  margin-top: 16px;
+}
+
+/* =========================================================
+   Fontes do template não instaladas
+   ========================================================= */
+
+.fonts-warning {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid #f1d9a6;
+  border-radius: var(--radius-medium);
+  background: var(--waiting-bg);
+  color: var(--waiting);
+  font-size: 0.74rem;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease;
+}
+
+.fonts-warning[hidden] {
+  display: none;
+}
+
+.fonts-warning.is-installing {
+  cursor: progress;
+}
+
+.fonts-warning.is-installing strong {
+  animation: fonts-pulse 900ms ease-in-out infinite alternate;
+}
+
+.fonts-warning.is-success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.fonts-warning.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.fonts-warning strong {
+  flex: 0 0 auto;
+  font-weight: 750;
+}
+
+.fonts-warning span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #8a6a2a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fonts-warning .fonts-note {
+  color: inherit;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.fonts-warning.is-error,
+.fonts-warning.is-warning {
+  align-items: flex-start;
+}
+
+.fonts-action,
+.fonts-close {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+
+.fonts-action {
+  padding: 2px 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fonts-close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0.7;
+  transition:
+    opacity 160ms ease,
+    background-color 160ms ease,
+    transform 260ms var(--ease-soft);
+}
+
+.fonts-close:hover {
+  background: rgb(0 0 0 / 6%);
+  opacity: 1;
+  transform: rotate(90deg);
+}
+
+/* total de templates no lugar do eyebrow (fica com a altura reservada enquanto a lista é lida) */
+.eyebrow.picker-total {
+  min-height: 1.2em;
+}
+
+/* a linha do pedido da janela PROMeiro, em cima da lista: a atração e o que a lista mostra */
+.picker-pedido {
+  margin: 4px 2px 10px;
+  color: rgb(var(--on-brand) / 88%);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.picker-pedido-all {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--on-brand));
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+
+.picker-pedido-all:hover,
+.picker-pedido-all:focus-visible {
+  text-decoration: underline;
+}
+
+.picker-pedido-all:focus-visible {
+  outline: 1px solid rgb(var(--on-brand) / 80%);
+  outline-offset: 2px;
+}
+
+/* "⋯" no canto direito do rodapé da lista; o menu abre para cima, alinhado à direita */
+/* produção: no rodapé, à esquerda do ⋯ */
+.picker-footer .picker-prod {
+  min-width: 0;
+  max-width: 190px;
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.picker-prod .dropdown-trigger {
+  /* como os botões redondos ao lado: só o contorno, a tinta do degradê */
+  min-height: 34px;
+  border-color: rgb(var(--on-brand) / 35%);
+  background: transparent;
+  color: rgb(var(--on-brand));
+}
+
+.picker-prod .dropdown-trigger:hover:not(:disabled) {
+  border-color: rgb(var(--on-brand) / 70%);
+  background: rgb(var(--on-brand) / 12%);
+}
+
+.picker-prod .dropdown-trigger:focus-visible,
+.picker-prod .dropdown-trigger[aria-expanded="true"] {
+  border-color: rgb(var(--on-brand) / 80%);
+}
+
+.picker-prod.select::after {
+  border-color: rgb(var(--on-brand) / 85%);
+}
+
+#btn-import:hover .io-arrow {
+  transform: translateY(2.5px);
+}
+
+/* abrir output: a pastinha de output da busca de caminhos; no hover a frente abre e o quadro sobe */
+.io-output .folder-content,
+.io-output .folder-front {
+  fill: var(--surface);
+  transition:
+    fill 180ms ease,
+    transform 300ms var(--ease-soft);
+}
+
+.io-output svg * {
+  transform-box: fill-box;
+}
+
+.io-output .folder-front {
+  transform-origin: 50% 100%;
+}
+
+.io-output:hover:not(:disabled) .folder-content,
+.io-output:hover:not(:disabled) .folder-front {
+  fill: var(--blue-50);
+}
+
+.io-output:hover:not(:disabled) .folder-front {
+  transform: skewX(-12deg) scaleY(0.72) translateX(1.5px);
+}
+
+.io-output:hover:not(:disabled) .folder-content {
+  transform: translateY(-2px);
+}
+
+.file-message .path-line+.path-line {
+  margin-top: 2px;
+}
+
+/* =========================================================
+   Lixeira de uma linha (excluir a linha inteira): fora do campo, à direita
+   (configuração, criador, editor de config). só o contorno fica vermelho;
+   a tampa abre para a esquerda no hover
+   ========================================================= */
+
+/* lendo o template: o loader no meio da parte branca (entre o título e o rodapé) */
+#view-loading:not([hidden]) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+/* o ícone de antes de uma produção (uma imagem PNG, não um desenho da biblioteca) */
+.dropdown-img {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+@keyframes icon-write {
+  0% {
+    transform: translate(0, 0) rotate(0);
+  }
+
+  25% {
+    transform: translate(-1.5px, 1.5px) rotate(-14deg);
+  }
+
+  50% {
+    transform: translate(1px, 0) rotate(8deg);
+  }
+
+  75% {
+    transform: translate(-1px, 1px) rotate(-6deg);
+  }
+
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+}
+
+@keyframes fonts-pulse {
+  to {
+    opacity: 0.45;
+  }
+}

@@ -28,9 +28,13 @@
   --success: #5fd4a0;
   --success-bg: #1c3a2d;
   --success-surface: #1e3027;
+  --success-border: #2f5c47;
+  --success-dot: #45c08a;
   --danger: #ff8a8a;
   --danger-bg: #43242a;
   --danger-border: #6a3a40;
+  --danger-vivid: #ff7a7a;
+  --danger-dot: #f06c6c;
   --danger-surface: #32222a;
 
   --badge-ring: #3b4254;

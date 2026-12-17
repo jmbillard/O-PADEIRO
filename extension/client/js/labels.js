@@ -75,12 +75,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		return n + ' ' + (n === 1 ? one : many);
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status');
 
 	function replay(node, cls) {
 		node.classList.remove(cls);

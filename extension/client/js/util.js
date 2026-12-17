@@ -104,6 +104,33 @@
 		return m[2].replace(/[\s.]+$/, '') + ' · ' + m[1]; // sem o ponto final antes do código
 	}
 
+	// A linha de status do rodapé das janelas: PAD_UTIL.statusLine(node ou id, opts) → status(text, kind). o erro passa
+	// pelo errorText (o texto primeiro, o código no fim) e a classe fica a do node + ' is-' + kind. status() limpa.
+	// opts (opcional):
+	//   title: true repete o texto no title (a linha corta com reticências); false limpa o title; sem: não mexe
+	//   clearAfter: ms para o que não é erro nem aviso ('warn') sumir sozinho
+	//   onChange(text): depois de cada troca, com o texto mostrado
+	function statusLine(node, opts) {
+		var o = opts || {};
+		var base = null;
+		var timer = null;
+
+		function status(text, kind) {
+			var line = typeof node === 'string' ? document.getElementById(node) : node;
+
+			if (base === null) base = line.classList[0] || '';
+			clearTimeout(timer);
+			line.textContent = kind === 'error' ? errorText(text) : text || '';
+			if (o.title === true) line.title = line.textContent;
+			if (o.title === false) line.title = '';
+			line.className = base + (kind ? ' is-' + kind : '');
+			if (o.onChange) o.onChange(line.textContent);
+			if (o.clearAfter && text && kind !== 'error' && kind !== 'warn') timer = setTimeout(status, o.clearAfter);
+		}
+
+		return status;
+	}
+
 	// Aviso flutuante dos painéis (barra, acessorista, produções, criador): texto + botão de fechar.
 	// Some sozinho depois de 'ms' (erros ficam mais tempo).
 	function toast(box, baseClass, kind, text, ms) {
@@ -159,15 +186,13 @@
 	// Caminho só para ler (não editável): ícone estático de pasta + o caminho, cortado com "…" se não couber.
 	// O caminho inteiro fica na dica. label (opcional): o nome do glossário antes do caminho ("output", "saída"), que a
 	// dica também diz.
-	var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
-
 	function pathLine(path, tag, label) {
 		var node = document.createElement(tag || 'span');
 		var text = document.createElement('span');
 
 		node.className = 'path-line';
 		node.title = label ? label + ': ' + path : path;
-		node.innerHTML = FOLDER;
+		node.innerHTML = iconMarkup('pasta');
 		if (label) {
 			var name = document.createElement('em');
 
@@ -298,21 +323,34 @@
 
 	// o desenho do ícone: o svg do arquivo (sem tamanho fixo: quem o mostra decide) ou, num Lottie, o lugar onde a
 	// animação entra (montada sozinha quando aparece na página; toca ao passar o mouse)
+	// className (opcional): a classe do <svg>
 	var iconCopies = 0;
 
-	function iconMarkup(key) {
+	function iconMarkup(key, className) {
 		var it = findIcon(key);
+		var cls = className ? ' ' + className : '';
 
 		if (!it) return '';
 		// Lottie: um <svg> de verdade (as regras de tamanho dos ícones valem para ele), com a animação dentro
-		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
+		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + cls + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
 
 		// só a tag do svg perde o tamanho fixo (os retângulos de dentro mantêm o deles); '{u}' (ids de máscaras e
 		// recortes) ganha um sufixo próprio de cada cópia
 		var copy = '-i' + ++iconCopies;
 
 		return it.svg.replace(/\{u\}/g, copy).replace(/<svg\b[^>]*>/, function (tag) {
-			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg aria-hidden="true"');
+			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg aria-hidden="true"' + (className ? ' class="' + className + '"' : ''));
+		});
+	}
+
+	// os <svg data-icon="nome"> do HTML ganham o desenho do ícone da biblioteca (o svg fica com as classes e o
+	// tamanho dele)
+	function fillIcons(root) {
+		Array.prototype.forEach.call(root.querySelectorAll('svg[data-icon]'), function (node) {
+			var box = document.createElement('div');
+
+			box.innerHTML = iconMarkup(node.getAttribute('data-icon'));
+			if (box.firstElementChild) node.innerHTML = box.firstElementChild.innerHTML;
 		});
 	}
 
@@ -406,13 +444,26 @@
 	}
 
 	// Excluir uma linha: ela esmaece, 'done' monta a lista de novo (já sem ela) e o que estava embaixo (as linhas
-	// seguintes, o '+ novo' e o resto da seção) desliza da posição antiga para a nova
-	function removeRow(row, done) {
+	// seguintes, o '+ novo' e o resto da seção) desliza da posição antiga para a nova. opts (opcional):
+	//   exclusive: enquanto uma linha esmaece, excluir outra não anima (só exclui)
+	//   skipEnter: as linhas da lista montada de novo entram já paradas (sem a animação de entrada)
+	var removing = false;
+
+	function removeRow(row, done, opts) {
 		var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		var exclusive = !!(opts && opts.exclusive);
+		var finish = function () {
+			done();
+			if (opts && opts.skipEnter && list) {
+				Array.prototype.forEach.call(list.children, function (c) {
+					c.style.animation = 'none';
+				});
+			}
+		};
+		var list = row && row.parentElement;
 
-		if (!row || !row.animate || reduce) return done();
+		if (!row || !row.animate || reduce || (exclusive && removing)) return finish();
 
-		var list = row.parentElement;
 		var index = Array.prototype.indexOf.call(list.children, row);
 		var tops = Array.prototype.slice.call(list.children, index + 1).map(function (c) {
 			return c.getBoundingClientRect().top;
@@ -431,10 +482,12 @@
 		};
 
 		row.style.pointerEvents = 'none';
+		if (exclusive) removing = true;
 		var fade = row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards' });
 
 		fade.onfinish = function () {
-			done();
+			if (exclusive) removing = false;
+			finish();
 			// a linha que só se esconde (não sai da página) volta ao normal para quando aparecer de novo (só o
 			// esmaecimento daqui: as outras animações da linha seguem)
 			fade.cancel();
@@ -629,7 +682,9 @@
 		line.className = 'fw-status is-error';
 	});
 
-	window.PAD_UTIL = { barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	fillIcons(document);
+
+	window.PAD_UTIL = { barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
 	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
 	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.

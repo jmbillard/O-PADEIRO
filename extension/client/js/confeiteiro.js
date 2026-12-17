@@ -88,7 +88,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'finder-toast', kind, text);
+		PAD_UTIL.toast($('toast'), 'toast', kind, text);
 	}
 
 	function normalizeBreaks(str) {
@@ -916,7 +916,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		var compId = state.comp.id;
 		var opened = false;
 
-		PAD_UTIL.toast(box, 'finder-toast', 'success', 'template salvo: ' + data.path, 600000);
+		PAD_UTIL.toast(box, 'toast', 'success', 'template salvo: ' + data.path, 600000);
 
 		// o fim: abre a pasta do template, limpa o formulário e fecha O CONFEITEIRO (o próximo template começa do zero)
 		function openTemplateFolder() {

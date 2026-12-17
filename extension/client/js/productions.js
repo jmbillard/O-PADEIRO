@@ -79,7 +79,16 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return node;
 	}
 
+	// paths: os traços do desenho, ou o nome de um ícone da biblioteca (icons/)
 	function svg(paths) {
+		if (typeof paths === 'string') {
+			var box = el('div');
+
+			box.innerHTML = PAD_UTIL.iconMarkup(paths);
+
+			return box.firstElementChild;
+		}
+
 		var node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 
 		node.setAttribute('viewBox', '0 0 24 24');
@@ -113,112 +122,16 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	// A lixeira de uma linha (excluir a linha inteira): fica fora do campo, à direita da linha, para não parecer
-	// que só apaga o texto. a tampa levanta um pouco ao passar o mouse.
-	var TRASH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="trash-lid"><path d="M4.5 7h15" /><path d="M10 7V5h4v2" /></g><path d="M6.5 7h11l-1 12.5h-9z" /><path d="M10 11v5M14 11v5" /></svg>';
+	// que só apaga o texto. a lista montada de novo (já sem a linha) não repete a animação de entrada das linhas.
 	var DEL_ROWS = '.prod-row, .drive-row, .link-row, .rename-row, .index-row';
+	var REMOVE_OPTS = { exclusive: true, skipEnter: true };
 
 	function rowDelete(title, onClick) {
-		var btn = el('button', 'row-del');
-
-		btn.type = 'button';
-		btn.title = title;
-		btn.setAttribute('aria-label', title);
-		btn.innerHTML = TRASH_SVG;
-		btn.addEventListener('click', function () {
-			collapseThen(btn.closest(DEL_ROWS), onClick);
+		var btn = PAD_UTIL.trashButton(title, function () {
+			PAD_UTIL.removeRow(btn.closest(DEL_ROWS), onClick, REMOVE_OPTS);
 		});
 
 		return btn;
-	}
-
-	// Excluir uma linha: ela esmaece e, montada a lista de novo (já sem ela), tudo o que estava embaixo (as
-	// linhas seguintes, o '+ novo', as outras seções) desliza da posição antiga para a nova, sem pular. a lista
-	// montada de novo não repete a animação de entrada das linhas.
-	var FADE_MS = 110;
-	var SLIDE_MS = 220;
-	var EASE_SLIDE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-
-	function collapseThen(row, done) {
-		var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-		if (!row || !row.animate || reduce || state.collapsing) return finish();
-
-		var list = row.parentElement;
-		var pane = row.closest('.cfg-pane') || document.body;
-		var kind = row.classList[0];
-		var rows = siblingsOf(list, kind);
-		var index = rows.indexOf(row);
-		var top0 = row.getBoundingClientRect().top;
-		// as linhas de baixo (pela posição na lista) e o que vem depois da lista na folha (os mesmos elementos)
-		var rowTops = rows.slice(index + 1).map(function (r) {
-			return r.getBoundingClientRect().top;
-		});
-		var after = belowIn(pane, top0, list).concat(Array.prototype.filter.call(list.children, function (c) {
-			// o que fica na lista mas não é linha (o '+ nova produção', o arquivo da lista): volta igual
-			return !c.classList.contains(kind) && c.getBoundingClientRect().top > top0 + 1;
-		})).map(function (node) {
-			return { node: node, top: node.getBoundingClientRect().top };
-		});
-
-		state.collapsing = true;
-		row.style.pointerEvents = 'none';
-		row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' }).onfinish = function () {
-			state.collapsing = false;
-			finish();
-
-			// FLIP: da posição antiga para a nova
-			siblingsOf(list, kind).slice(index).forEach(function (r, j) {
-				slide(r, rowTops[j]);
-			});
-			after.forEach(function (it) {
-				if (document.body.contains(it.node)) slide(it.node, it.top);
-			});
-		};
-
-		function finish() {
-			done();
-			// as linhas novas desta lista entram já paradas (sem a animação de entrada)
-			if (list) {
-				Array.prototype.forEach.call(list.children, function (c) {
-					c.style.animation = 'none';
-				});
-			}
-		}
-	}
-
-	function siblingsOf(list, kind) {
-		if (!list) return [];
-
-		return Array.prototype.filter.call(list.children, function (c) {
-			return c.classList.contains(kind);
-		});
-	}
-
-	// os elementos da folha que estão abaixo da linha e fora da lista (filhos diretos da folha e das seções)
-	function belowIn(pane, top, list) {
-		var out = [];
-
-		Array.prototype.forEach.call(pane.querySelectorAll(':scope > *, :scope > * > *'), function (node) {
-			if (node === list || node.contains(list) || list.contains(node)) return;
-			if (node.getBoundingClientRect().top > top + 1 && node.offsetParent) out.push(node);
-		});
-
-		// sem repetir: o filho de um elemento que já desliza vai junto com ele
-		return out.filter(function (node) {
-			return !out.some(function (o) {
-				return o !== node && o.contains(node);
-			});
-		});
-	}
-
-	function slide(node, oldTop) {
-		if (oldTop == null || !node.animate) return;
-
-		var dy = oldTop - node.getBoundingClientRect().top;
-
-		if (Math.abs(dy) < 1) return;
-
-		node.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0)' }], { duration: SLIDE_MS, easing: EASE_SLIDE });
 	}
 
 	// os campos criam a lixeira junto (a ordem dos argumentos não muda); quando a linha entra na página, ela vai
@@ -237,7 +150,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'finder-toast', kind, text);
+		PAD_UTIL.toast($('toast'), 'toast', kind, text);
 	}
 
 	/* =========================================================
@@ -1458,7 +1371,6 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	   os de ponteiro nem o arrastar nativo)
 	   ========================================================= */
 
-	var FOLDER_PATH = 'M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z';
 	var TYPES = [
 		['render', 'comps de render', ['M3.5 6.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z', 'M10 9.5v5l4.5-2.5z']],
 		['editaveis', 'comps editáveis', ['M3.5 6.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v5', 'M3.5 6.5v11a2 2 0 0 0 2 2h5', 'M14.5 20.5v-2.6l5-5a1.8 1.8 0 0 1 2.6 2.6l-5 5z']],
@@ -1688,7 +1600,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				row._folder = f; // a chave da animação (a mesma pasta antes e depois)
 				row.style.setProperty('--depth', item.depth + 1);
 				row.appendChild(PAD_SORT.handle());
-				row.appendChild(svgIcon([FOLDER_PATH]));
+				row.appendChild(svgIcon('pasta'));
 
 				name.type = 'text';
 				name.value = f.name;
@@ -2028,7 +1940,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 			var sub = el('div', 'org-sub-hint');
 			var example = f.contents.indexOf('render') >= 0 ? ' (RODAPE, CARTAO…)' : '';
-			var icon = svg([FOLDER_PATH]);
+			var icon = svg('pasta');
 
 			icon.setAttribute('aria-hidden', 'true');
 			sub.style.setProperty('--depth', depth + 2);
@@ -2050,7 +1962,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	var ORG_CHIPS = [
 		['org-render', 'renderComments', 'EXPORT, TEMPLATE', TAG_ICON],
 		['org-edit', 'editComments', 'EDIT', TAG_ICON],
-		['org-data', 'dataExtensions', '.csv, .json, .txt', ['M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z'], function (t) {
+		['org-data', 'dataExtensions', '.csv, .json, .txt', 'pasta', function (t) {
 			var ext = t.toLowerCase().replace(/^\*?\.*/, '').replace(/[^a-z0-9]/g, '');
 
 			return ext ? '.' + ext : '';
@@ -2193,7 +2105,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			if (!notes.length) return null;
 
 			var sub = el('div', 'org-sub-hint');
-			var icon = svg([FOLDER_PATH]);
+			var icon = svg('pasta');
 
 			icon.setAttribute('aria-hidden', 'true');
 			sub.style.setProperty('--depth', depth + 2);
@@ -2707,7 +2619,6 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	   Links da barra
 	   ========================================================= */
 
-	var GLOBE_ICON = ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z'];
 	var LINK_ICON = ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'];
 
 	function setLinks(list) {
@@ -2814,7 +2725,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				updateDirty();
 			});
 
-			var url = driveField(link.url, 'https://site.com/pagina', 'endereço do link ' + (link.name || i + 1), GLOBE_ICON, function (v) {
+			var url = driveField(link.url, 'https://site.com/pagina', 'endereço do link ' + (link.name || i + 1), 'globo', function (v) {
 				link.url = v;
 				if (!link.icon) linkIconContent(iconBtn, link); // o favicon acompanha o endereço
 			}, function () {
@@ -3797,7 +3708,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		PATH_TOKENS.push(k);
 	});
 	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
-	var TIPO_FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
+	var TIPO_FOLDER_SVG = PAD_UTIL.iconMarkup('pasta');
 
 	function setTiposDeProjeto(p) {
 		var data = JSON.parse(JSON.stringify(p || {}));
@@ -3866,7 +3777,13 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			var nameBox = el('div', 'tipo-name');
 			var iconBtn = el('button', 'tipo-icon');
 			var name = el('input', 'cfg-input');
-			var remove = el('button', 'tipo-del');
+			var remove = PAD_UTIL.trashButton('excluir o tipo de projeto', function () {
+				PAD_UTIL.removeRow(card, function () {
+					state.tiposDeProjeto.tipos.splice(i, 1);
+					renderTiposDeProjeto();
+					updateDirty();
+				}, REMOVE_OPTS);
+			});
 			var previews = {};
 
 			card.appendChild(PAD_SORT.handle());
@@ -3894,18 +3811,9 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				updateDirty();
 			});
 
-			remove.type = 'button';
-			remove.title = 'excluir o tipo de projeto';
+			remove.className = 'tipo-del';
 			remove.setAttribute('aria-label', 'excluir o tipo ' + (row.name || i + 1));
 			remove.disabled = !state.available;
-			remove.innerHTML = TRASH_SVG;
-			remove.addEventListener('click', function () {
-				collapseThen(card, function () {
-					state.tiposDeProjeto.tipos.splice(i, 1);
-					renderTiposDeProjeto();
-					updateDirty();
-				});
-			});
 
 			nameBox.appendChild(iconBtn);
 			nameBox.appendChild(name);
@@ -4412,7 +4320,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 	/* ---------- onde a aba é salva (a faixa no topo da folha) ---------- */
 
-	var SCOPE_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" /></svg>';
+	var SCOPE_GLOBE = PAD_UTIL.iconMarkup('globo');
 	var SCOPE_PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>';
 
 	// a pessoa personalizou (difere do da equipe)?

@@ -1,0 +1,2339 @@
+/* =========================================================
+   O PADEIRO — componentes das janelas
+   Extensão da linguagem visual de styles.css (tokens, shell,
+   botões, status). Vale para todas as janelas: campos, seletores,
+   foco, lixeira, avisos, o aviso flutuante (.toast) e o layout
+   das janelas de uma coluna (.fonts, fw-). Nada aqui redefine os tokens.
+   ========================================================= */
+
+/* =========================================================
+   Painel maximizado (sem moldura, sem barra superior)
+   ========================================================= */
+
+html,
+body {
+  height: 100%;
+}
+
+:root {
+  --search-width: 460px;
+}
+
+body {
+  display: block;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+/* =========================================================
+   Select
+   ========================================================= */
+
+.select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.select select {
+  width: 100%;
+  min-width: 0;
+  min-height: 31px;
+  padding: 4px 30px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  appearance: none;
+  background: var(--surface);
+  color: var(--text-control);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.select::after {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  top: 50%;
+  right: 13px;
+  border-right: 1.5px solid var(--text-tertiary);
+  border-bottom: 1.5px solid var(--text-tertiary);
+  content: "";
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.select select:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--surface-soft);
+}
+
+.select select:focus-visible {
+  border-color: var(--blue-500);
+  outline: none;
+}
+
+.select-large select {
+  min-height: 44px;
+  padding-inline: 16px 36px;
+  border-radius: var(--radius-small);
+  font-size: 0.82rem;
+}
+
+/* =========================================================
+   Coluna da busca
+   ========================================================= */
+
+.picker {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  /* sem vidro: o degradê é a primeira camada; a busca, a lista e o rodapé ficam direto nele */
+}
+
+.picker-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 0 10px;
+}
+
+.picker-search>svg {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  left: 18px;
+  fill: none;
+  pointer-events: none;
+  stroke: rgb(var(--on-brand) / 72%);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.picker-search input {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 46px 10px 48px;
+  border: 1px solid rgb(var(--on-brand) / 32%);
+  border-radius: var(--radius-pill);
+  background: rgb(var(--on-brand) / 6%);
+  color: rgb(var(--on-brand));
+  font-size: 1rem;
+  font-weight: 560;
+  outline: none;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.picker-search input::-webkit-search-cancel-button {
+  display: none;
+  appearance: none;
+}
+
+.picker-search input::placeholder {
+  color: rgb(var(--on-brand) / 62%);
+}
+
+.picker-search input:focus {
+  border-color: rgb(var(--on-brand) / 88%);
+  background: rgb(var(--on-brand) / 10%);
+}
+
+.picker-clear {
+  position: absolute;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  right: 12px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--on-brand) / 18%);
+  color: rgb(var(--on-brand));
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+/* o mesmo × desenhado dos botões de remover */
+.picker-clear svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2.2;
+}
+
+.picker-clear:hover {
+  background: rgb(var(--on-brand) / 30%);
+}
+
+/* as barras de rolagem sobre o degradê: na cor do texto dele, semitransparentes (o padrão, sobre a folha, está no
+   styles.css) */
+.picker-list::-webkit-scrollbar-thumb,
+.org-tree::-webkit-scrollbar-thumb,
+.tools-bar::-webkit-scrollbar-thumb,
+.confeiteiro-glass-body::-webkit-scrollbar-thumb,
+.wz-screen::-webkit-scrollbar-thumb {
+  background: rgb(var(--on-brand) / 34%);
+}
+
+.picker-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 0;
+  color: rgb(var(--on-brand) / 88%);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.icon-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(var(--on-brand) / 35%);
+  border-radius: 50%;
+  background: transparent;
+  color: rgb(var(--on-brand));
+  cursor: pointer;
+  list-style: none;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    transform 220ms var(--ease-soft);
+}
+
+.icon-button::-webkit-details-marker {
+  display: none;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.icon-button:hover,
+.actions-menu[open]>.icon-button {
+  border-color: rgb(var(--on-brand) / 70%);
+  background: rgb(var(--on-brand) / 22%);
+  transform: translateY(-1px);
+}
+
+.icon-button:focus-visible {
+  outline: 1px solid rgb(var(--on-brand) / 80%); /* foco: um contorno fino, sem halo */
+  outline-offset: 2px;
+}
+
+.picker-footer .actions-menu {
+  position: relative;
+}
+
+.picker-footer .menu-popover {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: auto;
+  width: 220px;
+  transform: none;
+}
+
+/* =========================================================
+   Coluna de trabalho
+   ========================================================= */
+
+/* botões de ação ficam ancorados na base do painel */
+.action-bar.is-anchored {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  margin: auto calc(var(--queue-pad) * -1) 0;
+  padding: 16px var(--queue-pad) calc(var(--footer-center) - 23px); /* 23 = meio botão */
+  background:
+    linear-gradient(to top,
+      var(--surface) 72%,
+      transparent); /* a transição para o rodapé: um degradê, nunca uma linha */
+}
+
+.preview-card {
+  position: relative;
+  overflow: hidden;
+  max-height: 42vh;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background:
+    linear-gradient(145deg,
+      var(--blue-50),
+      var(--surface-soft));
+}
+
+.preview-card img,
+.preview-card video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+}
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.action-bar .button-primary {
+  margin-left: auto;
+}
+
+.button-primary {
+  position: relative;
+  min-width: 170px;
+  min-height: 46px;
+  overflow: hidden;
+  border: 0;
+  background: linear-gradient(135deg,
+      var(--blue-400),
+      var(--blue-600));
+  color: rgb(var(--on-brand));
+}
+
+/* nas barras de ação, todos os botões têm a altura do principal */
+.action-bar .button:not(.button-compact) {
+  min-height: 46px;
+}
+
+.button-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.button-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.button-primary:disabled {
+  box-shadow: none;
+}
+
+/* =========================================================
+   Execução (progresso, resumo e itens)
+   ========================================================= */
+
+/* voltar e desfazer: a seta volta um pouco no hover; vermelho, porque desfaz o preenchimento */
+.rq-undo:hover:not(:disabled) {
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+
+.rq-undo .undo-arrow {
+  transition: transform 320ms var(--ease-soft);
+}
+
+.rq-undo:hover .undo-arrow {
+  transform: translateX(-2px);
+}
+
+/* =========================================================
+   Movimento reduzido
+   ========================================================= */
+
+/* o painel ocupa toda a largura disponível (sem as larguras máximas da versão web) */
+.queue-header,
+.progress-section,
+.queue-content,
+.render-options {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+/* =========================================================
+   Preview em vídeo (navegação pelo mouse)
+   ========================================================= */
+
+.preview-card.has-video {
+  cursor: ew-resize;
+}
+
+/* =========================================================
+   Ícones animados nos botões de ícone (a cada hover)
+   ========================================================= */
+
+.icon-button svg * {
+  transform-box: fill-box;
+}
+
+/* seta: uma volta completa */
+.icon-button:hover .anim-refresh {
+  animation: icon-spin 650ms var(--ease-soft);
+}
+
+/* relendo em segundo plano (lista de templates): gira devagar até terminar */
+.icon-button.is-refreshing .anim-refresh {
+  animation: icon-spin 1100ms linear infinite;
+}
+
+/* pasta: a frente se abre */
+.anim-folder .folder-front {
+  transform-origin: 50% 100%;
+  transition: transform 260ms var(--ease-soft);
+}
+
+.icon-button:hover .anim-folder .folder-front {
+  transform: skewX(-12deg) scaleY(0.72) translateX(1.5px);
+}
+
+/* três pontos: quicam em sequência, como "digitando" */
+.icon-button:hover .anim-dots circle {
+  animation: icon-dot 560ms var(--ease-soft);
+}
+
+.icon-button:hover .anim-dots circle:nth-child(2) {
+  animation-delay: 110ms;
+}
+
+.icon-button:hover .anim-dots circle:nth-child(3) {
+  animation-delay: 220ms;
+}
+
+/* =========================================================
+   Editor de config do template
+   ========================================================= */
+
+/* botão de ícone sobre fundo claro */
+.icon-button.is-light {
+  width: 32px;
+  height: 32px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.icon-button.is-light:hover,
+.icon-button.is-light.is-active {
+  border-color: var(--blue-200);
+  background: var(--blue-50);
+  color: var(--blue-500);
+}
+
+.icon-button.is-light svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* o "⋯" dos rodapés da folha: o mesmo tamanho do "⋯" dos rodapés do degradê */
+.actions-menu>summary.icon-button.is-light {
+  width: 38px;
+  height: 38px;
+}
+
+.actions-menu>summary.icon-button.is-light svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cfg-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-small) + 13px); /* concêntrico: raio dos campos + respiro (12) + borda (1) */
+  background: var(--surface-soft);
+}
+
+.cfg-card-head {
+  display: grid;
+  gap: 3px;
+}
+
+.cfg-title {
+  margin: 0;
+  color: var(--blue-500);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.cfg-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.cfg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.cfg-grid[hidden] {
+  display: none;
+}
+
+.cfg-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+}
+
+.cfg-label {
+  color: var(--text-label);
+  font-size: 0.72rem;
+  font-weight: 680;
+}
+
+.cfg-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  outline: none;
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.cfg-input:focus {
+  border-color: var(--blue-500);
+}
+
+.cfg-textarea {
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.cfg-field.has-error .cfg-input,
+.cfg-field.has-error .select select {
+  border-color: var(--danger);
+}
+
+.cfg-preview {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--blue-200);
+  border-radius: var(--radius-small);
+  background: var(--blue-50);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.cfg-preview-label {
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.cfg-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.cfg-row,
+.cfg-path {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfg-row {
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-small) + 9px); /* concêntrico: raio dos campos + respiro (8) + borda (1) */
+  background: var(--surface);
+}
+
+.cfg-row .select {
+  min-width: 160px;
+  flex: 1;
+}
+
+.cfg-row-label {
+  min-width: 96px;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.cfg-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-small);
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+.mini-button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 220ms var(--ease-soft);
+}
+
+.mini-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.mini-button:hover:not(:disabled) {
+  border-color: var(--blue-200);
+  background: var(--blue-50);
+  color: var(--blue-500);
+  transform: translateY(-1px);
+}
+
+.mini-button:focus-visible {
+  outline: 1px solid var(--blue-500); /* foco: um contorno fino, sem halo */
+  outline-offset: 2px;
+}
+
+.mini-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.cfg-card>.button {
+  justify-self: start;
+}
+
+.cfg-path .cfg-input {
+  flex: 1;
+}
+
+/* campo de caminho com os botões dentro, à direita (pasta, remover) */
+.cfg-path {
+  position: relative;
+}
+
+.cfg-path .cfg-input {
+  padding-right: 72px;
+}
+
+.cfg-path>.mini-button,
+.cfg-area>.area-tool {
+  position: absolute;
+  top: calc(50% - 14px);
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.cfg-path>.mini-button:last-child {
+  right: 6px;
+}
+
+.cfg-path>.mini-button:nth-last-child(2) {
+  right: 34px;
+}
+
+.cfg-path>.mini-button:hover:not(:disabled),
+.cfg-area>.area-tool:hover:not(:disabled) {
+  border-color: transparent;
+  transform: none;
+}
+
+/* área de texto com uma ação no canto (ex: puxar dos layers) */
+.cfg-area {
+  position: relative;
+}
+
+.cfg-area .cfg-textarea {
+  padding-right: 40px;
+}
+
+.cfg-area>.area-tool {
+  top: 6px;
+  right: 6px;
+}
+
+/* importar: a seta desce no hover e volta ao sair */
+.import-arrow {
+  transition: transform 280ms var(--ease-soft);
+}
+
+.area-tool:hover .import-arrow {
+  transform: translateY(-2.5px); /* puxar dos layers: a seta sobe, para dentro do campo */
+}
+
+/* botão redondo de ícone dos rodapés: é o .io-button (fim do arquivo); o de recomeçar gira no hover */
+.io-button:hover .anim-refresh {
+  animation: icon-spin 650ms var(--ease-soft);
+}
+
+/* interruptor */
+.cfg-switch {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.cfg-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cfg-switch-track {
+  position: relative;
+  flex: 0 0 auto; /* com texto longo ao lado, o interruptor não encolhe */
+  width: 38px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: background-color 220ms ease;
+}
+
+.cfg-switch-track::after {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: 3px;
+  left: 3px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 5px rgb(32 45 82 / 22%);
+  content: "";
+  transition: transform 260ms var(--ease-soft);
+}
+
+.cfg-switch input:checked+.cfg-switch-track {
+  background: linear-gradient(135deg,
+      var(--blue-400),
+      var(--blue-600));
+}
+
+.cfg-switch input:checked+.cfg-switch-track::after {
+  transform: translateX(16px);
+}
+
+.cfg-switch input:focus-visible+.cfg-switch-track {
+  outline: none;
+}
+
+.cfg-switch-label {
+  color: var(--text-label);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+/* =========================================================
+   Dropdown arredondado (mesmo estilo do menu "⋯")
+   ========================================================= */
+
+.select.is-enhanced select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dropdown-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 31px;
+  align-items: center;
+  padding: 4px 30px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-control);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-align: left;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.dropdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ícone antes de cada opção (no rótulo e na lista): desenho de traço ou letras (AB, Aa…) */
+.dropdown-icon {
+  display: inline-flex;
+  width: 22px;
+  flex: 0 0 22px;
+  align-items: center;
+  justify-content: center;
+  margin-right: 10px;
+}
+
+.dropdown-svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.dropdown-svg .is-fill {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.dropdown-letters {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.dropdown-item.has-icon {
+  display: flex;
+  align-items: center;
+}
+
+.select-large .dropdown-trigger {
+  min-height: 44px;
+  padding-inline: 16px 36px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-small);
+  font-size: 0.84rem;
+}
+
+.dropdown-trigger:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--surface-soft);
+}
+
+.dropdown-trigger:focus-visible,
+.dropdown-trigger[aria-expanded="true"] {
+  border-color: var(--blue-500);
+  outline: none;
+}
+
+.dropdown-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.select.is-enhanced:has(.dropdown-trigger[aria-expanded="true"])::after {
+  transform: translateY(-30%) rotate(-135deg);
+}
+
+.cfg-field.has-error .dropdown-trigger {
+  border-color: var(--danger);
+}
+
+.dropdown-popover {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 16px; /* concêntrico: raio dos itens (8) + respiro (7) + borda (1) */
+  background: var(--surface);
+  box-shadow:
+    0 18px 45px rgb(30 42 80 / 16%),
+    0 4px 12px rgb(30 42 80 / 7%);
+  animation: menu-enter 180ms var(--ease-soft) both;
+}
+
+.dropdown-item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 620;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* grupo dentro da lista (ex: as produções deste computador) e o selo no fim do item */
+.dropdown-item.has-badge {
+  display: flex;
+  align-items: center;
+}
+
+.dropdown-group {
+  margin: 8px 12px 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dropdown-group[hidden] {
+  display: none;
+}
+
+.dropdown-badge {
+  display: grid;
+  margin-left: auto;
+  padding-left: 12px;
+  place-items: center;
+  color: var(--text-tertiary);
+}
+
+.dropdown-badge svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+
+.dropdown-item.is-active {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+}
+
+.dropdown-item.is-selected {
+  color: var(--blue-500);
+}
+
+.dropdown-item.is-selected::after {
+  margin-left: 12px;
+  content: "✓";
+}
+
+/* =========================================================
+   Botão de limpar a busca (×)
+   ========================================================= */
+
+.picker-clear {
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    transform 300ms var(--ease-soft);
+}
+
+.picker-clear:not([hidden]) {
+  animation: clear-pop 300ms var(--ease-soft) backwards;
+}
+
+.picker-clear:hover {
+  background: rgb(var(--on-brand) / 40%);
+  transform: rotate(90deg) scale(1.12);
+}
+
+.picker-clear:active {
+  transform: rotate(180deg) scale(0.88);
+}
+
+.picker-clear:focus-visible {
+  outline: 1px solid rgb(var(--on-brand) / 80%); /* foco: um contorno fino, sem halo */
+  outline-offset: 2px;
+}
+
+/* =========================================================
+   Fixados e recentes (árvore de templates)
+   ========================================================= */
+
+/* filtro digitado no dropdown */
+.dropdown-trigger.is-filtering .dropdown-label {
+  color: var(--blue-500);
+}
+
+.dropdown-trigger.is-filtering .dropdown-label::after {
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: currentcolor;
+  content: "";
+  animation: dropdown-caret 1s steps(1) infinite;
+}
+
+.dropdown-item[hidden],
+.dropdown-empty[hidden] {
+  display: none;
+}
+
+.dropdown-empty {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--text-tertiary);
+  font-size: 0.74rem;
+  font-weight: 620;
+}
+
+.dropdown-query {
+  position: sticky;
+  z-index: 1;
+  top: -7px;
+  margin: -7px -7px 4px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--blue-500);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.dropdown-query::before {
+  margin-right: 6px;
+  color: var(--text-tertiary);
+  content: "filtro";
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dropdown-query[hidden] {
+  display: none;
+}
+
+/* =========================================================
+   Fontes do template não instaladas
+   ========================================================= */
+
+/* preview em png: xadrez no fundo para mostrar as transparências */
+.preview-card.has-image {
+  background:
+    repeating-conic-gradient(#d5dae3 0 25%, #eef1f5 0 50%) 0 0 / 16px 16px;
+}
+
+/* botão "⋯" do rodapé da lista: só os três pontinhos, sem o círculo */
+.actions-menu>summary.icon-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.actions-menu>summary.icon-button:hover,
+.actions-menu[open]>summary.icon-button {
+  border-color: transparent;
+  background: rgb(var(--on-brand) / 12%);
+}
+
+.picker-footer .picker-menu .menu-popover {
+  right: 0;
+  left: auto;
+}
+
+/* avisos flutuantes (barra, acessorista, produções, criador): texto + botão de fechar */
+.bar-toast,
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.bar-toast[hidden],
+.toast[hidden] {
+  display: none;
+}
+
+/* o aviso flutuante das janelas, embaixo e no centro: cada janela acerta a altura e a largura máxima pelas
+   variáveis (--toast-bottom, --toast-max-width) */
+.toast {
+  position: fixed;
+  z-index: 20;
+  right: 12px;
+  bottom: var(--toast-bottom, 12px);
+  left: 12px;
+  max-width: var(--toast-max-width, 460px);
+  margin-inline: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 18px 45px rgb(30 42 80 / 22%),
+    0 4px 12px rgb(30 42 80 / 10%);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 620;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  animation: menu-enter 220ms var(--ease-soft) both;
+}
+
+.toast.is-error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.toast.is-success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.toast-text {
+  min-width: 0;
+  flex: 1;
+  white-space: pre-line;
+}
+
+.toast-close {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin: -2px -4px -2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0.7;
+  transition:
+    opacity 160ms ease,
+    background-color 160ms ease,
+    transform 260ms var(--ease-soft);
+}
+
+.toast-close:hover {
+  background: rgb(0 0 0 / 6%);
+  opacity: 1;
+  transform: rotate(90deg);
+}
+
+/* "⋯" no cabeçalho (criador, produções): só os três pontos, menu abre para baixo à direita */
+.header-menu>summary.icon-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* dicas (js/tooltip.js): o CEP no macOS não mostra as dicas nativas do 'title' */
+.pad-tooltip {
+  position: fixed;
+  z-index: 10000;
+  visibility: hidden; /* escondido de verdade: nada invisível por cima dos botões */
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgb(20 26 48 / 94%);
+  box-shadow: 0 6px 18px rgb(10 14 30 / 28%);
+  color: white;
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(2px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease,
+    visibility 0s linear 140ms;
+  white-space: pre-line;
+}
+
+.pad-tooltip.is-narrow {
+  hyphens: auto; /* barra estreita: quebra por palavra (hifeniza), nunca no meio sem aviso */
+  overflow-wrap: break-word;
+  padding: 5px 3px;
+  border-radius: 6px;
+  font-size: 9px;
+}
+
+/* a dica das ferramentas: o nome, uma linha por clique (o mouse pequeno com o botão aceso) e o estado embaixo */
+.pad-tooltip.is-rich {
+  padding: 8px 10px 9px;
+  border-radius: 10px;
+}
+
+.pad-tooltip.is-rich p {
+  margin: 0;
+}
+
+.pad-tooltip .tip-name {
+  margin-bottom: 6px !important;
+  color: rgb(255 255 255 / 62%);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.pad-tooltip .tip-click {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.pad-tooltip .tip-click + .tip-click {
+  margin-top: 5px !important;
+  padding-top: 5px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.pad-tooltip .tip-mouse {
+  width: 7px;
+  height: 9px;
+  flex: 0 0 auto;
+  transform: translateY(1px);
+}
+
+.pad-tooltip .tip-mouse-body {
+  fill: none;
+  stroke: rgb(255 255 255 / 75%);
+  stroke-width: 1.6;
+}
+
+.pad-tooltip .tip-mouse-btn {
+  fill: white;
+}
+
+.pad-tooltip .tip-note {
+  margin-top: 7px !important;
+  color: rgb(255 255 255 / 58%);
+  font-size: 10px;
+}
+
+.pad-tooltip.is-narrow.is-rich {
+  padding: 5px 4px;
+}
+
+.pad-tooltip.is-narrow .tip-name {
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.pad-tooltip.is-narrow .tip-note {
+  font-size: 8.5px;
+}
+
+/* os avisos: grupos (o título e os itens, cada um com a bolinha, centralizada na linha dele), em laranja */
+.pad-tooltip .tip-warns {
+  display: grid;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.pad-tooltip .tip-wgroup {
+  display: grid;
+  gap: 2px;
+}
+
+.pad-tooltip .tip-whead {
+  color: var(--attention-text);
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+
+.pad-tooltip .tip-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--attention-text);
+  line-height: 1.35;
+}
+
+/* a bolinha no centro da (primeira) linha do texto dela */
+.pad-tooltip .tip-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+/* o item sem pendência: o lugar da bolinha fica vazio (os nomes alinham) */
+.pad-tooltip .tip-item i {
+  width: 6px;
+  flex: 0 0 auto;
+}
+
+.pad-tooltip .tip-warn i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  margin-top: calc((1.35em - 6px) / 2);
+  border-radius: 50%;
+  background: var(--attention);
+}
+
+/* na barra: por cima dela (tooltip.js), em colunas na horizontal (o nome | os cliques | os avisos), com a altura
+   da barra; na vertical, empilhada, com a largura do painel */
+.pad-tooltip.is-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+.pad-tooltip.is-bar .tip-name {
+  flex: 0 0 auto;
+  margin: 0 !important;
+}
+
+.pad-tooltip.is-bar .tip-clicks {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.pad-tooltip.is-bar .tip-click + .tip-click {
+  margin-top: 0 !important;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pad-tooltip.is-bar .tip-clicks,
+.pad-tooltip.is-bar .tip-warns {
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* os avisos são curtos e ficam inteiros: sem lugar para tudo, quem encolhe (…) são os cliques */
+.pad-tooltip.is-bar:not(.is-bar-v) .tip-warns {
+  flex-shrink: 0;
+}
+
+.pad-tooltip.is-bar {
+  overflow: hidden;
+}
+
+.pad-tooltip.is-bar .tip-click,
+.pad-tooltip.is-bar .tip-warn {
+  min-width: 0;
+}
+
+.pad-tooltip.is-bar .tip-click span,
+.pad-tooltip.is-bar .tip-warn span {
+  min-width: 0;
+}
+
+.pad-tooltip.is-bar .tip-click span,
+.pad-tooltip.is-bar .tip-warn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad-tooltip.is-bar .tip-warns,
+.pad-tooltip.is-bar .tip-note {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  flex: 0 1 auto;
+}
+
+.pad-tooltip.is-bar:not(.is-bar-v) .tip-warns {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pad-tooltip.is-bar .tip-wgroup {
+  min-width: 0;
+}
+
+.pad-tooltip.is-bar .tip-warns,
+.pad-tooltip.is-bar .tip-note {
+  margin: 0 !important;
+  padding-left: 14px;
+  border-left: 1px solid rgb(255 255 255 / 12%);
+}
+
+.pad-tooltip.is-bar.is-bar-v {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 6px;
+  border-radius: 12px;
+  font-size: 10px;
+  white-space: normal;
+}
+
+.pad-tooltip.is-bar-v .tip-name {
+  max-width: 100%;
+  font-size: 7.5px; /* um nome comprido (ORGANIZAÇÃO) cabe na coluna de 86 px */
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+/* na coluna estreita, o mouse fica na linha do texto (o texto quebra embaixo dele e usa a largura toda); os
+   avisos são curtos e ficam com a bolinha ao lado, no centro da linha */
+.pad-tooltip.is-bar-v .tip-click {
+  display: block;
+}
+
+.pad-tooltip.is-bar-v .tip-click span,
+.pad-tooltip.is-bar-v .tip-warn span {
+  overflow: visible;
+  overflow-wrap: break-word;
+}
+
+.pad-tooltip.is-bar-v .tip-mouse {
+  display: inline-block;
+  margin-right: 5px;
+}
+
+.pad-tooltip.is-bar-v .tip-warns,
+.pad-tooltip.is-bar-v .tip-note {
+  align-self: stretch;
+  padding: 8px 0 0;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  border-left: 0;
+}
+
+.pad-tooltip.is-visible {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+/* linhas reordenáveis (js/sortable.js): puxador à esquerda, × dentro do campo do método */
+.drag-handle {
+  display: grid;
+  width: 22px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--border-strong);
+  cursor: grab;
+  touch-action: none;
+  transition: color 160ms ease;
+}
+
+.drag-handle svg {
+  width: 16px;
+  height: 16px;
+  fill: currentcolor;
+  stroke: none;
+}
+
+/* sem fundo nem contorno: só os pontinhos mudam de cor (azuis quando o puxador está em uso) */
+.drag-handle:hover {
+  color: var(--text-secondary);
+}
+
+.drag-handle:focus-visible,
+.is-dragging .drag-handle {
+  outline: none;
+  color: var(--blue-500);
+}
+
+.is-sorting,
+.is-sorting .drag-handle {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.is-sorting>.cfg-row {
+  transition: transform 180ms var(--ease-soft);
+}
+
+/* a linha sendo arrastada (todas as listas): um cartão 5 px além dos campos, nos quatro lados, com os cantos
+   concêntricos aos dos campos. desenhado por baixo (::before), sem mexer no lugar do conteúdo; cada lista
+   ajusta --drag-inset pelo respiro que a linha já tem */
+.is-sorting>.is-dragging {
+  position: relative;
+  z-index: 2;
+  transition: none;
+}
+
+.is-sorting>.is-dragging::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--drag-inset, -5px);
+  border-radius: calc(var(--radius-small) + 5px);
+  background: var(--drag-bg, var(--surface));
+  box-shadow: var(--drag-shadow, 0 12px 28px rgb(30 42 80 / 16%));
+  content: '';
+  pointer-events: none;
+}
+
+/* os cartões de camada (já têm borda e respiro): só a sombra */
+.is-sorting>.cfg-row.is-dragging::before {
+  content: none;
+}
+
+.is-sorting>.cfg-row.is-dragging {
+  position: relative;
+  z-index: 2;
+  border-color: var(--blue-200);
+  box-shadow: 0 12px 28px rgb(30 42 80 / 16%);
+  transition: none;
+}
+
+/* ícone no início do campo (o rótulo, quando há, continua em cima). Sem animação: só fica azul com o foco */
+.has-field-icon {
+  position: relative;
+}
+
+.has-field-icon[hidden] {
+  display: none;
+}
+
+.has-field-icon>.field-icon {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text-tertiary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: stroke 160ms ease;
+}
+
+/* pastinhas: o conteúdo e a frente cobrem o que fica atrás deles */
+.has-field-icon>.field-icon .folder-content,
+.has-field-icon>.field-icon .folder-front {
+  fill: var(--surface);
+}
+
+.has-field-icon:focus-within>.field-icon {
+  stroke: var(--blue-500);
+}
+
+.has-field-icon>.cfg-input,
+.has-field-icon .dropdown-trigger,
+.has-field-icon>select {
+  padding-left: 40px;
+}
+
+/* termos em chips (js: tagField): o campo cresce em linhas se não couber */
+.tag-field {
+  align-items: stretch;
+}
+
+.tag-field>.field-icon {
+  top: 21px;
+}
+
+.cfg-path .tag-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 40px 6px 40px;
+  cursor: text;
+}
+
+.tag-box:focus-within {
+  border-color: var(--blue-500);
+}
+
+.tag-field>.mini-button:last-child {
+  top: 7px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 3px 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-50);
+  color: var(--blue-500);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tag-chip>span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-chip-x {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.tag-chip-x:hover:not(:disabled) {
+  background: rgb(var(--accent-rgb) / 16%);
+  opacity: 1;
+}
+
+.tag-chip-x svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+/* parado, o campo de digitar quase não ocupa espaço (os chips ficam numa linha só); digitando, ganha espaço */
+.tag-box:focus-within .tag-input {
+  min-width: 90px;
+}
+
+.tag-input {
+  width: 0;
+  min-width: 2px;
+  flex: 1 1 2px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+/* importar / exportar (botão redondo de ícone, rodapés): a seta desce / sobe no hover e volta ao sair */
+.io-button {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.io-button:hover:not(:disabled) {
+  border-color: var(--blue-200);
+  background: var(--blue-50);
+  color: var(--blue-500);
+}
+
+.io-button:focus-visible {
+  outline: 1px solid var(--blue-500); /* foco: um contorno fino, sem halo */
+  outline-offset: 2px;
+}
+
+.io-button svg {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.io-arrow {
+  transition: transform 280ms var(--ease-soft);
+}
+
+/* janela estreita: o botão principal encolhe em vez de cair para outra linha */
+@media (max-width: 400px) {
+  .action-bar .button-primary {
+    min-width: max-content; /* encolhe até o tamanho do texto, sem quebrar em duas linhas */
+    flex: 1;
+  }
+}
+
+/* "+" de adicionar (layers, outputs, mídias): largura toda, tracejado, a 10 px da lista acima */
+.add-button {
+  width: 100%;
+  margin-top: 4px;
+  border-style: dashed;
+  border-radius: var(--radius-small); /* o canto dos campos: no canto de um cartão, fica concêntrico com ele */
+}
+
+/* direto no cartão, o gap já é o do cartão (10), como o dos outros "+" */
+.cfg-card>.add-button {
+  margin-top: 0;
+}
+
+.add-button:hover:not(:disabled) {
+  border-color: var(--blue-200);
+  background: var(--blue-50);
+  box-shadow: none;
+  color: var(--blue-500);
+  transform: none;
+}
+
+/* caminho só para ler: ícone estático de pasta na frente (como a comp e o tempo no criador) */
+.path-line {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-line>svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  opacity: 0.8;
+}
+
+/* o nome do glossário antes do caminho ("output 1", "output 2") */
+.path-label {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-style: normal;
+  font-weight: 650;
+}
+
+.path-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* abas: só texto, como o "buscar · selecionar · preencher" dos templates; a aba ativa fica opaca, com um ponto */
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  padding-left: 5px;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--on-brand) / 52%);
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.18em;
+  transition: color 220ms ease;
+}
+
+.tab::before {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+  content: "";
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-soft);
+}
+
+.tab:hover {
+  color: rgb(var(--on-brand) / 88%);
+}
+
+.tab[aria-selected="true"] {
+  color: rgb(var(--on-brand));
+}
+
+.tab[aria-selected="true"]::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.tab:focus-visible {
+  border-radius: 6px;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgb(var(--on-brand) / 80%); /* o foco por dentro (a lista rola e cortaria): só um contorno fino */
+}
+
+/* as letras (AB, Aa) sentam na mesma linha do rótulo */
+.dropdown-trigger .dropdown-letters {
+  transform: translateY(1px);
+}
+
+/* =========================================================
+   Lixeira de uma linha (excluir a linha inteira): fora do campo, à direita
+   (configuração, criador, editor de config). só o contorno fica vermelho;
+   a tampa abre para a esquerda no hover
+   ========================================================= */
+
+.row-del {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.row-del:hover:not(:disabled),
+.row-del:focus-visible {
+  color: var(--danger-vivid); /* só o contorno fica vermelho, sem fundo */
+}
+
+.row-del:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.row-del svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  overflow: visible;
+}
+
+.trash-lid {
+  transform-box: fill-box;
+  transform-origin: 100% 100%; /* a dobradiça à direita: a tampa abre para a esquerda */
+  transition: transform 220ms var(--ease-soft);
+}
+
+.row-del:hover:not(:disabled) .trash-lid {
+  transform: translateY(-1.5px) rotate(14deg);
+}
+
+/* a linha com o campo e a lixeira ao lado */
+.path-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-row[hidden] {
+  display: none !important; /* escondida de verdade, mesmo com o display das linhas do criador */
+}
+
+.path-row>.cfg-path {
+  min-width: 0;
+  flex: 1;
+}
+
+/* os campos com um botão só dentro (a pastinha) */
+.cfg-path.one-btn .cfg-input {
+  padding-right: 44px;
+}
+
+/* o que o clique faz tem pendência (a primeira ferramenta de uma gaveta): a cor de atenção, como os avisos */
+.pad-tooltip .tip-click.is-warn span {
+  color: var(--attention-text);
+}
+
+/* os tokens das pastas de output do template (config e criador): um clique põe no campo de output em uso */
+.out-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.out-tokens-label {
+  margin-right: 2px;
+  color: var(--text-tertiary);
+  font-size: 0.62rem;
+  font-weight: 650;
+}
+
+.out-token {
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--blue-500);
+  cursor: pointer;
+  font: inherit;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.62rem;
+  font-weight: 650;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.out-token:hover {
+  border-color: var(--blue-300);
+  background: var(--blue-50);
+}
+
+@keyframes icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes icon-dot {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  40% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes shell-enter {
+  from {
+    opacity: 0.6;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes queue-side-enter {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes clear-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-90deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes dropdown-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* =========================================================
+   As janelas de uma coluna (fontes, coletar, etiquetas, arquivista, forminha, versionador): a folha branca, a
+   lista de linhas (fw-row) com o estado em bolinha (fw-state) e o rodapé com o status (fw-bar, fw-status)
+   ========================================================= */
+
+html,
+body.fonts-page {
+  height: 100%;
+}
+
+body.fonts-page {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  background: var(--surface);
+}
+
+.fonts {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 16px 0; /* o respiro de todas as janelas: 16 em volta */
+  --queue-pad: 16px;
+}
+
+.fw-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 2px;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-list {
+  display: grid;
+  gap: 6px;
+}
+
+.fw-empty {
+  margin: 0 2px;
+  color: var(--text-tertiary);
+  font-size: 0.76rem;
+}
+
+.fw-empty[hidden] {
+  display: none;
+}
+
+/* a linha da fonte: o selo, o nome e os layers, a amostra na própria fonte e o estado; clicar abre a troca */
+.fw-row {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-small) + 11px); /* concêntrico: raio dos campos + respiro (10) + borda (1) */
+  background: var(--surface);
+  transition: border-color 160ms ease;
+}
+
+.fw-row:hover {
+  border-color: var(--border-hover);
+}
+
+.fw-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.fw-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.fw-name {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 0.64rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* o .aep na frente do projeto: só o contorno, na cor do texto */
+.fw-file svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.fw-file span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* o estado: só o ícone, na cor (o texto fica no balão) */
+.fw-state {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.fw-state.is-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.fw-state.is-up {
+  background: var(--processing-bg);
+  color: var(--processing);
+}
+
+.fw-state.is-install {
+  background: var(--waiting-bg);
+  color: var(--waiting);
+}
+
+.fw-state.is-nofile {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.fw-bar {
+  margin-top: auto;
+}
+
+/* o rodapé numa linha só, em qualquer largura: o status encolhe (com reticências) e o principal fica à direita */
+.fw-bar.action-bar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+.fw-bar .button-primary {
+  min-width: 120px;
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.fw-status {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-status.is-error {
+  color: var(--danger);
+}
+
+/* o aviso amarelo (o coletar com arquivos ausentes): o resto foi feito. o mesmo tom do "atenção" da barra */
+.fw-status.is-warn {
+  color: var(--waiting);
+}
+
+.fw-menu .menu-popover {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: auto;
+  width: 240px;
+  transform: none;
+}
+
+/* o andamento: a seta sobe (copiando para o banco e a pasta do projeto) ou desce (instalando), em loop */
+.fw-state i {
+  display: block;
+  font-style: normal;
+}
+
+.fw-state.is-moving {
+  overflow: hidden;
+}
+
+.fw-state.is-moving i {
+  animation: fw-up 900ms ease-in-out infinite;
+}
+
+.fw-state.is-moving.is-down i {
+  animation-name: fw-down;
+}
+
+@keyframes fw-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  35%,
+  65% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes fw-down {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  35%,
+  65% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* coletar as fontes: o botão redondo no canto esquerdo do rodapé */
+.fw-bar .io-button {
+  flex: 0 0 auto;
+}
+
+/* a linha de arquivo com miniatura (coletar, versionador): mais baixa, com a miniatura à esquerda */
+.cw-row {
+  padding: 8px 12px 8px 8px;
+  border-radius: 19px; /* concêntrico com a miniatura: raio (10) + respiro (8) + borda (1) */
+}
+
+/* a miniatura: a imagem ou o primeiro quadro; sem prévia, o ícone do tipo. ocupa a altura da linha, com a mesma
+   margem em cima, embaixo e à esquerda */
+.cw-thumb {
+  display: grid;
+  width: 92px;
+  height: 60px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+}
+
+.cw-thumb img,
+.cw-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cw-thumb svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.cw-row .fw-text {
+  gap: 3px;
+}
+
+.cw-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
