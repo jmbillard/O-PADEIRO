@@ -180,10 +180,16 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	var share = fixedShare || volume;
 
 	if (!server) {
+		var lowerVolume = volume.toLowerCase();
+
 		// o servidor pela pasta (uma pasta que fica noutro servidor que o resto do compartilhamento) e, sem ela, o do
-		// mapa de drives (configuração > rede): os dois só na configuração da equipe
+		// mapa de drives (configuração > rede), as letras primeiro e depois os volumes sem letra: os dois só na
+		// configuração da equipe
 		server = PAD_CONFIGURACAO.servidorPelaPasta(padLerSecao('servidorPorPasta'), path);
 		if (!server && typeof findServerForShare == 'function') server = findServerForShare(volume) || '';
+
+		// o VFX e o EDIT_IN_PLACE fora do mapa: o servidor padrão do mapa (o mesmo armazenamento das letras)
+		if (!server && (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') && typeof PAD_DEFAULT_SERVER != 'undefined') server = PAD_DEFAULT_SERVER || '';
 	}
 
 	return server ? { server: server, share: share, rest: match[2] || '' } : null;
@@ -193,6 +199,12 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 // nunca monta; antes de montar, o teste rápido: o servidor que não responde não é montado (o diálogo do macOS travaria
 // o After) e o painel recebe o aviso
 function psMountShare(server, share) {
+	// o share e o servidor vão para o AppleScript e para o shell: um nome com outros caracteres não é montado
+	if (!psNomeMontavel(server, share)) {
+		if (typeof padAviso == 'function') padAviso('#PAD_142 - o volume "' + share + '" (servidor ' + server + ') tem caracteres que o padeiro não monta: use só letras, números e _ . $ - no nome do volume e no servidor (configuração > rede).');
+		return '';
+	}
+
 	var mounted = psMountedSharePath(server, share);
 
 	if (mounted) return mounted;
@@ -213,10 +225,21 @@ function psMountShare(server, share) {
 		: 'smb://' + server + '/' + share;
 
 	try {
-		system.callSystem('osascript -e ' + psShellQuote('mount volume "' + address + '"'));
+		system.callSystem('osascript -e ' + psShellQuote('mount volume "' + psAppleScriptText(address) + '"'));
 	} catch (err) {}
 
 	return psMountedSharePath(server, share);
+}
+
+// O share e o servidor que dá para montar: o share só com letras, números e _ . $ - (VFX, EDIT_IN_PLACE, promo_ber,
+// edit_output); o servidor, um nome de rede ou um IP.
+function psNomeMontavel(server, share) {
+	return /^[A-Za-z0-9_.$-]+$/.test(String(share || '')) && /^[A-Za-z0-9.-]+$/.test(String(server || ''));
+}
+
+// Um texto dentro das aspas de uma string do AppleScript: a barra invertida e as aspas escapadas.
+function psAppleScriptText(text) {
+	return String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
 function psExistingVolumeVariant(path) {

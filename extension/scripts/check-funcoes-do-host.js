@@ -13,7 +13,8 @@ com nomes diferentes). Esta checagem lê a cadeia do host/index.jsx (os arquivos
   var, parâmetro ou atribuição) nem é do JavaScript ou do ExtendScript (app, File, Folder, $, system…);
 - todo PADX.nome usado (chamado ou passado adiante) sem um PADX.nome = … no host;
 - todo call('nome') dos painéis (client/js/*.js) sem PADX.nome no host. O mock-host.js não conta: ele pode ter
-  métodos só de teste.
+  métodos só de teste;
+- toda função declarada mais de uma vez (fora de outra função) na cadeia: só a última vale.
 
 Os nomes dentro de strings (as expressões do After, comp("NOME")) não contam: a leitura é pela árvore do código
 (o pacote typescript), não por texto. O que é definido em qualquer lugar do host conta como definido (sem escopo):
@@ -111,6 +112,7 @@ const defined = {};
 const padxDefined = {};
 const usedFns = []; // { name, where }
 const usedPadx = []; // { name, where }
+const topLevel = {}; // as funções declaradas fora de outra função: { nome: [onde] }
 const files = hostFiles();
 
 GLOBAIS.forEach(function (n) { defined[n] = true; });
@@ -125,6 +127,9 @@ files.forEach(function (file) {
 	(function walk(node) {
 		switch (node.kind) {
 			case K.FunctionDeclaration:
+				if (node.name && node.parent && node.parent.kind === K.SourceFile) (topLevel[node.name.text] = topLevel[node.name.text] || []).push(where(node));
+				if (node.name && node.name.kind === K.Identifier) defined[node.name.text] = true;
+				break;
 			case K.FunctionExpression:
 			case K.VariableDeclaration:
 			case K.Parameter:
@@ -157,6 +162,11 @@ const problems = [];
 
 usedFns.forEach(function (u) {
 	if (!defined.hasOwnProperty(u.name)) problems.push(u.where + '  ' + u.name + '() chamada e não definida no host');
+});
+
+// a mesma função declarada duas vezes no host: vale a do último arquivo da cadeia, e a outra fica enganando quem lê
+Object.keys(topLevel).forEach(function (name) {
+	if (topLevel[name].length > 1) problems.push(topLevel[name].join(', ') + '  ' + name + '() declarada mais de uma vez no host');
 });
 
 usedPadx.forEach(function (u) {
@@ -193,7 +203,7 @@ fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').fo
 });
 
 if (problems.length) {
-	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda):\n');
+	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda) ou funções declaradas duas vezes:\n');
 	problems.forEach((p) => console.log('  ' + p));
 	process.exit(1);
 }

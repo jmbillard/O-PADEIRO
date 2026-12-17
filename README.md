@@ -490,9 +490,11 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_005` | o projeto não foi preenchido pelo padeiro (instalar fontes depende disso) |
 | `#PAD_006` `#PAD_035` | a pasta `FONTS` do template não existe ou não tem `.ttf` / `.otf` |
 | `#PAD_008` | a fila de render está vazia |
-| `#PAD_009` `#PAD_019` `#PAD_062` | pasta de output (ou caminho) não encontrada (no `#PAD_019`, o render vai para o output local) |
+| `#PAD_009` `#PAD_062` | pasta (ou caminho) não encontrada |
+| `#PAD_019` | pasta de output inacessível (na fila de render, o output vai para o output local) |
 | `#PAD_017` | o `_config.json` do template é inválido |
-| `#PAD_018` `#PAD_022` | o arquivo do template não foi encontrado |
+| `#PAD_018` | o arquivo do template não foi encontrado |
+| `#PAD_145` | preencher: o template não tem a comp principal (com a etiqueta TEMPLATE e o nome do `_config.json`); o que foi importado sai |
 | `#PAD_021` | erro no script do template (`_script.js`): o preenchimento fica feito |
 | `#PAD_023` `#PAD_025` `#PAD_026` `#PAD_028` `#PAD_031` `#PAD_063` | criador de templates: comp principal ou layers editáveis faltando |
 | `#PAD_027` | criador de templates: o teste de preenchimento falhou |
@@ -504,9 +506,15 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_044` `#PAD_045` | editor de config: dado inválido / não foi possível gravar o arquivo |
 | `#PAD_046` | o input está vazio |
 | `#PAD_047` `#PAD_049` | preenchimento / fila de render fora de ordem (comece de novo) |
+| `#PAD_140` | voltar e desfazer o preenchimento: o projeto aberto não é o preenchido (abra o projeto preenchido, ou use o Ctrl+Z / Cmd+Z do After nele) |
+| `#PAD_141` | fila de render: o template de configurações de render *Best Settings* não existe neste After (outro idioma, ou apagado); os itens usam as configurações padrão |
 | `#PAD_048` | fila de render: nenhum preset de render escolhido |
 | `#PAD_050` | o projeto está vazio |
-| `#PAD_051` a `#PAD_057` | lista de produções: dado inválido, falha ao gravar ou arquivo carregado inválido |
+| `#PAD_051` | lista de produções: dado inválido |
+| `#PAD_052` `#PAD_053` `#PAD_054` | lista de produções: produção sem nome, sem pasta de templates ou com o nome repetido |
+| `#PAD_055` | lista de produções: não foi possível gravar o arquivo |
+| `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
+| `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |
@@ -514,6 +522,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_065` | outra pessoa salvou a lista de produções depois que você abriu o editor |
 | `#PAD_066` `#PAD_067` `#PAD_068` | o painel não conseguiu carregar o padeiro da rede |
 | `#PAD_070` `#PAD_071` `#PAD_072` `#PAD_PATH_001` `#PAD_PATH_002` | caminho de rede inválido, volume não montado ou pasta inacessível |
+| `#PAD_142` | macOS: o volume ou o servidor tem caracteres que o padeiro não monta (só letras, números e `_ . $ -`); confira a configuração > rede |
 | `#PAD_073` `#PAD_074` | banco de fontes: trocar fontes sem o After Effects 2024 / nenhum arquivo para instalar ou banco sem pasta |
 | `#PAD_075` | criador: a fila de render já está renderizando (preview .mp4) |
 | `#PAD_076` | criador: nenhum preset de render H.264 para o preview .mp4 |
@@ -543,8 +552,15 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_102` | versionador: projeto nunca salvo, sem pasta ou pasta que não existe |
 | `#PAD_103` | etiquetas: nada selecionado no painel Project, ou só pastas |
 | `#PAD_101` | primeira vez (tour): o arquivo escolhido não é a configuração da equipe, não é um JSON válido, ou a pasta não aceita gravar |
+| `#PAD_104` | migrar: projeto nunca salvo |
+| `#PAD_105` | migrar: a pasta é grande demais para ler de uma vez; nada foi movido |
+| `#PAD_106` | migrar: a pasta já foi migrada, ou uma migração parou no meio (desfaça antes) |
+| `#PAD_107` | migrar: passo fora de ordem (a leitura ou a migração não foi começada) |
+| `#PAD_108` | migrar: não há registro de migração na pasta para desfazer |
+| `#PAD_109` | migrar todos os projetos: o projeto aberto tem mudanças não salvas |
 | `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
+| `#PAD_144` | logo Globo: nenhuma comp aberta |
 | `#PAD_115` | a forminha: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
 | `#PAD_116` | a forminha: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
 | `#PAD_117` | arquivos: a lista (.csv) não pôde ser gravada no lugar escolhido |

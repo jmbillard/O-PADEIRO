@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+/*
+
+---------------------------------------------------------------
+> O PADEIRO — o teste dos arquivos no host (coletar, configuração, abrir pasta, instalador)
+---------------------------------------------------------------
+
+Carrega a cadeia do host/index.jsx num contexto à parte (vm), com um disco na memória em que cada arquivo tem o
+conteúdo e a data de modificação, e confere:
+
+- o coletar: o arquivo de mesmo nome e mesmo tamanho já na pasta só é reaproveitado se for o mesmo (a mesma data ou
+  os mesmos bytes); senão, o nome livre _2. a sequência de imagens com um quadro de mesmo nome e outro conteúdo vai
+  para a subpasta livre;
+- a configuração da equipe que existe e não pôde ser lida não é regravada (#PAD_143): as seções que não estão no
+  editor não somem;
+- abrir pasta no Windows: o caminho vai entre aspas para o explorer;
+- o instalador: a limpeza das cópias do padeiro nas pastas de extensões pula um clone do repositório (com .git).
+
+Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
+
+uso: node extension/scripts/test-arquivos-do-host.js   (sai com 1 se algum caso falhar)
+
+*/
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const HOST = path.resolve(__dirname, '..', 'host');
+const INSTALADOR = path.resolve(__dirname, '..', '..', 'INSTALAR O PADEIRO.jsx');
+
+let failed = 0;
+let passed = 0;
+
+function test(name, fn) {
+	try {
+		fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed++;
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+	}
+}
+
+function ok(cond, msg) {
+	if (!cond) throw new Error(msg);
+}
+
+function readSource(file) {
+	const buf = fs.readFileSync(file);
+	const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
+
+	return text.replace(/^﻿/, '');
+}
+
+// ---------------------------------------------------------------
+// o ExtendScript de mentira: um disco na memória ({ data, mtime } por arquivo)
+// ---------------------------------------------------------------
+
+const disk = { files: {}, folders: { '/': true } };
+const calls = [];
+
+function parentOf(p) {
+	return String(p).replace(/\/[^\/]*$/, '') || '/';
+}
+
+function put(p, data, mtime) {
+	disk.files[p] = { data: data, mtime: mtime || 1000 };
+}
+
+function File(p) {
+	if (!(this instanceof File)) return new File(p);
+	this.fsName = String(p && p.fsName ? p.fsName : p);
+	this.name = this.fsName.replace(/.*\//, '');
+	this.displayName = this.name;
+	this.path = parentOf(this.fsName);
+	this.encoding = 'UTF-8';
+}
+Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
+Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
+Object.defineProperty(File.prototype, 'modified', { get() { return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
+Object.defineProperty(File.prototype, 'length', { get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
+File.prototype.open = function (mode) {
+	if (mode == 'w') put(this.fsName, '', Date.now());
+	this.pos = 0;
+	return mode == 'w' || this.exists;
+};
+File.prototype.seek = function (pos) { this.pos = pos; return true; };
+File.prototype.read = function (n) {
+	const data = (disk.files[this.fsName] || {}).data || '';
+	const from = this.pos || 0;
+	const out = n === undefined ? data.slice(from) : data.slice(from, from + n);
+
+	this.pos = from + out.length;
+
+	return out;
+};
+File.prototype.write = function (t) { disk.files[this.fsName].data += t; return true; };
+File.prototype.close = function () { return true; };
+File.prototype.remove = function () { delete disk.files[this.fsName]; return true; };
+File.prototype.copy = function (dest) { put(String(dest.fsName || dest), disk.files[this.fsName].data, Date.now()); return true; };
+File.decode = function (s) { return decodeURI(s); };
+
+function Folder(p) {
+	if (!(this instanceof Folder)) return new Folder(p);
+	this.fsName = String(p && p.fsName ? p.fsName : p);
+	this.name = this.fsName.replace(/.*\//, '');
+	this.displayName = this.name;
+	this.path = parentOf(this.fsName);
+}
+Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
+Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
+Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
+Folder.prototype.remove = function () { delete disk.folders[this.fsName]; return true; };
+Folder.prototype.getFiles = function () {
+	const me = this.fsName;
+	const out = [];
+
+	Object.keys(disk.folders).forEach(function (f) { if (f != me && parentOf(f) == me) out.push(new Folder(f)); });
+	Object.keys(disk.files).forEach(function (f) { if (parentOf(f) == me) out.push(new File(f)); });
+
+	return out;
+};
+Folder.decode = function (s) { return decodeURI(s); };
+
+const ctx = vm.createContext({
+	File, Folder,
+	TextLayer: function () {}, CompItem: function () {}, FolderItem: function () {}, FootageItem: function () {}, LightLayer: function () {}, CameraLayer: function () {},
+	Shape: function () {}, KeyframeEase: function () {}, ExternalObject: function () {},
+	PREFType: { PREF_Type_MACHINE_INDEPENDENT: 0 },
+	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 1500000, sleep: function () {} },
+	app: {
+		version: '24.0', buildName: '24.0x1',
+		project: { numItems: 0, selection: [], file: null, item: function () { return null; } },
+		preferences: { getPrefAsString: function () { return ''; }, getPrefAsLong: function () { return 0; } },
+		settings: { haveSetting: function () { return false; }, getSetting: function () { return ''; }, saveSetting: function () {} },
+		executeCommand: function () {}, findMenuCommandId: function () { return 0; },
+		beginUndoGroup: function () {}, endUndoGroup: function () {},
+		beginSuppressDialogs: function () {}, endSuppressDialogs: function () {}
+	},
+	system: { userName: 'designer', callSystem: function (cmd) { calls.push(cmd); return ''; } },
+	alert: function () {},
+	console
+});
+ctx.Folder.userData = new Folder('/userdata');
+ctx.Folder.temp = new Folder('/tmp');
+ctx.Folder.desktop = new Folder('/desk');
+ctx.Folder.myDocuments = new Folder('/docs');
+vm.runInContext("String.prototype.toSource = function () { return '(new String(' + JSON.stringify(String(this)) + '))'; };", ctx);
+
+const index = readSource(path.join(HOST, 'index.jsx'));
+const loadErrors = [];
+
+index.split('\n').forEach(function (line) {
+	const m = line.match(/^#include\s+"([^"]+)"/);
+
+	if (m) {
+		const file = path.resolve(HOST, m[1]);
+
+		try {
+			vm.runInContext(readSource(file).replace(/^#include.*$/gm, ''), ctx, { filename: file });
+		} catch (err) {
+			loadErrors.push(m[1] + ': ' + err.message);
+		}
+	} else if (/^var /.test(line)) {
+		vm.runInContext(line, ctx);
+	}
+});
+
+function run(method, args) {
+	return JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {})));
+}
+
+function freeFile(folder, name, src) {
+	return vm.runInContext('padFreeFile(' + JSON.stringify(folder) + ', ' + JSON.stringify(name) + ', new File(' + JSON.stringify(src) + ')).fsName', ctx);
+}
+
+// ---------------------------------------------------------------
+
+test('a cadeia do host/index.jsx carrega sem erro', function () {
+	if (loadErrors.length) throw new Error(loadErrors.join('\n'));
+});
+
+test('coletar: o mesmo arquivo (mesmo tamanho e mesma data) já na pasta é reaproveitado', function () {
+	put('/origem/foto.png', 'AAAA', 5000);
+	put('/projeto/IMAGENS/foto.png', 'AAAA', 5000);
+	ok(freeFile('/projeto/IMAGENS', 'foto.png', '/origem/foto.png') === '/projeto/IMAGENS/foto.png', 'devia reaproveitar');
+});
+
+test('coletar: a cópia de antes, com a data da cópia, é reaproveitada pelos bytes', function () {
+	put('/origem/foto.png', 'AAAA', 5000);
+	put('/projeto/IMAGENS/foto.png', 'AAAA', 9000);
+	ok(freeFile('/projeto/IMAGENS', 'foto.png', '/origem/foto.png') === '/projeto/IMAGENS/foto.png', 'devia reaproveitar');
+});
+
+test('coletar: outro arquivo com o mesmo nome e o mesmo tamanho vai para o nome livre _2', function () {
+	put('/origem/foto.png', 'AAAA', 5000);
+	put('/projeto/IMAGENS/foto.png', 'BBBB', 9000);
+
+	const got = freeFile('/projeto/IMAGENS', 'foto.png', '/origem/foto.png');
+
+	ok(got === '/projeto/IMAGENS/foto_2.png', 'veio ' + got);
+});
+
+test('coletar: o arquivo grande que só muda no meio também vai para o _2', function () {
+	const size = 400 * 1024;
+	const a = 'x'.repeat(size);
+	const b = a.slice(0, size / 2) + 'y' + a.slice(size / 2 + 1);
+
+	put('/origem/video.mov', a, 5000);
+	put('/projeto/VIDEOS/video.mov', b, 9000);
+
+	const got = freeFile('/projeto/VIDEOS', 'video.mov', '/origem/video.mov');
+
+	ok(got === '/projeto/VIDEOS/video_2.mov', 'veio ' + got);
+});
+
+test('coletar: a sequência com um quadro de mesmo nome e outro conteúdo vai para a subpasta livre (_2)', function () {
+	put('/origem/seq/render_0001.png', 'A1', 5000);
+	put('/origem/seq/render_0002.png', 'A2', 5000);
+	disk.folders['/projeto/IMAGENS/render'] = true;
+	put('/projeto/IMAGENS/render/render_0001.png', 'B1', 9000);
+
+	const seq = '{ base: "render", files: [new File("/origem/seq/render_0001.png"), new File("/origem/seq/render_0002.png")] }';
+	const got = vm.runInContext('padFreeSequenceFolder("/projeto/IMAGENS", ' + seq + ')', ctx);
+
+	ok(got === '/projeto/IMAGENS/render_2', 'veio ' + got);
+
+	// a mesma sequência já coletada antes (o mesmo conteúdo): a subpasta de antes
+	put('/projeto/IMAGENS/render/render_0001.png', 'A1', 9000);
+	ok(vm.runInContext('padFreeSequenceFolder("/projeto/IMAGENS", ' + seq + ')', ctx) === '/projeto/IMAGENS/render', 'devia reaproveitar');
+});
+
+test('configuração da equipe que existe e não pôde ser lida: não grava (#PAD_143) e o arquivo fica como estava', function () {
+	const EQUIPE = '/rede/O_PADEIRO_GLOBAL_config.json';
+
+	put(EQUIPE, '{ "PRODUCTIONS": [ { "name": "A"', 5000); // cortado no meio (a rede caiu na leitura)
+	vm.runInContext('var padConfigFileAntes = padConfigFile; padConfigFile = function () { return new File(' + JSON.stringify(EQUIPE) + '); };', ctx);
+
+	try {
+		const res = run('saveProductions', { productions: [{ name: 'NOVA', templatesPath: '//servidor/share/templates' }], stamp: 5000 });
+
+		ok(!res.ok && /^#PAD_143/.test(res.error), 'devia recusar: ' + JSON.stringify(res).slice(0, 200));
+		ok(disk.files[EQUIPE].data === '{ "PRODUCTIONS": [ { "name": "A"', 'o arquivo da equipe mudou');
+	} finally {
+		vm.runInContext('padConfigFile = padConfigFileAntes;', ctx);
+	}
+});
+
+test('abrir pasta no Windows: o caminho vai entre aspas para o explorer', function () {
+	calls.length = 0;
+	vm.runInContext("var appOsAntes = appOs; appOs = 'Win';", ctx);
+
+	try {
+		vm.runInContext('openFolder("C:/PROJETOS/A & B, C")', ctx);
+	} finally {
+		vm.runInContext('appOs = appOsAntes;', ctx);
+	}
+
+	const cmd = calls.filter(function (c) { return /^explorer/.test(c); })[0] || '';
+
+	ok(/^explorer "[^"]*A & B, C"$/.test(cmd), 'comando: ' + cmd);
+});
+
+test('instalador: a limpeza das cópias nas pastas de extensões pula o clone do repositório (com .git)', function () {
+	const src = readSource(INSTALADOR);
+	const m = src.match(/\tfunction removeStrayCopies\(\) \{[\s\S]*?\n\t\}\n/);
+
+	ok(m, 'removeStrayCopies não encontrada no instalador');
+
+	const EXT = '/userdata/Adobe/CEP/extensions';
+	const manifest = '<ExtensionManifest ExtensionBundleId="com.jmbillard.opadeiro">';
+
+	['/userdata', '/userdata/Adobe', '/userdata/Adobe/CEP', EXT, EXT + '/o-padeiro', EXT + '/o-padeiro/CSXS', EXT + '/o-padeiro/.git', EXT + '/worktree', EXT + '/worktree/CSXS', EXT + '/copia-velha', EXT + '/copia-velha/CSXS', EXT + '/opadeiro'].forEach(function (f) { disk.folders[f] = true; });
+	put(EXT + '/o-padeiro/CSXS/manifest.xml', manifest);
+	put(EXT + '/worktree/CSXS/manifest.xml', manifest);
+	put(EXT + '/worktree/.git', 'gitdir: /outro/lugar');
+	put(EXT + '/copia-velha/CSXS/manifest.xml', manifest);
+
+	const removed = [];
+	// eslint-disable-next-line no-new-func
+	const removeStrayCopies = new Function('dest', 'src', 'userData', 'IS_MAC', 'Folder', 'File', 'readText', 'removeExtensionFolder', m[0] + '\nreturn removeStrayCopies();');
+	const out = removeStrayCopies(new Folder(EXT + '/opadeiro'), new Folder('/rede/padeiro'), '/userdata', true, Folder, File,
+		function (f) { return disk.files[f.fsName].data; },
+		function (f) { removed.push(f.fsName); delete disk.folders[f.fsName]; });
+
+	ok(JSON.stringify(removed) === JSON.stringify([EXT + '/copia-velha']), 'removidas: ' + JSON.stringify(removed));
+	ok(out.removed === 1, 'contagem: ' + JSON.stringify(out));
+});
+
+console.log('');
+
+if (failed) {
+	console.log(failed + ' de ' + (failed + passed) + ' casos falharam nos arquivos do host.');
+	process.exit(1);
+}
+
+console.log('arquivos do host: ' + passed + ' casos passaram.');

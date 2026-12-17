@@ -444,6 +444,59 @@ test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique 
 	}
 });
 
+// o nome do volume vai para o AppleScript (mount volume "…") dentro do shell: um nome com aspas ou outros caracteres
+// fecharia a string e rodaria outro comando. só monta o nome com letras, números e _ . $ -
+test('o volume com aspas no nome não é montado (nem testado), e o painel recebe o aviso', function () {
+	reset();
+	net.reachable = true;
+
+	const ruim = 'x" & do shell script "touch /tmp/pwned';
+	const res = vm.runInContext('psMountShare("10.0.0.1", ' + JSON.stringify(ruim) + ')', ctx);
+
+	if (res !== '') throw new Error('devolveu: ' + res);
+	if (mounts().length || probes().length) throw new Error('chamou o sistema: ' + calls.join(' | '));
+});
+
+test('os volumes da configuração (VFX, EDIT_IN_PLACE, promo_ber, cdesign, edit_output) e o $ do share oculto montam', function () {
+	['VFX', 'EDIT_IN_PLACE', 'promo_ber', 'cdesign', 'edit_output', 'C$'].forEach(function (share) {
+		if (!vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('recusou: ' + share);
+	});
+	['a b', 'x"y', 'x\\y', "x'y", 'x;y', ''].forEach(function (share) {
+		if (vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('aceitou: ' + share);
+	});
+	if (vm.runInContext('psNomeMontavel("srv\\" ; x", "VFX")', ctx)) throw new Error('aceitou o servidor com aspas');
+});
+
+test('o endereço no AppleScript: a barra invertida e as aspas escapadas', function () {
+	const out = vm.runInContext('psAppleScriptText(' + JSON.stringify('smb://corp\\a"b') + ')', ctx);
+
+	if (out !== 'smb://corp\\\\a\\"b') throw new Error('veio: ' + out);
+});
+
+// o EDIT_IN_PLACE é o mesmo armazenamento em qualquer servidor do mapa: o servidor vem do mapa de drives (a letra
+// primeiro), não de um nome fixo no código; fora do mapa, o servidor padrão dele
+test('o servidor do EDIT_IN_PLACE (e do -2) vem da letra do mapa de drives; fora do mapa, do servidor padrão', function () {
+	const servidor = function (p) {
+		const w = vm.runInContext('psServidorDoCaminho(' + JSON.stringify(p) + ', "", "")', ctx);
+
+		return w && w.server + ' ' + w.share;
+	};
+
+	vm.runInContext("var mapaAntes = DRIVE_MAP, sharesAntes = PAD_SHARE_SERVERS, padraoAntes = PAD_DEFAULT_SERVER; DRIVE_MAP = { 'V:': '//servidor-a.exemplo/EDIT_IN_PLACE' }; PAD_SHARE_SERVERS = { EDIT_IN_PLACE: 'servidor-b.exemplo' }; PAD_DEFAULT_SERVER = 'servidor-padrao.exemplo';", ctx);
+
+	try {
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/EDIT_IN_PLACE-2/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE-2: ' + servidor('/Volumes/EDIT_IN_PLACE-2/PROMO'));
+
+		vm.runInContext('DRIVE_MAP = {}; PAD_SHARE_SERVERS = {};', ctx);
+
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-padrao.exemplo EDIT_IN_PLACE') throw new Error('fora do mapa: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/OUTRO/x') !== null) throw new Error('um volume fora do mapa não tem servidor: ' + servidor('/Volumes/OUTRO/x'));
+	} finally {
+		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes;', ctx);
+	}
+});
+
 console.log('');
 
 if (failed) {

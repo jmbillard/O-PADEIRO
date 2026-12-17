@@ -24,10 +24,13 @@ var PADX_run = null;
 function PADX_call(method, argsJson) {
 	var res;
 	var notes = [];
+	var outerAlert = $.global.alert;
 
 	// nenhum alert() nativo (a caixa do After, herança do script antigo): o que as libs avisam fica recolhido e vai
-	// para o painel junto da resposta (res.notes)
+	// para o painel junto da resposta (res.notes). o desvio vale só durante a chamada: os outros scripts do After
+	// continuam com o alert deles
 	PADX_alerts = notes;
+	$.global.alert = padAlertToPanel;
 
 	try {
 		var args = argsJson ? JSON.parse(argsJson) : {};
@@ -45,6 +48,7 @@ function PADX_call(method, argsJson) {
 	} finally {
 		padUndoClose(); // nenhum grupo de desfazer fica aberto entre uma chamada e outra
 		PADX_alerts = null;
+		$.global.alert = outerAlert;
 	}
 
 	if (notes.length) res.notes = notes;
@@ -69,12 +73,12 @@ function netAccess() {
 // painel, que mostra no próprio visual. o host nunca abre a caixa do After (check-alertas.js confere).
 var PADX_alerts = null;
 
-// a rede de segurança para os scripts de template (_script.js, na rede) que ainda chamam alert(): o alert vira um
-// aviso ao painel, e fora de uma chamada não mostra nada. no After, o alert nativo pode não ceder a este desvio:
-// por isso o código do padeiro chama padAviso, nunca alert
-$.global.alert = function (msg) {
+// a rede de segurança para os scripts de template (_script.js, na rede) que ainda chamam alert(): durante uma
+// chamada do painel (PADX_call), o alert vira um aviso ao painel; fora dela, cada script do After tem o seu. no After,
+// o alert nativo pode não ceder a este desvio: por isso o código do padeiro chama padAviso, nunca alert
+function padAlertToPanel(msg) {
 	padAviso(msg);
-};
+}
 
 // Executa 'fn' recolhendo os alerts. Retorna { messages, data }.
 function padGatherAlerts(fn) {
@@ -834,7 +838,7 @@ PADX.saveTemplateTreeCache = function (a) {
 PADX.openFolder = function (a) {
 	var folder = new Folder(padMountedPath(padPath(a.path))); // no volume montado (VFX-1…); monta o share se preciso
 
-	if (!folder.exists) throw new Error('#PAD_019 - pasta não encontrada: ' + folder.fsName);
+	if (!folder.exists) throw new Error('#PAD_009 - pasta não encontrada: ' + folder.fsName);
 
 	openFolder(folder.fsName);
 
@@ -1184,18 +1188,18 @@ function padImportProject(projectFile, quiet) {
 	}
 }
 
-// Importa o template para o projeto e organiza (duplo clique na lista). a: { uri, quiet }
+// Importa o template para o projeto (duplo clique na lista) e organiza só o que entrou, como o preenchimento: as
+// pastas e os itens que já estavam no projeto ficam como estavam. a: { uri, quiet }
 PADX.importTemplate = function (a) {
 	var projectFile = new File(a.uri);
 
-	if (!projectFile.exists) throw new Error('#PAD_022 - arquivo do template não encontrado');
+	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
+
+	var snapshot = padProjectSnapshot();
 
 	padGroup('Importar Template', function () {
 		padImportProject(projectFile, a.quiet);
-
-		deleteProjectFolders();
-		populateProjectFolders();
-		deleteEmptyProjectFolders();
+		padOrganizeNewItems(snapshot);
 
 		padRegisterTemplateUse({ name: decodeURI(projectFile.parent.name), path: decodeURI(projectFile.path) });
 	});
@@ -1291,11 +1295,14 @@ PADX.fillBegin = function (a) {
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
 	return padGroup('O PADEIRO: importar template', function () {
-		// Define configurações do projeto
-		app.project.bitsPerChannel = 8;
-		app.project.expressionEngine = 'javascript-1.0';
-		app.project.linearBlending = true;
-		app.project.timeDisplayType = TimeDisplayType.TIMECODE;
+		// as configurações do projeto da PROMO, só num projeto novo (vazio): num projeto que já tem coisa (em 16 ou
+		// 32 bits, com outra engine de expressão), nada muda
+		if (snapshot.items.length == 0) {
+			app.project.bitsPerChannel = 8;
+			app.project.expressionEngine = 'javascript-1.0';
+			app.project.linearBlending = true;
+			app.project.timeDisplayType = TimeDisplayType.TIMECODE;
+		}
 
 		// Importação do arquivo de projeto
 		padImportProject(projectFile, a.quiet);
@@ -1319,7 +1326,9 @@ PADX.fillBegin = function (a) {
 		}
 
 		if (!templateComp) {
-			throw new Error('#PAD_018 - comp "' + templateData.compName + '" (etiqueta TEMPLATE) não encontrada no template');
+			// o que esta importação trouxe sai: o projeto fica como estava
+			padRemoveItems(imported);
+			throw new Error('#PAD_145 - comp "' + templateData.compName + '" (etiqueta TEMPLATE) não encontrada no template');
 		}
 
 		// as comps do template com o nome de uma comp que já estava no projeto ganham _2, _3… (e as expressões do
@@ -1376,10 +1385,33 @@ PADX.fillBegin = function (a) {
 		$.global.inputTextArray = inputTextArray;
 		$.global.newCompsArray = PADX_run.newComps;
 		$.global.newOutputsArray = PADX_run.newOutputs;
+		padNoteCreatedItems(PADX_run);
 
 		return { total: jobs.length, jobs: jobs, templateName: projectFile.displayName };
 	});
 };
+
+// Tira do projeto os itens da lista: primeiro os que não são pasta, depois as pastas (o After apaga a pasta com o que
+// tem dentro; um item que já saiu com a pasta é pulado)
+function padRemoveItems(items) {
+	var i;
+
+	for (i = items.length - 1; i >= 0; i--) {
+		if (items[i] instanceof FolderItem) continue;
+
+		try {
+			items[i].remove();
+		} catch (err) { }
+	}
+
+	for (i = items.length - 1; i >= 0; i--) {
+		if (!(items[i] instanceof FolderItem)) continue;
+
+		try {
+			items[i].remove();
+		} catch (err) { }
+	}
+}
 
 // Os itens que entraram no projeto depois do retrato 'snapshot' (padProjectSnapshot) → [item]
 function padNewItems(snapshot) {
@@ -1722,6 +1754,7 @@ PADX.fillStep = function (a) {
 				run.newComps.push(run.templateComp);
 				run.templateComp.openInViewer();
 				run.count++;
+				padNoteCreatedItems(run);
 
 				return { name: run.templateComp.name };
 			}
@@ -1823,6 +1856,7 @@ PADX.fillStep = function (a) {
 
 			run.newComps.push(template);
 			run.count++;
+			padNoteCreatedItems(run);
 
 			return { name: template.name };
 		} catch (err) {
@@ -1865,6 +1899,7 @@ PADX.fillFinish = function () {
 
 		// Organização: só os itens desta rodada (as pastas e os itens que já estavam ficam como estavam)
 		padOrganizeNewItems(run.snapshot);
+		padNoteCreatedItems(run);
 
 		// os dados do padeiro: o template (as fontes saem da pasta dele), a produção e o que faltar
 		try {
@@ -1938,11 +1973,62 @@ function padProjectSnapshot() {
 	} catch (err) { }
 
 	return {
+		project: padProjectFilePath(),
 		items: items,
 		ids: ids,
 		settings: { bitsPerChannel: p.bitsPerChannel, expressionEngine: p.expressionEngine, linearBlending: p.linearBlending, timeDisplayType: p.timeDisplayType },
 		xmp: xmp
 	};
+}
+
+// O caminho do .aep aberto ('' no projeto ainda não salvo).
+function padProjectFilePath() {
+	try {
+		return app.project.file ? app.project.file.fsName : '';
+	} catch (err) {
+		return '';
+	}
+}
+
+// Anota em run.created os itens que entraram no projeto desde o retrato, com o tipo de cada um: chamado no fim de
+// cada passo do preenchimento, antes de devolver ao painel. o que a pessoa importar depois (na espera da fila de
+// render) não entra, e o fillUndo tira só o que está aqui.
+function padNoteCreatedItems(run) {
+	var news = padNewItems(run.snapshot);
+
+	if (!run.created) run.created = {};
+
+	for (var i = 0; i < news.length; i++) {
+		if (!run.created[news[i].id]) run.created[news[i].id] = padItemKind(news[i]);
+	}
+}
+
+function padItemKind(item) {
+	if (item instanceof FolderItem) return 'folder';
+	if (item instanceof CompItem) return 'comp';
+
+	return 'footage';
+}
+
+// O projeto aberto é o mesmo do preenchimento? o .aep tem de ser o mesmo e, dos itens que o preenchimento criou, os
+// que ainda existem têm de ser do mesmo tipo, com pelo menos um ainda lá (o que separa dois projetos não salvos,
+// cujos ids podem coincidir).
+function padSameProjectAsRun(run) {
+	if (padProjectFilePath() != run.snapshot.project) return false;
+
+	var found = 0;
+
+	for (var id in run.created) {
+		if (!run.created.hasOwnProperty(id)) continue;
+
+		var item = padItemByID(Number(id));
+
+		if (!item) continue;
+		if (padItemKind(item) != run.created[id]) return false;
+		found++;
+	}
+
+	return found > 0;
 }
 
 function padItemByID(id) {
@@ -1955,13 +2041,15 @@ function padItemByID(id) {
 
 // Voltar e desfazer (na fila de render, antes de criá-la): o projeto volta a como estava antes de preencher. as
 // pastas que existiam voltam (o organizar desfaz e refaz as pastas; as que sumiram são criadas de novo, com o mesmo
-// nome), cada item volta para a pasta onde estava, e sai tudo o que entrou (o template importado, as comps criadas,
-// as pastas novas). as configurações do projeto e os metadados também voltam. → { removed }
+// nome), cada item volta para a pasta onde estava, e sai só o que o preenchimento criou (o template importado, as
+// comps criadas, as pastas novas): o que a pessoa importou na espera fica. as configurações do projeto e os
+// metadados também voltam. com outro projeto aberto, recusa. → { removed }
 PADX.fillUndo = function () {
 	var run = PADX_run;
 
 	if (!run || !run.snapshot) throw new Error('#PAD_047 - nenhum preenchimento em andamento');
 	if (run.outputs) throw new Error('#PAD_049 - a fila de render já foi criada: use o ' + (appOs == 'Mac' ? 'Cmd+Z' : 'Ctrl+Z') + ' do After Effects');
+	if (!padSameProjectAsRun(run)) throw new Error('#PAD_140 - o projeto aberto não é o do preenchimento: abra o projeto preenchido para desfazer, ou use o ' + (appOs == 'Mac' ? 'Cmd+Z' : 'Ctrl+Z') + ' do After Effects nele');
 
 	var snap = run.snapshot;
 	var p = app.project;
@@ -1995,11 +2083,11 @@ PADX.fillUndo = function () {
 			} catch (err) { }
 		}
 
-		// 3. sai o que entrou: primeiro os itens, depois as pastas novas (já vazias)
+		// 3. sai o que o preenchimento criou: primeiro os itens, depois as pastas novas (já vazias)
 		for (var i = p.numItems; i >= 1; i--) {
 			var a = p.item(i);
 
-			if (!keep[a.id] && !(a instanceof FolderItem)) {
+			if (run.created[a.id] && !keep[a.id] && !(a instanceof FolderItem)) {
 				a.remove();
 				removed++;
 			}
@@ -2013,7 +2101,7 @@ PADX.fillUndo = function () {
 			for (var f = p.numItems; f >= 1; f--) {
 				var folder = p.item(f);
 
-				if (folder instanceof FolderItem && !keep[folder.id] && folder.numItems === 0) {
+				if (folder instanceof FolderItem && run.created[folder.id] && !keep[folder.id] && folder.numItems === 0) {
 					folder.remove();
 					removed++;
 					again = true;
@@ -2132,7 +2220,14 @@ PADX.queueStep = function (a) {
 			var comp = run.newComps[a.index];
 			var item = app.project.renderQueue.items.add(comp);
 
-			item.applyTemplate('Best Settings');
+			// o 'Best Settings' tem esse nome no After em inglês: em outro idioma (ou apagado), o item fica com as
+			// configurações de render padrão do After, e o painel avisa uma vez por fila
+			try {
+				item.applyTemplate('Best Settings');
+			} catch (err) {
+				if (!run.warnedRenderSettings) padAviso('#PAD_141 - o template de configurações de render "Best Settings" não existe neste After Effects: a fila usa as configurações padrão.');
+				run.warnedRenderSettings = true;
+			}
 
 			for (var o = 0; o < run.outputs.length; o++) {
 				if (o > 0) item.outputModules.add();
@@ -2165,13 +2260,52 @@ PADX.runEnd = function (a) {
 	result.script = run.files.script.displayName;
 
 	try {
-		$.evalFile(run.files.script);
+		padEvalTemplateScript(run.files.script);
 	} catch (err) {
 		throw new Error('#PAD_021 - script do template (' + result.script + '): ' + err.message); // diz qual script falhou
 	}
 
 	return result;
 };
+
+// Roda o _script.js do template contando os grupos de desfazer que ele abre e fecha (app.beginUndoGroup e
+// app.endUndoGroup trocados durante o script): o que ficar aberto, por esquecimento ou por um erro no meio, é fechado
+// no fim. se o After não deixar trocar os métodos do app, o script roda como antes, sem a contagem.
+function padEvalTemplateScript(file) {
+	var begin = app.beginUndoGroup;
+	var end = app.endUndoGroup;
+	var open = 0;
+	var counting = false;
+
+	try {
+		app.beginUndoGroup = function (name) {
+			open++;
+			return begin.call(app, name);
+		};
+		app.endUndoGroup = function () {
+			if (open > 0) open--;
+			return end.call(app);
+		};
+		counting = app.beginUndoGroup !== begin && app.endUndoGroup !== end;
+	} catch (err) { }
+
+	try {
+		$.evalFile(file);
+	} finally {
+		try {
+			app.beginUndoGroup = begin;
+			app.endUndoGroup = end;
+		} catch (err) { }
+
+		while (counting && open > 0) {
+			open--;
+
+			try {
+				end.call(app);
+			} catch (err) { }
+		}
+	}
+}
 
 // Abre as pastas de output do template atual.
 PADX.openOutputs = function (a) {
@@ -2331,7 +2465,7 @@ PADX.openProjectFolder = function () {
 
 	var folder = file.parent;
 
-	if (!folder || !folder.exists) throw new Error('#PAD_019 - pasta não encontrada: ' + (folder ? folder.fsName : ''));
+	if (!folder || !folder.exists) throw new Error('#PAD_009 - pasta não encontrada: ' + (folder ? folder.fsName : ''));
 
 	openFolder(folder.fsName);
 

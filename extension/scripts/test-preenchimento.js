@@ -16,6 +16,13 @@ Os cenários:
   - a precomp que lê a comp principal pelo nome: cada versão ganha a sua, lendo a própria versão;
   - a comp principal procurada só entre os itens desta importação (uma comp TEMPLATE antiga de mesmo nome fica);
   - a organização só dos itens desta rodada: as pastas e os itens do designer ficam como estavam.
+  - o voltar e desfazer: sai só o que o preenchimento criou (a mídia importada na espera fica), e com outro projeto
+    aberto ele recusa sem mexer em nada;
+  - o template sem a comp TEMPLATE: o que a importação trouxe sai;
+  - o _script.js que abre um grupo de desfazer e não fecha: fechado no fim; o alert dele vira aviso só na chamada;
+  - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
+  - importar o template (duplo clique) organiza só o que entrou;
+  - as configurações do projeto (8 bits, linear blending, engine) só num projeto novo.
   - fora do preenchimento: a atração do template, lida do _config.json para a lista de templates (#65).
 
 O modelo é o mínimo que o preenchimento usa: não é o After. Roda em Node, sem dependências, sem navegador e sem
@@ -354,6 +361,7 @@ function newProject() {
 		selection: [],
 		activeItem: null,
 		xmpPacket: '',
+		file: null,
 		bitsPerChannel: 8, expressionEngine: 'javascript-1.0', linearBlending: true, timeDisplayType: 0
 	};
 	ctx.app.project = project;
@@ -364,6 +372,8 @@ function newProject() {
 // ---------------------------------------------------------------
 // a cadeia do host
 // ---------------------------------------------------------------
+
+const alertDoAfter = function () {}; // o alert do After, o de todos os scripts
 
 const ctx = vm.createContext({
 	File, Folder, TextLayer, AVLayer, CompItem, FolderItem, FootageItem, LightLayer, CameraLayer, FileSource, SolidSource,
@@ -382,9 +392,12 @@ const ctx = vm.createContext({
 		beginSuppressDialogs: function () {}, endSuppressDialogs: function () {}
 	},
 	system: { userName: 'x', machineName: 'mac', callSystem: function () { return ''; } },
-	alert: function () {},
+	alert: alertDoAfter,
 	console
 });
+ctx.$.global = ctx; // como no After, o $.global é o próprio contexto (o alert, o templateData do _script.js)
+// o _script.js do template, do disco de mentira
+ctx.$.evalFile = function (file) { vm.runInContext(disk.files[file.fsName], ctx, { filename: file.fsName }); };
 ctx.Folder.userData = new Folder('/userdata');
 ctx.Folder.temp = new Folder('/tmp');
 ctx.Folder.desktop = new Folder('/desk');
@@ -694,6 +707,215 @@ test('as pastas do designer ficam intactas: só os itens desta rodada vão para 
 	const vaziasNovas = project._items.filter(function (it) { return it instanceof FolderItem && it !== vazia && it.numItems === 0; });
 
 	eq(vaziasNovas.map(function (f) { return f.name; }), [], 'pastas vazias criadas pelo preenchimento');
+});
+
+// ---------------------------------------------------------------
+// voltar e desfazer, template sem comp, script do template, fila de render
+// ---------------------------------------------------------------
+
+// uma chamada do painel pelo caminho de verdade (PADX_call: os avisos em notes) → { ok, data, error, notes }
+function call(method, args) {
+	return JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {})));
+}
+
+function names() {
+	return project._items.map(function (it) { return it.name; }).sort();
+}
+
+test('voltar e desfazer: sai só o que o preenchimento criou; a mídia importada na espera da fila fica', function () {
+	newProject();
+	project.file = new File('/projetos/A.aep');
+
+	const minhas = new FolderItem('MINHAS COISAS');
+	const minha = comp('MINHA COMP', '', [], minhas);
+	const antes = names();
+
+	preencher(RODAPE, 'ANA\n\nBIA');
+
+	// na espera (a tela da fila de render), a pessoa importa uma mídia, solta na raiz e dentro de uma pasta dela
+	const midia = new FootageItem('trilha.wav');
+	const outra = new FootageItem('foto_da_pessoa.png', true);
+
+	outra.parentFolder = minhas;
+
+	const res = call('fillUndo');
+
+	ok(res.ok, 'desfazer: ' + res.error);
+	eq(names(), antes.concat(['foto_da_pessoa.png', 'trilha.wav']).sort(), 'o projeto depois do desfazer');
+	ok(project._items.indexOf(midia) >= 0 && midia.parentFolder === project.rootFolder, 'a mídia da raiz ficou no lugar');
+	ok(outra.parentFolder === minhas && minha.parentFolder === minhas, 'as da pasta da pessoa ficaram');
+	eq(ctx.PADX_run, null, 'o preenchimento acabou');
+});
+
+test('voltar e desfazer com outro projeto salvo aberto: recusa (#PAD_140) e não tira nada', function () {
+	newProject();
+	project.file = new File('/projetos/A.aep');
+	preencher(RODAPE, 'ANA');
+
+	project.file = new File('/projetos/B.aep'); // a pessoa abriu outro .aep na espera
+	const antes = names();
+	const res = call('fillUndo');
+
+	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
+	eq(names(), antes, 'o projeto aberto não mudou');
+	ok(ctx.PADX_run, 'o preenchimento continua (dá para voltar ao projeto e desfazer)');
+	ctx.PADX_run = null;
+});
+
+test('voltar e desfazer com outro projeto não salvo aberto: recusa e não tira nada', function () {
+	newProject();
+	preencher(RODAPE, 'ANA');
+
+	newProject(); // Arquivo > Novo projeto na espera
+	comp('DO OUTRO PROJETO', '');
+	new FolderItem('PASTA DO OUTRO');
+
+	const antes = names();
+	const res = call('fillUndo');
+
+	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
+	eq(names(), antes, 'o outro projeto não mudou');
+	ctx.PADX_run = null;
+});
+
+test('o template sem a comp TEMPLATE: o erro (#PAD_145) e o que a importação trouxe sai do projeto', function () {
+	newProject();
+
+	const SEM = template('SEM PRINCIPAL', {}, function () {
+		const pasta = new FolderItem('COMPS');
+
+		return [pasta, comp('OUTRA', 'TEMPLATE', [], pasta), new FootageItem('fundo.png', true)];
+	});
+
+	comp('MINHA COMP', '');
+
+	const antes = names();
+	const res = call('fillBegin', { uri: SEM, text: 'ANA', quiet: true });
+
+	ok(!res.ok && /^#PAD_145/.test(res.error), 'erro: ' + JSON.stringify(res));
+	eq(names(), antes, 'o projeto depois do erro');
+});
+
+// o _script.js de um template (na rede): roda no runEnd, depois da fila de render
+const COM_SCRIPT = template('COM SCRIPT', {}, function () {
+	return [comp('COM SCRIPT', 'TEMPLATE', [layer('TITULO', null, {}, 'EXEMPLO')])];
+});
+
+function rodarScript(code) {
+	const undo = { open: 0, begins: 0 };
+	const begin = ctx.app.beginUndoGroup;
+	const end = ctx.app.endUndoGroup;
+
+	ctx.app.beginUndoGroup = function () { undo.open++; undo.begins++; };
+	ctx.app.endUndoGroup = function () { undo.open--; };
+	disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'] = code;
+
+	try {
+		newProject();
+		preencher(COM_SCRIPT, 'ANA');
+		undo.res = call('runEnd', {});
+		undo.restored = ctx.app.beginUndoGroup !== begin && ctx.app.endUndoGroup !== end;
+	} finally {
+		ctx.app.beginUndoGroup = begin;
+		ctx.app.endUndoGroup = end;
+		delete disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'];
+	}
+
+	return undo;
+}
+
+test('o _script.js que abre grupos de desfazer e não fecha: fechados no fim do runEnd', function () {
+	const undo = rodarScript('app.beginUndoGroup("a"); app.beginUndoGroup("b"); app.endUndoGroup(); app.beginUndoGroup("c");');
+
+	ok(undo.res.ok, 'runEnd: ' + undo.res.error);
+	eq(undo.open, 0, 'grupos abertos depois do script');
+	ok(undo.restored, 'o beginUndoGroup e o endUndoGroup do app voltaram a ser os de antes');
+});
+
+test('o _script.js que abre um grupo e quebra no meio: o erro (#PAD_021) e o grupo fechado', function () {
+	const undo = rodarScript('app.beginUndoGroup("a"); naoExiste();');
+
+	ok(!undo.res.ok && /^#PAD_021/.test(undo.res.error), 'erro: ' + JSON.stringify(undo.res));
+	eq(undo.open, 0, 'grupos abertos depois do script');
+});
+
+test('o alert do _script.js vira aviso ao painel só durante a chamada; fora dela, o alert volta a ser o de antes', function () {
+	ok(vm.runInContext('alert', ctx) === alertDoAfter, 'carregar o padeiro trocou o alert de todos os scripts do After');
+
+	const undo = rodarScript('alert("o script do template avisou");');
+
+	ok(undo.res.ok, 'runEnd: ' + undo.res.error);
+	eq(undo.res.notes, ['o script do template avisou'], 'os avisos da chamada');
+	ok(vm.runInContext('alert', ctx) === alertDoAfter, 'depois da chamada, o alert volta a ser o do After');
+});
+
+test('a fila de render sem o template "Best Settings" (After em outro idioma): o item entra e o painel recebe um aviso, uma vez', function () {
+	newProject();
+	disk.folders['/saida'] = true;
+
+	const added = [];
+
+	project.renderQueue.items.add = function (c) {
+		const item = {
+			comp: c,
+			applyTemplate() { throw new Error('Can\'t apply template "Best Settings": not found'); },
+			outputModule() { return { templates: [], applyTemplate() {}, file: null }; },
+			outputModules: { add() {} },
+			remove() {}
+		};
+
+		added.push(item);
+
+		return item;
+	};
+
+	const r = preencher(RODAPE, 'ANA\n\nBIA');
+	const begin = call('queueBegin', { outputTemplate: 'H.264' });
+	const s1 = call('queueStep', { index: 0 });
+	const s2 = call('queueStep', { index: 1 });
+
+	ok(begin.ok && s1.ok && s2.ok, 'a fila: ' + [begin.error, s1.error, s2.error].join(' | '));
+	eq(added.filter(function (i) { return r.versions.indexOf(i.comp) >= 0; }).length, 2, 'as duas versões na fila');
+	ok((s1.notes || []).length === 1 && /^#PAD_141/.test(s1.notes[0]), 'o aviso no 1º item: ' + JSON.stringify(s1.notes));
+	ok(!s2.notes, 'sem repetir o aviso no 2º: ' + JSON.stringify(s2.notes));
+	ctx.PADX_run = null;
+});
+
+test('importar o template (duplo clique): só o que entrou vai para as pastas; as do designer ficam intactas', function () {
+	newProject();
+
+	const minhas = new FolderItem('MINHAS COISAS');
+	const minha = comp('MINHA COMP', '', [], minhas);
+	const solta = comp('SOLTA', 'EXPORTAR');
+	const vazia = new FolderItem('VAZIA');
+	const res = call('importTemplate', { uri: RODAPE, quiet: true });
+
+	ok(res.ok, 'importar: ' + res.error);
+	ok(minha.parentFolder === minhas && solta.parentFolder === project.rootFolder, 'os itens do designer no lugar');
+	ok(project._items.indexOf(vazia) >= 0 && project._items.indexOf(minhas) >= 0, 'as pastas do designer ficaram');
+	eq(pathOf(one('BG')), '/02 PRECOMPS', 'a precomp do template');
+	eq(project._items.filter(function (it) { return it instanceof FolderItem && /\.aep$/.test(it.name); }).length, 0, 'a pasta do .aep saiu');
+});
+
+test('as configurações do projeto (8 bits, linear blending, engine): só no projeto novo; num projeto com coisa, nada muda', function () {
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	comp('MINHA COMP', '');
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o projeto com coisa');
+	ctx.PADX_run = null;
+
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [8, true, 'javascript-1.0'], 'o projeto novo');
+
+	ok(call('fillUndo').ok, 'desfazer');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o desfazer devolve as de antes');
 });
 
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)

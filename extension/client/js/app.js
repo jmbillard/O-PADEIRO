@@ -1793,7 +1793,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			pushRecent(target);
 			if (!state.query) renderTree();
 
-			notify('success', 'Template importado e projeto organizado: ' + res.name);
+			notify('success', 'Template importado e organizado: ' + res.name);
 			pickerMessage('success', 'importado: ' + res.name);
 		} catch (err) {
 			notify('error', err.message);
