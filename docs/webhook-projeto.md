@@ -141,7 +141,7 @@ A atração conhecida escolhida sem card, pela busca (o n8n só registra o proje
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
-  "versao": "2.1.0"
+  "versao": "2.1.1"
 }
 ```
 
@@ -163,7 +163,7 @@ registra o projeto, o banco dos filmes é outro):
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
-  "versao": "2.1.0"
+  "versao": "2.1.1"
 }
 ```
 
