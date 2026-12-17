@@ -1108,12 +1108,33 @@ projetos com o nome certo).
 	   os .aep que a equipe criou ou abriu hoje e nos 3 dias anteriores: os seus (o login ou a sigla deste computador) em cima, os da equipe
 	   embaixo, todos, numa lista que rola; um clique abre o .aep. os mais antigos, até 7 dias, aparecem na busca. a
 	   lista chega em segundo plano (ATR.recentProjects: lida ao abrir a janela e de novo sozinha), para o clique mostrar
-	   na hora. some ao digitar, no Esc e ao sair do campo */
+	   na hora. ao abrir a janela (e ao voltar à frente), a lista abre sozinha quando a leitura termina, com o foco no
+	   campo vazio (abrirRecentesSozinha). some ao digitar, no Esc e ao sair do campo */
 
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
 
 	function loadRecentes() {
-		ATR.recentProjects().then(redesenhaRecentes);
+		ATR.recentProjects().then(function () {
+			redesenhaRecentes();
+			abrirRecentesSozinha();
+		});
+	}
+
+	// a janela abriu (ou voltou à frente) e pôs o foco no campo vazio: a lista dos recentes abre sozinha assim que a
+	// leitura termina (chamada no fim da leitura e no foco do campo, o que vier por último). só uma vez por abertura
+	// (state.recentesAoAbrir), e não abre: depois do Esc ou do digitado (a pessoa já respondeu), com o foco fora do
+	// campo, no modo local, sem resposta da rede ou sem nenhum projeto dos últimos 4 dias (a nota fica para o clique)
+	function abrirRecentesSozinha() {
+		var input = $('claq');
+		var lidos = ATR.recentProjectsNow();
+
+		if (!state.recentesAoAbrir || lidos === undefined) return;
+		if (state.recentes || state.busy || state.screen !== 'claquete' || flow.claquete || input.value.trim()) return;
+		if (document.activeElement !== input) return;
+		state.recentesAoAbrir = false;
+		if (!lidos || !RECENTES.dosUltimosDias(lidos, Date.now(), RECENTES.DIAS_DO_CAMPO_VAZIO).length) return;
+		state.recentes = true;
+		renderAttractions();
 	}
 
 	function redesenhaRecentes() {
@@ -4612,7 +4633,7 @@ projetos com o nome certo).
 	}
 
 	// a janela voltou à frente com o foco em lugar nenhum: a busca (a tela do projeto novo) já o recebe, para digitar
-	// direto. o foco não abre os recentes (só o clique). Outra tela, ou o foco já num campo, ficam como estão
+	// direto. a lista dos recentes abre quando a leitura termina (abrirRecentesSozinha). Outra tela, ou o foco já num campo, ficam como estão
 	function focusBusca() {
 		var ativo = document.activeElement;
 
@@ -4885,9 +4906,10 @@ projetos com o nome certo).
 			renderDest();
 		});
 
-		// os projetos recentes: abrem no clique no campo vazio (não no foco da janela que abre) e somem ao digitar, no Esc
+		// os projetos recentes: abrem no clique no campo vazio (e sozinhos quando a leitura da abertura termina) e somem ao digitar, no Esc
 		// e ao sair do campo
 		$('claq').addEventListener('click', function () {
+			state.recentesAoAbrir = false; // a pessoa já clicou: o clique decide
 			if (state.recentes || $('claq').value.trim() || state.screen !== 'claquete') return;
 			state.recentes = true;
 			loadRecentes();
@@ -4899,15 +4921,20 @@ projetos com o nome certo).
 		});
 		$('claq').addEventListener('input', function () {
 			state.recentes = false;
+			state.recentesAoAbrir = false;
 			state.campoDoDisco = false; // o que a pessoa digita depois do chip fica como foi digitado
 		});
 		$('claq').addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') state.recentesAoAbrir = false; // o Esc antes da leitura terminar: não abre depois
 			if (e.key !== 'Escape' || !state.recentes) return;
 			e.preventDefault();
 			e.stopPropagation();
 			closeRecentes();
 		});
+		// o foco que chega ao campo (a janela que abre, ou volta à frente) abre a lista, se a leitura já terminou
+		$('claq').addEventListener('focus', abrirRecentesSozinha);
 		$('claq').addEventListener('blur', function () {
+			if (document.hasFocus()) state.recentesAoAbrir = false; // o foco foi para outro lugar da janela
 			setTimeout(function () {
 				if (!$('claq-combo').contains(document.activeElement)) closeRecentes();
 			}, 150);
@@ -5194,10 +5221,15 @@ projetos com o nome certo).
 			focusBusca();
 		});
 
-		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora)
+		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora);
+		// ao abrir e ao voltar à frente, a lista abre sozinha quando a leitura termina (abrirRecentesSozinha)
+		state.recentesAoAbrir = true;
 		loadRecentes();
 		setInterval(loadRecentes, 60000);
-		window.addEventListener('focus', loadRecentes);
+		window.addEventListener('focus', function () {
+			state.recentesAoAbrir = true;
+			loadRecentes();
+		});
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
 		setTimeout(function () {

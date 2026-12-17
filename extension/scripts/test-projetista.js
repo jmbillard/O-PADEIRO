@@ -41,8 +41,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
   - B1/B2: o botão Projetos da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
     ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
-  - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
-    e no Esc;
+  - RC: os projetos recentes abrem no clique do campo vazio e somem ao digitar e no Esc;
+  - RC9: ao abrir a janela (e ao voltar à frente), a lista dos recentes abre sozinha quando a leitura termina, com o
+    foco no campo vazio; não abre depois do Esc, do digitado ou com o foco fora do campo;
   - N1 a N11 (2ª revisão): o registro da barra do mesmo .aep aberto de novo; o card trocado para uma atração que já
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
@@ -936,11 +937,13 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await velho.context().close();
 		});
 
-		await check('RC: os projetos recentes abrem no clique do campo vazio, não no foco; somem ao digitar e no Esc', async () => {
+		await check('RC: os projetos recentes abrem no clique do campo vazio (e sozinhos ao abrir, RC9); somem ao digitar e no Esc', async () => {
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
 			const page = await open(browser, 'projetista.html');
 
-			assert.strictEqual(await linhas(page), 0, 'a lista abriu sozinha no foco');
+			await page.press('#claq', 'Escape'); // a lista que abriu sozinha ao abrir a janela (RC9)
+			await page.waitForTimeout(300);
+			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
 			await page.click('#claq');
 			await page.waitForTimeout(600);
 			assert.ok((await linhas(page)) > 0, 'o clique não abriu os recentes');
@@ -957,13 +960,61 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('RF: ao abrir, o foco já está no campo da busca (sem abrir a lista); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
+		await check('RC9: a leitura dos recentes termina com o foco no campo vazio: a lista abre sozinha (não depois do Esc nem do digitado; de novo ao voltar à frente)', async () => {
+			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+			const lenta = { fn: () => {
+				window.PAD_MOCK_RECENTES_ESPERA = 2500;
+			}, arg: null };
+
+			// a resposta demora: o foco já está no campo e a lista fechada; quando a leitura termina, ela abre
+			let page = await open(browser, 'projetista.html', lenta);
+
+			assert.strictEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'claq', 'o foco não está no campo');
+			assert.strictEqual(await linhas(page), 0, 'a lista abriu antes da leitura terminar');
+			await page.waitForTimeout(1800);
+			assert.ok((await linhas(page)) > 0, 'a leitura terminou e a lista não abriu');
+			// fechada no Esc, a volta da janela à frente (o foco no campo) abre de novo
+			await page.press('#claq', 'Escape');
+			await page.waitForTimeout(300);
+			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
+			await page.evaluate(() => document.activeElement.blur());
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await page.waitForTimeout(600);
+			assert.ok((await linhas(page)) > 0, 'a janela voltou à frente e a lista não abriu');
+			await page.context().close();
+
+			// o Esc durante a leitura: a lista não abre sozinha depois
+			page = await open(browser, 'projetista.html', lenta);
+			await page.press('#claq', 'Escape');
+			await page.waitForTimeout(1800);
+			assert.strictEqual(await linhas(page), 0, 'a lista abriu depois do Esc');
+			await page.context().close();
+
+			// o digitado durante a leitura: a busca fica, sem a lista dos recentes por cima
+			page = await open(browser, 'projetista.html', lenta);
+			await page.type('#claq', 'zx', { delay: 15 });
+			await page.waitForTimeout(1800);
+			assert.strictEqual(await linhas(page), 0, 'a lista dos recentes abriu com o campo digitado');
+			await page.fill('#claq', '');
+			await page.waitForTimeout(400);
+			assert.strictEqual(await linhas(page), 0, 'o campo apagado abriu a lista sozinho (só o clique abre)');
+			await page.context().close();
+
+			// o foco fora do campo quando a leitura termina: nada abre
+			page = await open(browser, 'projetista.html', lenta);
+			await page.evaluate(() => document.activeElement.blur());
+			await page.waitForTimeout(1800);
+			assert.strictEqual(await linhas(page), 0, 'a lista abriu com o foco fora do campo');
+			await page.context().close();
+		});
+
+		await check('RF: ao abrir, o foco já está no campo da busca (a lista abre quando os recentes chegam, RC9); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
 			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
 			const page = await open(browser, 'projetista.html');
 
 			assert.strictEqual(await foco(page), 'claq', 'sem projeto: o foco não está no campo da busca');
-			assert.strictEqual(await linhas(page), 0, 'o foco abriu os recentes');
+			assert.ok((await linhas(page)) > 0, 'os recentes chegaram e a lista não abriu');
 			// a janela volta à frente com o foco perdido: o campo o recebe de novo
 			await page.evaluate(() => document.activeElement.blur());
 			await page.evaluate(() => window.dispatchEvent(new Event('focus')));

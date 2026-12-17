@@ -387,7 +387,7 @@ sozinha, em 10 minutos).
 
 ## os projetos recentes
 
-O PROJETISTA, ao **clicar** no campo vazio, mostra todos os `.aep` que a equipe criou ou abriu **hoje e nos 3 dias anteriores**
+O PROJETISTA, ao **clicar** no campo vazio (e sozinho, ao abrir, quando a leitura termina), mostra todos os `.aep` que a equipe criou ou abriu **hoje e nos 3 dias anteriores**
 (desde a meia-noite de 3 dias antes): os seus em cima (**seus**), os da equipe embaixo (**da equipe**), numa caixa que rola, com o nome do `.aep`, o nome
 do designer e quando. Ao **digitar**, mostra todos os que batem com o texto, dos últimos 7 dias, no topo da lista, numa
 caixa de 3,5 linhas que rola. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
