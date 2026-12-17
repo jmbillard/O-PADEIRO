@@ -189,9 +189,12 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	if (!server) {
 		var lowerVolume = volume.toLowerCase();
 
+		// os outros: o servidor do mapa de drives (configuração > rede), as letras primeiro e depois os volumes sem letra
 		if (/(^|\/)edit_output(\/|$)/i.test(path)) server = PS_SMB.cppHp; // edit_output fica no cpp-ml-hp
-		else if (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') server = PS_SMB.sp; // -sp é o padrão
-		else if (typeof findServerForShare == 'function') server = findServerForShare(volume) || ''; // os outros: o servidor do mapa de drives (configuração > rede)
+		else if (typeof findServerForShare == 'function') server = findServerForShare(volume) || '';
+
+		// o VFX e o EDIT_IN_PLACE fora do mapa: o servidor padrão do mapa (o mesmo armazenamento das letras)
+		if (!server && (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') && typeof PAD_DEFAULT_SERVER != 'undefined') server = PAD_DEFAULT_SERVER || '';
 	}
 
 	return server ? { server: server, share: share, rest: match[2] || '' } : null;

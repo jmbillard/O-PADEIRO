@@ -20,7 +20,9 @@ Os cenários:
     aberto ele recusa sem mexer em nada;
   - o template sem a comp TEMPLATE: o que a importação trouxe sai;
   - o _script.js que abre um grupo de desfazer e não fecha: fechado no fim; o alert dele vira aviso só na chamada;
-  - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso.
+  - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
+  - importar o template (duplo clique) organiza só o que entrou;
+  - as configurações do projeto (8 bits, linear blending, engine) só num projeto novo.
   - fora do preenchimento: a atração do template, lida do _config.json para a lista de templates (#65).
 
 O modelo é o mínimo que o preenchimento usa: não é o After. Roda em Node, sem dependências, sem navegador e sem
@@ -877,6 +879,43 @@ test('a fila de render sem o template "Best Settings" (After em outro idioma): o
 	ok((s1.notes || []).length === 1 && /^#PAD_141/.test(s1.notes[0]), 'o aviso no 1º item: ' + JSON.stringify(s1.notes));
 	ok(!s2.notes, 'sem repetir o aviso no 2º: ' + JSON.stringify(s2.notes));
 	ctx.PADX_run = null;
+});
+
+test('importar o template (duplo clique): só o que entrou vai para as pastas; as do designer ficam intactas', function () {
+	newProject();
+
+	const minhas = new FolderItem('MINHAS COISAS');
+	const minha = comp('MINHA COMP', '', [], minhas);
+	const solta = comp('SOLTA', 'EXPORTAR');
+	const vazia = new FolderItem('VAZIA');
+	const res = call('importTemplate', { uri: RODAPE, quiet: true });
+
+	ok(res.ok, 'importar: ' + res.error);
+	ok(minha.parentFolder === minhas && solta.parentFolder === project.rootFolder, 'os itens do designer no lugar');
+	ok(project._items.indexOf(vazia) >= 0 && project._items.indexOf(minhas) >= 0, 'as pastas do designer ficaram');
+	eq(pathOf(one('BG')), '/02 PRECOMPS', 'a precomp do template');
+	eq(project._items.filter(function (it) { return it instanceof FolderItem && /\.aep$/.test(it.name); }).length, 0, 'a pasta do .aep saiu');
+});
+
+test('as configurações do projeto (8 bits, linear blending, engine): só no projeto novo; num projeto com coisa, nada muda', function () {
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	comp('MINHA COMP', '');
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o projeto com coisa');
+	ctx.PADX_run = null;
+
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [8, true, 'javascript-1.0'], 'o projeto novo');
+
+	ok(call('fillUndo').ok, 'desfazer');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o desfazer devolve as de antes');
 });
 
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)

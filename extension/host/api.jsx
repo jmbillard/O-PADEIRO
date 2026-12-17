@@ -1188,18 +1188,18 @@ function padImportProject(projectFile, quiet) {
 	}
 }
 
-// Importa o template para o projeto e organiza (duplo clique na lista). a: { uri, quiet }
+// Importa o template para o projeto (duplo clique na lista) e organiza só o que entrou, como o preenchimento: as
+// pastas e os itens que já estavam no projeto ficam como estavam. a: { uri, quiet }
 PADX.importTemplate = function (a) {
 	var projectFile = new File(a.uri);
 
 	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
 
+	var snapshot = padProjectSnapshot();
+
 	padGroup('Importar Template', function () {
 		padImportProject(projectFile, a.quiet);
-
-		deleteProjectFolders();
-		populateProjectFolders();
-		deleteEmptyProjectFolders();
+		padOrganizeNewItems(snapshot);
 
 		padRegisterTemplateUse({ name: decodeURI(projectFile.parent.name), path: decodeURI(projectFile.path) });
 	});
@@ -1295,11 +1295,14 @@ PADX.fillBegin = function (a) {
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
 	return padGroup('O PADEIRO: importar template', function () {
-		// Define configurações do projeto
-		app.project.bitsPerChannel = 8;
-		app.project.expressionEngine = 'javascript-1.0';
-		app.project.linearBlending = true;
-		app.project.timeDisplayType = TimeDisplayType.TIMECODE;
+		// as configurações do projeto da PROMO, só num projeto novo (vazio): num projeto que já tem coisa (em 16 ou
+		// 32 bits, com outra engine de expressão), nada muda
+		if (snapshot.items.length == 0) {
+			app.project.bitsPerChannel = 8;
+			app.project.expressionEngine = 'javascript-1.0';
+			app.project.linearBlending = true;
+			app.project.timeDisplayType = TimeDisplayType.TIMECODE;
+		}
 
 		// Importação do arquivo de projeto
 		padImportProject(projectFile, a.quiet);

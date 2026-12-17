@@ -468,6 +468,30 @@ test('o endereço no AppleScript: a barra invertida e as aspas escapadas', funct
 	if (out !== 'smb://corp\\\\a\\"b') throw new Error('veio: ' + out);
 });
 
+// o EDIT_IN_PLACE é o mesmo armazenamento em qualquer servidor do mapa: o servidor vem do mapa de drives (a letra
+// primeiro), não de um nome fixo no código; fora do mapa, o servidor padrão dele
+test('o servidor do EDIT_IN_PLACE (e do -2) vem da letra do mapa de drives; fora do mapa, do servidor padrão', function () {
+	const servidor = function (p) {
+		const w = vm.runInContext('psServidorDoCaminho(' + JSON.stringify(p) + ', "", "")', ctx);
+
+		return w && w.server + ' ' + w.share;
+	};
+
+	vm.runInContext("var mapaAntes = DRIVE_MAP, sharesAntes = PAD_SHARE_SERVERS, padraoAntes = PAD_DEFAULT_SERVER; DRIVE_MAP = { 'V:': '//servidor-a.exemplo/EDIT_IN_PLACE' }; PAD_SHARE_SERVERS = { EDIT_IN_PLACE: 'servidor-b.exemplo' }; PAD_DEFAULT_SERVER = 'servidor-padrao.exemplo';", ctx);
+
+	try {
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/EDIT_IN_PLACE-2/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE-2: ' + servidor('/Volumes/EDIT_IN_PLACE-2/PROMO'));
+
+		vm.runInContext('DRIVE_MAP = {}; PAD_SHARE_SERVERS = {};', ctx);
+
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-padrao.exemplo EDIT_IN_PLACE') throw new Error('fora do mapa: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/OUTRO/x') !== null) throw new Error('um volume fora do mapa não tem servidor: ' + servidor('/Volumes/OUTRO/x'));
+	} finally {
+		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes;', ctx);
+	}
+});
+
 console.log('');
 
 if (failed) {
