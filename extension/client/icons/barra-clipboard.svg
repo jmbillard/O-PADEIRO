@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+	<g class="anim-clipboard">
+	<path d="M15.5 4.5H17a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h1.5" />
+	<rect class="clipboard-clip" x="8.5" y="2.5" width="7" height="4" rx="1.2" />
+	<path d="M8.5 11h7" />
+	<path d="M8.5 14.5h7" />
+	<path class="clipboard-last" d="M8.5 18h7" stroke-dasharray="4 20" /></g>
+</svg>

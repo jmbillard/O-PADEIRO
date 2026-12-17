@@ -56,6 +56,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/webhook-do-projeto.js"
 // os projetos recentes: o registro de cada .aep aberto, sem repetir (projectRegistro, project.jsx)
 #include "../regras/projetos-recentes.js"
+// o último render: qual item da fila é (PADX.ultimoRender, api.jsx); o resto (o texto e a imagem) é do painel
+#include "../regras/ultimo-render.js"
 
 #include "api.jsx"
 #include "finder.jsx"

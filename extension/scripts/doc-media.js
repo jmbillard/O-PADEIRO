@@ -507,7 +507,7 @@ const SCENES = {
    ícones das ferramentas (no degradê da barra)
    ========================================================= */
 
-const ICONS = ['templates', 'fill', 'template-new', 'fonts', 'project', 'form', 'coletar', 'render', 'organization', 'import', 'rename', 'organize', 'folders', 'search', 'logo-globo', 'files', 'duplicate'];
+const ICONS = ['templates', 'fill', 'template-new', 'fonts', 'project', 'form', 'coletar', 'render', 'organization', 'import', 'rename', 'organize', 'folders', 'clipboard', 'search', 'logo-globo', 'files', 'duplicate'];
 
 async function icons(b) {
 	const dir = path.join(OUT, 'icons');

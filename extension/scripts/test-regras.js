@@ -552,7 +552,7 @@ REGRAS.push({
 
 		test('barra, sem nada: a ordem de sempre, nada escondido', function () {
 			eq(api.ler(memoria(), 'barra'), {
-				items: ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'buscar', 'importar', 'logo-globo'],
+				items: ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-output', 'buscar', 'importar', 'logo-globo'],
 				hidden: []
 			});
 		});
@@ -692,9 +692,17 @@ REGRAS.push({
 			const m = memoria({ [EQUIPE]: { BAR: { items: ['divider', 'buscar', 'nova', 'organizar', 'divider', 'divider', 'pastas'], hidden: ['links', 'xyz', 'gaveta:projeto'] } } });
 
 			eq(api.ler(m, 'barra'), {
-				items: ['buscar', 'organizar', 'renomear', 'arquivos', 'divider', 'pastas', 'preencher', 'duplicar', 'criar-template', 'projeto', 'fontes', 'coletar', 'render', 'importar', 'logo-globo'],
+				items: ['buscar', 'organizar', 'renomear', 'arquivos', 'divider', 'pastas', 'copiar-output', 'preencher', 'duplicar', 'criar-template', 'projeto', 'fontes', 'coletar', 'render', 'importar', 'logo-globo'],
 				hidden: ['links', 'gaveta:projeto']
 			});
+		});
+
+		test('barra: a ferramenta nova (Copiar output) que falta entra logo depois de Pastas; sem Pastas, no fim', function () {
+			const antiga = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'buscar', 'pastas', 'importar', 'logo-globo'];
+
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: antiga } } }), 'barra').items.slice(-5), ['buscar', 'pastas', 'copiar-output', 'importar', 'logo-globo']);
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['buscar', 'logo-globo'] } } }), 'barra').items.slice(-3), ['importar', 'pastas', 'copiar-output']);
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['copiar-output', 'divider', 'pastas'] } } }), 'barra').items.slice(0, 3), ['copiar-output', 'divider', 'pastas']);
 		});
 
 		// nome antigo: lido, e a gravação seguinte usa o novo
@@ -1213,7 +1221,7 @@ REGRAS.push({
 		eq(m.doc(EQUIPE).ORGANIZE.folders, [{ name: 'C', parent: '', contents: ['render'] }]);
 		eq(m.doc(EQUIPE).RENAME.formatos, [{ prefix: 'RDP', etiqueta: 'RODAPE', terms: ['RODAPE'] }]);
 		eq(copia(api.ler(memoria({ [EQUIPE]: { RENAME: { types: [{ prefix: 'x', comment: 'y', terms: 'x' }] } } }), 'regraDoRenomear').formatos), [{ prefix: 'X', etiqueta: 'Y', terms: ['X'] }]);
-		eq(m.doc(EQUIPE).BAR.items.length, 17);
+		eq(m.doc(EQUIPE).BAR.items.length, 18);
 
 		// deste computador: os nomes antigos, a limpeza da sigla (sem os métodos do ES5) e a cópia da busca
 		const c = memoria({ 'machine_config.json': { homeOffice: true }, 'project_user.json': { user: 'joão' } });
@@ -2228,6 +2236,268 @@ REGRAS.push({
 		eq(g.separar([{ login: 'a', sigla: '' }], { login: 'A' }).seus.length, 1);
 		eq(g.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), new Date(2026, 11, 15).getTime()), 'sex 11/12 09:34');
 		eq(g.dosUltimosDias([{ quando: new Date(2026, 11, 15, 8).getTime() }, { quando: new Date(2026, 11, 14, 23).getTime() }, { quando: new Date(2026, 11, 11, 23).getTime() }], new Date(2026, 11, 15, 12).getTime(), 3).length, 2);
+	}
+});
+
+REGRAS.push({
+	arquivo: 'ultimo-render.js',
+	global: 'PAD_ULTIMO_RENDER',
+	titulo: 'o último render (o botão Copiar output: o item da fila, o texto e a geometria da imagem)',
+	casos: function (api) {
+		// uma letra = 7 pontos: dá para conferir o que cabe sem canvas
+		const medir = function (t) {
+			return String(t).length * 7;
+		};
+		const MAC = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DOMINGAO COM HUCK CHAMADA 1.mov';
+		const WIN = '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\DOMINGAO COM HUCK CHAMADA 1.mov';
+		const CRIADO = new Date(2026, 10, 27, 14, 32).getTime();
+		// 30 s em 29,97: o After guarda 900 quadros (900 / 29,97 s), como mostra 00:00:30:00
+		const FINAL = { nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', mac: MAC, win: WIN, segundos: 900 / 29.97, fps: 29.97, largura: 1920, altura: 1080, preset: 'ProRes 422 HQ', bytes: 827400000, criado: CRIADO };
+		const PREVIEW = Object.assign({}, FINAL, { nome: 'DOMINGAO COM HUCK CHAMADA 1_preview.mp4', mac: MAC.replace('1.mov', '1_preview.mp4'), win: WIN.replace('1.mov', '1_preview.mp4'), largura: 1280, altura: 720, preset: 'H.264 preview', bytes: 18600000 });
+
+		test('o último render: o mais embaixo dos prontos (DONE), com arquivo do render', function () {
+			eq(api.escolher([{ status: 'DONE', arquivos: 2 }, { status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }]), { indice: 1, feito: true });
+			eq(api.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'DONE', arquivos: 0 }]), { indice: 0, feito: true });
+		});
+
+		test('nenhum pronto (a fila não rodou, ou foi pelo Media Encoder): o último com arquivo, como o botão Pastas', function () {
+			eq(api.escolher([{ status: 'QUEUED', arquivos: 1 }, { status: 'UNQUEUED', arquivos: 1 }, { status: '', arquivos: 0 }]), { indice: 1, feito: false });
+		});
+
+		test('a fila vazia ou sem arquivo do render: null', function () {
+			eq(api.escolher([]), null);
+			eq(api.escolher([{ status: 'DONE', arquivos: 0 }]), null);
+		});
+
+		test('timecode: sem drop frame, os quadros pela taxa arredondada', function () {
+			eq(api.timecode(900 / 29.97, 29.97), '00:00:30:00');
+			eq(api.timecode(30, 29.97), '00:00:29:29');
+			eq(api.timecode(15.5, 30), '00:00:15:15');
+			eq(api.timecode(3725, 25), '01:02:05:00');
+			eq(api.timecode(1 / 24, 23.976), '00:00:00:01');
+		});
+
+		test('os números com vírgula e sem os zeros do fim', function () {
+			eq(api.numero(29.97, 3), '29,97');
+			eq(api.numero(30, 3), '30');
+			eq(api.numero(23.976, 3), '23,976');
+		});
+
+		test('tamanho: o Finder de 1000 em 1000, o Explorer de 1024 em 1024', function () {
+			eq(api.tamanho(827400000, 'Mac'), '827,4 MB');
+			eq(api.tamanho(18000000, 'Mac'), '18,0 MB');
+			eq(api.tamanho(512, 'Mac'), '512 bytes');
+			eq(api.tamanho(1500000000, 'Mac'), '1,5 GB');
+			eq(api.tamanho(827400000, 'Win'), '789,1 MB');
+			eq(api.tamanho(2048, 'Win'), '2 KB');
+		});
+
+		test('as colunas de uma linha', function () {
+			eq(api.colunas(FINAL, 'Mac'), { nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', tamanho: '827,4 MB', criado: '27/11/2026, 14:32', duracao: '00:00:30:00', resolucao: '1920 × 1080', fps: '29,97', tipo: 'MOV · ProRes 422 HQ' });
+			eq(api.colunas({ nome: 'X.mp4' }, 'Mac'), { nome: 'X.mp4', tamanho: '', criado: '', duracao: '', resolucao: '', fps: '', tipo: 'MP4' });
+		});
+
+		test('o texto: um arquivo (nome, dados, Mac, Windows)', function () {
+			eq(api.texto([FINAL], 'Mac'), [
+				'DOMINGAO COM HUCK CHAMADA 1.mov',
+				'827,4 MB · MOV · ProRes 422 HQ · 1920 × 1080 · 29,97 fps · 00:00:30:00 · criado em 27/11/2026, 14:32',
+				'',
+				'Mac:',
+				MAC,
+				'',
+				'Windows:',
+				WIN
+			].join('\n'));
+		});
+
+		test('o texto: vários arquivos, um bloco por arquivo na ordem da lista, separados por uma linha em branco', function () {
+			const t = api.texto([FINAL, PREVIEW], 'Mac');
+			const blocos = t.split('\n\n');
+
+			eq(t.indexOf('DOMINGAO COM HUCK CHAMADA 1.mov') === 0, true);
+			eq(t.indexOf('\n\nDOMINGAO COM HUCK CHAMADA 1_preview.mp4\n18,6 MB · MP4 · H.264 preview · 1280 × 720') > 0, true);
+			eq(blocos.length, 6);
+		});
+
+		test('no Windows, a barra de status e o texto continuam em MB', function () {
+			eq(api.status([FINAL], 'Win'), '1 item    1 item selecionado · 789,1 MB');
+			eq(api.texto([FINAL], 'Win').split('\n')[1].indexOf('789,1 MB · MOV') === 0, true);
+		});
+
+		test('o render num disco deste computador: o caminho do outro sistema (vazio) não entra no texto, nem o rótulo', function () {
+			const local = Object.assign({}, FINAL, { mac: '/Users/designer/Desktop/A.mov', win: '' });
+			const t = api.texto([local], 'Mac');
+
+			eq(t.split('\n').slice(2), ['', 'Mac:', '/Users/designer/Desktop/A.mov']);
+			eq(/Windows/.test(t), false);
+			eq(/Mac:/.test(api.texto([Object.assign({}, FINAL, { mac: '', win: 'D:\\RENDER\\A.mov' })], 'Win')), false);
+		});
+
+		test('sequência de imagens: o marcador dos quadros no nome', function () {
+			eq(api.sequencia('CHAMADA_[#####].png'), { prefixo: 'CHAMADA_', digitos: 5, sufixo: '.png' });
+			eq(api.sequencia('CHAMADA [####].tif'), { prefixo: 'CHAMADA ', digitos: 4, sufixo: '.tif' });
+			eq(api.sequencia('CHAMADA.mov'), null);
+		});
+
+		test('sequência de imagens: os quadros dela na pasta (com os dígitos, sem caixa), e não os outros arquivos', function () {
+			const seq = api.sequencia('CHAMADA_[#####].png');
+
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_00000.png'), true);
+			eq(api.quadroDaSequencia(seq, 'chamada_00012.PNG'), true);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_123456.png'), true);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_0001.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_0001a.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_00001.jpg'), false);
+			eq(api.quadroDaSequencia(seq, 'OUTRA_00001.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_[#####].png'), false);
+		});
+
+		test('sequência de imagens: uma linha só, o tamanho somado e a data do primeiro quadro; nenhum quadro, não existe', function () {
+			eq(api.juntarQuadros([{ nome: 'C_00002.png', bytes: 10, criado: 300 }, { nome: 'C_00000.png', bytes: 20, criado: 100 }, { nome: 'C_00001.png', bytes: 30, criado: 200 }]), { existe: true, bytes: 60, criado: 100, quadros: 3 });
+			eq(api.juntarQuadros([]), { existe: false, bytes: 0, criado: null, quadros: 0 });
+		});
+
+		test('sequência de imagens no texto: o caminho com o marcador e o número de quadros', function () {
+			const seq = Object.assign({}, FINAL, { nome: 'CHAMADA_[#####].png', mac: '/Volumes/VFX/X/CHAMADA_[#####].png', win: '\\\\srv\\VFX\\X\\CHAMADA_[#####].png', preset: 'PNG Sequence', bytes: 3000, quadros: 900 });
+			const linhas = api.texto([seq], 'Mac').split('\n');
+
+			eq(linhas[0], 'CHAMADA_[#####].png');
+			eq(linhas[1].indexOf('3 KB · 900 quadros · PNG · PNG Sequence') === 0, true);
+			eq(linhas[4], '/Volumes/VFX/X/CHAMADA_[#####].png');
+		});
+
+		test('medidas: sem Render Settings nem output module, as da comp', function () {
+			eq(api.medidas({ largura: 1920, altura: 1080, fps: 29.97 }, null, null), { largura: 1920, altura: 1080, fps: 29.97 });
+			eq(api.medidas({ largura: 1920, altura: 1080, fps: 29.97 }, { texto: { Resolution: 'Full' }, numero: {} }, { Crop: false, Resize: false }), { largura: 1920, altura: 1080, fps: 29.97 });
+		});
+
+		test('medidas: Resolution Half / Third / Quarter (ou o fator em número) dividem a comp, arredondando para cima', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 30 };
+
+			eq(api.medidas(comp, { texto: { Resolution: 'Half' } }, null), { largura: 960, altura: 540, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Third' } }, null), { largura: 640, altura: 360, fps: 30 });
+			eq(api.medidas({ largura: 1921, altura: 1081, fps: 30 }, { texto: { Resolution: 'Quarter' } }, null), { largura: 481, altura: 271, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Custom' }, numero: { Resolution: { x: 5, y: 5 } } }, null), { largura: 384, altura: 216, fps: 30 });
+		});
+
+		test('medidas: "Use this frame rate" troca o fps da comp; "Use comp\'s frame rate", não', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 29.97 };
+
+			eq(api.medidas(comp, { texto: { 'Frame Rate': 'Use this frame rate', 'Use this frame rate': '25' } }, null).fps, 25);
+			eq(api.medidas(comp, { texto: { 'Frame Rate': "Use comp's frame rate", 'Use this frame rate': '25' } }, null).fps, 29.97);
+			eq(api.medidas(comp, { numero: { 'Frame Rate': 1, 'Use this frame rate': 24 } }, null).fps, 24);
+		});
+
+		test('medidas: o Crop do output module tira dos lados; o Resize decide o tamanho final', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 30 };
+
+			eq(api.medidas(comp, null, { Crop: true, 'Crop Left': 10, 'Crop Right': 10, 'Crop Top': 20, 'Crop Bottom': 0 }), { largura: 1900, altura: 1060, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Half' } }, { Crop: 1, 'Crop Left': 60, 'Crop Right': 0, 'Crop Top': 0, 'Crop Bottom': 0, Resize: false }), { largura: 900, altura: 540, fps: 30 });
+			eq(api.medidas(comp, null, { Crop: true, 'Crop Left': 10, Resize: true, 'Resize to': { x: 1280, y: 720 } }), { largura: 1280, altura: 720, fps: 30 });
+			eq(api.medidas(comp, null, { Resize: false, 'Resize to': { x: 1280, y: 720 } }), { largura: 1920, altura: 1080, fps: 30 });
+		});
+
+		test('status do Explorer: os itens e a soma do tamanho', function () {
+			eq(api.status([FINAL, PREVIEW], 'Mac'), '2 itens    2 itens selecionados · 846,0 MB');
+			eq(api.status([FINAL], 'Mac'), '1 item    1 item selecionado · 827,4 MB');
+		});
+
+		test('caber: no meio (guarda a extensão) ou no fim, sem passar da largura', function () {
+			eq(api.caber('CURTO.mov', 100, medir, 'meio'), 'CURTO.mov');
+
+			const meio = api.caber('DOMINGAO COM HUCK CHAMADA 1_preview.mp4', 140, medir, 'meio');
+
+			eq(medir(meio) <= 140, true);
+			eq(/…/.test(meio) && /\.mp4$/.test(meio) && /^DOMIN/.test(meio), true);
+
+			const fim = api.caber('MOV · ProRes 422 HQ', 70, medir, 'fim');
+
+			eq(medir(fim) <= 70, true);
+			eq(/…$/.test(fim), true);
+		});
+
+		test('pastas: do volume (ou do compartilhamento) até a pasta do arquivo', function () {
+			eq(api.pastas(MAC), ['EDIT_IN_PLACE', 'PROMO', 'cdesign_output', 'PROGRAMAS', 'DOMINGAO COM HUCK', '2026']);
+			eq(api.pastas(WIN), ['EDIT_IN_PLACE', 'PROMO', 'cdesign_output', 'PROGRAMAS', 'DOMINGAO COM HUCK', '2026']);
+			eq(api.pastas('C:\\Users\\eu\\Desktop\\A.mov'), ['C:', 'Users', 'eu', 'Desktop']);
+		});
+
+		test('barra de caminho: cabendo, tudo; não cabendo, … só nas pastas do meio, da segunda para a penúltima', function () {
+			const nomes = api.pastas(MAC);
+
+			eq(api.barra(nomes, 2000, medir, 30).filter(function (x) {
+				return x.reticencias;
+			}).length, 0);
+
+			const curta = api.barra(nomes, 500, medir, 30);
+
+			eq(curta[0], { nome: 'EDIT_IN_PLACE', reticencias: false });
+			eq(curta[curta.length - 1], { nome: '2026', reticencias: false });
+			eq(curta[1].reticencias, true);
+			eq(curta.reduce(function (s, x) {
+				return s + 30 + medir(x.reticencias ? '…' : x.nome);
+			}, 0) <= 500, true);
+		});
+
+		test('geometria do Mac: título 40 · cabeçalho 24 · linhas de 24 · barra 25, e a imagem termina na barra (os caminhos vão só no texto)', function () {
+			const g = api.geometria('Mac', 2);
+
+			eq(g.largura, 800);
+			eq([g.titulo.y, g.titulo.h, g.cabecalho.y, g.cabecalho.h], [0, 40, 40, 24]);
+			eq(g.linhas, [{ y: 68, h: 24 }, { y: 92, h: 24 }]);
+			eq([g.barra.y, g.barra.h, g.altura], [120, 25, 145]);
+			eq(g.titulos.criado, 'Criado em');
+			eq([g.abas, g.caminhos], [undefined, undefined]);
+		});
+
+		test('geometria do Windows: abas 34 · endereço 40 · cabeçalho 24 · linhas · status 24, e a imagem termina no status', function () {
+			const g = api.geometria('Win', 1);
+
+			eq([g.abas.h, g.endereco.y, g.endereco.h, g.cabecalho.y], [34, 34, 40, 74]);
+			eq(g.linhas, [{ y: 102, h: 24 }]);
+			eq([g.status.y, g.status.h, g.altura], [130, 24, 154]);
+			eq(g.titulos.criado, 'Data de criação');
+			eq([g.barra, g.caminhos], [undefined, undefined]);
+		});
+
+		test('as colunas cabem na largura, uma depois da outra', function () {
+			const g = api.geometria('Mac', 1);
+
+			g.colunas.forEach(function (c, i) {
+				if (i) eq(c.x, g.colunas[i - 1].x + g.colunas[i - 1].w);
+			});
+			eq(g.colunas[g.colunas.length - 1].x + g.colunas[g.colunas.length - 1].w <= g.largura - 12, true);
+		});
+
+		test('a imagem com 800 de largura, sem o tamanho, a resolução e o fps (só no texto): o nome com o resto, nos dois sistemas', function () {
+			['Mac', 'Win'].forEach(function (s) {
+				const g = api.geometria(s, 1);
+				const ultima = g.colunas[g.colunas.length - 1];
+
+				eq(g.largura, 800);
+				eq(g.colunas.map(function (c) {
+					return c.chave;
+				}), ['nome', 'criado', 'duracao', 'tipo']);
+				eq(g.colunas[0].w, 374);
+				eq(ultima.x + ultima.w, 800 - 12);
+				eq([g.titulos.tamanho, g.titulos.resolucao, g.titulos.fps], [undefined, undefined, undefined]);
+			});
+			eq(api.texto([FINAL], 'Win').split('\n')[1], '789,1 MB · MOV · ProRes 422 HQ · 1920 × 1080 · 29,97 fps · 00:00:30:00 · criado em 27/11/2026, 14:32');
+		});
+	},
+	es3: function (g) {
+		eq(JSON.stringify(g.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }])), '{"indice":0,"feito":true}');
+		eq(g.timecode(900 / 29.97, 29.97), '00:00:30:00');
+		eq(g.tamanho(827400000, 'Mac'), '827,4 MB');
+		eq(g.geometria('Win', 1).colunas.length, 4);
+		eq(g.geometria('Mac', 1).largura, 800);
+		eq(JSON.stringify(g.medidas({ largura: 1920, altura: 1080, fps: 30 }, { texto: { Resolution: 'Half' } }, null)), '{"largura":960,"altura":540,"fps":30}');
+		eq(g.quadroDaSequencia(g.sequencia('C_[###].png'), 'C_001.png'), true);
+		eq(g.texto([{ nome: 'A.mov', mac: '/Users/a/A.mov', win: '' }], 'Mac').indexOf('Windows'), -1);
+		eq(g.barra(['A', 'B', 'C'], 1000, function (t) {
+			return t.length;
+		}, 10).length, 3);
+		eq(g.geometria('Win', 2).altura, 34 + 40 + 24 + 56 + 24);
 	}
 });
 

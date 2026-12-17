@@ -2321,6 +2321,116 @@ PADX.openLastOutput = function () {
 	return { messages: [], data: { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) } };
 };
 
+// O último render da fila (o botão Copiar output, O CONTINUÍSTA): o item escolhido pela regra (regras/ultimo-render.js:
+// o mais embaixo com status DONE; sem nenhum pronto, o último com arquivo do render) e um arquivo por output module (o
+// final e o preview), com o caminho nos dois sistemas (o conversor d'O ADAPTADOR: toMacPath / toWinPath, pelo mapa de
+// drives) e as medidas do arquivo (a comp pelos Render Settings e pelo output module: PAD_ULTIMO_RENDER.medidas). O
+// render num disco deste computador (regras/lugar-do-arquivo.js) leva só o caminho deste sistema: o outro não chega
+// nele, e o conversor inventaria um. O tamanho, a data e se o arquivo existe (na sequência de imagens, os quadros), o
+// painel lê pelo Node (não trava o After).
+// A seleção da fila de render não entra: o ExtendScript não diz quais itens estão selecionados no painel Render Queue
+// (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
+// → { sistema: 'Mac' | 'Win', item: { indice, comp, feito }, arquivos: [{ nome, caminho, mac, win, segundos, fps, largura, altura, preset, sequencia }] }
+//   mac / win: '' no do outro sistema quando o render está num disco deste computador; sequencia: true quando o nome
+//   tem o marcador dos quadros ([#####])
+PADX.ultimoRender = function () {
+	var rq = app.project.renderQueue;
+	var itens = [];
+	var i;
+
+	for (i = 1; i <= rq.numItems; i++) {
+		var conta = 0;
+		var st = '';
+
+		try {
+			var it = rq.item(i);
+
+			for (var k = 1; k <= it.numOutputModules; k++) {
+				try {
+					if (it.outputModule(k).file) conta++;
+				} catch (err) { }
+			}
+			if (it.status == RQItemStatus.DONE) st = 'DONE';
+		} catch (err) { }
+
+		itens.push({ status: st, arquivos: conta });
+	}
+
+	var escolha = PAD_ULTIMO_RENDER.escolher(itens);
+
+	if (!escolha) throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo do render): renderize antes de copiar.');
+
+	var item = rq.item(escolha.indice + 1);
+	var comp = item.comp;
+	var segundos = item.timeSpanDuration;
+	var arquivos = [];
+	var lugar = null; // o contexto do lugar do arquivo (o mount / net use): lido uma vez, só se precisar
+	var rq = { texto: null, numero: null };
+
+	// os Render Settings do item (a resolução, a taxa): fora do formato esperado, a comp vale (PAD_ULTIMO_RENDER.medidas)
+	try {
+		rq.texto = item.getSettings(GetSettingsFormat.STRING);
+	} catch (err) { }
+	try {
+		rq.numero = item.getSettings(GetSettingsFormat.NUMBER);
+	} catch (err) { }
+
+	for (var m = 1; m <= item.numOutputModules; m++) {
+		var om = item.outputModule(m);
+		var file = null;
+
+		try {
+			file = om.file;
+		} catch (err) { }
+		if (!file) continue;
+
+		// fsName: o caminho do sistema já decodificado (o '#' e o '&' inteiros); o mostrado, sem o sufixo do volume
+		var caminho = file.fsName;
+		var semSufixo = padNoVolumeSuffix(caminho);
+		var ajustes = null;
+
+		// o output module: o recorte (Crop) e o tamanho final (Resize)
+		try {
+			ajustes = om.getSettings(GetSettingsFormat.NUMBER);
+		} catch (err) { }
+
+		var medida = { largura: 0, altura: 0, fps: 0 };
+
+		try {
+			medida = PAD_ULTIMO_RENDER.medidas(comp ? { largura: comp.width, altura: comp.height, fps: comp.frameRate } : {}, rq, ajustes);
+		} catch (err) {
+			if (comp) medida = { largura: comp.width, altura: comp.height, fps: comp.frameRate };
+		}
+
+		var mac = padNoVolumeSuffix(toMacPath(semSufixo)).replace(/\\(['"])/g, '$1');
+		var win = toWinPath(semSufixo);
+
+		// num disco deste computador, o caminho do outro sistema não existe: fica vazio (o texto não leva a linha dele)
+		if (lugar == null) lugar = padLugarDoArquivoContexto();
+		if (PAD_LUGAR_DO_ARQUIVO.desteComputador(caminho, lugar)) {
+			if (appOs == 'Win') mac = '';
+			else win = '';
+		}
+
+		var nome = File.decode(file.name);
+
+		arquivos.push({
+			nome: nome,
+			caminho: caminho,
+			mac: mac,
+			win: win,
+			segundos: segundos,
+			fps: medida.fps,
+			largura: medida.largura,
+			altura: medida.altura,
+			preset: om.name,
+			sequencia: !!PAD_ULTIMO_RENDER.sequencia(nome)
+		});
+	}
+
+	return { sistema: appOs == 'Win' ? 'Win' : 'Mac', item: { indice: escolha.indice + 1, comp: comp ? comp.name : '', feito: escolha.feito }, arquivos: arquivos };
+};
+
 // Instala as fontes do projeto: as da pasta de fontes dele (o coletar junta lá) ou, sem ela, as da pasta FONTS
 // de cada template que preencheu o projeto (padeiro:templates).
 PADX.installFonts = function () {

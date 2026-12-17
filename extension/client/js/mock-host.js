@@ -978,6 +978,51 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { messages: [], data: { path: '/mock/output' } };
 		},
 
+		// O CONTINUÍSTA (Copiar output): o último render da fila. ?mock=win: o designer no Windows; ?mock=mac1 ou win1:
+		// um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco; ?mock=semrender: a fila vazia;
+		// ?mock=sequencia: o render final numa sequência de PNG; ?mock=local: o render num disco deste computador (sem o
+		// caminho do Windows)
+		ultimoRender: async function () {
+			await wait(delay);
+
+			if (mode === 'semrender') throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo do render): renderize antes de copiar.');
+
+			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/';
+			var win = '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
+			var sistema = /win/.test(mode) ? 'Win' : 'Mac';
+			var arquivos = [
+				{ nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', preset: 'ProRes 422 HQ', largura: 1920, altura: 1080 },
+				{ nome: 'DOMINGAO COM HUCK CHAMADA 1_preview.mp4', preset: 'H.264 preview', largura: 1280, altura: 720 }
+			].slice(0, /1$/.test(mode) ? 1 : 2).map(function (a) {
+				return Object.assign(a, { caminho: (sistema === 'Win' ? win : mac) + a.nome, mac: mac + a.nome, win: win + a.nome, segundos: 900 / 29.97, fps: 29.97 });
+			});
+
+			if (mode === 'sequencia') {
+				arquivos[0] = Object.assign(arquivos[0], { nome: 'DOMINGAO COM HUCK CHAMADA 1_[#####].png', preset: 'PNG Sequence', caminho: mac + 'DOMINGAO COM HUCK CHAMADA 1_[#####].png', mac: mac + 'DOMINGAO COM HUCK CHAMADA 1_[#####].png', win: win + 'DOMINGAO COM HUCK CHAMADA 1_[#####].png', sequencia: true });
+			}
+			if (mode === 'local') {
+				arquivos.forEach(function (a) {
+					a.caminho = a.mac = '/Users/designer/Desktop/RENDER/' + a.nome;
+					a.win = '';
+				});
+			}
+
+			return { sistema: sistema, item: { indice: 3, comp: 'DOMINGAO COM HUCK CHAMADA 1', feito: true }, arquivos: arquivos };
+		},
+
+		// o "disco" do Copiar output no navegador (o painel do After lê pelo Node): o tamanho e a data de criação
+		ultimoRenderDisco: function (a) {
+			return a.caminhos.map(function (c) {
+				var preview = /_preview/.test(c);
+
+				if (preview && mode === 'faltando') return { existe: false, bytes: 0, criado: null };
+
+				if (/\[#+\]/.test(c)) return { existe: true, bytes: 900 * 3100000, criado: new Date(2026, 10, 27, 14, 31).getTime(), quadros: 900 };
+
+				return { existe: true, bytes: preview ? 18600000 : 827400000, criado: new Date(2026, 10, 27, 14, preview ? 33 : 32).getTime() };
+			});
+		},
+
 		projectShape: function () {
 			return { folders: [
 				{ name: '01_PROJETOS', depth: 0, contents: ['projeto'] },
