@@ -79,7 +79,8 @@ function padGravarSecoes(valores) {
 }
 
 // Para gravar num arquivo (o da equipe, ou outro ao salvar uma cópia da lista): lê o arquivo de novo (não o guardado), grava o
-// documento inteiro e confere o que foi gravado. Um arquivo ilegível vira um documento novo (como sempre foi).
+// documento inteiro e confere o que foi gravado. O ler lança com o arquivo ilegível: o da equipe não é gravado
+// (saveProductions); a cópia escolhida pela pessoa vira um documento novo (como sempre foi).
 function padConfigArquivo(file) {
 	return {
 		ler: function () {
@@ -107,9 +108,13 @@ PADX.saveProductions = function (a) {
 	var adaptador = padConfigArquivo(file);
 	var doc = null;
 
+	// o arquivo existe e não deu para ler (a rede caiu no meio, outro programa gravando, JSON quebrado): gravar agora
+	// criaria um documento só com as seções do painel e apagaria as outras. recusa, sem gravar nada
 	try {
 		doc = adaptador.ler();
-	} catch (err) { }
+	} catch (err) {
+		if (file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, confira o arquivo ' + padDisplayPath(file.fsName) + '.');
+	}
 
 	// as seções da tabela, limpas (lança a mensagem da limpeza sem gravar nada); as que não vierem ficam como estão
 	var data = PAD_CONFIGURACAO.aplicar(doc, PAD_CONFIGURACAO.secoesDoPainel(a));
@@ -281,6 +286,8 @@ tabela de seções (regras/configuracao.js), { items: [...], hidden: [...] }, a 
 
 */
 
+// A posição de 'value' em 'list' (pelo ==), ou -1: o indexOf que o ExtendScript (ES3) não tem (também no coletar e
+// no organizar).
 function padIndexOf(list, value) {
 	for (var i = 0; i < list.length; i++) {
 		if (list[i] == value) return i;

@@ -192,7 +192,8 @@ Instalar / atualizar:
 	// Outras cópias do padeiro nas pastas de extensões (as primeiras versões beta, uma pasta copiada à mão, um link de
 	// teste, a pasta de extensões do sistema): cada uma registra as janelas dela de novo, e as antigas aparecem
 	// duplicadas no menu Window > Extensions. reconhece pelo manifest (o id com.jmbillard.opadeiro), nunca pelo
-	// nome da pasta; a instalação de agora (dest) e a pasta da rede (src) ficam. → { removed, failed: [caminhos] }
+	// nome da pasta; a instalação de agora (dest), a pasta da rede (src) e um clone do repositório (com .git) ficam.
+	// → { removed, failed: [caminhos] }
 	function removeStrayCopies() {
 		var roots = [userData + '/Adobe/CEP/extensions'];
 		var out = { removed: 0, failed: [] };
@@ -213,6 +214,9 @@ Instalar / atualizar:
 				var low = path.toLowerCase();
 
 				if (low == keep || home.indexOf(low + (IS_MAC ? '/' : '\\')) == 0 || home == low) continue;
+
+				// um clone do repositório (a pasta de quem desenvolve o padeiro): o .git é pasta, ou arquivo numa worktree
+				if (new Folder(path + '/.git').exists || new File(path + '/.git').exists) continue;
 
 				var manifest = new File(path + '/CSXS/manifest.xml');
 

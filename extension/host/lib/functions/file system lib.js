@@ -125,8 +125,9 @@ function openFolder(folderPath) {
 	var folder = Folder(resolveMacVolumePath(folderPath)); // Obtém um objeto Folder representando o caminho da pasta (já ajustado para o volume montado)
 
 	if (appOs == 'Win') {
-		// Comando para abrir a pasta no Windows Explorer
-		system.callSystem('explorer ' + Folder.decode(folder.fsName));
+		// Comando para abrir a pasta no Windows Explorer, com o caminho entre aspas (um espaço, '&' ou ',' no nome não
+		// corta o caminho; o Windows não aceita '"' em nome de pasta)
+		system.callSystem('explorer "' + String(Folder.decode(folder.fsName)).replace(/"/g, '') + '"');
 	} else if (appOs == 'Mac') {
 		// Comando para abrir a pasta no Finder (macOS)
 		// fsName já vem decodificado; aspas simples no shell (um '%', '$' ou '`' no nome não atrapalha)

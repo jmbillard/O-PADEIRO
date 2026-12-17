@@ -439,6 +439,35 @@ test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique 
 	}
 });
 
+// o nome do volume vai para o AppleScript (mount volume "…") dentro do shell: um nome com aspas ou outros caracteres
+// fecharia a string e rodaria outro comando. só monta o nome com letras, números e _ . $ -
+test('o volume com aspas no nome não é montado (nem testado), e o painel recebe o aviso', function () {
+	reset();
+	net.reachable = true;
+
+	const ruim = 'x" & do shell script "touch /tmp/pwned';
+	const res = vm.runInContext('psMountShare("10.0.0.1", ' + JSON.stringify(ruim) + ')', ctx);
+
+	if (res !== '') throw new Error('devolveu: ' + res);
+	if (mounts().length || probes().length) throw new Error('chamou o sistema: ' + calls.join(' | '));
+});
+
+test('os volumes da configuração (VFX, EDIT_IN_PLACE, promo_ber, cdesign, edit_output) e o $ do share oculto montam', function () {
+	['VFX', 'EDIT_IN_PLACE', 'promo_ber', 'cdesign', 'edit_output', 'C$'].forEach(function (share) {
+		if (!vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('recusou: ' + share);
+	});
+	['a b', 'x"y', 'x\\y', "x'y", 'x;y', ''].forEach(function (share) {
+		if (vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('aceitou: ' + share);
+	});
+	if (vm.runInContext('psNomeMontavel("srv\\" ; x", "VFX")', ctx)) throw new Error('aceitou o servidor com aspas');
+});
+
+test('o endereço no AppleScript: a barra invertida e as aspas escapadas', function () {
+	const out = vm.runInContext('psAppleScriptText(' + JSON.stringify('smb://corp\\a"b') + ')', ctx);
+
+	if (out !== 'smb://corp\\\\a\\"b') throw new Error('veio: ' + out);
+});
+
 console.log('');
 
 if (failed) {

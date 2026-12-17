@@ -13,7 +13,7 @@ suavização dos keyframes: commit dbffcd3). parado (clique direito): o mesmo lo
 PADX.logoGlobo = function (a) {
 	var comp = app.project.activeItem;
 
-	if (!(comp instanceof CompItem)) throw new Error('#PAD_114 - logo Globo: abra uma comp (ou clique no visualizador dela).');
+	if (!(comp instanceof CompItem)) throw new Error('#PAD_144 - logo Globo: abra uma comp (ou clique no visualizador dela).');
 
 	var layer;
 

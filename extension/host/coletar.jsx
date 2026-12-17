@@ -230,11 +230,6 @@ function padStructureFolders(settings, kinds) {
 	});
 }
 
-function padIndexOf(list, value) {
-	for (var i = 0; i < list.length; i++) if (list[i] == value) return i;
-	return -1;
-}
-
 // A raiz da estrutura de um .aep: a pasta de cima, se ele está na pasta do tipo 'projeto' (01 PROJETOS,
 // com as grafias do servidor); senão, a pasta dele.
 function padColetarRoot(file, settings) {
@@ -346,15 +341,69 @@ function padSequenceFrames(item) {
 
 */
 
-// 'path' existe e é o mesmo arquivo (pelo tamanho)? Senão, um nome livre (_2, _3...).
+// 'path' existe e é o mesmo arquivo (padSameFile)? Senão, um nome livre (_2, _3...).
 function padFreeFile(folderPath, fileName, src) {
 	var dest = new File(folderPath + '/' + fileName);
 
-	for (var n = 2; dest.exists && dest.length != src.length; n++) {
+	for (var n = 2; dest.exists && !padSameFile(dest, src); n++) {
 		dest = new File(folderPath + '/' + fileName.replace(/(\.[^.]+)?$/, '_' + n + '$1'));
 	}
 
 	return dest;
+}
+
+// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e, depois, a mesma data de
+// modificação ou, com datas diferentes (a cópia pode ganhar a data de agora), os mesmos bytes em três trechos de 64 KB
+// (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). na dúvida (não deu para ler), não é o mesmo.
+function padSameFile(dest, src) {
+	try {
+		if (!dest.exists || dest.length != src.length) return false;
+		if (dest.modified.getTime() == src.modified.getTime()) return true;
+	} catch (err) {
+		return false;
+	}
+
+	return padSameBytes(dest, src);
+}
+
+var PAD_SAME_BYTES_CHUNK = 65536;
+
+function padSameBytes(a, b) {
+	var size = a.length;
+	var chunk = PAD_SAME_BYTES_CHUNK;
+	var spots = [0, chunk, 2 * chunk]; // até três trechos: o arquivo pequeno inteiro
+	var same = false;
+
+	if (size > 3 * chunk) spots = [0, Math.floor(size / 2), size - chunk];
+
+	a.encoding = 'BINARY';
+	b.encoding = 'BINARY';
+
+	try {
+		if (!a.open('r')) return false;
+
+		try {
+			if (!b.open('r')) return false;
+
+			try {
+				same = true;
+
+				for (var i = 0; i < spots.length && same; i++) {
+					a.seek(spots[i], 0);
+					b.seek(spots[i], 0);
+					if (a.read(chunk) !== b.read(chunk)) same = false;
+				}
+			} finally {
+				b.close();
+			}
+		} finally {
+			a.close();
+		}
+	} catch (err) {
+		return false;
+	}
+
+	return same;
 }
 
 // o que o mkdir do sistema respondeu na última vez que o plano B rodou (para a mensagem de erro)
@@ -461,7 +510,7 @@ function padWaitFolder(path, ms) {
 
 function padCopySequence(item, folderPath) {
 	var seq = padSequenceFrames(item);
-	var folder = padEnsureFolder(folderPath + '/' + seq.base);
+	var folder = padEnsureFolder(padFreeSequenceFolder(folderPath, seq));
 	var newFirst = null;
 	var copied = 0;
 
@@ -469,7 +518,7 @@ function padCopySequence(item, folderPath) {
 		var src = seq.files[i];
 		var dest = new File(folder.fsName + '/' + decodeURI(src.name));
 
-		if (!(dest.exists && dest.length == src.length) && !src.copy(dest)) return { ok: false };
+		if (!padSameFile(dest, src) && !src.copy(dest)) return { ok: false };
 
 		copied++;
 		if (src.fsName == seq.first.fsName) newFirst = dest;
@@ -480,6 +529,23 @@ function padCopySequence(item, folderPath) {
 	padReplaceSequence(item, newFirst);
 
 	return { ok: true, frames: copied };
+}
+
+// A subpasta da sequência: a do nome dela ou, se lá já há um quadro de mesmo nome que não é o mesmo arquivo (outra
+// sequência com o mesmo nome), a livre (_2, _3...). os quadros que já estão lá e são os mesmos não contam.
+function padFreeSequenceFolder(folderPath, seq) {
+	for (var n = 1; ; n++) {
+		var path = folderPath + '/' + seq.base + (n > 1 ? '_' + n : '');
+		var clash = false;
+
+		for (var i = 0; i < seq.files.length && !clash; i++) {
+			var dest = new File(path + '/' + decodeURI(seq.files[i].name));
+
+			if (dest.exists && !padSameFile(dest, seq.files[i])) clash = true;
+		}
+
+		if (!clash) return path;
+	}
 }
 
 // As pastas de cada tipo na árvore do coletar ({ videos: 'caminho', … }; null: o tipo fica fora).
