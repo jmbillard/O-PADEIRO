@@ -1745,10 +1745,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   O código novo: a barra é um painel que fica aberto o dia todo, e o código trocado na rede só entrava ao
 	   reiniciar o After (a barra seguia com o de antes, e a bolinha de Projetos errava). ela confere a data dos
 	   próprios arquivos (os da página e os do host) e se recarrega quando mudam: ao entrar o mouse (no máximo uma
-	   vez a cada 30 s) e a cada 5 minutos. sem a rede, ou trabalhando (coletar, fontes, tour), espera
+	   vez a cada 30 s) e a cada 5 minutos. sem a rede, ou trabalhando (coletar, fontes, tour), espera.
+	   os scripts do Copiar output entram na lista: o painel lê o script da rede a cada clique, e o painel de antes
+	   com o script novo (ou o contrário) não se entendem nos argumentos
 	   ========================================================= */
 
-	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'client/js/copiar-output.js', 'regras/ultimo-render.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'client/js/copiar-output.js', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'regras/ultimo-render.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende
