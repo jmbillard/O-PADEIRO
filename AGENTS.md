@@ -42,9 +42,15 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.
 - **Projeto novo e volumes:** o plano do projeto novo (`projectPlan`, `padNewProjectPlan`) e a montagem dos volumes
   têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.
-- **Interface:** antes de enviar, rodar as checagens de `extension/scripts/` (`check-corners.js`, `check-footers.js`,
-  `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com `NODE_PATH=$(npm root -g)`; as telas testadas ficam em
-  `ui-states.js`.
+- **Interface:** quando a mudança mexe no layout ou no CSS de uma janela, rodar as checagens de `extension/scripts/`
+  (`check-corners.js`, `check-footers.js`, `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com
+  `NODE_PATH=$(npm root -g)`; as telas testadas ficam em `ui-states.js`. Mudança só de regra, de dado ou de texto não
+  passa por elas.
+- **Só o que a mudança toca:** cada checagem acima vale para a parte que ela cobre; não se roda a bateria inteira.
+  Mudou `extension/regras/`: `test-regras.js` e `check-ternary.js`. Mudou o host ou um `call('…')`: as checagens do
+  host, e o teste de scripts de template, de preenchimento ou de montagem só se mexeu nesse fluxo. Mudou uma janela do
+  painel: o teste dela (ex.: `test-projetista.js`). Mudou texto visível, nome ou documento: `check-glossario.js`.
+  Captura só quando muda o que aparece na tela. Na dúvida, o teste do arquivo mexido, não todos.
 - **Guia de UI:** `docs/guia-ui.md` vale para toda janela e todo mockup. Ex.: item escolhido numa lista ganha fundo
   suave, nunca uma faixa de cor num lado só.
 - **Glossário no código:** os termos do `GLOSSARY.md` valem também para nomes de variáveis, funções, classes, chaves

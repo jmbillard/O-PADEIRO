@@ -55,8 +55,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     sumiu entre a leitura e o clique a deixam aberta;
   - RC3: ao digitar, os recentes que batem com o texto (o nome do .aep ou a pasta) ficam no topo da lista da busca
     (todos, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
-  - RC6: o campo vazio mostra todos os abertos hoje (os seus e os da equipe), numa caixa que rola até o rodapé; os dos
-    outros dias ficam para a busca; sem nenhum de hoje, a nota diz para digitar;
+  - RC6: o campo vazio mostra todos os abertos hoje e nos 3 dias anteriores (os seus e os da equipe), numa caixa que
+    rola até o rodapé; os mais antigos ficam para a busca; sem nenhum nos 4 dias, a nota diz para digitar;
   - RC7: a busca mostra todos os recentes que batem (de qualquer dia dos 7), os seus antes, numa caixa que rola; as
     atrações aparecem logo abaixo dela, sem rolar a tela;
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
@@ -1358,14 +1358,15 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('RC6: o campo vazio: todos os abertos hoje, os seus em cima, numa caixa que rola até o rodapé; os outros dias na busca', async () => {
+		await check('RC6: o campo vazio: todos os abertos hoje e nos 3 dias anteriores, os seus em cima, numa caixa que rola até o rodapé; os mais antigos na busca', async () => {
 			const page = await open(browser, 'projetista.html');
 
 			await page.click('#claq');
 			await page.waitForTimeout(900);
 
 			const lista = await page.evaluate(async () => {
-				const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+				const hoje = new Date();
+				const meiaNoite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 3).getTime();
 				const deHoje = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data.projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
 				const caixa = document.querySelector('#atr-list .recentes-rolagem');
 				const foot = document.querySelector('#sc-claquete > .wz-foot').getBoundingClientRect();
@@ -1382,32 +1383,33 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				};
 			});
 
-			assert.deepStrictEqual(lista.grupos, ['seus · hoje', 'da equipe · hoje'], 'os grupos');
+			assert.deepStrictEqual(lista.grupos, ['seus', 'da equipe'], 'os grupos');
 			assert.strictEqual(lista.quando.length, lista.esperados, 'nem todos os de hoje apareceram: ' + lista.quando.length);
-			assert.ok(lista.quando.every((q) => /\bhoje /.test(q)), 'um de outro dia apareceu: ' + lista.quando);
+			assert.ok(lista.quando.some((q) => /\bhoje /.test(q)) && lista.quando.some((q) => /\bontem /.test(q)), 'faltou hoje ou ontem: ' + lista.quando);
+			assert.ok(lista.quando.every((q) => /\b(hoje|ontem) |\b(dom|seg|ter|qua|qui|sex|sáb) \d\d\/\d\d /.test(q)), 'um rótulo fora do formato: ' + lista.quando);
 			assert.ok(lista.designers.slice(0, lista.seus).every((d) => d === 'J M Billard'), 'os seus não estão em cima');
-			assert.deepStrictEqual(lista.nota, ['os dos outros dias aparecem na busca'], 'a nota dos outros dias');
+			assert.deepStrictEqual(lista.nota, ['os mais antigos aparecem na busca'], 'a nota dos outros dias');
 			assert.ok(lista.rola, 'a caixa não rola');
 			assert.ok(lista.acimaDoRodape, 'a caixa passou para baixo do rodapé');
 			await page.context().close();
 
-			// só projetos de ontem: a nota manda buscar
+			// só um projeto de 5 dias atrás (fora dos 4 dias): a nota manda buscar
 			const ontem = await open(browser, 'projetista.html', {
 				fn: () => {
 					const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
-					window.PAD_MOCK_RECENTES_ITENS = [{ aep: '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/DE ONTEM.aep', horas: (Date.now() - meiaNoite) / 3600000 + 2 }];
+					window.PAD_MOCK_RECENTES_ITENS = [{ aep: '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/DE ONTEM.aep', horas: (Date.now() - meiaNoite) / 3600000 + 4 * 24 + 2 }];
 				},
 				arg: null
 			});
 
 			await ontem.click('#claq');
 			await ontem.waitForTimeout(900);
-			assert.deepStrictEqual(await ontem.$$eval('#sc-claquete .recentes-nota', (ns) => ns.map((n) => n.textContent)), ['nenhum projeto aberto hoje: digite para buscar nos últimos 7 dias']);
-			assert.strictEqual((await ontem.$$('#sc-claquete .recente-row')).length, 0, 'o de ontem apareceu no campo vazio');
+			assert.deepStrictEqual(await ontem.$$eval('#sc-claquete .recentes-nota', (ns) => ns.map((n) => n.textContent)), ['nenhum projeto aberto nos últimos 4 dias: digite para buscar nos últimos 7 dias']);
+			assert.strictEqual((await ontem.$$('#sc-claquete .recente-row')).length, 0, 'o de 5 dias atrás apareceu no campo vazio');
 			await ontem.type('#claq', 'de ontem', { delay: 15 });
 			await ontem.waitForTimeout(1400);
-			assert.deepStrictEqual(await ontem.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent)), ['DE ONTEM'], 'o de ontem não apareceu na busca');
+			assert.deepStrictEqual(await ontem.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent)), ['DE ONTEM'], 'o de 5 dias atrás não apareceu na busca');
 			await ontem.context().close();
 		});
 
@@ -1446,13 +1448,13 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(busca.atracaoAVista, 'a atração ficou longe, fora da tela');
 			await page.context().close();
 		});
-		await check('RC8: com 400 recentes, a rede confere só os que aparecem (os de hoje no campo vazio, os que batem na busca)', async () => {
+		await check('RC8: com 400 recentes, a rede confere só os que aparecem (os dos 4 dias no campo vazio, os que batem na busca)', async () => {
 			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
 			const itens = [];
 
 			for (let i = 0; i < 6; i++) itens.push({ aep: base + 'HOJE ' + i + '.aep', horas: 0.02 * (i + 1) });
-			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 30 + i * 0.3 });
-			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 40 + i }));
+			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 100 + i * 0.3 });
+			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 110 + i }));
 
 			const page = await open(browser, 'projetista.html', {
 				fn: (a) => {
@@ -1467,7 +1469,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjects().then((l) => l.length)), 400, 'a lista não veio inteira');
 			await page.click('#claq');
 			await page.waitForTimeout(800);
-			assert.deepStrictEqual((await pedidos()).sort(), ['HOJE 0.aep', 'HOJE 1.aep', 'HOJE 2.aep', 'HOJE 3.aep', 'HOJE 4.aep', 'HOJE 5.aep'], 'a leitura conferiu além dos de hoje');
+			assert.deepStrictEqual((await pedidos()).sort(), ['HOJE 0.aep', 'HOJE 1.aep', 'HOJE 2.aep', 'HOJE 3.aep', 'HOJE 4.aep', 'HOJE 5.aep'], 'a leitura conferiu além dos 4 dias');
 			assert.strictEqual((await page.$$('#sc-claquete .recente-row')).length, 6, 'os de hoje não apareceram');
 
 			// a busca confere só os que batem; o que se mostra fora sai da lista; digitar de novo não confere outra vez

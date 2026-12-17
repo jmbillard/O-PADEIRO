@@ -1105,8 +1105,8 @@ projetos com o nome certo).
 	}
 
 	/* ---------- os projetos recentes: a lista do clique no campo vazio (regras/projetos-recentes.js) ----------
-	   os .aep que a equipe criou ou abriu hoje: os seus (o login ou a sigla deste computador) em cima, os da equipe
-	   embaixo, todos, numa lista que rola; um clique abre o .aep. os dos outros dias dos últimos 7 aparecem na busca. a
+	   os .aep que a equipe criou ou abriu hoje e nos 3 dias anteriores: os seus (o login ou a sigla deste computador) em cima, os da equipe
+	   embaixo, todos, numa lista que rola; um clique abre o .aep. os mais antigos, até 7 dias, aparecem na busca. a
 	   lista chega em segundo plano (ATR.recentProjects: lida ao abrir a janela e de novo sozinha), para o clique mostrar
 	   na hora. some ao digitar, no Esc e ao sair do campo */
 
@@ -1187,7 +1187,7 @@ projetos com o nome certo).
 		return item;
 	}
 
-	// a lista no painel: os seus e os da equipe abertos hoje, ou a nota do que houve (lendo, nada hoje, sem resposta),
+	// a lista no painel: os seus e os da equipe abertos nos últimos 4 dias, ou a nota do que houve (lendo, nada nos 4 dias, sem resposta),
 	// na mesma caixa que rola dos recentes da busca (aqui, até o rodapé)
 	function renderRecentes(panel) {
 		var list = el('div');
@@ -1205,26 +1205,26 @@ projetos com o nome certo).
 			return renderAttractions();
 		}
 
-		var hoje = lidos ? RECENTES.deHoje(lidos, Date.now()) : [];
+		var recentes = lidos ? RECENTES.dosUltimosDias(lidos, Date.now(), RECENTES.DIAS_DO_CAMPO_VAZIO) : [];
 
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
-		else if (!hoje.length) nota('nenhum projeto aberto hoje: digite para buscar nos últimos 7 dias');
+		else if (!recentes.length) nota('nenhum projeto aberto nos últimos 4 dias: digite para buscar nos últimos 7 dias');
 		else {
-			var g = RECENTES.separar(hoje, recentesEu());
+			var g = RECENTES.separar(recentes, recentesEu());
 
-			conferirOsQueAparecem(hoje);
-			if (g.seus.length) caixa.appendChild(ATR.group('seus · hoje'));
+			conferirOsQueAparecem(recentes);
+			if (g.seus.length) caixa.appendChild(ATR.group('seus'));
 			g.seus.forEach(function (p) {
 				caixa.appendChild(recenteRow(p));
 			});
 			if (g.seus.length && g.daEquipe.length) caixa.appendChild(ATR.sep());
-			if (g.daEquipe.length) caixa.appendChild(ATR.group('da equipe · hoje'));
+			if (g.daEquipe.length) caixa.appendChild(ATR.group('da equipe'));
 			g.daEquipe.forEach(function (p) {
 				caixa.appendChild(recenteRow(p));
 			});
-			if (hoje.length < lidos.length) caixa.appendChild(el('p', 'combo-more recentes-nota', 'os dos outros dias aparecem na busca'));
+			if (recentes.length < lidos.length) caixa.appendChild(el('p', 'combo-more recentes-nota', 'os mais antigos aparecem na busca'));
 		}
 
 		$('claq-combo').classList.add('is-open');
