@@ -147,7 +147,7 @@ function padMigrateBlocked(rootPath) {
 
 	for (i = 0; i < system.length; i++) {
 		try {
-			if (system[i] && padPathKey(system[i].fsName) == key) return 'o .aep está salvo direto numa pasta do sistema (Área de Trabalho, Documentos, Downloads…), e a migração arruma a pasta inteira onde ele está. leve o projeto para a pasta dele (Projeto > Criar / Alterar) e use o Coletar: ele copia para lá os arquivos usados, estejam onde estiverem';
+			if (system[i] && padPathKey(system[i].fsName) == key) return 'o .aep está salvo direto numa pasta do sistema (Área de Trabalho, Documentos, Downloads…), e a migração arruma a pasta inteira onde ele está. leve o projeto para a pasta dele (gaveta Projeto, botão Projetos) e use o Coletar: ele copia para lá os arquivos usados, estejam onde estiverem';
 		} catch (err) { }
 	}
 

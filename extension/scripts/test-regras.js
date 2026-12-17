@@ -1470,7 +1470,7 @@ REGRAS.push({
 		});
 
 		test('o card: só o id e a claquete (o resto do card fica fora), sem espaços nas pontas', function () {
-			const e = api.envio(situacao({ card: { id: ' abc ', claquete: ' X 01/12 ', atr: 'Y', des: 'TMARTA', lista: 'FAZENDO' } }));
+			const e = api.envio(situacao({ card: { id: ' abc ', claquete: ' X 01/12 ', atr: 'Y', des: 'TMOTA', lista: 'FAZENDO' } }));
 
 			eq(e.corpo.card, { id: 'abc', claquete: 'X 01/12' });
 		});
@@ -2100,6 +2100,38 @@ REGRAS.push({
 			eq(api.lista([{ projetos: [] }, { projetos: [] }]), null);
 		});
 
+		test('nomes: o mapa da resposta e o designer de cada projeto, por login ou sigla sem caixa; sem nome, vazio', function () {
+			const resposta = {
+				designers: { TMota: 'Tânia Mota', vazio: '', ' ': 'Sem chave' },
+				projetos: [
+					{ nome: 'A', aep: MAC, designer: 'Ana Souza', sigla: 'ANA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' },
+					{ nome: 'B', aep: MAC, designer: 'bruno', sigla: 'BL', login: 'bruno', quando: '2026-12-15T17:18:33.621Z' },
+					{ nome: 'C', aep: MAC, designer: 'Outra Ana', sigla: 'TMOTA', login: 'ana.souza', quando: '2026-12-15T17:18:33.621Z' }
+				]
+			};
+			const mapa = { tmota: 'Tânia Mota', ana: 'Ana Souza', 'ana.souza': 'Ana Souza' };
+
+			eq(api.nomes(resposta), mapa);
+			eq(api.nomes(JSON.stringify(resposta)), mapa);
+			eq(api.nomes([resposta]), mapa);
+			eq(api.nomes({ projetos: [] }), {});
+			eq(api.nomes(null), {});
+			eq(api.nomes('não é json'), {});
+			eq(api.nomes([{ projetos: [] }, { projetos: [] }]), {});
+		});
+
+		test('nomeNaTela: o nome do login ou da sigla (sem caixa); sem cadastro, o próprio usuário', function () {
+			const mapa = { jmbillard: 'J M Billard', tmota: 'Tânia Mota' };
+
+			eq(api.nomeNaTela(mapa, 'JMBILLARD'), 'J M Billard');
+			eq(api.nomeNaTela(mapa, ' tmota '), 'Tânia Mota');
+			eq(api.nomeNaTela(mapa, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela({}, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela(null, 'ZECA'), 'ZECA');
+			eq(api.nomeNaTela(mapa, ''), '');
+			eq(api.nomeNaTela(mapa, 'constructor'), 'constructor');
+		});
+
 		test('separar: os seus pelo login ou pela sigla (sem caixa); os outros são da equipe', function () {
 			const a = { login: 'ana.souza', sigla: 'ANA' };
 			const b = { login: 'ana-mac', sigla: 'ana' };
@@ -2115,13 +2147,62 @@ REGRAS.push({
 			eq(api.quandoNaTela(new Date(2026, 11, 14, 9, 10).getTime(), AGORA), 'ontem 09:10');
 			eq(api.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), AGORA), 'sex 11/12 09:34');
 		});
+
+		test('de hoje: desde a meia-noite de agora, na hora deste computador, na mesma ordem', function () {
+			const em = (d, h, m) => ({ nome: d + ' ' + h + ':' + m, quando: new Date(2026, 11, d, h, m).getTime() });
+			const itens = [em(15, 14, 0), em(15, 0, 0), em(14, 23, 59), em(15, 9, 30), em(10, 12, 0)];
+
+			eq(api.deHoje(itens, AGORA).map((p) => p.nome), ['15 14:0', '15 0:0', '15 9:30']);
+			eq(api.deHoje(itens, new Date(2026, 11, 16, 0, 1).getTime()), []);
+			eq(api.deHoje([], AGORA), []);
+		});
+
+		test('aConferir: com 400 recentes, só os que aparecem vão à rede, e cada um no máximo uma vez por minuto', function () {
+			const todos = [];
+
+			for (let i = 0; i < 400; i++) todos.push({ aep: '/Volumes/VFX/X/01_PROJETOS/P' + i + '.aep', quando: AGORA - i * MIN });
+
+			const visiveis = todos.slice(0, 5).map((p) => p.aep);
+			const pedidos = api.aConferir(visiveis, {}, AGORA);
+
+			eq(pedidos, visiveis);
+
+			const conferidos = {};
+
+			pedidos.forEach((aep) => {
+				conferidos[aep] = { existe: true, em: AGORA };
+			});
+			eq(api.aConferir(visiveis.concat(visiveis), conferidos, AGORA + 30000), []);
+			eq(api.aConferir([todos[2].aep, todos[7].aep], conferidos, AGORA + 30000), [todos[7].aep]);
+			eq(api.aConferir(visiveis, conferidos, AGORA + api.PRAZO_DA_CONFERENCIA), visiveis);
+			eq(api.aConferir(['/a.aep', '', '/a.aep'], null, AGORA), ['/a.aep']);
+		});
+
+		test('aConferir: a conferência em andamento (existe: null) não vai de novo', function () {
+			eq(api.aConferir(['/a.aep', '/b.aep'], { '/a.aep': { existe: null, em: AGORA } }, AGORA + 1000), ['/b.aep']);
+		});
+
+		test('semOsQueSumiram: sai só o que a conferência achou fora; o que não foi conferido fica', function () {
+			const a = { aep: '/a.aep' };
+			const b = { aep: '/b.aep' };
+			const c = { aep: '/c.aep' };
+			const d = { aep: '/d.aep' };
+			const conferidos = { '/a.aep': { existe: true, em: AGORA }, '/b.aep': { existe: false, em: AGORA - 5 * MIN }, '/c.aep': { existe: null, em: AGORA } };
+
+			eq(api.semOsQueSumiram([a, b, c, d], conferidos), [a, c, d]);
+			eq(api.semOsQueSumiram([a, b], {}), [a, b]);
+			eq(api.semOsQueSumiram([], conferidos), []);
+		});
 	},
 	es3: function (g) {
+		eq(g.aConferir(['/a.aep', '/b.aep', '/a.aep'], { '/b.aep': { existe: true, em: 1000 } }, 2000).join('|'), '/a.aep');
+		eq(g.semOsQueSumiram([{ aep: '/a.aep' }, { aep: '/b.aep' }], { '/a.aep': { existe: false, em: 1 } }).length, 1);
 		eq(g.devoRegistrar({}, '/a.aep', 1000).enviar, true);
 		eq(g.devoRegistrar({ '/a.aep': 1000 }, '/A.aep', 2000).enviar, false);
 		eq(g.lista('{"projetos":[{"aep":"/x/A.aep","quando":"2026-12-15T10:00:00.000Z"}]}')[0].nome, 'A');
 		eq(g.separar([{ login: 'a', sigla: '' }], { login: 'A' }).seus.length, 1);
 		eq(g.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), new Date(2026, 11, 15).getTime()), 'sex 11/12 09:34');
+		eq(g.deHoje([{ quando: new Date(2026, 11, 15, 8).getTime() }, { quando: new Date(2026, 11, 14, 23).getTime() }], new Date(2026, 11, 15, 12).getTime()).length, 1);
 	}
 });
 

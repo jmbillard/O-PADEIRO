@@ -2205,7 +2205,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		preencher: ['Preencher', 'A FORMA: preencher um template e criar a fila de render', 'fill'],
 		duplicar: ['Duplicar', 'A FORMINHA: duplicar a comp aberta e preencher os layers de texto selecionados', 'duplicate'],
 		'criar-template': ['Criar template', 'O CONFEITEIRO: criar um template a partir da comp aberta', 'template-new'],
-		projeto: ['Iniciar / Alterar', 'O PROJETISTA: iniciar o projeto pela atração (ou alterar os dados) · salvar o projeto', 'form'],
+		projeto: ['Projetos', 'O PROJETISTA: projeto novo pela atração ou um recente (clique direito: alterar os dados do projeto aberto) · salvar o projeto', 'form'],
 		fontes: ['Fontes', 'instalar as fontes do template · coletar as fontes', 'fonts'],
 		coletar: ['Coletar', 'coletar na pasta do projeto · ver os arquivos e os que faltam', 'coletar'],
 		render: ['Render', 'O FORNO: o render final na fila, na pasta de output · um preview na pasta de previews', 'render'],

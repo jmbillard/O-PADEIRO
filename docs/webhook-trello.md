@@ -24,7 +24,7 @@ Os cards já vêm no índice da busca (`GET …/webhook/buscar`, o campo `trello
 | `at` | a data em que o card entrou, `AAAA-MM-DD` (ou data e hora ISO). |
 | `fim` | `true` quando o card está finalizado (FINALIZADO ou CAIU, ou arquivado). |
 | `atr` | a atração ligada ao card no banco (ARTE_producao), quando tem. |
-| `des` | o designer do card, o nome completo (`Cristina Vianna`): O PROJETISTA mostra e compara com o login da máquina (o **seu**). |
+| `des` | o designer do card, o nome completo (`Clarice Valadares`): O PROJETISTA mostra e compara com o login da máquina (o **seu**). |
 | `st` | o status do card (`PRODUZINDO`, `EM APROVAÇÃO`…): vira a etiqueta da linha. sem status, sem etiqueta. |
 | `fil` | `true` nos cards de filme: o card vai para o filme cujo `trello` (no [webhook dos filmes](webhook-filmes.md)) é o link dele; sem o filme na lista dos recentes, fica de fora. |
 | `card` | o id do card no Trello: é por ele que o card de filme acha o filme (o id está no link do `trello` do filme). |

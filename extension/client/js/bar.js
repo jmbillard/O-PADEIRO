@@ -10,7 +10,7 @@ Ações sem tela própria rodam no host; as outras abrem o painel correspondente
 A barra de hoje (o padrão; a ordem e o que aparece vêm da aba LAYOUT da configuração):
   - os links da equipe e os deste computador, no começo;
   - a gaveta Templates: Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO);
-  - a gaveta Projeto: Iniciar / Alterar (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render (O FORNO);
+  - a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render (O FORNO);
   - a gaveta Organização: Renomear (O ETIQUETADOR), Organizar (O CONTRARREGRA) e Arquivos (O ARQUIVISTA);
   - soltas: Pastas (O ADAPTADOR), Buscar (O ACESSORISTA), Importar AEP (O VERSIONADOR) e Logo Globo;
   - na ponta, o botão da rede (rede / modo local) e o pãozinho (ajuda e tour).
@@ -445,7 +445,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (d.sequences) parts.push(d.sequences + (d.sequences === 1 ? ' sequência' : ' sequências') + ' (' + d.frames + ' quadros)');
 			if (d.fonts) parts.push('fontes');
 
-			var doneText = parts.length ? 'coletado: ' + parts.join(', ') + (d.saved ? '. projeto salvo.' : '. o projeto ainda não foi salvo (use Alterar).') : 'nada novo para coletar' + (d.saved ? ' (projeto salvo).' : '.');
+			var doneText = parts.length ? 'coletado: ' + parts.join(', ') + (d.saved ? '. projeto salvo.' : '. o projeto ainda não foi salvo (clique direito em Projetos).') : 'nada novo para coletar' + (d.saved ? ' (projeto salvo).' : '.');
 
 			if (!failed && warnings.length) toast('warn', [doneText].concat(warnings.map(PAD_UTIL.errorText)).join('\n'));
 			else report(res, doneText);
@@ -489,7 +489,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			openProjetista('fluxo');
 		},
 
-		// O PROJETISTA no Alterar: o editor dos dados do projeto aberto (salvar ali já leva o .aep para a pasta dele);
+		// O PROJETISTA no clique direito de Projetos: o editor dos dados do projeto aberto (salvar ali já leva o .aep para a pasta dele);
 		// sem os dados do padeiro, o fluxo, como no clique esquerdo
 		alterProject: function () {
 			openProjetista(projectHasData() ? 'alterar' : 'fluxo');
@@ -524,7 +524,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		{ key: 'preencher', win: 'left', label: 'Preencher', icon: 'fill', name: 'A FORMA', tips: [L_CLICK + 'preencher um template e criar a fila de render'], left: actions.templates },
 		{ key: 'duplicar', win: 'left', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', tips: [L_CLICK + 'duplicar a comp aberta e preencher os layers de texto selecionados'], left: actions.openLight },
 		{ key: 'criar-template', win: 'left', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', tips: [L_CLICK + 'criar um template a partir da comp aberta'], left: actions.createTemplate },
-		// a gaveta Projeto: Iniciar / Alterar (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render
+		// a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render
 		// (O FORNO); a ordem de dentro é a de GROUPS (util.js: barGroups), não a desta lista
 		{
 			key: 'fontes',
@@ -539,10 +539,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		{
 			key: 'projeto',
 			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Iniciar', // Alterar quando o projeto aberto já tem os dados do padeiro (paintProjectDot)
+			label: 'Projetos', // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)
 			icon: 'form',
 			name: 'O PROJETISTA',
-			tips: [L_CLICK + 'projeto novo pela atração', R_CLICK + 'alterar os dados do projeto aberto'],
+			tips: [L_CLICK + 'projeto novo pela atração ou um projeto recente', R_CLICK + 'alterar os dados do projeto aberto'],
 			left: actions.project,
 			right: actions.alterProject
 		},
@@ -1241,7 +1241,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	}
 
 	/* ---------------------------------------------------------------
-	   a bolinha do Iniciar / Alterar (na gaveta Projeto; com ela fechada, o botão da gaveta mostra a pior bolinha de
+	   a bolinha de Projetos (na gaveta Projeto; com ela fechada, o botão da gaveta mostra a pior bolinha de
 	   dentro): verde = o projeto aberto está salvo com os dados do padeiro (atração…);
 	   laranja = sem eles (salvo sem a atração, ou com itens e sem arquivo); sem bolinha = projeto vazio
 	   --------------------------------------------------------------- */
@@ -1250,7 +1250,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	var projectWhy = ''; // por que está laranja (o host diz: sem salvar, ou o arquivo sem a atração nos dados)
 	var projectError = ''; // a conferência falhou: aparece na dica, em vez de a bolinha ficar parada no estado de antes
 
-	// o projeto aberto já tem os dados do padeiro (salvo na pasta dele ou fora dela): o clique direito é o Alterar
+	// o projeto aberto já tem os dados do padeiro (salvo na pasta dele ou fora dela): o clique direito altera os dados
 	function projectHasData() {
 		return projectState === 'ok' || projectState === 'out';
 	}
@@ -1265,18 +1265,15 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		PAD_BRIDGE.openPanel(PROJETISTA_PANEL_ID);
 	}
 
-	// Iniciar (o projeto aberto não tem os dados do padeiro) ou Alterar (já tem): o nome, a dica e a bolinha
+	// a dica (o clique direito altera os dados do projeto aberto, ou inicia o projeto quando ele ainda não tem os dados do padeiro) e a bolinha; o nome é sempre Projetos
 	function paintProjectDot() {
 		var btn = $('btn-projeto');
 
 		if (!btn) return;
 
 		var has = projectHasData();
-		var label = btn.querySelector('.bar-label');
 
-		if (label && !btn.classList.contains('is-running')) label.textContent = has ? 'Alterar' : 'Iniciar';
-		btn.setAttribute('aria-label', has ? 'Alterar' : 'Iniciar');
-		btn.dataset.baseTip = (has ? 'Alterar' : 'Iniciar') + '\n\n' + L_CLICK + 'O PROJETISTA: projeto novo pela atração' + '\n' + R_CLICK + 'O PROJETISTA: ' + (has ? 'alterar os dados do projeto aberto' : 'iniciar o projeto pela atração');
+		btn.dataset.baseTip = 'Projetos\n\n' + L_CLICK + 'O PROJETISTA: projeto novo pela atração ou um projeto recente' + '\n' + R_CLICK + 'O PROJETISTA: ' + (has ? 'alterar os dados do projeto aberto' : 'iniciar o projeto pela atração');
 		setTip(btn, projectError ? '!# Projeto:\n! não consegui conferir: ' + projectError : projectState === 'missing' ? '!# Projeto:\n! ainda sem atração: clique para iniciar' + (projectWhy ? '\n! ' + projectWhy : '') : projectState === 'out' ? '!# Projeto:\n! ' + (projectWhy ? projectWhy + ': clique direito para ver os dados e salvar' : 'salvo fora da pasta dele: clique direito e Salvar leva o .aep de volta') : '');
 		setDot(btn, projectState);
 		if (projectState) btn.setAttribute('data-project', projectState);
@@ -1680,7 +1677,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 	/* =========================================================
 	   O código novo: a barra é um painel que fica aberto o dia todo, e o código trocado na rede só entrava ao
-	   reiniciar o After (a barra seguia com o de antes, e a bolinha do Iniciar / Alterar errava). ela confere a data dos
+	   reiniciar o After (a barra seguia com o de antes, e a bolinha de Projetos errava). ela confere a data dos
 	   próprios arquivos (os da página e os do host) e se recarrega quando mudam: ao entrar o mouse (no máximo uma
 	   vez a cada 30 s) e a cada 5 minutos. sem a rede, ou trabalhando (coletar, fontes, tour), espera
 	   ========================================================= */
@@ -1922,7 +1919,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		});
 		setInterval(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
 		watchProject();
-		setInterval(watchProject, 2000); // o projeto aberto (a bolinha do Iniciar / Alterar): abrir, salvar, criar pela atração
+		setInterval(watchProject, 2000); // o projeto aberto (a bolinha de Projetos): abrir, salvar, criar pela atração
 		// as bolinhas ficam presas ao ícone (css); ao virar a barra, o lado redondo das gavetas é medido de novo
 		window.addEventListener('resize', roundDrawers);
 		window.addEventListener('focus', watchProject);

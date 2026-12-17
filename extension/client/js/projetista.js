@@ -717,10 +717,10 @@ projetos com o nome certo).
 
 	// O card é do designer desta máquina? o login (o usuário do padeiro, ex. JMBILLARD) comparado com o designer do
 	// card ('des', o nome completo, ex. "J M Billard"), os dois sem acento, em maiúsculas e sem espaços nem símbolos.
-	// bate se o login for: o nome todo junto (J M BILLARD → JMBILLARD; CRISTINA VIANNA → CRISTINAVIANNA), as iniciais
-	// de todos menos o último + o último (JMBILLARD, CVIANNA), a inicial do primeiro + um sobrenome (CVIANNA,
-	// JBILLARD), o primeiro nome + um sobrenome (CRISTINAVIANNA) ou o primeiro nome + a inicial de um sobrenome
-	// (CRISTINAV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
+	// bate se o login for: o nome todo junto (J M BILLARD → JMBILLARD; CLARICE VALADARES → CLARICEVALADARES), as iniciais
+	// de todos menos o último + o último (JMBILLARD, CVALADARES), a inicial do primeiro + um sobrenome (CVALADARES,
+	// JBILLARD), o primeiro nome + um sobrenome (CLARICEVALADARES) ou o primeiro nome + a inicial de um sobrenome
+	// (CLARICEV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
 	function loginMatches(login, name) {
 		var user = aepName(login).replace(/ /g, '');
 		var words = aepName(name).split(' ').filter(Boolean);
@@ -1105,23 +1105,35 @@ projetos com o nome certo).
 	}
 
 	/* ---------- os projetos recentes: a lista do clique no campo vazio (regras/projetos-recentes.js) ----------
-	   os .aep que a equipe criou ou abriu nos últimos 7 dias: os seus (o login ou a sigla deste computador) em cima, os
-	   da equipe embaixo; um clique abre o .aep. a lista chega em segundo plano (ATR.recentProjects: lida ao abrir a
-	   janela e de novo sozinha), para o clique mostrar na hora. some ao digitar, no Esc e ao sair do campo */
+	   os .aep que a equipe criou ou abriu hoje: os seus (o login ou a sigla deste computador) em cima, os da equipe
+	   embaixo, todos, numa lista que rola; um clique abre o .aep. os dos outros dias dos últimos 7 aparecem na busca. a
+	   lista chega em segundo plano (ATR.recentProjects: lida ao abrir a janela e de novo sozinha), para o clique mostrar
+	   na hora. some ao digitar, no Esc e ao sair do campo */
 
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
-	var RECENTES_SEUS = 5; // quantos dos seus aparecem
-	var RECENTES_EQUIPE = 8; // e quantos da equipe
-	var RECENTES_NA_BUSCA = 3; // quantos entram no topo da lista da busca, ao digitar
 
 	function loadRecentes() {
-		ATR.recentProjects().then(function () {
-			if (state.recentes || (flow.claquete && $('claq').value.trim())) renderAttractions();
+		ATR.recentProjects().then(redesenhaRecentes);
+	}
+
+	function redesenhaRecentes() {
+		if (state.recentes || (flow.claquete && $('claq').value.trim())) renderAttractions();
+	}
+
+	// os recentes que aparecem são conferidos na rede (só eles, no máximo uma vez por minuto, js/attractions.js); o que
+	// se mostrar fora sai da lista na próxima volta
+	function conferirOsQueAparecem(itens) {
+		if (!itens.length) return;
+
+		ATR.conferirRecentes(itens.map(function (p) {
+			return p.aep;
+		})).then(function (sumiu) {
+			if (sumiu) redesenhaRecentes();
 		});
 	}
 
 	// os recentes que batem com o digitado (o nome do .aep e as pastas de cima, sem acento e sem caixa: cada palavra
-	// digitada está no texto): os seus antes dos da equipe, no máximo RECENTES_NA_BUSCA
+	// digitada está no texto), dos últimos 7 dias: todos, os seus antes dos da equipe
 	function recentesQueBatem(text) {
 		var lidos = ATR.recentProjectsNow();
 		var words = aepName(text).split(' ').filter(Boolean);
@@ -1138,7 +1150,7 @@ projetos com o nome certo).
 		});
 		var g = RECENTES.separar(achados, recentesEu());
 
-		return g.seus.concat(g.daEquipe).slice(0, RECENTES_NA_BUSCA);
+		return g.seus.concat(g.daEquipe);
 	}
 
 	// este computador: o login da máquina (o Node do painel) e a sigla do designer
@@ -1175,13 +1187,15 @@ projetos com o nome certo).
 		return item;
 	}
 
-	// a lista no painel: os seus e os da equipe, ou a nota do que houve (lendo, nada nos 7 dias, sem resposta)
+	// a lista no painel: os seus e os da equipe abertos hoje, ou a nota do que houve (lendo, nada hoje, sem resposta),
+	// na mesma caixa que rola dos recentes da busca (aqui, até o rodapé)
 	function renderRecentes(panel) {
 		var list = el('div');
+		var caixa = list.appendChild(el('div', 'recentes-rolagem'));
 		var lidos = ATR.recentProjectsNow();
 		var nota = function (texto) {
-			list.appendChild(ATR.group('recentes · últimos 7 dias'));
-			list.appendChild(el('p', 'combo-more recentes-nota', texto));
+			caixa.appendChild(ATR.group('recentes'));
+			caixa.appendChild(el('p', 'combo-more recentes-nota', texto));
 		};
 
 		// o modo local não tem a lista da equipe: o clique no campo vazio não abre nada
@@ -1190,21 +1204,27 @@ projetos com o nome certo).
 
 			return renderAttractions();
 		}
+
+		var hoje = lidos ? RECENTES.deHoje(lidos, Date.now()) : [];
+
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
+		else if (!hoje.length) nota('nenhum projeto aberto hoje: digite para buscar nos últimos 7 dias');
 		else {
-			var g = RECENTES.separar(lidos, recentesEu());
+			var g = RECENTES.separar(hoje, recentesEu());
 
-			if (g.seus.length) list.appendChild(ATR.group('seus · últimos 7 dias'));
-			g.seus.slice(0, RECENTES_SEUS).forEach(function (p) {
-				list.appendChild(recenteRow(p));
+			conferirOsQueAparecem(hoje);
+			if (g.seus.length) caixa.appendChild(ATR.group('seus · hoje'));
+			g.seus.forEach(function (p) {
+				caixa.appendChild(recenteRow(p));
 			});
-			if (g.seus.length && g.daEquipe.length) list.appendChild(el('hr', 'combo-sep'));
-			if (g.daEquipe.length) list.appendChild(ATR.group(g.seus.length ? 'da equipe' : 'da equipe · últimos 7 dias'));
-			g.daEquipe.slice(0, RECENTES_EQUIPE).forEach(function (p) {
-				list.appendChild(recenteRow(p));
+			if (g.seus.length && g.daEquipe.length) caixa.appendChild(ATR.sep());
+			if (g.daEquipe.length) caixa.appendChild(ATR.group('da equipe · hoje'));
+			g.daEquipe.forEach(function (p) {
+				caixa.appendChild(recenteRow(p));
 			});
+			if (hoje.length < lidos.length) caixa.appendChild(el('p', 'combo-more recentes-nota', 'os dos outros dias aparecem na busca'));
 		}
 
 		$('claq-combo').classList.add('is-open');
@@ -1735,7 +1755,8 @@ projetos com o nome certo).
 	/* ---------- os grupos da lista: as regras num ponto só, depois da busca (o projeto novo e o editor) ---------- */
 
 	// A lista da busca, em grupos, sempre nesta ordem:
-	//   RECENTES  → os projetos recentes (.aep) que batem com o digitado, os seus antes, até 3; sem nenhum, o grupo some
+	//   RECENTES  → os projetos recentes (.aep) que batem com o digitado, os seus antes, todos numa caixa que rola (as
+	//               atrações ficam logo abaixo dela); sem nenhum, o grupo some
 	//   NO TRELLO → os cards que batem com o digitado, um por linha: os do designer desta máquina primeiro ("seu"),
 	//               depois os mais novos. o card de filme mostra o pôster e leva ao filme
 	//   FILMES    → os recentes A PRODUZIR (exibição mais próxima em cima), depois os que JÁ TÊM PROJETO, depois os
@@ -1755,14 +1776,20 @@ projetos com o nome certo).
 			if (!first) first = fn;
 		};
 
-		// RECENTES: os projetos recentes que batem com o digitado, acima de tudo (o clique abre o .aep)
+		// RECENTES: os projetos recentes que batem com o digitado, acima de tudo (o clique abre o .aep), numa caixa que
+		// rola: muitos não empurram as atrações para longe
 		var recentes = recentesQueBatem(text);
 
+		conferirOsQueAparecem(recentes);
 		if (recentes.length) {
-			list.appendChild(ATR.group('recentes'));
+			var caixa = el('div', 'recentes-rolagem');
+
+			list.appendChild(ATR.group(recentes.length > 1 ? 'recentes · ' + recentes.length : 'recentes'));
 			recentes.forEach(function (r) {
-				list.appendChild(recenteRow(r));
+				caixa.appendChild(recenteRow(r));
 			});
+			list.appendChild(caixa);
+			list.appendChild(ATR.sep());
 		}
 
 		// NO TRELLO
@@ -1833,7 +1860,7 @@ projetos com o nome certo).
 		});
 
 		if (attrs.length) {
-			if (cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
+			if (recentes.length || cards.length || films.length) list.appendChild(ATR.group(ATR.mode() === 'local' ? 'pastas' : 'atrações'));
 			attrs.slice(0, LIST_MAX).forEach(function (m) {
 				var pick = function () {
 					h.attr(m);
@@ -3678,7 +3705,7 @@ projetos com o nome certo).
 	}
 
 	// os avisos na linha do rodapé: verde quando todos deram certo, amarelo quando algum não. antes: um texto que fica
-	// na frente (o "salvo como" do Alterar)
+	// na frente (o "salvo como" do clique direito de Projetos)
 	function showAvisos(lido, antes) {
 		var warn = lido.avisos.some(function (a) {
 			return a.kind !== 'success';
@@ -3920,6 +3947,14 @@ projetos com o nome certo).
 		return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 	}
 
+	// o designer de um login (ou sigla) do metadado do projeto: o nome do cadastro, na mesma caixa alta do login; sem cadastro
+	// (ou sem a leitura dos recentes), o login. Só a exibição: o metadado do .aep não muda
+	function pdQuem(user) {
+		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), user);
+
+		return nome.toLowerCase() === String(user).toLowerCase() ? user : nome.toUpperCase();
+	}
+
 	// quem salvou, o mais recente primeiro: quem salvou por último (padeiro:salvo) em cima; depois pelo dia e, no
 	// mesmo dia, pela ordem das linhas (a de baixo salvou depois)
 	function pdEditors(cur) {
@@ -4016,7 +4051,7 @@ projetos com o nome certo).
 		body.appendChild(el('p', 'wz-title', 'PROJETO'));
 		row('atração', String(cur.atracao).toUpperCase());
 		if (cur.oQueE) row('o que é', String(cur.oQueE).toUpperCase());
-		if (cur.designer) row('criado por', cur.designer, pdFriendlyDay(cur.criado), pdDay(cur.criado));
+		if (cur.designer) row('criado por', pdQuem(cur.designer), pdFriendlyDay(cur.criado), pdDay(cur.criado));
 		// o último salvamento do arquivo, com a hora: os editores abaixo são por dia (salvar de novo no mesmo dia não
 		// muda a lista), e é aqui que se vê que o projeto foi salvo agora
 		if (cur.modified) row('salvo em', pdFriendlyStamp(cur.modified), '', pdStamp(cur.modified));
@@ -4033,7 +4068,7 @@ projetos com o nome certo).
 				var line = el('div', 'pd-person' + (i ? '' : ' is-last'));
 
 				line.appendChild(el('i'));
-				line.appendChild(document.createTextNode(e.user));
+				line.appendChild(document.createTextNode(pdQuem(e.user)));
 				if (!i) line.appendChild(el('em', null, 'ÚLTIMO'));
 				var friendly = pdFriendlyDay(e.day);
 				var when2 = el('small');
@@ -4069,10 +4104,10 @@ projetos com o nome certo).
 		var lines = [cur.fileName || '', 'atração: ' + String(cur.atracao).toUpperCase()];
 
 		if (cur.oQueE) lines.push('o que é: ' + String(cur.oQueE).toUpperCase());
-		if (cur.designer) lines.push('criado por: ' + cur.designer + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
+		if (cur.designer) lines.push('criado por: ' + pdQuem(cur.designer) + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
 
 		var editors = pdEditors(cur).map(function (e) {
-			return e.user + ' ' + pdDay(e.day);
+			return pdQuem(e.user) + ' ' + pdDay(e.day);
 		});
 
 		if (editors.length) lines.push('salvo por: ' + editors.join(' · '));
@@ -4111,6 +4146,14 @@ projetos com o nome certo).
 		if (!state.current) return;
 		show('dados');
 		renderDados(state.current);
+
+		// os nomes dos designers chegam com a leitura dos recentes (em segundo plano): se vierem depois de abrir a tela,
+		// ela se refaz uma vez; sem rede, ficam os logins
+		var antes = JSON.stringify(ATR.designerNamesNow());
+
+		ATR.recentProjects().then(function () {
+			if (state.screen === 'dados' && state.current && JSON.stringify(ATR.designerNamesNow()) !== antes) renderDados(state.current);
+		});
 	}
 
 	// volta para o editor (o refresh redesenha)
@@ -4120,7 +4163,7 @@ projetos com o nome certo).
 		refresh(true);
 	}
 
-	// quem já salvou o projeto, o mais recente primeiro: 'salvo por: TMARTA 16/11 · JMBILLARD 14/11'
+	// quem já salvou o projeto, o mais recente primeiro: 'salvo por: TMOTA 16/11 · JMBILLARD 14/11'
 	function edEditors(cur) {
 		var list = pdEditors(cur);
 		var text = list.map(function (e) {
@@ -4568,6 +4611,14 @@ projetos com o nome certo).
 		refresh(true);
 	}
 
+	// a janela voltou à frente com o foco em lugar nenhum: a busca (a tela do projeto novo) já o recebe, para digitar
+	// direto. o foco não abre os recentes (só o clique). Outra tela, ou o foco já num campo, ficam como estão
+	function focusBusca() {
+		var ativo = document.activeElement;
+
+		if (state.screen === 'claquete' && (!ativo || ativo === document.body)) $('claq').focus();
+	}
+
 	function startWizard(typed) {
 		state.avisoPedido = null;
 		cancelPedido();
@@ -4648,7 +4699,7 @@ projetos com o nome certo).
 		}
 	}
 
-	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo do Iniciar / Alterar, e o
+	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo de Projetos, e o
 	// direito num projeto sem os dados do padeiro) começa um projeto novo, como o do menu; 'alterar' (o clique direito)
 	// volta para o editor do projeto aberto. Sem pedido, a janela segue os dados do projeto aberto (o refresh)
 	var MODO_TTL = 15000; // o pedido mais velho que isso não vale ao abrir a janela
@@ -5140,6 +5191,7 @@ projetos com o nome certo).
 		});
 		window.addEventListener('focus', function () {
 			refresh();
+			focusBusca();
 		});
 
 		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora)

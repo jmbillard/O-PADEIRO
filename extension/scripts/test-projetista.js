@@ -39,7 +39,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
     com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
-  - B1/B2: o botão Iniciar / Alterar da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
+  - B1/B2: o botão Projetos da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
     ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
   - RC: os projetos recentes abrem no clique do campo vazio (não no foco de quando a janela abre) e somem ao digitar
     e no Esc;
@@ -48,11 +48,20 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
     local, o clique no título do grupo, as notas e a falha fora do cache;
   - RC2: o .aep que não existe (apagado, ou de um volume que não está montado aqui) não aparece na lista dos recentes,
-    a lista se completa com os próximos (5 seus, 8 da equipe), e o que some entre a leitura e o clique sai da lista
+    e o que some entre a leitura e o clique sai da lista
     sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
     e o de volume não montado nunca;
+  - RC5: abrir um recente (lista do campo vazio ou grupo da busca) fecha a janela; a abertura que falha e o .aep que
+    sumiu entre a leitura e o clique a deixam aberta;
   - RC3: ao digitar, os recentes que batem com o texto (o nome do .aep ou a pasta) ficam no topo da lista da busca
-    (até 3, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
+    (todos, os seus antes); o .aep que não existe e o texto sem batida não mostram o grupo;
+  - RC6: o campo vazio mostra todos os abertos hoje (os seus e os da equipe), numa caixa que rola até o rodapé; os dos
+    outros dias ficam para a busca; sem nenhum de hoje, a nota diz para digitar;
+  - RC7: a busca mostra todos os recentes que batem (de qualquer dia dos 7), os seus antes, numa caixa que rola; as
+    atrações aparecem logo abaixo dela, sem rolar a tela;
+  - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
+    recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
+    resposta sem o mapa), o login; o metadado do projeto não muda;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -110,6 +119,7 @@ async function festaAnual(browser, ano, existing) {
 	return page;
 }
 
+const tela2 = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
 const hidden = (page, id) => page.$eval('#' + id, (e) => e.hidden);
 const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textContent.trim() !== '' && parseFloat(getComputedStyle(e).opacity) > 0.9);
 
@@ -872,7 +882,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.context().close();
 		});
 
-		await check('B1: Iniciar / Alterar na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
+		await check('B1: Projetos na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
 			const modo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem('pad.mock.pedido.projetista') || 'null') || { dados: {} }).dados.modo);
 			const clique = async (p, tipo) => {
 				await p.evaluate((t) => document.getElementById('btn-projeto').dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })), tipo);
@@ -945,6 +955,38 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(400);
 			assert.strictEqual(await linhas(page), 0, 'o Esc não fechou a lista');
 			await page.context().close();
+		});
+
+		await check('RF: ao abrir, o foco já está no campo da busca (sem abrir a lista); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
+			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
+			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+			const page = await open(browser, 'projetista.html');
+
+			assert.strictEqual(await foco(page), 'claq', 'sem projeto: o foco não está no campo da busca');
+			assert.strictEqual(await linhas(page), 0, 'o foco abriu os recentes');
+			// a janela volta à frente com o foco perdido: o campo o recebe de novo
+			await page.evaluate(() => document.activeElement.blur());
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await page.waitForTimeout(300);
+			assert.strictEqual(await foco(page), 'claq', 'a janela voltou à frente e o foco não voltou ao campo');
+			await page.context().close();
+
+			// o editor (projeto aberto) não tem esse campo à vista: nada de foco roubado
+			const ed = await open(browser, 'projetista.html?mock=created');
+
+			assert.strictEqual(await tela2(ed), 'editor');
+			assert.notStrictEqual(await foco(ed), 'claq', 'o foco foi para o campo escondido');
+			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'o editor roubou o foco');
+			await ed.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await ed.waitForTimeout(300);
+			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'a janela à frente roubou o foco no editor');
+
+			// o botão da gaveta (modo fluxo) abre o projeto novo e o foco vai ao campo
+			await ed.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+			await ed.waitForTimeout(2500);
+			assert.strictEqual(await tela2(ed), 'claquete');
+			assert.strictEqual(await foco(ed), 'claq', 'o pedido da gaveta não deu foco ao campo');
+			await ed.context().close();
 		});
 
 		// ---- a 2ª revisão do fluxo do Projetista ----
@@ -1187,7 +1229,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('RC2: o .aep que não existe não aparece na lista dos recentes e a lista se completa com os próximos', async () => {
+		await check('RC2: o .aep que não existe não aparece na lista dos recentes; o que some no clique sai da lista', async () => {
 			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
 			const itens = [{ aep: base + 'APAGADO.aep', horas: 0.05 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/NAO MONTADO.aep', horas: 0.06 }]
 				.concat(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) })));
@@ -1206,8 +1248,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const lista = await nomes(page);
 
 			assert.ok(!lista.includes('APAGADO'), 'o .aep inexistente apareceu: ' + lista);
-			assert.ok(lista.length >= 5, 'a lista não se completou com os próximos: ' + lista);
-			assert.strictEqual(lista.filter((n) => /^MEU /.test(n)).length, 5, 'os 5 seus não foram preenchidos: ' + lista);
+			assert.strictEqual(lista.filter((n) => /^MEU /.test(n)).length, 7, 'os 7 seus de hoje não apareceram: ' + lista);
 			assert.ok(!lista.includes('NAO MONTADO'), 'o caminho de outra máquina apareceu: ' + lista);
 
 			// o servidor é avisado do que provadamente sumiu (a pasta lê e o arquivo não está), uma vez; o volume que não está
@@ -1228,10 +1269,72 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const depois = await nomes(page);
 
 			assert.ok(!depois.includes('MEU A'), 'a linha que sumiu continuou na lista: ' + depois);
-			assert.strictEqual(depois.filter((n) => /^MEU /.test(n)).length, 5, 'a lista não se completou depois da saída: ' + depois);
+			assert.strictEqual(depois.filter((n) => /^MEU /.test(n)).length, 6, 'a lista mudou além da linha que saiu: ' + depois);
 			assert.ok(!(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE)), 'o .aep que sumiu foi aberto no After');
 			assert.deepStrictEqual(await avisados(), [base + 'APAGADO.aep', base + 'MEU A.aep'], 'o que sumiu no clique também é avisado ao servidor');
 			assert.ok(!(await page.$('.toast.error, .status.error')), 'apareceu erro');
+			await page.context().close();
+		});
+
+		await check('RC5: abrir um recente fecha a janela (lista do campo vazio e grupo da busca); a abertura que falha ou o .aep que sumiu a deixam aberta', async () => {
+			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
+			const itens = ['A', 'B'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) }));
+			const preparo = {
+				fn: (a) => {
+					window.PAD_MOCK_RECENTES_ITENS = a.itens;
+					window.PAD_MOCK_AEPS_SUMIDOS = [];
+				},
+				arg: { itens: itens }
+			};
+			const fechou = (p) => p.evaluate(() => !!window.PAD_MOCK_CLOSED);
+
+			// o clique no campo vazio: o .aep abre e a janela fecha
+			let page = await open(browser, 'projetista.html', preparo);
+
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE), base + 'MEU A.aep', 'o .aep não abriu');
+			assert.ok(await fechou(page), 'a janela não fechou depois de abrir o recente da lista do campo vazio');
+			await page.context().close();
+
+			// o grupo "recentes" no topo da busca
+			page = await open(browser, 'projetista.html', preparo);
+			await page.click('#claq');
+			await page.type('#claq', 'meu b', { delay: 15 });
+			await page.waitForTimeout(1400);
+			await page.locator('#atr-list .recente-row', { hasText: 'MEU B' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE), base + 'MEU B.aep', 'o .aep da busca não abriu');
+			assert.ok(await fechou(page), 'a janela não fechou depois de abrir o recente do grupo da busca');
+			await page.context().close();
+
+			// a abertura que falha (opened: false): a janela fica aberta
+			page = await open(browser, 'projetista.html', preparo);
+			await page.evaluate(() => {
+				const chamar = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async (m, a) => (m === 'projectOpenFile' ? { file: a.path, opened: false, envio: null } : chamar(m, a));
+			});
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(!(await fechou(page)), 'a janela fechou com a abertura que falhou');
+			await page.context().close();
+
+			// o .aep que sumiu entre a leitura e o clique: nada abre e a janela fica aberta
+			page = await open(browser, 'projetista.html', preparo);
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			await page.evaluate((b) => {
+				window.PAD_MOCK_AEPS_SUMIDOS.push(b + 'MEU A.aep');
+			}, base);
+			await page.locator('#sc-claquete .recente-row', { hasText: 'MEU A' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(!(await page.evaluate(() => window.PAD_MOCK_OPENED_FILE)), 'o .aep que sumiu abriu');
+			assert.ok(!(await fechou(page)), 'a janela fechou com o .aep que sumiu');
 			await page.context().close();
 		});
 
@@ -1252,6 +1355,131 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.type('#claq', 'zzzxq', { delay: 15 });
 			await page.waitForTimeout(1400);
 			assert.deepStrictEqual(await linhas(page), [], 'o grupo apareceu sem batida');
+			await page.context().close();
+		});
+
+		await check('RC6: o campo vazio: todos os abertos hoje, os seus em cima, numa caixa que rola até o rodapé; os outros dias na busca', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.click('#claq');
+			await page.waitForTimeout(900);
+
+			const lista = await page.evaluate(async () => {
+				const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+				const deHoje = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data.projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
+				const caixa = document.querySelector('#atr-list .recentes-rolagem');
+				const foot = document.querySelector('#sc-claquete > .wz-foot').getBoundingClientRect();
+
+				return {
+					esperados: deHoje.length,
+					seus: deHoje.filter((p) => p.login === 'jmbillard').length,
+					grupos: Array.from(caixa.querySelectorAll('.combo-group')).map((g) => g.textContent),
+					quando: Array.from(caixa.querySelectorAll('.recente-row .film-sub')).map((s) => s.textContent),
+					designers: Array.from(caixa.querySelectorAll('.recente-row .film-sub')).map((s) => s.textContent.split(' · ')[0]),
+					nota: Array.from(caixa.querySelectorAll('.recentes-nota')).map((n) => n.textContent),
+					rola: caixa.scrollHeight > caixa.clientHeight + 4,
+					acimaDoRodape: document.querySelector('#claq-combo').getBoundingClientRect().bottom <= foot.top + 1
+				};
+			});
+
+			assert.deepStrictEqual(lista.grupos, ['seus · hoje', 'da equipe · hoje'], 'os grupos');
+			assert.strictEqual(lista.quando.length, lista.esperados, 'nem todos os de hoje apareceram: ' + lista.quando.length);
+			assert.ok(lista.quando.every((q) => /\bhoje /.test(q)), 'um de outro dia apareceu: ' + lista.quando);
+			assert.ok(lista.designers.slice(0, lista.seus).every((d) => d === 'J M Billard'), 'os seus não estão em cima');
+			assert.deepStrictEqual(lista.nota, ['os dos outros dias aparecem na busca'], 'a nota dos outros dias');
+			assert.ok(lista.rola, 'a caixa não rola');
+			assert.ok(lista.acimaDoRodape, 'a caixa passou para baixo do rodapé');
+			await page.context().close();
+
+			// só projetos de ontem: a nota manda buscar
+			const ontem = await open(browser, 'projetista.html', {
+				fn: () => {
+					const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+
+					window.PAD_MOCK_RECENTES_ITENS = [{ aep: '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/DE ONTEM.aep', horas: (Date.now() - meiaNoite) / 3600000 + 2 }];
+				},
+				arg: null
+			});
+
+			await ontem.click('#claq');
+			await ontem.waitForTimeout(900);
+			assert.deepStrictEqual(await ontem.$$eval('#sc-claquete .recentes-nota', (ns) => ns.map((n) => n.textContent)), ['nenhum projeto aberto hoje: digite para buscar nos últimos 7 dias']);
+			assert.strictEqual((await ontem.$$('#sc-claquete .recente-row')).length, 0, 'o de ontem apareceu no campo vazio');
+			await ontem.type('#claq', 'de ontem', { delay: 15 });
+			await ontem.waitForTimeout(1400);
+			assert.deepStrictEqual(await ontem.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent)), ['DE ONTEM'], 'o de ontem não apareceu na busca');
+			await ontem.context().close();
+		});
+
+		await check('RC7: a busca: todos os recentes que batem, os seus antes, numa caixa que rola; as atrações logo abaixo, à vista', async () => {
+			const page = await open(browser, 'projetista.html');
+
+			await page.click('#claq');
+			await page.type('#claq', 'chef', { delay: 15 });
+			await page.waitForTimeout(1400);
+
+			const busca = await page.evaluate(() => {
+				const caixa = document.querySelector('#atr-list .recentes-rolagem');
+				const linhas = Array.from(caixa.querySelectorAll('.recente-row'));
+				const atracao = Array.from(document.querySelectorAll('#atr-list .combo-item')).find((r) => r.textContent.includes('CHEF DE ALTO NÍVEL') && !r.classList.contains('recente-row'));
+				const tela = document.querySelector('#sc-claquete');
+
+				return {
+					titulo: caixa.previousElementSibling.textContent,
+					nomes: linhas.map((r) => r.querySelector('.combo-title').textContent),
+					designers: linhas.map((r) => r.querySelector('.film-sub').textContent.split(' · ')[0]),
+					rola: caixa.scrollHeight > caixa.clientHeight + 4,
+					grupoDepois: Array.from(document.querySelectorAll('#atr-list .combo-group')).map((g) => g.textContent),
+					atracaoAVista: !!atracao && atracao.getBoundingClientRect().bottom <= tela.getBoundingClientRect().bottom && tela.scrollTop === 0
+				};
+			});
+
+			assert.strictEqual(busca.nomes.length, 16, 'nem todos os recentes que batem: ' + busca.nomes);
+			assert.strictEqual(busca.titulo, 'recentes · 16');
+			assert.ok(busca.nomes.every((n) => n.startsWith('CHEF DE ALTO NIVEL')), 'um recente que não bate: ' + busca.nomes);
+			assert.ok(busca.nomes.some((n) => / CH \d\d-12 (SP|RJ|G5|BH)$/.test(n)), 'os de outros dias não entraram na busca');
+			const seus = busca.designers.filter((d) => d === 'J M Billard').length;
+
+			assert.ok(seus > 0 && busca.designers.slice(0, seus).every((d) => d === 'J M Billard'), 'os seus não vêm antes: ' + busca.designers);
+			assert.ok(busca.rola, 'a caixa dos recentes não rola');
+			assert.deepStrictEqual(busca.grupoDepois.slice(0, 2), ['recentes · 16', 'atrações'], 'sem o título das atrações depois dos recentes');
+			assert.ok(busca.atracaoAVista, 'a atração ficou longe, fora da tela');
+			await page.context().close();
+		});
+		await check('RC8: com 400 recentes, a rede confere só os que aparecem (os de hoje no campo vazio, os que batem na busca)', async () => {
+			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
+			const itens = [];
+
+			for (let i = 0; i < 6; i++) itens.push({ aep: base + 'HOJE ' + i + '.aep', horas: 0.02 * (i + 1) });
+			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 30 + i * 0.3 });
+			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 40 + i }));
+
+			const page = await open(browser, 'projetista.html', {
+				fn: (a) => {
+					window.PAD_MOCK_RECENTES_ITENS = a.itens;
+					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'ESPECIAL B.aep'];
+					window.PAD_MOCK_AEPS_PEDIDOS = [];
+				},
+				arg: { itens: itens, base: base }
+			});
+			const pedidos = () => page.evaluate(() => window.PAD_MOCK_AEPS_PEDIDOS.map((p) => p.split('/').pop()));
+
+			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjects().then((l) => l.length)), 400, 'a lista não veio inteira');
+			await page.click('#claq');
+			await page.waitForTimeout(800);
+			assert.deepStrictEqual((await pedidos()).sort(), ['HOJE 0.aep', 'HOJE 1.aep', 'HOJE 2.aep', 'HOJE 3.aep', 'HOJE 4.aep', 'HOJE 5.aep'], 'a leitura conferiu além dos de hoje');
+			assert.strictEqual((await page.$$('#sc-claquete .recente-row')).length, 6, 'os de hoje não apareceram');
+
+			// a busca confere só os que batem; o que se mostra fora sai da lista; digitar de novo não confere outra vez
+			await page.type('#claq', 'especial', { delay: 15 });
+			await page.waitForTimeout(1400);
+			assert.deepStrictEqual((await pedidos()).slice(6).sort(), ['ESPECIAL A.aep', 'ESPECIAL B.aep', 'ESPECIAL C.aep'], 'a busca conferiu além dos que batem');
+			assert.deepStrictEqual(await page.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent).sort()), ['ESPECIAL A', 'ESPECIAL C'], 'o que sumiu ficou na busca');
+			await page.press('#claq', 'Backspace');
+			await page.type('#claq', 'l', { delay: 15 });
+			await page.waitForTimeout(1200);
+			assert.strictEqual((await pedidos()).length, 9, 'a mesma busca conferiu de novo antes do prazo');
+			assert.ok(!(await page.$('.toast.error, .status.error')), 'apareceu erro');
 			await page.context().close();
 		});
 
@@ -1292,6 +1520,60 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
 			await page.waitForTimeout(500);
 			assert.strictEqual((await resposta()).cancelado, true, 'fechar a janela não cancelou o pedido');
+			await page.context().close();
+		});
+		// os dados do projeto: o texto do "criado por" e as linhas do "quem salvou"
+		const dadosDoProjeto = async (page) => {
+			await page.click('#ed-info');
+			await page.waitForTimeout(600);
+
+			return page.evaluate(() => ({
+				criado: [...document.querySelectorAll('#pd-body .pd-k')].filter((k) => k.textContent.trim() === 'criado por').map((k) => k.nextElementSibling.firstChild.textContent)[0],
+				quem: [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent)
+			}));
+		};
+		// o init roda no navegador: a mudança de cada caso vem em `arg`, sem variável de fora
+		const projetoDosNomes = (extra) => {
+			if (extra && extra.itens) window.PAD_MOCK_RECENTES_ITENS = extra.itens;
+			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
+			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMOTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
+		};
+
+		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: {} });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'J M BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TÂNIA MOTA', 'J M BILLARD']);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR.designer), 'JMBILLARD', 'o metadado do projeto mudou');
+			await page.context().close();
+		});
+
+		await check('ND2: a resposta sem o mapa (o n8n): o nome de cada projeto vale; quem não aparece fica pelo login', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: { itens: [{ aep: '/Volumes/VFX/X/01_PROJETOS/A.aep', horas: 1 }] } });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'J M BILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMOTA', 'J M BILLARD']);
+			await page.context().close();
+		});
+
+		await check('ND3: sem rede (os recentes não leram): o login, como antes', async () => {
+			const page = await open(browser, 'projetista.html?mock=created&mock=recentesfora', { fn: projetoDosNomes, arg: {} });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JMBILLARD');
+			assert.deepStrictEqual(d.quem, ['ZECA', 'TMOTA', 'JMBILLARD']);
+			await page.context().close();
+		});
+
+		await check('ND4: o nome que chega depois de abrir a tela entra sozinho na tela aberta', async () => {
+			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: { espera: 2500 } });
+			const d = await dadosDoProjeto(page);
+
+			assert.strictEqual(d.criado, 'JMBILLARD', 'o nome apareceu antes da leitura');
+			await page.waitForTimeout(3500);
+			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TÂNIA MOTA|J M BILLARD');
 			await page.context().close();
 		});
 	} finally {

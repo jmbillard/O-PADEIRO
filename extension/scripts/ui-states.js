@@ -40,6 +40,9 @@ const LISTS = { 'DIA-A-DIA': { favorites: ['/mock/TARJAS/TARJA SIMPLES.aep', '/m
 // com uma categoria que não está no índice do mock)
 const TIPOS_DE_PROJETO = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }, { name: 'MOOD MENSAL', path: '/Volumes/VFX/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}', file: '{proximo_mes} NA GLOBO {o_que_e}', icon: 'calendario', categoria: 'INSTITUCIONAL' }] };
 
+// a linha de um card do Trello na lista (a do projeto recente também é .card-row)
+const CARD_DO_TRELLO = '.card-row:not(.recente-row)';
+
 // a janela de projeto: digita no campo (como uma pessoa, para a busca responder) e escolhe a linha da lista
 async function projectPick(page, text, row) {
 	await page.click('#claq');
@@ -177,11 +180,18 @@ const CHECKS = [
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);
 	}],
-	// o clique no campo vazio: os projetos recentes (os seus em cima, os da equipe embaixo)
+	// o clique no campo vazio: os abertos hoje (os seus em cima, os da equipe embaixo), numa caixa que rola até o rodapé
 	['projeto: projetos recentes', 'projetista.html', async (p) => {
 		await p.waitForTimeout(600);
 		await p.click('#claq');
 		await p.waitForTimeout(800);
+	}],
+	// digitando: todos os recentes que batem numa caixa que rola, e as atrações logo abaixo
+	['projeto: recentes na busca', 'projetista.html', async (p) => {
+		await p.waitForTimeout(600);
+		await p.click('#claq');
+		await p.type('#claq', 'chef', { delay: 20 });
+		await p.waitForTimeout(1300);
 	}],
 	// digitando: os filmes recentes que batem (o webhook dos filmes), com o pôster; um clique escolhe o filme (o cartão)
 	['projeto: filmes recentes', 'projetista.html', async (p) => {
@@ -240,23 +250,23 @@ const CHECKS = [
 	// os três passos: os grupos (NO TRELLO com "seu" e o status, a NOVA), o card escolhido (dois .aep em destaque, o
 	// chip do ano pelo card), o card sem atração (o nome sugerido e os tipos), o card de filme (o pôster) e o tipo fixo
 	['projeto: no trello', 'projetista.html', (p) => projectPick(p, 'premio')],
-	['projeto: card escolhido', 'projetista.html', (p) => projectPick(p, 'premio', '.card-row')],
+	['projeto: card escolhido', 'projetista.html', (p) => projectPick(p, 'premio', CARD_DO_TRELLO)],
 	['projeto: card escolhido, ano trocado', 'projetista.html', async (p) => {
-		await projectPick(p, 'premio', '.card-row');
+		await projectPick(p, 'premio', CARD_DO_TRELLO);
 		await p.click('.wz-rule');
 		await p.waitForTimeout(1200);
 	}],
-	['projeto: card sem atração', 'projetista.html', (p) => projectPick(p, 'summer', '.card-row')],
+	['projeto: card sem atração', 'projetista.html', (p) => projectPick(p, 'summer', CARD_DO_TRELLO)],
 	['projeto: card sem atração, tipo escolhido', 'projetista.html', async (p) => {
-		await projectPick(p, 'summer', '.card-row');
+		await projectPick(p, 'summer', CARD_DO_TRELLO);
 		await p.locator('#card-nova .tipo-chip').first().click();
 		await p.waitForTimeout(1500);
 	}],
 	['projeto: card de filme', 'projetista.html', (p) => projectPick(p, 'encanto')],
-	['projeto: card de filme escolhido', 'projetista.html', (p) => projectPick(p, 'encanto', '.card-row')],
+	['projeto: card de filme escolhido', 'projetista.html', (p) => projectPick(p, 'encanto', CARD_DO_TRELLO)],
 	['projeto: filmes a produzir e já tem projeto', 'projetista.html', (p) => projectPick(p, 'de')],
 	['projeto: filme com subpasta', 'projetista.html', (p) => projectPick(p, 'flores', '.film-row')],
-	['projeto: tipo fixo pelo card', 'projetista.html', (p) => projectPick(p, 'mood', '.card-row')],
+	['projeto: tipo fixo pelo card', 'projetista.html', (p) => projectPick(p, 'mood', CARD_DO_TRELLO)],
 	['projeto: editor com a lista', 'projetista.html?mock=created', async (p) => {
 		await p.fill('#ed-atracao', '');
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
@@ -430,7 +440,7 @@ const CHECKS = [
 				return { status: 200, texto: JSON.stringify({ itens: [{ codigo: 'atracaoCadastrada', texto: 'RIO SUMMER BEATS cadastrada no banco das atrações' }, { codigo: 'cardLigado' }, { codigo: 'designerNaoEncontrado' }] }) };
 			};
 		});
-		await projectPick(p, 'summer', '.card-row');
+		await projectPick(p, 'summer', CARD_DO_TRELLO);
 		await p.locator('#card-nova .tipo-chip').first().click();
 		await p.waitForTimeout(1200);
 		await p.fill('#arq-what', 'teste card');

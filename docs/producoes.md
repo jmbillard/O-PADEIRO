@@ -137,7 +137,7 @@ a aba **tipos de projeto** define os **tipos de projeto** da atração nova: os 
 - **{letra}** → só um token do caminho, como os outros: os filmes seguem o mesmo fluxo de todos os tipos (o `.aep` é a atração + o que é).
 - **ícone** → o escolhido no seletor (clique no ícone, dentro do campo do nome): todos os desenhos do padeiro, estáticos. vale nos chips da janela de projeto. o tipo novo começa com a pasta.
 - a ordem na janela de projeto: primeiro a atração que já existe (achada pelo nome, na pasta dela); se não existe ou é nova, o chip do tipo; se nenhum serve, **projeto sem tipo…** (livre). sem tipos de projeto na configuração, só o livre.
-- **webhook do projeto** → embaixo dos tipos: o endereço do webhook do n8n que a janela de projeto avisa ao criar o projeto de uma **atração nova**, em segundo plano, para cadastrá-la no banco das atrações (a busca passa a achá-la), e ao criar, abrir (pelo JÁ NA PASTA) ou alterar (pelo Alterar) o projeto pelo **card** do Trello, para pôr o designer no card. **vazio, nada é enviado** (o padrão). a validação é a mesma da URL do registro de uso: uma inválida é recusada ao salvar. o envio e a resposta: [webhook do projeto](webhook-projeto.md).
+- **webhook do projeto** → embaixo dos tipos: o endereço do webhook do n8n que a janela de projeto avisa ao criar o projeto de uma **atração nova**, em segundo plano, para cadastrá-la no banco das atrações (a busca passa a achá-la), e ao criar, abrir (pelo JÁ NA PASTA) ou alterar (pelo editor, o clique direito em **Projetos**) o projeto pelo **card** do Trello, para pôr o designer no card. **vazio, nada é enviado** (o padrão). a validação é a mesma da URL do registro de uso: uma inválida é recusada ao salvar. o envio e a resposta: [webhook do projeto](webhook-projeto.md).
 
 
 **👤 deste computador** (embaixo):
@@ -343,7 +343,7 @@ a aba **aparência** (👤 deste computador) define o visual de todas as janelas
 
 a aba **layout** (👤 deste computador) monta a **sua** barra (sem personalização, vale o da equipe), no mesmo esquema do organizar: à esquerda, no azul, a **barra em fila única** (como ela aparece); à direita, o que está **fora da barra**.
 
-- **ordem padrão** → links | Templates | Projeto (Iniciar / Alterar, Fontes, Coletar, Render) | Organização (Renomear, Organizar, Arquivos) | Pastas, Buscar, Importar AEP, Logo Globo (`|` é um separador).
+- **ordem padrão** → links | Templates | Projeto (Projetos, Fontes, Coletar, Render) | Organização (Renomear, Organizar, Arquivos) | Pastas, Buscar, Importar AEP, Logo Globo (`|` é um separador).
 - **gavetas** → cada gaveta é um bloco com contorno, com o nome e quantas ferramentas mostra (`3`, ou `3 de 4` com alguma escondida). os pontinhos do título movem a gaveta inteira pela barra; os de uma ferramenta de dentro mudam a ordem **só dentro da gaveta** (uma ferramenta não sai da gaveta dela). a primeira de dentro é a do `◗` no botão da gaveta.
 - **ordem** → arraste as gavetas, as ferramentas soltas e os separadores pelos pontinhos.
 - **esconder** → o **×** (passe o mouse para ver) esconde uma ferramenta, a gaveta inteira (o × do título) ou os links (no topo). uma gaveta com uma ferramenta só à mostra aparece solta na barra; com nenhuma, some.
