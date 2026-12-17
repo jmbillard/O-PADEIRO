@@ -58,6 +58,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/projetos-recentes.js"
 // o último render: qual item da fila é (PADX.ultimoRender, api.jsx); o resto (o texto e a imagem) é do painel
 #include "../regras/ultimo-render.js"
+// as fontes que faltam, achadas na pasta de arquivos do projeto (02ARQUIVOS/FONT…): padProjectFontsFolder, fontbank.jsx
+#include "../regras/fontes-do-projeto.js"
 
 #include "api.jsx"
 #include "finder.jsx"

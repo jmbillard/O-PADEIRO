@@ -25,6 +25,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		ok: ['✓', 'ok'],
 		up: ['↑', 'enviando'],
 		install: ['↓', 'instala do banco'],
+		installProjeto: ['↓', 'instala da pasta do projeto'], // o mesmo estado (install), com o arquivo da pasta de arquivos do projeto
 		nofile: ['✕', 'sem arquivo']
 	};
 	var FONT_SVG = '<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12M12 5v14M9.5 19h5" /></svg>';
@@ -222,7 +223,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	function row(font) {
 		var box = el('div', 'fw-row');
 		var head = el('button', 'fw-head');
-		var st = STATES[font.state] || STATES.ok;
+		var st = (font.state === 'install' && font.installFrom === 'projeto' ? STATES.installProjeto : STATES[font.state]) || STATES.ok;
 		var text = el('span', 'fw-text');
 		var title = el('span', 'fw-name');
 		var sample = el('span', 'fw-sample', SAMPLE);
@@ -249,7 +250,8 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		dot.title = st[1];
 		head.appendChild(dot);
 		line();
-		showPreview(sample, font.missing ? null : { name: font.name, file: font.location }, true);
+		// a que falta e tem arquivo (na pasta do projeto ou no banco): a prévia pelo arquivo, antes de instalar
+		showPreview(sample, font.missing ? (font.installFile ? { name: font.name, file: font.installFile } : null) : { name: font.name, file: font.location }, true);
 		head.addEventListener('click', function () {
 			state.open[font.name] = !state.open[font.name];
 			swap.hidden = !state.open[font.name];
@@ -532,8 +534,8 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			if (c) {
 				swaps.push({ from: f.name, to: c.name });
 				if (c.file) install.push(c.file);
-			} else if (f.state === 'install' && f.bankFile) {
-				install.push(f.bankFile);
+			} else if (f.state === 'install' && f.installFile) {
+				install.push(f.installFile); // da pasta de arquivos do projeto ou do banco
 			}
 		});
 
@@ -585,7 +587,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 				// as que a pasta do projeto resolveu saem do que vem do banco
 				p.install = p.install.filter(function (file) {
 					return !state.fonts.some(function (f) {
-						return f.bankFile === file && nowOk[f.name];
+						return f.installFile === file && nowOk[f.name];
 					});
 				});
 			}

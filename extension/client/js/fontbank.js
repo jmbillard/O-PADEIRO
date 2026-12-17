@@ -6,7 +6,12 @@
 
 O host diz quais fontes o projeto usa (PADX.fontsProject); aqui, pelo Node do painel (sem travar o After
 Effects), cada fonte é conferida e copiada para os dois lugares: o banco (a pasta da configuração > FONTES)
-e a pasta de fontes do projeto (02 ARQUIVOS/FONTS).
+e a pasta de fontes do projeto (02_ARQUIVOS/FONTS, com a grafia que existir: 02ARQUIVOS/FONT).
+
+A fonte que falta é procurada no banco (pelo nome PostScript) e na pasta de arquivos do projeto (02ARQUIVOS e
+subpastas, até 4 níveis): lá o arquivo tem o nome que for ('Supra W03 BoldRoundedItalic.ttf' para
+SupraW03-BoldRoundedItalic), e vale o nome PostScript de dentro dele (a tabela 'name') ou o nome do arquivo sem espaços,
+hífens e caixa (regras/fontes-do-projeto.js).
 
 No banco, cada fonte fica pelo nome PostScript: '<nome>.<ext>' na pasta do banco e o registro dela,
 '_registro/<nome>.json', numa subpasta à parte (família, estilo e as versões: arquivo, md5, tamanho, data, quem
@@ -18,13 +23,16 @@ As cópias usam um nome temporário e são renomeadas no fim: ninguém vê um ar
 Estado de cada fonte (check):
   ok       instalada, no banco e na pasta do projeto
   up       instalada, mas falta no banco ou na pasta do projeto (o envio cuida)
-  install  não está neste computador, mas está no banco (o resolver instala)
-  nofile   não está neste computador nem no banco (trocar por outra)
+  install  não está neste computador, mas está na pasta de arquivos do projeto ou no banco (o resolver instala:
+           installFile, de installFrom 'projeto' ou 'banco')
+  nofile   não está neste computador, nem na pasta do projeto nem no banco (trocar por outra)
 
   PAD_FONTBANK.available()           → há Node (no navegador de teste, não)
-  PAD_FONTBANK.check(info)           → Promise { fonts: [fonte + { state, inBank, inProject, bankFile }], bankOk }
+  PAD_FONTBANK.check(info)           → Promise { fonts: [fonte + { state, inBank, inProject, bankFile, projectFile,
+                                       installFile, installFrom }], bankOk, projectFonts }
   PAD_FONTBANK.upload(info, fonte)   → Promise (copia para o que faltar)
   PAD_FONTBANK.bankFonts(bank)       → Promise [{ name, family, style, file }] (as fontes do banco, para a troca)
+  PAD_FONTBANK.postScriptNames(buf)  → [nomes PostScript de dentro do arquivo] (todas as de um .ttc)
 
 */
 
@@ -257,11 +265,197 @@ Estado de cada fonte (check):
 		return '';
 	}
 
+	/* ---------------------------------------------------------------
+	   a pasta de arquivos do projeto: onde está a de fontes (com a grafia que existir) e as fontes que faltam
+	   --------------------------------------------------------------- */
+
+	var SCAN_DEPTH = 4; // 02ARQUIVOS/FONT/FONTS/x.ttf: 3
+	var SCAN_MAX_DIRS = 300; // a pasta de arquivos grande (IMAGENS, VIDEOS…) não segura a janela
+	var SCAN_TTL = 60000; // a barra e a janela conferem de tempos em tempos: a pasta é relida a cada minuto
+	var placeCache = {};
+	var scanCache = {};
+	var namesCache = {}; // caminho → { key: mtime|tamanho, names }
+
+	function rules() {
+		return (typeof window !== 'undefined' && window.PAD_FONTES_DO_PROJETO) || null;
+	}
+
+	function listDirs(dir) {
+		try {
+			return fs.readdirSync(dir, { withFileTypes: true }).filter(function (d) {
+				return d.isDirectory() && d.name.charAt(0) !== '.';
+			}).map(function (d) {
+				return d.name;
+			});
+		} catch (err) {
+			return [];
+		}
+	}
+
+	// → { fontes, arquivos }: a pasta de fontes com a grafia que existir e a pasta de arquivos (onde se procura)
+	function projectPlace(info) {
+		var R = rules();
+		var roots = (info.projectRoots || []).map(expand);
+		var fallback = { fontes: expand(info.projectFonts), arquivos: '' };
+
+		if (!R || !roots.length || !info.projectFontsSub) return fallback;
+
+		var key = roots.join('|') + '|' + info.projectFontsSub;
+		var hit = placeCache[key];
+
+		if (hit && Date.now() - hit.time < SCAN_TTL) return hit.place;
+
+		var place = R.ondeProcurar(roots, info.projectFontsSub, listDirs);
+
+		if (!place.fontes) place = fallback;
+		placeCache[key] = { time: Date.now(), place: place };
+
+		return place;
+	}
+
+	// os nomes PostScript de dentro do arquivo (a tabela 'name', nameID 6), de cada fonte dele (.ttc: várias)
+	function postScriptNames(buf) {
+		var out = [];
+
+		try {
+			var offsets = [0];
+
+			if (buf.toString('latin1', 0, 4) === 'ttcf') {
+				offsets = [];
+				for (var f = 0, n = Math.min(buf.readUInt32BE(8), 64); f < n; f++) offsets.push(buf.readUInt32BE(12 + 4 * f));
+			}
+
+			offsets.forEach(function (off) {
+				var tables = buf.readUInt16BE(off + 4);
+
+				for (var t = 0; t < tables; t++) {
+					var rec = off + 12 + 16 * t;
+
+					if (buf.toString('latin1', rec, rec + 4) !== 'name') continue;
+
+					var table = buf.readUInt32BE(rec + 8);
+					var count = buf.readUInt16BE(table + 2);
+					var strings = table + buf.readUInt16BE(table + 4);
+
+					for (var r = 0; r < count; r++) {
+						var nr = table + 6 + 12 * r;
+						var platform = buf.readUInt16BE(nr);
+
+						if (buf.readUInt16BE(nr + 6) !== 6) continue;
+
+						var len = buf.readUInt16BE(nr + 8);
+						var start = strings + buf.readUInt16BE(nr + 10);
+						var raw = buf.slice(start, start + len);
+						var name = '';
+
+						if (platform === 0 || platform === 3) {
+							var le = Buffer.from(raw);
+
+							le.swap16(); // UTF-16 big-endian
+							name = le.toString('utf16le');
+						} else {
+							name = raw.toString('latin1');
+						}
+
+						name = name.replace(/\u0000/g, '').trim();
+						if (name && out.indexOf(name) < 0) out.push(name);
+					}
+				}
+			});
+		} catch (err) { } // arquivo cortado ou de outro formato (.dfont): vale o nome do arquivo
+
+		return out;
+	}
+
+	function fontNamesOf(file, st) {
+		var key = st.mtimeMs + '|' + st.size;
+		var hit = namesCache[file];
+
+		if (hit && hit.key === key) return Promise.resolve(hit.names);
+		if (st.size > 64 * 1024 * 1024) return Promise.resolve([]);
+
+		return p(function (cb) {
+			fs.readFile(file, cb);
+		}).then(function (buf) {
+			var names = postScriptNames(buf);
+
+			namesCache[file] = { key: key, names: names };
+
+			return names;
+		}).catch(function () {
+			return [];
+		});
+	}
+
+	// as fontes da pasta de arquivos do projeto e das subpastas: chave do nome → { file, size }. pelo nome PostScript
+	// de dentro do arquivo e pelo nome do arquivo (o de dentro vale mais)
+	async function projectFontIndex(dir) {
+		var R = rules();
+		var hit = scanCache[dir];
+
+		if (hit && Date.now() - hit.time < SCAN_TTL) return hit.index;
+
+		var index = {};
+		var byFile = {};
+		var queue = [{ dir: dir, depth: 0 }];
+		var seen = 0;
+
+		while (queue.length && seen < SCAN_MAX_DIRS) {
+			var cur = queue.shift();
+			var entries = await p(function (cb) {
+				fs.readdir(cur.dir, { withFileTypes: true }, cb);
+			}).catch(function () {
+				return [];
+			});
+
+			seen++;
+
+			for (var i = 0; i < entries.length; i++) {
+				var d = entries[i];
+				var full = nodePath.join(cur.dir, d.name);
+
+				if (d.name.charAt(0) === '.') continue;
+				if (d.isDirectory()) {
+					if (cur.depth < SCAN_DEPTH) queue.push({ dir: full, depth: cur.depth + 1 });
+				} else if (R.ehArquivoDeFonte(d.name)) {
+					var st = await stat(full);
+
+					if (!st) continue;
+
+					var fileKey = R.chaveDoArquivo(d.name);
+
+					if (!byFile[fileKey]) byFile[fileKey] = { file: full, size: st.size };
+					(await fontNamesOf(full, st)).forEach(function (name) {
+						var k = R.chaveDaFonte(name);
+
+						if (!index[k]) index[k] = { file: full, size: st.size };
+					});
+				}
+			}
+		}
+
+		Object.keys(byFile).forEach(function (k) {
+			if (!index[k]) index[k] = byFile[k];
+		});
+		scanCache[dir] = { time: Date.now(), index: index };
+
+		return index;
+	}
+
 	async function check(info) {
 		var bank = expand(info.bank);
-		var projectFonts = expand(info.projectFonts);
+		var place = projectPlace(info);
+		var projectFonts = place.fontes;
 		var bankOk = !!(bank && (await stat(bank)));
 		var out = [];
+		var R = rules();
+		var index = null;
+		// a pasta de arquivos do projeto é lida só quando precisa (e no máximo uma vez por minuto)
+		var projectIndex = async function () {
+			if (!index) index = place.arquivos && R ? await projectFontIndex(place.arquivos) : {};
+
+			return index;
+		};
 
 		for (var i = 0; i < info.fonts.length; i++) {
 			var font = Object.assign({}, info.fonts[i]);
@@ -285,11 +479,26 @@ Estado de cada fonte (check):
 					var there = await stat(nodePath.join(projectFonts, projectName(font, ext)));
 
 					font.inProject = !!(there && md5Cache[font.location] && there.size === md5Cache[font.location].size);
+
+					// noutra subpasta da pasta de arquivos (02ARQUIVOS/FONT/FONTS), com outro nome: o mesmo arquivo não é copiado de novo
+					if (!font.inProject && md5Cache[font.location]) {
+						var other = (await projectIndex())[R ? R.chaveDaFonte(font.name) : ''];
+
+						font.inProject = !!(other && other.size === md5Cache[font.location].size);
+					}
 				}
 				// só conta o que falta num destino ligado (a configuração: copiar para o banco, para a pasta do projeto)
 				font.state = (bank && info.copyToBank !== false && !font.inBank) || (info.copyToProject !== false && !font.inProject) ? 'up' : 'ok';
 			} else {
-				font.state = font.bankFile ? 'install' : 'nofile';
+				// falta: primeiro a da pasta de arquivos do projeto (a versão que veio com ele), depois a do banco
+				var found = R ? (await projectIndex())[R.chaveDaFonte(font.name)] : null;
+
+				font.projectFile = found ? found.file : '';
+				font.installFile = font.projectFile || font.bankFile;
+				font.installFrom = '';
+				if (font.bankFile) font.installFrom = 'banco';
+				if (font.projectFile) font.installFrom = 'projeto';
+				font.state = font.installFile ? 'install' : 'nofile';
 			}
 
 			out.push(font);
@@ -455,6 +664,7 @@ Estado de cada fonte (check):
 		check: check,
 		upload: upload,
 		bankFonts: bankFonts,
+		postScriptNames: postScriptNames,
 		readSwaps: readSwaps,
 		rememberSwaps: rememberSwaps
 	};

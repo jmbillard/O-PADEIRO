@@ -62,8 +62,10 @@ no topo, o projeto e quantas fontes e layers. uma linha por fonte: o nome, quant
 | ✓ | ok | instalada, no banco e na pasta do projeto |
 | ↑ | enviando | instalada, a caminho do banco ou da pasta do projeto |
 | ↓ | instala do banco | não está neste computador, mas está no banco: **Resolver** instala |
+| ↓ | instala da pasta do projeto | não está neste computador, mas o arquivo está na pasta de arquivos do projeto: **Resolver** instala |
 | ✕ | sem arquivo | não está neste computador nem no banco: escolha outra para trocar |
 
+- **a pasta de arquivos do projeto** → a fonte que falta é procurada também na pasta de arquivos da atração (`02_ARQUIVOS`, com a grafia que existir: `02ARQUIVOS`, `02 ARQUIVOS`) e nas subpastas dela, até 4 níveis (`02ARQUIVOS/FONT/FONTS`). o arquivo pode ter outro nome: vale o nome PostScript de dentro dele ou o nome do arquivo sem espaços e hífens (`Supra W03 BoldRoundedItalic.ttf` = `SupraW03-BoldRoundedItalic`). a amostra já aparece, pelo arquivo, antes de instalar.
 - **trocar** → clique na linha: abre a busca (só os nomes, rápida) com as **sugestões** (a troca que a equipe já usou para essa fonte e a mesma família, o peso mais perto primeiro), as que estão **no banco** (instalam ao trocar) e as **instaladas**. embaixo, a prévia da fonte marcada. a fonte sem arquivo já abre assim, com a sugestão escolhida; apagar o campo desfaz a troca.
 - **Resolver** → instala as que faltam (primeiro da pasta de fontes do projeto, depois do banco, e as escolhidas que estão só no banco) e troca as escolhidas no projeto inteiro, de uma vez (um `Ctrl/Cmd+Z` desfaz). a troca fica lembrada no banco: da próxima vez que a mesma fonte faltar, em qualquer computador, ela já vem como sugestão.
 - **andamento** → com a janela aberta, a seta do estado anima: sobe enquanto a fonte é copiada para o banco e a pasta do projeto, desce enquanto é instalada.

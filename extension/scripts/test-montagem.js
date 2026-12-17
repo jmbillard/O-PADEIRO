@@ -394,6 +394,51 @@ test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o
 	if (mkdir.length) throw new Error('chamou o mkdir: ' + mkdir.join(' | '));
 });
 
+// O TIPÓGRAFO: a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT no lugar de 02_ARQUIVOS/FONTS), como na
+// pasta de PABLO E LUISÃO. de tempos em tempos (fontsProject) o host não lê pastas: manda a raiz e o caminho, e o Node
+// do painel acha a grafia (test-fontes-do-projeto.js); no clique (fontsInstallProject) o host acha a pasta que existe
+test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique acha; de tempos em tempos, nada é lido', function () {
+	reset();
+
+	const atr = '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u0303O';
+	const fonts = atr + '/02ARQUIVOS/FONT/FONTS';
+
+	['/Volumes/VFX', '/Volumes/VFX/imagem', '/Volumes/VFX/imagem/drive_l', '/Volumes/VFX/imagem/drive_l/Fileserver_1',
+		'/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais', atr, atr + '/01PROJETOS', atr + '/02ARQUIVOS',
+		atr + '/02ARQUIVOS/FONT', fonts, atr + '/02ARQUIVOS/IMAGENS'].forEach(function (f) { disk.folders[f] = true; });
+	disk.files[atr + '/01PROJETOS/PABLO E LUISAO_ (converted).aep'] = '';
+	disk.files[fonts + '/Supra W03 BoldRoundedItalic.ttf'] = 'x';
+	disk.files[fonts + '/Supra W03 BlackRoundedItalic.ttf'] = 'x';
+
+	vm.runInContext('var padMetaReadAntes = padMetaRead; padMetaRead = function () { return {}; };', ctx);
+	ctx.app.project.file = new File(atr + '/01PROJETOS/PABLO E LUISAO_ (converted).aep');
+	ctx.app.project.usedFonts = [];
+	ctx.app.fonts = { allFonts: [] };
+
+	try {
+		reads.length = 0;
+
+		const info = PADX.fontsProject();
+
+		if (reads.length) throw new Error('fontsProject leu pastas: ' + reads.join(', '));
+		if (info.projectFonts !== atr + '/02_ARQUIVOS/FONTS') throw new Error('projectFonts: ' + info.projectFonts);
+		if (info.projectRoots[0] !== atr || info.projectFontsSub !== '02_ARQUIVOS/FONTS') throw new Error('raízes: ' + JSON.stringify(info.projectRoots) + ' ' + info.projectFontsSub);
+
+		const found = vm.runInContext('padProjectFontsFolder(true)', ctx);
+
+		if (found !== atr + '/02ARQUIVOS/FONT') throw new Error('a pasta achada no clique: ' + found);
+
+		const files = vm.runInContext('getFontFiles(new Folder(padProjectFontsFolder(true)), []).length', ctx);
+
+		if (files !== 2) throw new Error('as fontes de FONT/FONTS (com subpastas): ' + files);
+	} finally {
+		vm.runInContext('padMetaRead = padMetaReadAntes;', ctx);
+		ctx.app.project.file = null;
+		delete ctx.app.project.usedFonts;
+		delete ctx.app.fonts;
+	}
+});
+
 console.log('');
 
 if (failed) {
