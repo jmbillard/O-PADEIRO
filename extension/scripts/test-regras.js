@@ -2269,6 +2269,41 @@ REGRAS.push({
 			eq(api.escolher([{ status: 'DONE', arquivos: 0 }]), null);
 		});
 
+		test('o lote: os DONE com o fim a até 5 minutos do mais recente, na ordem da fila', function () {
+			const M = 60000;
+			const T = 1000 * M; // o fim mais recente
+
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 2, fim: T - 30 * M }, // meia hora antes: fora
+				{ status: 'DONE', arquivos: 2, fim: T - 4 * M },
+				{ status: 'QUEUED', arquivos: 1, fim: null },
+				{ status: 'DONE', arquivos: 1, fim: T - 5 * M }, // no limite: entra
+				{ status: 'DONE', arquivos: 1, fim: T }
+			]), { indices: [1, 3, 4], feito: true, fora: 0 });
+			eq(api.MINUTOS, 5);
+		});
+
+		test('o lote vale mesmo clicando depois: a janela conta do fim do render mais recente, não da hora do clique', function () {
+			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 10 }, { status: 'DONE', arquivos: 1, fim: 20 }]), { indices: [0, 1], feito: true, fora: 0 });
+		});
+
+		test('o lote de um item só (ou sem o fim de nenhum): como antes, o último render', function () {
+			eq(api.lote([{ status: 'DONE', arquivos: 2, fim: 5 }, { status: 'QUEUED', arquivos: 1 }]), { indices: [0], feito: true, fora: 0 });
+			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: null }, { status: 'DONE', arquivos: 2 }]), { indices: [1], feito: true, fora: 0 });
+			eq(api.lote([{ status: 'QUEUED', arquivos: 1 }]), { indices: [0], feito: false, fora: 0 });
+			eq(api.lote([]), null);
+		});
+
+		test('o teto de arquivos (12): entram os mais recentes, o mais recente sempre, e fora conta os que ficaram', function () {
+			const itens = [];
+
+			for (let i = 0; i < 8; i++) itens.push({ status: 'DONE', arquivos: 2, fim: 100 + i });
+			eq(api.lote(itens), { indices: [2, 3, 4, 5, 6, 7], feito: true, fora: 2 });
+			eq(api.TETO, 12);
+			eq(api.lote([{ status: 'DONE', arquivos: 20, fim: 1 }]), { indices: [0], feito: true, fora: 0 });
+			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 1 }, { status: 'DONE', arquivos: 1, fim: 1 }], 5, 1), { indices: [1], feito: true, fora: 1 });
+		});
+
 		test('timecode: sem drop frame, os quadros pela taxa arredondada', function () {
 			eq(api.timecode(900 / 29.97, 29.97), '00:00:30:00');
 			eq(api.timecode(30, 29.97), '00:00:29:29');
@@ -2487,6 +2522,8 @@ REGRAS.push({
 	},
 	es3: function (g) {
 		eq(JSON.stringify(g.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }])), '{"indice":0,"feito":true}');
+		eq(JSON.stringify(g.lote([{ status: 'DONE', arquivos: 1, fim: 0 }, { status: 'DONE', arquivos: 1, fim: 400000 }])), '{"indices":[1],"feito":true,"fora":0}');
+		eq(JSON.stringify(g.lote([{ status: 'DONE', arquivos: 1, fim: 100000 }, { status: 'DONE', arquivos: 1, fim: 400000 }])), '{"indices":[0,1],"feito":true,"fora":0}');
 		eq(g.timecode(900 / 29.97, 29.97), '00:00:30:00');
 		eq(g.tamanho(827400000, 'Mac'), '827,4 MB');
 		eq(g.geometria('Win', 1).colunas.length, 3);

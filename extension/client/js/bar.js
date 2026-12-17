@@ -213,7 +213,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		});
 
 		if (!existem.length) {
-			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do último render não existe' : 'os arquivos do último render não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
+			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do render não existe' : 'os arquivos dos renders não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
 		}
 
 		var como;
@@ -227,11 +227,17 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			what = como === 'baixado' ? 'texto baixado' : 'texto copiado';
 		}
 
-		var lines = [what + ': ' + (res.item.comp || existem[0].nome) + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
+		// um render: o nome da comp; o lote (os renders dos últimos 5 minutos): quantos renders
+		var itens = res.itens && res.itens.length ? res.itens : [res.item];
+		var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' dos últimos ' + PAD_ULTIMO_RENDER.MINUTOS + ' minutos' : res.item.comp || existem[0].nome;
+		var lines = [what + ': ' + quem + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
+		var avisar = faltam.length || res.fora;
 
 		if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + faltam.join(' · ')));
+		// o teto de arquivos (as linhas da imagem): os renders mais antigos dos 5 minutos ficaram de fora
+		if (res.fora) lines.push('mais de ' + PAD_ULTIMO_RENDER.TETO + ' arquivos: ' + (res.fora === 1 ? 'o render mais antigo ficou de fora' : 'os ' + res.fora + ' renders mais antigos ficaram de fora'));
 
-		toast(faltam.length ? 'warn' : 'success', lines.join('\n'));
+		toast(avisar ? 'warn' : 'success', lines.join('\n'));
 	}
 
 	var actions = {
@@ -365,11 +371,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			await call('openProjectFolder');
 		},
 
-		// O CONTINUÍSTA: o último render na área de transferência, um de cada vez (com os dois juntos, o app de chat
-		// escolhia o texto e a imagem não aparecia). o clique esquerdo copia só o texto (os dados e os caminhos do Mac e
-		// do Windows); o direito, só a imagem (a janela do Finder ou do Explorer, a de quem clica). o último render: o
-		// item mais embaixo da fila que já renderizou (regras/ultimo-render.js); um arquivo por output module (o final e
-		// o preview). a seleção da fila não entra: o After não diz aos scripts quais itens estão selecionados
+		// O CONTINUÍSTA: os renders dos últimos 5 minutos na área de transferência, um de cada vez (com os dois juntos, o
+		// app de chat escolhia o texto e a imagem não aparecia). o clique esquerdo copia só o texto (os dados e os
+		// caminhos do Mac e do Windows); o direito, só a imagem (a janela do Finder ou do Explorer, a de quem clica). o
+		// lote: os itens DONE da fila cujo fim fica a até 5 minutos do fim mais recente, até 12 arquivos
+		// (regras/ultimo-render.js, lote); um arquivo por output module (o final e o preview). a seleção da fila não
+		// entra: o After não diz aos scripts quais itens estão selecionados
 		copyOutputText: function () {
 			return copiarOutput('texto');
 		},
@@ -655,7 +662,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			label: 'Copiar output',
 			icon: 'clipboard',
 			name: 'O CONTINUÍSTA',
-			tips: [L_CLICK + 'copiar o texto do último render da fila: os dados e os caminhos (Mac e Windows)', R_CLICK + 'copiar a imagem do último render da fila (a janela do Finder ou do Explorer)'],
+			tips: [L_CLICK + 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', R_CLICK + 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)'],
 			left: actions.copyOutputText,
 			right: actions.copyOutputImage
 		},

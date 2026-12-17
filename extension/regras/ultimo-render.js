@@ -17,6 +17,14 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     embaixo dos prontos é o mais recente). Sem nenhum pronto (a fila ainda não rodou, ou foi pelo Media Encoder), o
     último item com arquivo do render, como o botão Pastas faz (feito: false)
 
+  lote(itens, minutos, teto) → { indices, feito, fora } ou null: os renders dos últimos minutos da fila (o After não diz
+    aos scripts quais itens estão selecionados no Render Queue). itens: como no escolher, mais fim (ms: quando o
+    render do item acabou, startTime + elapsedSeconds; null quando não se sabe)
+    o lote: os itens DONE com arquivo cujo fim fica a até 'minutos' (5) do fim mais recente: vale mesmo se quem clica
+    vem 20 min depois. indices: na ordem da fila. Teto de arquivos (12, as linhas da imagem): passando, entram os mais
+    recentes (o mais recente sempre entra) e fora diz quantos itens ficaram de fora. Sem nenhum DONE com fim, o escolher
+    (um item só, como antes)
+
   timecode(segundos, fps) → '00:00:30:00' (sem drop frame: os quadros pela taxa arredondada)
   numero(n, casas) → '29,97' (vírgula; sem os zeros do fim)
   tamanho(bytes, sistema) → '827,4 MB' (Mac: o Finder conta de 1000 em 1000; Win: o Explorer, de 1024 em 1024, em KB)
@@ -106,6 +114,61 @@ node extension/scripts/test-regras.js.
 		}
 
 		return null;
+	}
+
+	var MINUTOS = 5; // a janela do lote, contada do fim do render mais recente
+	var TETO = 12; // os arquivos do lote (as linhas da imagem)
+
+	function lote(itens, minutos, teto) {
+		var janela = (Number(minutos) > 0 ? Number(minutos) : MINUTOS) * 60000;
+		var maximo = Number(teto) > 0 ? Number(teto) : TETO;
+		var feitos = [];
+		var recente = null;
+		var i;
+
+		for (i = 0; i < itens.length; i++) {
+			var it = itens[i];
+
+			if (!it || it.status != 'DONE' || !(it.arquivos > 0) || it.fim == null || isNaN(Number(it.fim))) continue;
+			feitos.push({ indice: i, fim: Number(it.fim), arquivos: it.arquivos });
+			if (recente == null || Number(it.fim) > recente) recente = Number(it.fim);
+		}
+
+		if (!feitos.length) {
+			var um = escolher(itens);
+
+			if (!um) return null;
+
+			return { indices: [um.indice], feito: um.feito, fora: 0 };
+		}
+
+		var dentro = [];
+
+		for (i = 0; i < feitos.length; i++) {
+			if (feitos[i].fim >= recente - janela) dentro.push(feitos[i]);
+		}
+
+		// do mais recente para o mais antigo (no empate, o mais embaixo na fila primeiro), até o teto de arquivos
+		dentro.sort(function (a, b) {
+			if (b.fim != a.fim) return b.fim - a.fim;
+
+			return b.indice - a.indice;
+		});
+
+		var escolhidos = [];
+		var soma = 0;
+
+		for (i = 0; i < dentro.length; i++) {
+			if (escolhidos.length && soma + dentro[i].arquivos > maximo) break;
+			escolhidos.push(dentro[i].indice);
+			soma += dentro[i].arquivos;
+		}
+
+		escolhidos.sort(function (a, b) {
+			return a - b;
+		});
+
+		return { indices: escolhidos, feito: true, fora: dentro.length - escolhidos.length };
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -471,6 +534,9 @@ node extension/scripts/test-regras.js.
 
 	var api = {
 		escolher: escolher,
+		lote: lote,
+		MINUTOS: MINUTOS,
+		TETO: TETO,
 		timecode: timecode,
 		numero: numero,
 		tamanho: tamanho,
