@@ -3836,7 +3836,8 @@ projetos com o nome certo).
 		// convertido: o After abriu um projeto antigo e converteu, sem salvar; os dados do padeiro vieram junto
 		var hint = 'salvo sem os dados do padeiro: confira e salve.';
 
-		if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
+		if (!cur.file && !cur.unsaved && !cur.atracao) hint = 'o projeto ainda não foi salvo: escolha a atração, e Salvar grava o .aep na pasta abaixo.';
+		else if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
 		else if (cur.outside) hint = 'o projeto está salvo fora da pasta dele: Salvar leva o .aep para a pasta abaixo.';
 		$('ed-hint').textContent = hint;
 		$('ed-user').placeholder = cur.defaultUser || 'designer';
@@ -4616,8 +4617,8 @@ projetos com o nome certo).
 		$('ed-combo').parentNode.classList.remove('is-listing');
 		startWizard(typed);
 		state.manualNew = state.currentKey;
-		// sem projeto aberto, não há para onde voltar
-		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created));
+		// sem projeto aberto, não há para onde voltar (o nunca salvo aberto no editor pelo clique direito, sim)
+		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created || state.editorSemArquivo === state.currentKey));
 		$('claq-back-space').hidden = !$('claq-back').hidden;
 		lookup();
 	}
@@ -4691,6 +4692,15 @@ projetos com o nome certo).
 
 		var key = cur.created ? 'c|' + cur.file : (cur.unsaved ? 'u|' + cur.atracao : 'n|' + cur.file);
 		var changed = !state.current || state.currentKey !== key;
+		var semArquivo = !cur.file && !cur.unsaved && !cur.created;
+
+		// o clique direito de Projetos (modo 'alterar') num projeto nunca salvo e sem os dados do padeiro: o editor,
+		// vazio, fica enquanto o projeto aberto for o mesmo (Salvar grava o .aep na pasta da atração). sem isso, o
+		// refresh voltava ao projeto novo
+		if (state.alterarPedido) {
+			state.alterarPedido = false;
+			state.editorSemArquivo = semArquivo ? key : null;
+		} else if (state.editorSemArquivo && (state.editorSemArquivo !== key || !semArquivo)) state.editorSemArquivo = null;
 
 		state.current = cur;
 		state.currentKey = key;
@@ -4710,9 +4720,9 @@ projetos com o nome certo).
 		if (cur.created) {
 			if (state.screen !== 'editor') show('editor');
 			renderEditor(cur);
-		} else if ((cur.file || cur.unsaved) && (changed || !state.screen || state.screen === 'editor')) {
+		} else if ((cur.file || cur.unsaved || state.editorSemArquivo === key) && (changed || !state.screen || state.screen === 'editor')) {
 			// salvo, mas sem os dados do padeiro (ou fora da pasta dele): direto no editor (a atração é o nome do
-			// arquivo, a pasta é a dele)
+			// arquivo, a pasta é a dele). nunca salvo, pelo clique direito: o editor vazio
 			if (state.screen !== 'editor') show('editor');
 			renderEditor(cur, true);
 		} else if (changed || !state.screen || state.screen === 'editor') {
@@ -4720,9 +4730,10 @@ projetos com o nome certo).
 		}
 	}
 
-	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo de Projetos, e o
-	// direito num projeto sem os dados do padeiro) começa um projeto novo, como o do menu; 'alterar' (o clique direito)
-	// volta para o editor do projeto aberto. Sem pedido, a janela segue os dados do projeto aberto (o refresh)
+	// o modo pedido pela barra (promeiro-pedido-projetista.json): 'fluxo' (o clique esquerdo de Projetos) começa um
+	// projeto novo, como o do menu; 'alterar' (o clique direito) volta sempre para o editor do projeto aberto, de
+	// qualquer tela (com os dados do padeiro ou não, salvo ou nunca salvo). Sem pedido, a janela segue os dados do
+	// projeto aberto (o refresh)
 	var MODO_TTL = 15000; // o pedido mais velho que isso não vale ao abrir a janela
 	var modoVisto = 0;
 
@@ -4745,6 +4756,8 @@ projetos com o nome certo).
 
 		var modo = req.dados && req.dados.modo;
 
+		// o clique direito sempre abre o editor do projeto aberto, até o nunca salvo (refresh: editorSemArquivo)
+		if (modo === 'alterar') state.alterarPedido = true;
 		await refresh(true);
 		// o editor com edição sem salvar: o clique esquerdo não troca de tela (a janela já veio à frente, com a edição)
 		if (modo === 'fluxo' && state.screen === 'editor' && edPendente()) {
