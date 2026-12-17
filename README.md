@@ -29,7 +29,7 @@ o padeiro é uma **extensão** do After Effects: a **barra** é um painel que po
 | <img src="docs/images/icons/files.png" width="40" alt="arquivos"> | **Arquivos** (gaveta **Organização**) | abre **[O ARQUIVISTA](#arquivos)**: renomear os arquivos e as pastas de uma pasta | |
 | <img src="docs/images/icons/import.png" width="40" alt="importar"> | **Importar AEP** | **[O VERSIONADOR](docs/versionador.md)** importa um projeto do After de qualquer versão | abre **[O VERSIONADOR](docs/versionador.md)**: salvar o projeto em versões mais velhas do After |
 | <img src="docs/images/icons/folders.png" width="40" alt="pastas"> | **Pastas** | **O ADAPTADOR** abre a pasta do output (a do último render) | abre a pasta do projeto |
-| <img src="docs/images/icons/clipboard.png" width="40" alt="copiar output"> | **Copiar output** | **[O CONTINUÍSTA](#copiar-output)** copia o texto do último render da fila: os dados e os caminhos do Mac e do Windows | **O CONTINUÍSTA** copia a imagem do último render da fila (a janela do Finder ou do Explorer, com os dados em colunas) |
+| <img src="docs/images/icons/clipboard.png" width="40" alt="copiar output"> | **Copiar output** | **[O CONTINUÍSTA](#copiar-output)** copia o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos do Mac e do Windows | **O CONTINUÍSTA** copia a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer, com os dados em colunas) |
 | <img src="docs/images/icons/search.png" width="40" alt="buscar"> | **Buscar** | abre **[O ACESSORISTA](docs/acessorista.md)**: busca de caminhos | abre **O ACESSORISTA**: busca nos textos dos layers |
 | <img src="extension/client/icons/barra-logo-globo.svg" width="40" alt="logo Globo"> | **Logo Globo** | o logo da Globo animado na comp aberta (shape layer, a animação do PROMO) | o logo parado |
 
@@ -308,7 +308,7 @@ o [conversor de caminhos](docs/conversor.md) está sem botão por enquanto.
 
 ### copiar output
 
-**O CONTINUÍSTA** copia o último render para colar no Teams, no Trello ou num e-mail, um de cada vez (com os dois juntos, o app de chat escolhia o texto e a imagem não aparecia):
+**O CONTINUÍSTA** copia os renders dos últimos 5 minutos da fila para colar no Teams, no Trello ou num e-mail, um de cada vez (com os dois juntos, o app de chat escolhia o texto e a imagem não aparecia):
 
 `◖ clique esquerdo` → copia só o **texto**, com os dados e os **caminhos completos do Mac e do Windows**:
 
@@ -325,9 +325,11 @@ Windows:
 
 `◗ clique direito` → copia só a **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, criado em e duração; o tamanho, o tipo, a resolução, o fps e os caminhos ficam só no texto), com 800 pontos de largura (1600 px), terminando na barra de caminho (Mac) ou na de status (Windows).
 
-- **o último render** é o item mais embaixo da fila de render que já renderizou (status *Done*). sem nenhum renderizado (a fila não rodou, ou foi pelo Media Encoder), o último item com arquivo do render, o mesmo do botão Pastas.
+- **os renders dos últimos 5 minutos**: os itens da fila que já renderizaram (status *Done*) e acabaram até 5 minutos antes do render mais recente. a conta é pela hora do fim do render, não pela hora do clique: clicando 20 minutos depois, o lote é o mesmo. renderizou um só, vai um só.
+- no máximo **12 arquivos** (as linhas da imagem): passando disso, entram os mais recentes e o aviso diz quantos renders ficaram de fora.
+- a hora do fim vem da fila (o início do render e o tempo que ele levou); sem ela (ex: o projeto reaberto), a data do arquivo; sem nenhuma, só o item mais embaixo que já renderizou. sem nenhum renderizado (a fila não rodou, ou foi pelo Media Encoder), o último item com arquivo do render, o mesmo do botão Pastas.
 - cada output module do item é um arquivo (o render final e o preview): uma linha para cada. o que não está no disco fica de fora, com o aviso na barra.
-- é **sempre o último render da fila**: o botão não olha o que está selecionado (o After não diz aos scripts quais itens estão selecionados no painel Render Queue).
+- o botão **não olha o que está selecionado** na fila (o After não diz aos scripts quais itens estão selecionados no painel Render Queue).
 - a **sequência de imagens** (`CHAMADA_[#####].png`) vira uma linha só: o nome com o marcador, o tamanho de todos os quadros somado e a data do primeiro; no texto, o número de quadros e o caminho da pasta com o nome com o marcador.
 - o render num **disco deste computador** (fora da rede) leva no texto só o caminho do próprio sistema: o outro não chega nele.
 - a resolução e o fps são os do arquivo: a comp pelos Render Settings do item (Half, Third, Quarter; "Use this frame rate") e pelo output module (Crop e Resize).
@@ -555,7 +557,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_111` | migrar: a pasta não pode ser migrada (pasta do sistema, raiz de um volume, a pasta de um tipo de projeto inteiro, fora das pastas de projetos, ou com projetos de outros programas, como Cinema 4D, Max e Premiere, que perderiam os arquivos: use o Coletar, que copia) |
 | `#PAD_113` | render: nenhuma comp selecionada no painel Project nem aberta |
 | `#PAD_125` | copiar output: a fila de render está vazia, ou nenhum item tem arquivo do render |
-| `#PAD_126` | copiar output: o arquivo do último render não está no disco (ainda não renderizado, apagado ou movido; na sequência de imagens, nenhum quadro na pasta); com mais de um, os que faltam ficam de fora |
+| `#PAD_126` | copiar output: o arquivo do render não está no disco (ainda não renderizado, apagado ou movido; na sequência de imagens, nenhum quadro na pasta); com mais de um, os que faltam ficam de fora |
 | `#PAD_127` | copiar output: a área de transferência recusou (o script do sistema, `osascript` no Mac ou `powershell` no Windows, falhou) |
 | `#PAD_128` | pastas: o projeto aberto ainda não foi salvo, não há pasta do projeto para abrir |
 | `#PAD_119` | instalador (`Shift` + `◗` no pãozinho): `INSTALAR O PADEIRO.jsx` não foi encontrado na pasta do padeiro na rede (ao lado da pasta `extension/`) |

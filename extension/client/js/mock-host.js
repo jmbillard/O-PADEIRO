@@ -982,10 +982,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { messages: [], data: { path: '/mock/output' } };
 		},
 
-		// O CONTINUÍSTA (Copiar output): o último render da fila. ?mock=win: o designer no Windows; ?mock=mac1 ou win1:
-		// um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco; ?mock=semrender: a fila vazia;
-		// ?mock=sequencia: o render final numa sequência de PNG; ?mock=local: o render num disco deste computador (sem o
-		// caminho do Windows)
+		// O CONTINUÍSTA (Copiar output): os renders dos últimos 5 minutos da fila. ?mock=win: o designer no Windows;
+		// ?mock=mac1 ou win1: um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco;
+		// ?mock=semrender: a fila vazia; ?mock=sequencia: o render final numa sequência de PNG; ?mock=local: o render
+		// num disco deste computador (sem o caminho do Windows); ?mock=lote ou winlote: dois renders nos 5 minutos (a
+		// CHAMADA 1 com o preview e a CHAMADA 2), 3 arquivos; ?mock=teto: o lote com 2 renders de fora pelo teto
 		ultimoRender: async function () {
 			await wait(delay);
 
@@ -1011,7 +1012,14 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				});
 			}
 
-			return { sistema: sistema, item: { indice: 3, comp: 'DOMINGAO COM HUCK CHAMADA 1', feito: true }, arquivos: arquivos };
+			var itens = [{ indice: 3, comp: 'DOMINGAO COM HUCK CHAMADA 1', feito: true }];
+
+			if (/lote|teto/.test(mode)) {
+				itens.push({ indice: 4, comp: 'DOMINGAO COM HUCK CHAMADA 2', feito: true });
+				arquivos.push(Object.assign({}, arquivos[0], { nome: 'DOMINGAO COM HUCK CHAMADA 2.mov', caminho: (sistema === 'Win' ? win : mac) + 'DOMINGAO COM HUCK CHAMADA 2.mov', mac: mac + 'DOMINGAO COM HUCK CHAMADA 2.mov', win: win + 'DOMINGAO COM HUCK CHAMADA 2.mov', segundos: 450 / 29.97, item: 4 }));
+			}
+
+			return { sistema: sistema, item: itens[itens.length - 1], itens: itens, fora: mode === 'teto' ? 2 : 0, arquivos: arquivos };
 		},
 
 		// o "disco" do Copiar output no navegador (o painel do After lê pelo Node): o tamanho e a data de criação
@@ -1022,6 +1030,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (preview && mode === 'faltando') return { existe: false, bytes: 0, criado: null };
 
 				if (/\[#+\]/.test(c)) return { existe: true, bytes: 900 * 3100000, criado: new Date(2026, 10, 27, 14, 31).getTime(), quadros: 900 };
+
+				if (/CHAMADA 2/.test(c)) return { existe: true, bytes: 413700000, criado: new Date(2026, 10, 27, 14, 35).getTime() };
 
 				return { existe: true, bytes: preview ? 18600000 : 827400000, criado: new Date(2026, 10, 27, 14, preview ? 33 : 32).getTime() };
 			});
