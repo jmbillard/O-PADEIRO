@@ -8,7 +8,7 @@ Todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela prime
 registro do projeto: o mesmo envio do webhook do projeto (regras/webhook-do-projeto.js), sem card e sem cadastro. A
 barra percebe a troca do projeto aberto e pede o envio ao host; o host confere aqui se o mesmo .aep já foi registrado
 há pouco (por ele ou pel'O PROJETISTA), para não mandar um envio a cada abertura. Do registro sai a lista dos projetos
-recentes que O PROJETISTA mostra: no clique no campo vazio, os abertos hoje (os seus em cima, os da equipe embaixo);
+recentes que O PROJETISTA mostra: no clique no campo vazio, os abertos hoje e nos 3 dias anteriores (os seus em cima, os da equipe embaixo);
 digitando, todos os que batem com o texto. O formato da leitura (o PROMeiro ou o n8n) fica em docs/webhook-projeto.md,
 "os projetos recentes".
 
@@ -38,8 +38,11 @@ digitando, todos os que batem com o texto. O formato da leitura (o PROMeiro ou o
   separar(lista, eu) → { seus, daEquipe }
     eu: { login, sigla } deste computador. seus: o login ou a sigla iguais (sem caixa); os outros são da equipe
 
-  deHoje(lista, agora) → os da lista abertos ou criados hoje (desde a meia-noite de agora, na hora deste computador), na
-    mesma ordem. É o que a lista do campo vazio mostra; os dos outros dias aparecem só na busca
+  DIAS_DO_CAMPO_VAZIO → 3: quantos dias antes de hoje a lista do campo vazio ainda mostra (hoje + 3 = 4 dias)
+
+  dosUltimosDias(lista, agora, dias) → os da lista abertos ou criados desde a meia-noite de `dias` dias antes de agora
+    (na hora deste computador; 0 é só hoje), na mesma ordem. O campo vazio usa DIAS_DO_CAMPO_VAZIO; os mais antigos
+    aparecem só na busca (7 dias)
 
   quandoNaTela(ms, agora) → 'hoje 14:18', 'ontem 09:10' ou 'sex 11/12 09:34' (o dia da semana e a data)
 
@@ -62,6 +65,7 @@ node extension/scripts/test-regras.js.
 (function (root) {
 	var ESPERA = 10 * 60 * 1000;
 	var PRAZO_DA_CONFERENCIA = 60 * 1000;
+	var DIAS_DO_CAMPO_VAZIO = 3;
 	var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 	function texto(value) {
@@ -215,8 +219,15 @@ node extension/scripts/test-regras.js.
 		return new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
 	}
 
-	function deHoje(itens, agora) {
-		var meiaNoite = meiaNoiteDe(agora);
+	// a meia-noite de `dias` dias antes do dia de agora (o calendário, não 24 h: vale na virada do horário de verão)
+	function meiaNoiteAntes(agora, dias) {
+		var hoje = new Date(agora);
+
+		return new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - dias).getTime();
+	}
+
+	function dosUltimosDias(itens, agora, dias) {
+		var meiaNoite = meiaNoiteAntes(agora, dias);
 		var out = [];
 
 		for (var i = 0; i < itens.length; i++) {
@@ -232,7 +243,7 @@ node extension/scripts/test-regras.js.
 		var meiaNoite = meiaNoiteDe(agora);
 
 		if (ms >= meiaNoite) return 'hoje ' + hora;
-		if (ms >= meiaNoite - 86400000) return 'ontem ' + hora;
+		if (ms >= meiaNoiteAntes(agora, 1)) return 'ontem ' + hora;
 
 		return DIAS[d.getDay()] + ' ' + dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' + hora;
 	}
@@ -266,7 +277,7 @@ node extension/scripts/test-regras.js.
 		return out;
 	}
 
-	var api = { ESPERA: ESPERA, PRAZO_DA_CONFERENCIA: PRAZO_DA_CONFERENCIA, aConferir: aConferir, semOsQueSumiram: semOsQueSumiram, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, deHoje: deHoje, quandoNaTela: quandoNaTela };
+	var api = { ESPERA: ESPERA, DIAS_DO_CAMPO_VAZIO: DIAS_DO_CAMPO_VAZIO, PRAZO_DA_CONFERENCIA: PRAZO_DA_CONFERENCIA, aConferir: aConferir, semOsQueSumiram: semOsQueSumiram, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, dosUltimosDias: dosUltimosDias, quandoNaTela: quandoNaTela };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_PROJETOS_RECENTES = api;

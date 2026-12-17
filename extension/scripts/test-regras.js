@@ -2148,13 +2148,38 @@ REGRAS.push({
 			eq(api.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), AGORA), 'sex 11/12 09:34');
 		});
 
-		test('de hoje: desde a meia-noite de agora, na hora deste computador, na mesma ordem', function () {
+		test('dosUltimosDias: desde a meia-noite de N dias antes, na hora deste computador, na mesma ordem', function () {
 			const em = (d, h, m) => ({ nome: d + ' ' + h + ':' + m, quando: new Date(2026, 11, d, h, m).getTime() });
-			const itens = [em(15, 14, 0), em(15, 0, 0), em(14, 23, 59), em(15, 9, 30), em(10, 12, 0)];
+			const itens = [em(15, 14, 0), em(15, 0, 0), em(14, 23, 59), em(12, 0, 0), em(11, 23, 59), em(12, 9, 30), em(10, 12, 0)];
 
-			eq(api.deHoje(itens, AGORA).map((p) => p.nome), ['15 14:0', '15 0:0', '15 9:30']);
-			eq(api.deHoje(itens, new Date(2026, 11, 16, 0, 1).getTime()), []);
-			eq(api.deHoje([], AGORA), []);
+			// hoje é terça 15: com 3 dias, vale desde segunda 12 à 00:00 (o limite exato entra; 1 min antes, não)
+			eq(api.dosUltimosDias(itens, AGORA, 3).map((p) => p.nome), ['15 14:0', '15 0:0', '14 23:59', '12 0:0', '12 9:30']);
+			eq(api.dosUltimosDias(itens, AGORA, 0).map((p) => p.nome), ['15 14:0', '15 0:0']);
+			eq(api.dosUltimosDias(itens, AGORA, 1).map((p) => p.nome), ['15 14:0', '15 0:0', '14 23:59']);
+			eq(api.dosUltimosDias([], AGORA, 3), []);
+			eq(api.DIAS_DO_CAMPO_VAZIO, 3);
+		});
+
+		test('dosUltimosDias: a virada do dia move a janela inteira', function () {
+			const em = (d, h, m) => ({ nome: d + ' ' + h + ':' + m, quando: new Date(2026, 11, d, h, m).getTime() });
+			const itens = [em(15, 8, 0), em(12, 0, 0), em(11, 23, 59)];
+
+			eq(api.dosUltimosDias(itens, new Date(2026, 11, 15, 23, 59).getTime(), 3).map((p) => p.nome), ['15 8:0', '12 0:0']);
+			// um minuto depois já é quarta 16: o de segunda 12 à 00:00 sai
+			eq(api.dosUltimosDias(itens, new Date(2026, 11, 16, 0, 0).getTime(), 3).map((p) => p.nome), ['15 8:0']);
+			eq(api.dosUltimosDias(itens, new Date(2026, 11, 16, 0, 1).getTime(), 0), []);
+		});
+
+		test('dosUltimosDias: na segunda-feira mostra sexta, sábado e domingo; o rótulo diferencia os 4 dias', function () {
+			const segunda = new Date(2026, 11, 14, 10, 0).getTime();
+			const em = (d, h, m, nome) => ({ nome: nome, quando: new Date(2026, 11, d, h, m).getTime() });
+			const itens = [em(14, 9, 0, 'seg'), em(13, 22, 0, 'dom'), em(12, 11, 0, 'sab'), em(11, 0, 0, 'sex'), em(10, 23, 59, 'qui')];
+
+			eq(api.dosUltimosDias(itens, segunda, 3).map((p) => p.nome), ['seg', 'dom', 'sab', 'sex']);
+			eq(api.quandoNaTela(itens[0].quando, segunda), 'hoje 09:00');
+			eq(api.quandoNaTela(itens[1].quando, segunda), 'ontem 22:00');
+			eq(api.quandoNaTela(itens[2].quando, segunda), 'sáb 12/12 11:00');
+			eq(api.quandoNaTela(itens[3].quando, segunda), 'sex 11/12 00:00');
 		});
 
 		test('aConferir: com 400 recentes, só os que aparecem vão à rede, e cada um no máximo uma vez por minuto', function () {
@@ -2202,7 +2227,7 @@ REGRAS.push({
 		eq(g.lista('{"projetos":[{"aep":"/x/A.aep","quando":"2026-12-15T10:00:00.000Z"}]}')[0].nome, 'A');
 		eq(g.separar([{ login: 'a', sigla: '' }], { login: 'A' }).seus.length, 1);
 		eq(g.quandoNaTela(new Date(2026, 11, 11, 9, 34).getTime(), new Date(2026, 11, 15).getTime()), 'sex 11/12 09:34');
-		eq(g.deHoje([{ quando: new Date(2026, 11, 15, 8).getTime() }, { quando: new Date(2026, 11, 14, 23).getTime() }], new Date(2026, 11, 15, 12).getTime()).length, 1);
+		eq(g.dosUltimosDias([{ quando: new Date(2026, 11, 15, 8).getTime() }, { quando: new Date(2026, 11, 14, 23).getTime() }, { quando: new Date(2026, 11, 11, 23).getTime() }], new Date(2026, 11, 15, 12).getTime(), 3).length, 2);
 	}
 });
 
