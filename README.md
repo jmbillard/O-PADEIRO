@@ -306,7 +306,7 @@ o coletar **copia** para a pasta do projeto o que está fora dela. a migração 
 
 ### copiar output
 
-`◖ clique esquerdo` → **O CONTINUÍSTA** copia o último render para colar no Teams, no Trello ou num e-mail: uma **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, tamanho, criado em, duração, resolução, fps e o tipo: o formato e o preset de render), terminando na barra de caminho (Mac) ou na de status (Windows). junto vai o **texto**, com os dados e os **caminhos completos do Mac e do Windows** (eles ficam só no texto, não na imagem):
+`◖ clique esquerdo` → **O CONTINUÍSTA** copia o último render para colar no Teams, no Trello ou num e-mail: uma **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, criado em, duração, fps e o tipo: o formato e o preset de render; o tamanho e a resolução vão só no texto, para o nome caber inteiro), terminando na barra de caminho (Mac) ou na de status (Windows). junto vai o **texto**, com os dados e os **caminhos completos do Mac e do Windows** (eles também ficam só no texto, não na imagem):
 
 ```
 DOMINGAO COM HUCK CHAMADA 1.mov

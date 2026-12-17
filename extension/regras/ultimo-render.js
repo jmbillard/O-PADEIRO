@@ -20,13 +20,12 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
   timecode(segundos, fps) → '00:00:30:00' (sem drop frame: os quadros pela taxa arredondada)
   numero(n, casas) → '29,97' (vírgula; sem os zeros do fim)
   tamanho(bytes, sistema) → '827,4 MB' (Mac: o Finder conta de 1000 em 1000; Win: o Explorer, de 1024 em 1024, em KB)
-  tamanhoNaColuna(bytes, sistema) → o da coluna Tamanho da imagem: no Mac, o mesmo; no Windows, como o Explorer em
-    Detalhes, sempre em KB com o ponto do milhar ('808.008 KB'). A barra de status e o texto continuam com tamanho()
   dataHora(ms) → '27/11/2026, 14:32'
   resolucao(largura, altura) → '1920 × 1080'
   tipo(arquivo) → 'MOV · ProRes 422 HQ' (a extensão e o preset de render do output module)
 
-  colunas(arquivo, sistema) → { nome, tamanho, criado, duracao, resolucao, fps, tipo } (os textos de uma linha)
+  colunas(arquivo, sistema) → { nome, tamanho, criado, duracao, resolucao, fps, tipo } (os textos de uma linha; o texto
+    usa todos, a imagem só os de COLUNAS: sem o tamanho e a resolução, para o nome caber inteiro)
     arquivo: { nome, mac, win, segundos, fps, largura, altura, preset, bytes, criado (ms), quadros }
     quadros: numa sequência de imagens, quantos quadros (vai no texto: '120 quadros')
 
@@ -67,20 +66,19 @@ node extension/scripts/test-regras.js.
 	var LINHA = 24; // a altura de uma linha da lista (Finder e Explorer)
 
 	// as colunas da lista, as mesmas nos dois sistemas: x e largura em pontos; alinhar: 'esq' | 'dir'
+	// sem o tamanho e a resolução (vão só no texto): o espaço fica para o nome caber inteiro
 	var COLUNAS = [
-		{ chave: 'nome', x: 12, w: 328, alinhar: 'esq' },
-		{ chave: 'tamanho', x: 340, w: 108, alinhar: 'dir' }, // o Explorer: '2.725.002 KB'
-		{ chave: 'criado', x: 448, w: 130, alinhar: 'esq' },
-		{ chave: 'duracao', x: 578, w: 106, alinhar: 'dir' },
-		{ chave: 'resolucao', x: 684, w: 96, alinhar: 'dir' },
+		{ chave: 'nome', x: 12, w: 532, alinhar: 'esq' },
+		{ chave: 'criado', x: 544, w: 130, alinhar: 'esq' },
+		{ chave: 'duracao', x: 674, w: 106, alinhar: 'dir' },
 		{ chave: 'fps', x: 780, w: 54, alinhar: 'dir' },
 		{ chave: 'tipo', x: 834, w: 154, alinhar: 'esq' }
 	];
 
 	// os títulos das colunas, como cada sistema escreve
 	var TITULOS = {
-		Mac: { nome: 'Nome', tamanho: 'Tamanho', criado: 'Criado em', duracao: 'Duração', resolucao: 'Resolução', fps: 'fps', tipo: 'Tipo' },
-		Win: { nome: 'Nome', tamanho: 'Tamanho', criado: 'Data de criação', duracao: 'Duração', resolucao: 'Resolução', fps: 'fps', tipo: 'Tipo' }
+		Mac: { nome: 'Nome', criado: 'Criado em', duracao: 'Duração', fps: 'fps', tipo: 'Tipo' },
+		Win: { nome: 'Nome', criado: 'Data de criação', duracao: 'Duração', fps: 'fps', tipo: 'Tipo' }
 	};
 
 	function dois(n) {
@@ -157,28 +155,6 @@ node extension/scripts/test-regras.js.
 		return numero(b / (1000 * 1000 * 1000), 2) + ' GB';
 	}
 
-	// o milhar com ponto: 808008 → '808.008'
-	function milhar(n) {
-		var s = String(Math.round(n));
-		var out = '';
-
-		while (s.length > 3) {
-			out = '.' + s.substring(s.length - 3) + out;
-			s = s.substring(0, s.length - 3);
-		}
-
-		return s + out;
-	}
-
-	function tamanhoNaColuna(bytes, sistema) {
-		var b = Number(bytes);
-
-		if (sistemaDe(sistema) != 'Win') return tamanho(bytes, sistema);
-		if (isNaN(b) || b < 0) return '';
-
-		return milhar(b > 0 ? Math.max(1, Math.ceil(b / 1024)) : 0) + ' KB';
-	}
-
 	function dataHora(ms) {
 		if (ms == null || isNaN(Number(ms))) return '';
 
@@ -211,7 +187,7 @@ node extension/scripts/test-regras.js.
 	function colunas(arquivo, sistema) {
 		return {
 			nome: String(arquivo.nome || ''),
-			tamanho: tamanhoNaColuna(arquivo.bytes, sistema),
+			tamanho: tamanho(arquivo.bytes, sistema),
 			criado: dataHora(arquivo.criado),
 			duracao: arquivo.segundos == null ? '' : timecode(arquivo.segundos, arquivo.fps),
 			resolucao: resolucao(arquivo.largura, arquivo.altura),
@@ -496,7 +472,6 @@ node extension/scripts/test-regras.js.
 		timecode: timecode,
 		numero: numero,
 		tamanho: tamanho,
-		tamanhoNaColuna: tamanhoNaColuna,
 		medidas: medidas,
 		sequencia: sequencia,
 		quadroDaSequencia: quadroDaSequencia,
