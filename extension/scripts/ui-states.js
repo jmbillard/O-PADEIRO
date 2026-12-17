@@ -4,8 +4,14 @@
 > as telas das checagens de UI (guia de UI)
 ---------------------------------------------------------------
 
-As janelas e os passos para chegar em cada estado, no modo de teste (mock-host.js). Usado pelo
-check-focus-crop.js (foco cortado) e pelo check-corners.js (cantos concêntricos): tela ou etapa nova entra aqui.
+As janelas e os passos para chegar em cada estado, no modo de teste (mock-host.js). Usado pelas checagens de UI
+(check-corners.js, check-footers.js, check-focus-crop.js, check-overlap.js e check-scroll-corners.js), todas pelo
+rodarTelas, abaixo: tela ou etapa nova entra aqui.
+
+O rodarTelas abre cada tela, roda os passos e a medida da checagem. A tela falha (e a checagem sai com 1) quando a
+medida acha algum problema e também quando não deu para medir de verdade: a página não abriu, deu erro de JavaScript
+nela (pageerror), um arquivo dela (de client/) não carregou, um passo falhou ou um botão do passo não existe. Antes,
+esses casos só imprimiam "!" e a tela saía com "✓".
 
 */
 
@@ -117,6 +123,31 @@ function presetStates() {
 	});
 
 	return out;
+}
+
+// as abas da configuração, lidas do HTML (os .tab[data-tab] do productions.html): aba nova entra sozinha
+function configTabs() {
+	const html = fs.readFileSync(path.resolve(__dirname, '../client/productions.html'), 'utf8');
+	const tabs = [];
+
+	html.replace(/<[^>]*\bclass="tab"[^>]*>/g, (tag) => {
+		const m = tag.match(/\bdata-tab="([^"]+)"/);
+
+		if (m) tabs.push(m[1]);
+	});
+
+	if (!tabs.length) throw new Error('nenhuma .tab[data-tab] no productions.html');
+
+	return tabs;
+}
+
+// clica no botão do passo, que tem de existir (um só): sem ele, a tela seria medida no estado errado
+async function clickOne(page, selector) {
+	const button = page.locator(selector);
+	const count = await button.count();
+
+	if (count !== 1) throw new Error((count ? count + ' botões' : 'nenhum botão') + ' para "' + selector + '"');
+	await button.click();
 }
 
 const CHECKS = [
@@ -525,16 +556,12 @@ const CHECKS = [
 	}],
 	['editor de config', 'index.html', async (p) => {
 		await openTemplate(p);
-		const edit = p.locator('[title*="editar config"]').first();
-
-		if (await edit.count()) await edit.click();
+		await clickOne(p, '#btn-edit-config');
 		await p.waitForTimeout(800);
 	}]
-].concat(presetStates()).concat(['prods', 'tipos-de-projeto', 'coletar', 'rename', 'organize', 'search', 'fonts', 'links', 'network', 'telemetry', 'appearance', 'tools', 'deste-computador'].map(function (tab) {
+].concat(presetStates()).concat(configTabs().map(function (tab) {
 	return ['configuração: ' + tab, 'productions.html', async (p) => {
-		const button = p.locator('.tab[data-tab="' + tab + '"]');
-
-		if (await button.count()) await button.click();
+		await clickOne(p, '.tab[data-tab="' + tab + '"]');
 		await p.waitForTimeout(500);
 	}];
 }));
@@ -550,4 +577,82 @@ async function prepareContext(context) {
 	}, { tipos: TIPOS_DE_PROJETO, lists: LISTS });
 }
 
-module.exports = { CLIENT, TIPOS_DE_PROJETO, CHECKS, SIZES, windowSize, prepareContext };
+// passa pelas telas (CHECKS) e mede cada uma: medir(page) roda na tela pronta e devolve a lista dos problemas dela.
+// opcoes: css (o estilo posto antes dos passos, ex. sem transições), filtro (RegExp do nome da tela), excecoes
+// ({ 'nome da tela': ['trecho do problema', …] }: aparecem, mas não falham) e resumo ({ achou(n), nada }).
+// Sai com 1 quando há problema fora das exceções ou tela que não deu para medir.
+async function rodarTelas(medir, opcoes) {
+	const { chromium } = require('playwright');
+	const o = opcoes || {};
+	const excecoes = o.excecoes || {};
+	const browser = await chromium.launch();
+	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
+	const telas = CHECKS.filter((c) => !o.filtro || o.filtro.test(c[0]));
+	let found = 0;
+	let known = 0;
+	let broken = 0;
+
+	await prepareContext(context);
+
+	for (const [name, url, prepare] of telas) {
+		const page = await context.newPage();
+		const falhas = [];
+		let problemas = [];
+		let abriu = true;
+
+		page.on('pageerror', (err) => falhas.push('erro na página: ' + err.message.split('\n')[0]));
+		page.on('requestfailed', (req) => {
+			// só os arquivos do próprio painel (client/): uma fonte do sistema que o mock aponta (/Library/Fonts/…) não conta
+			if (req.url().indexOf(CLIENT) === 0) falhas.push('não carregou: ' + req.url().replace(CLIENT, '') + ' (' + (req.failure() || {}).errorText + ')');
+		});
+
+		try {
+			await page.setViewportSize(windowSize(url)); // o tamanho padrão da janela (manifest)
+			await page.goto(CLIENT + url);
+		} catch (err) {
+			falhas.push('a página não abriu: ' + err.message.split('\n')[0]);
+			abriu = false;
+		}
+
+		if (abriu) {
+			await page.waitForTimeout(1500);
+			if (o.css) await page.addStyleTag({ content: o.css });
+
+			try {
+				if (prepare) await prepare(page);
+			} catch (err) {
+				falhas.push('passo: ' + err.message.split('\n')[0]);
+			}
+
+			try {
+				problemas = await medir(page);
+			} catch (err) {
+				falhas.push('medida: ' + err.message.split('\n')[0]);
+			}
+		}
+
+		const conhecidos = problemas.filter((pr) => (excecoes[name] || []).some((trecho) => pr.indexOf(trecho) >= 0));
+		const novos = problemas.filter((pr) => conhecidos.indexOf(pr) < 0);
+
+		found += novos.length;
+		known += conhecidos.length;
+		if (falhas.length) broken++;
+		console.log((novos.length || falhas.length ? '✗ ' : '✓ ') + name + (novos.length ? '\n  ' + novos.join('\n  ') : ''));
+		if (conhecidos.length) console.log('  (conhecido) ' + conhecidos.join('\n  (conhecido) '));
+		if (falhas.length) console.log('  ! ' + falhas.join('\n  ! '));
+		await page.close();
+	}
+
+	await browser.close();
+
+	const resumo = o.resumo || {};
+
+	console.log('');
+	console.log(found ? (resumo.achou ? resumo.achou(found) : found + ' problema(s).') : resumo.nada || 'nada achado.');
+	if (known) console.log(known + ' conhecido(s), nas exceções da checagem.');
+	if (broken) console.log(broken + ' tela(s) sem medir direito (veja os "!"): a checagem falha até o passo ou a página voltar a funcionar.');
+	console.log(telas.length + ' telas.');
+	process.exit(found || broken ? 1 : 0);
+}
+
+module.exports = { CLIENT, TIPOS_DE_PROJETO, CHECKS, SIZES, windowSize, prepareContext, configTabs, rodarTelas };

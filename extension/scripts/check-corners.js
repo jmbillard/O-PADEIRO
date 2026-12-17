@@ -14,12 +14,12 @@ Conta como "arredondado" o que aparece: com fundo, borda ou contorno por dentro,
 linhas (o fundo deles aparece no hover ou no escolhido). Um elemento só "está no canto" quando o respiro é
 pequeno (até 24 px) e quase igual nos dois lados do canto. Pílulas contam com o raio real (metade da altura).
 
-Precisa do Playwright. Sai com código 1 quando acha algum canto fora da conta.
+Precisa do Playwright. Sai com código 1 quando acha algum canto fora da conta ou quando uma tela não deu para medir
+(erro na página, passo que falhou: veja o rodarTelas, em ui-states.js).
 
 */
 
-const { chromium } = require('playwright');
-const { CLIENT, CHECKS, windowSize, prepareContext } = require('./ui-states');
+const { rodarTelas } = require('./ui-states');
 
 const MAX_GAP = 24; // respiro máximo para contar como "no canto"
 const SKEW = 3; // diferença máxima entre o respiro de cima e o do lado
@@ -155,40 +155,11 @@ function findCorners(opts) {
 	return Array.from(new Set(out));
 }
 
-(async () => {
-	const browser = await chromium.launch();
-	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-	let found = 0;
+rodarTelas(async (page) => {
+	await page.evaluate(settleAnimations, SETTLE_MS);
 
-	await prepareContext(context);
-
-	for (const [name, url, prepare] of CHECKS) {
-		const page = await context.newPage();
-		const errors = [];
-
-		page.on('pageerror', (err) => errors.push(err.message));
-		await page.setViewportSize(windowSize(url)); // o tamanho padrão da janela (manifest)
-		await page.goto(CLIENT + url);
-		await page.waitForTimeout(1500);
-		await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }' });
-
-		try {
-			if (prepare) await prepare(page);
-		} catch (err) {
-			errors.push('passo: ' + err.message.split('\n')[0]);
-		}
-
-		await page.evaluate(settleAnimations, SETTLE_MS);
-
-		const bad = await page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
-
-		found += bad.length;
-		console.log((bad.length ? '✗ ' : '✓ ') + name + (bad.length ? '\n  ' + bad.join('\n  ') : ''));
-		if (errors.length) console.log('  ! ' + errors.join('\n  ! '));
-		await page.close();
-	}
-
-	await browser.close();
-	console.log(found ? '\n' + found + ' canto(s) fora da conta.' : '\ntodos os cantos concêntricos.');
-	process.exit(found ? 1 : 0);
-})();
+	return page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
+}, {
+	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
+	resumo: { achou: (n) => n + ' canto(s) fora da conta.', nada: 'todos os cantos concêntricos.' }
+});

@@ -39,6 +39,7 @@ uso: node extension/scripts/check-glossario.js           (sai com 1 se achar alg
 
 const fs = require('fs');
 const path = require('path');
+const { readText } = require('./read-source');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const GLOSSARIO = path.join(RAIZ, 'GLOSSARY.md');
@@ -431,7 +432,7 @@ function procurar(termos) {
 	let total = 0;
 
 	arquivos().forEach(function (arquivo) {
-		const s = fs.readFileSync(arquivo, 'utf8');
+		const s = readText(arquivo); // UTF-8 ou UTF-16 (o JSON lib.js do host)
 		const rel = path.relative(RAIZ, arquivo).split(path.sep).join('/');
 		const partes = trechos(arquivo, s);
 		const linhas = s.split('\n');

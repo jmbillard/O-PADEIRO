@@ -198,8 +198,9 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - [ ] **cantos concêntricos**: `node extension/scripts/check-corners.js` sem nenhum canto fora da conta;
 - [ ] **rodapés na mesma linha**: `node extension/scripts/check-footers.js` sem nenhum botão fora;
 - [ ] **sem halos** (nenhuma sombra ou anel em volta dos componentes) e **o foco aparece inteiro** ([acima](#-foco-um-contorno-fino-nada-cortado)): `node extension/scripts/check-focus-crop.js` sem nenhum corte;
-- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `node extension/scripts/check-overlap.js`;
+- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `NODE_PATH=$(npm root -g) node extension/scripts/check-overlap.js` passa por todas as telas (com um filtro do nome, só as que batem: `check-overlap.js '^projeto'`); as sobreposições que já existiam ficam como exceção conhecida no começo do script;
 - [ ] **a barra nos dois sentidos**, com 86 px (horizontal e vertical): as telas `barra: horizontal 86 px` e `barra: vertical 86 px` das checagens;
 - [ ] **mensagens com código** `#PAD_`;
 - [ ] **o mesmo componente** que já existe em outra janela;
-- [ ] testado no navegador (`?mock=`) e, no host, código **ES3** (sem ternário encadeado: `node extension/scripts/check-ternary.js` acha os que escaparem).
+- [ ] testado no navegador (`?mock=`) e, no host, código **ES3** (sem ternário encadeado nem função do ES5 como `forEach` e `Object.keys`: `node extension/scripts/check-ternary.js` acha os que escaparem);
+- [ ] as checagens de interface rodam com `NODE_PATH=$(npm root -g)` e falham também quando uma tela não deu para medir (erro na página, passo que falhou ou botão do passo que não existe).
