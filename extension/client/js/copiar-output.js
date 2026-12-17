@@ -15,14 +15,16 @@ caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULT
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
-  PAD_COPIAR_OUTPUT.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
+  PAD_COPIAR_OUTPUT.copiarTexto(texto)   → Promise 'sistema' | 'navegador' | 'baixado' (o clique esquerdo: só o texto)
+  PAD_COPIAR_OUTPUT.copiarImagem(canvas) → Promise 'sistema' | 'navegador' | 'baixado' (o clique direito: só a imagem)
 
-A área de transferência: o navigator.clipboard não serve no painel do After (NotAllowedError). A imagem (PNG) e o
-texto (UTF-8) vão para a pasta temporária e o script do sistema põe os dois no mesmo item: no Mac,
-client/scripts/copiar-mac.js (JXA, osascript); no Windows, client/scripts/copiar-win.ps1 (PowerShell). Os scripts
-são copiados antes para a pasta temporária (o código fica na rede) e chamados pelo execFile, com os caminhos como
-argumentos (nunca uma linha de comando montada em texto).
-No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é baixada.
+Um de cada vez: com a imagem e o texto no mesmo item, o app de chat escolhia o texto e a imagem não aparecia.
+A área de transferência: o navigator.clipboard não serve no painel do After (NotAllowedError). O texto (UTF-8) ou a
+imagem (PNG) vai para a pasta temporária e o script do sistema põe na área de transferência: no Mac,
+client/scripts/copiar-mac.js (JXA, osascript); no Windows, client/scripts/copiar-win.ps1 (PowerShell), com o modo
+('texto' ou 'imagem') e o arquivo. Os scripts são copiados antes para a pasta temporária (o código fica na rede) e
+chamados pelo execFile, com o modo e o caminho como argumentos (nunca uma linha de comando montada em texto).
+No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); sem ele, o .txt ou o .png é baixado.
 
 */
 
@@ -665,46 +667,79 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		});
 	}
 
-	function copiarPeloSistema(canvas, texto) {
+	// modo: 'texto' | 'imagem'; arquivo: o .txt ou o .png já gravado na pasta temporária
+	function copiarPeloSistema(modo, arquivo) {
 		var tmp = os.tmpdir();
-		var png = nodePath.join(tmp, ARQUIVO + '.png');
-		var txt = nodePath.join(tmp, ARQUIVO + '.txt');
 		var mac = process.platform === 'darwin';
 		var script = mac ? 'copiar-mac.js' : 'copiar-win.ps1';
 		var local = nodePath.join(tmp, 'padeiro-' + script);
-		var dados = canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 
-		fs.writeFileSync(png, Buffer.from(dados, 'base64'));
-		fs.writeFileSync(txt, texto, 'utf8');
 		// o script vem da rede: a cópia na pasta temporária (o PowerShell e o osascript leem do disco daqui)
 		fs.writeFileSync(local, fs.readFileSync(nodePath.join(pastaDoPainel(), 'scripts', script)));
 
-		if (mac) return rodar('/usr/bin/osascript', ['-l', 'JavaScript', local, png, txt]);
+		if (mac) return rodar('/usr/bin/osascript', ['-l', 'JavaScript', local, modo, arquivo]);
 
 		var ps = nodePath.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
-		return rodar(ps, ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', local, png, txt]);
+		return rodar(ps, ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', local, modo, arquivo]);
 	}
 
-	function baixar(canvas) {
+	async function peloSistema(modo, gravar) {
+		try {
+			await copiarPeloSistema(modo, gravar());
+		} catch (err) {
+			throw new Error('#PAD_127 - não foi possível copiar para a área de transferência (' + err.message + ').');
+		}
+
+		return 'sistema';
+	}
+
+	function baixar(href, nome) {
 		var a = document.createElement('a');
 
-		a.href = canvas.toDataURL('image/png');
-		a.download = ARQUIVO + '.png';
+		a.href = href;
+		a.download = nome;
 		document.body.appendChild(a);
 		a.click();
 		a.remove();
 	}
 
-	async function copiar(canvas, texto) {
+	// o clique esquerdo: só o texto (os dados e os caminhos do Mac e do Windows)
+	async function copiarTexto(texto) {
 		if (available()) {
-			try {
-				await copiarPeloSistema(canvas, texto);
-			} catch (err) {
-				throw new Error('#PAD_127 - não foi possível copiar para a área de transferência (' + err.message + ').');
-			}
+			return peloSistema('texto', function () {
+				var txt = nodePath.join(os.tmpdir(), ARQUIVO + '.txt');
 
-			return 'sistema';
+				fs.writeFileSync(txt, texto, 'utf8');
+
+				return txt;
+			});
+		}
+
+		// o navegador de teste
+		try {
+			await navigator.clipboard.writeText(texto);
+
+			return 'navegador';
+		} catch (err) {
+			baixar('data:text/plain;charset=utf-8,' + encodeURIComponent(texto), ARQUIVO + '.txt');
+
+			return 'baixado';
+		}
+	}
+
+	// o clique direito: só a imagem (a janela do Finder ou do Explorer)
+	async function copiarImagem(canvas) {
+		var dados = canvas.toDataURL('image/png');
+
+		if (available()) {
+			return peloSistema('imagem', function () {
+				var png = nodePath.join(os.tmpdir(), ARQUIVO + '.png');
+
+				fs.writeFileSync(png, Buffer.from(dados.replace(/^data:image\/png;base64,/, ''), 'base64'));
+
+				return png;
+			});
 		}
 
 		// o navegador de teste
@@ -713,15 +748,15 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 				canvas.toBlob(resolve, 'image/png');
 			});
 
-			await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob, 'text/plain': new Blob([texto], { type: 'text/plain' }) })]);
+			await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
 
 			return 'navegador';
 		} catch (err) {
-			baixar(canvas);
+			baixar(dados, ARQUIVO + '.png');
 
 			return 'baixado';
 		}
 	}
 
-	window.PAD_COPIAR_OUTPUT = { available: available, disco: disco, desenhar: desenhar, copiar: copiar };
+	window.PAD_COPIAR_OUTPUT = { available: available, disco: disco, desenhar: desenhar, copiarTexto: copiarTexto, copiarImagem: copiarImagem };
 })();

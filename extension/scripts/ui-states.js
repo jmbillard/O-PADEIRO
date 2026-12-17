@@ -157,7 +157,7 @@ const CHECKS = [
 		await p.click('#drawer-projeto');
 		await p.waitForTimeout(700);
 	}],
-	// Copiar output (O CONTINUÍSTA) com o preview fora do disco: o aviso amarelo na barra (no navegador, a imagem baixa)
+	// Copiar output (O CONTINUÍSTA) com o preview fora do disco: o aviso amarelo na barra (o clique esquerdo, o texto; no navegador sem permissão, o .txt baixa)
 	['barra: copiar output, aviso, horizontal 86 px', 'bar.html?mock=faltando', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });
 		await p.waitForTimeout(800);

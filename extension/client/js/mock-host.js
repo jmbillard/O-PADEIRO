@@ -974,6 +974,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				: { count: 2, folder: 'O:/OUTPUT/INTERPOL/2026/SERVICO', local: false, preview: false, names: ['ABERTURA', 'VINHETA'], warnings: [] };
 		},
 
+		openProjectFolder: function () {
+			return { messages: [], data: { path: '/mock/projeto' } };
+		},
+
 		openLastOutput: function () {
 			return { messages: [], data: { path: '/mock/output' } };
 		},

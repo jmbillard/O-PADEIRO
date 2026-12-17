@@ -196,6 +196,44 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		}
 	}
 
+	// O CONTINUÍSTA (Copiar output): modo 'texto' (o clique esquerdo) ou 'imagem' (o direito)
+	async function copiarOutput(modo) {
+		var res = await call('ultimoRender');
+		var lidos = await PAD_COPIAR_OUTPUT.disco(res.arquivos.map(function (a) {
+			return a.caminho;
+		}));
+		var existem = [];
+		var faltam = [];
+
+		res.arquivos.forEach(function (a, i) {
+			var d = lidos[i] || {};
+
+			if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado, quadros: d.quadros || 0 }));
+			else faltam.push(a.nome);
+		});
+
+		if (!existem.length) {
+			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do último render não existe' : 'os arquivos do último render não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
+		}
+
+		var como;
+		var what;
+
+		if (modo === 'imagem') {
+			como = await PAD_COPIAR_OUTPUT.copiarImagem(PAD_COPIAR_OUTPUT.desenhar(res.sistema, existem));
+			what = como === 'baixado' ? 'imagem baixada' : 'imagem copiada';
+		} else {
+			como = await PAD_COPIAR_OUTPUT.copiarTexto(PAD_ULTIMO_RENDER.texto(existem, res.sistema));
+			what = como === 'baixado' ? 'texto baixado' : 'texto copiado';
+		}
+
+		var lines = [what + ': ' + (res.item.comp || existem[0].nome) + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
+
+		if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + faltam.join(' · ')));
+
+		toast(faltam.length ? 'warn' : 'success', lines.join('\n'));
+	}
+
 	var actions = {
 		templates: async function () {
 			await requireNetwork('PAD_003');
@@ -322,37 +360,22 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (res && res.data && res.data.note) toast('warn', res.data.note);
 		},
 
-		// O CONTINUÍSTA: a imagem do último render (a janela do Finder ou do Explorer, a de quem clica) e o texto com os
-		// caminhos do Mac e do Windows, juntos na área de transferência. o último render: o item mais embaixo da fila que
-		// já renderizou (regras/ultimo-render.js); um arquivo por output module (o final e o preview). a seleção da fila
-		// não entra: o After não diz aos scripts quais itens estão selecionados no Render Queue
-		copyOutput: async function () {
-			var res = await call('ultimoRender');
-			var lidos = await PAD_COPIAR_OUTPUT.disco(res.arquivos.map(function (a) {
-				return a.caminho;
-			}));
-			var existem = [];
-			var faltam = [];
+		// Pastas (clique direito): a pasta do projeto aberto, a do .aep
+		openProjectFolder: async function () {
+			await call('openProjectFolder');
+		},
 
-			res.arquivos.forEach(function (a, i) {
-				var d = lidos[i] || {};
+		// O CONTINUÍSTA: o último render na área de transferência, um de cada vez (com os dois juntos, o app de chat
+		// escolhia o texto e a imagem não aparecia). o clique esquerdo copia só o texto (os dados e os caminhos do Mac e
+		// do Windows); o direito, só a imagem (a janela do Finder ou do Explorer, a de quem clica). o último render: o
+		// item mais embaixo da fila que já renderizou (regras/ultimo-render.js); um arquivo por output module (o final e
+		// o preview). a seleção da fila não entra: o After não diz aos scripts quais itens estão selecionados
+		copyOutputText: function () {
+			return copiarOutput('texto');
+		},
 
-				if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado, quadros: d.quadros || 0 }));
-				else faltam.push(a.nome);
-			});
-
-			if (!existem.length) {
-				throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do último render não existe' : 'os arquivos do último render não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
-			}
-
-			var canvas = PAD_COPIAR_OUTPUT.desenhar(res.sistema, existem);
-			var como = await PAD_COPIAR_OUTPUT.copiar(canvas, PAD_ULTIMO_RENDER.texto(existem, res.sistema));
-			var what = como === 'baixado' ? 'imagem baixada' : 'imagem e caminhos copiados';
-			var lines = [what + ': ' + (res.item.comp || existem[0].nome) + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
-
-			if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + faltam.join(' · ')));
-
-			toast(faltam.length ? 'warn' : 'success', lines.join('\n'));
+		copyOutputImage: function () {
+			return copiarOutput('imagem');
 		},
 
 		renameComps: async function () {
@@ -619,21 +642,22 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'pastas',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Pastas',
 			icon: 'folders',
 			name: 'O ADAPTADOR',
-			tips: [L_CLICK + 'abrir a pasta do último item da fila de render', R_CLICK + 'converter caminhos entre Windows e macOS'],
+			// o conversor de caminhos (actions.convertPaths, janela do O ADAPTADOR) fica sem botão por enquanto
+			tips: [L_CLICK + 'abrir a pasta do output (a do último item da fila de render)', R_CLICK + 'abrir a pasta do projeto'],
 			left: actions.openLastOutput,
-			right: actions.convertPaths
+			right: actions.openProjectFolder
 		},
 		{
 			key: 'copiar-output',
 			label: 'Copiar output',
 			icon: 'clipboard',
 			name: 'O CONTINUÍSTA',
-			tips: [L_CLICK + 'copiar a imagem e os caminhos (Mac e Windows, em texto) do último render da fila'],
-			left: actions.copyOutput
+			tips: [L_CLICK + 'copiar o texto do último render da fila: os dados e os caminhos (Mac e Windows)', R_CLICK + 'copiar a imagem do último render da fila (a janela do Finder ou do Explorer)'],
+			left: actions.copyOutputText,
+			right: actions.copyOutputImage
 		},
 		{
 			key: 'renomear',
