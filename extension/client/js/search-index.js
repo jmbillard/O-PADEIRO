@@ -66,8 +66,13 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 		}
 	}
 
-	// grava sempre a cópia com o nome de agora (a do nome antigo fica sem uso)
+	// grava sempre a cópia com o nome de agora (a do nome antigo fica sem uso). só o índice no formato da equipe troca a
+	// cópia: um JSON qualquer (a página de erro de um proxy, outra versão) lança, e a cópia de antes fica
 	function writeCopy(fs, info, text) {
+		var data = unwrap(JSON.parse(text));
+
+		if (!data || data.v !== 2) throw new Error('formato inesperado'); // o 'v' do JSON da equipe (n8n)
+
 		fs.writeFileSync(info.copia + '.part', text, 'utf8');
 		fs.renameSync(info.copia + '.part', info.copia);
 	}

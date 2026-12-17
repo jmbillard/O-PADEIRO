@@ -1205,6 +1205,8 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		} catch (err) { }
 	}
 
+	var requestedTab = function () { }; // o vigia da aba pedida (PAD_UTIL.vigiar), ligado no fim do init
+
 	async function watchRequestedTab() {
 		if (document.hidden) return;
 
@@ -1348,7 +1350,9 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 				}
 			});
 		});
-		window.addEventListener('focus', watchRequestedTab);
+		window.addEventListener('focus', function () {
+			requestedTab();
+		});
 		window.addEventListener('focus', watchSearchSource);
 	}
 
@@ -1490,7 +1494,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 
 		switchTab(tab);
 
-		setInterval(watchRequestedTab, 1000);
+		requestedTab = PAD_UTIL.vigiar(watchRequestedTab, 1000);
 	}
 
 	init();

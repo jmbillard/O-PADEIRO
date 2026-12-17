@@ -194,9 +194,25 @@ projetos com o nome certo).
 		}, out) : '';
 	}
 
-	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica como está)
+	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica
+	// como está), sem os caracteres que o Windows recusa e nunca . ou .. ('' : o nível não entra no caminho).
+	// regras/nome-de-pasta.js
 	function folderName(text) {
-		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+		return PAD_NOME_DE_PASTA.limpar(text).nome;
+	}
+
+	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem pode ser só . ou ..: o que não vale ficou de fora';
+
+	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: . e ..); sem nenhum, o aviso sai
+	function folderNameNote(texts) {
+		var bad = texts.some(function (t) {
+			var r = PAD_NOME_DE_PASTA.limpar(t);
+
+			return t && (r.tirados || r.recusado);
+		});
+
+		if (bad) status(NOME_DE_PASTA_AVISO, 'warn');
+		else if ($('proj-status').textContent === NOME_DE_PASTA_AVISO) status('');
 	}
 
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
@@ -328,6 +344,7 @@ projetos com o nome certo).
 				segs.push({ name: hit.name, isNew: false });
 				info = await listFolders(here, plain);
 			} else {
+				if (!folderName(name)) continue; // . ou .., ou só caracteres que não valem: o nível não entra
 				here = joinPath(here, folderName(name));
 				segs.push({ name: folderName(name), isNew: true });
 				info = null;
@@ -336,6 +353,10 @@ projetos com o nome certo).
 		}
 
 		var lastHit = last && info ? exactFolder(info.folders, last) : null;
+
+		folderNameNote(parts.concat([last || '']));
+		if (!lastHit && !folderName(last)) last = '';
+
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, folderName(last));
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit }]);
 
@@ -376,8 +397,8 @@ projetos com o nome certo).
 				});
 			}
 			list.appendChild(ATR.sep());
-			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
-				if (last) onNew(folderName(last));
+			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
+				if (folderName(last)) onNew(folderName(last));
 			}));
 
 			var rest = walk.shown.length + examples.length - (LEVEL_MAX + 2);
@@ -393,8 +414,8 @@ projetos com o nome certo).
 			}, f.path));
 		});
 		if (walk.shown.length) list.appendChild(ATR.sep());
-		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
-			if (last) onNew(folderName(last));
+		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
+			if (folderName(last)) onNew(folderName(last));
 		}));
 
 		var more = walk.shown.length - LEVEL_MAX;
@@ -3245,6 +3266,7 @@ projetos com o nome certo).
 	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
 	var pedidoVisto = 0;
+	var pedidoSeq = 0; // o pedido em curso: o que começou depois vence, e o de antes sai respondendo o cancelado
 
 	async function watchPedido(initial) {
 		if (document.hidden && !initial) return;
@@ -3288,17 +3310,28 @@ projetos com o nome certo).
 	async function fromPromeiro(stamp, d) {
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
+		var seq = ++pedidoSeq;
+		// outro pedido começou durante a espera: este sai, e a janela PROMeiro recebe o cancelado (nunca fica sem resposta)
+		var passed = function () {
+			if (seq === pedidoSeq) return false;
+			answerPedido(pedido, { cancelado: true });
+
+			return true;
+		};
 
 		cancelPedido(); // o pedido de antes, que ainda esperava aqui
 		if (state.busy) return answerPedido(pedido, { erro: 'O PROJETISTA está ocupado: tente de novo.' });
 		// o projeto aberto ainda não foi lido (a janela acabou de abrir): lê antes, para a leitura não recomeçar a tela
 		if (!state.current) await refresh(true);
+		if (passed()) return;
 
 		startManualNew('');
 
 		var res = null;
 		var filmRes = null;
 		var pasta = await pastaDoPedido(d.pasta);
+
+		if (passed()) return;
 
 		try {
 			res = await searchAll(claq);
@@ -3308,6 +3341,8 @@ projetos com o nome certo).
 				filmRes = await searchAll(String(d.filme));
 			}
 		} catch (err) { }
+
+		if (passed()) return;
 
 		var matches = ((res && res.matches) || []).concat((filmRes && filmRes.matches) || []);
 		// o card da Produção na lista (o mesmo do NO TRELLO) ou, fora dela, um card com o que a janela mandou
@@ -3323,6 +3358,7 @@ projetos com o nome certo).
 		if (target.kind !== 'skip') {
 			state.lookupSeq++; // a busca de antes (do campo vazio) não vale mais
 			await pickCard(c, target);
+			if (passed()) return;
 		}
 
 		if (target.kind === 'skip' || state.cardNova || !flow.attr) {
@@ -5219,15 +5255,16 @@ projetos com o nome certo).
 		});
 
 		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
-		watchModo(true).then(function (acted) {
+		var modo = PAD_UTIL.vigiar(watchModo, 1000);
+
+		modo(true).then(function (acted) {
 			if (!acted) refresh();
 		});
 		setInterval(function () {
 			if (!document.hidden) refresh();
 		}, 1500);
-		setInterval(watchModo, 1000);
 		window.addEventListener('focus', function () {
-			watchModo();
+			modo();
 		});
 		window.addEventListener('focus', function () {
 			refresh();
@@ -5245,12 +5282,13 @@ projetos com o nome certo).
 		});
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
+		var pedido = PAD_UTIL.vigiar(watchPedido, 1000);
+
 		setTimeout(function () {
-			watchPedido(true);
+			pedido(true);
 		}, 300);
-		setInterval(watchPedido, 1000);
 		window.addEventListener('focus', function () {
-			watchPedido();
+			pedido();
 		});
 	}
 

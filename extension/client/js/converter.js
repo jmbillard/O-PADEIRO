@@ -329,10 +329,10 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		fitHeight();
 		window.addEventListener('resize', renderCrumbs);
 
-		await watchRequest(true);
+		var request = PAD_UTIL.vigiar(watchRequest, 1000);
 
-		setInterval(watchRequest, 1000);
-		window.addEventListener('focus', watchRequest);
+		await request(true);
+		window.addEventListener('focus', request);
 	}
 
 	init();

@@ -1769,8 +1769,11 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 	// Antes de importar o template selecionado: confere de novo (alguém pode ter instalado as fontes).
 	// true = faltam fontes: importa sem a janela "Resolve Fonts" (as fontes faltando viram a padrão).
-	async function fontsMissingNow() {
-		var res = await checkFonts(state.selected.uri);
+	async function fontsMissingNow(uri) {
+		uri = uri || (state.selected && state.selected.uri);
+		if (!uri) return false;
+
+		var res = await checkFonts(uri);
 
 		return !!(res && res.missing.length);
 	}
@@ -1913,9 +1916,13 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		state.fontsChecking = true;
 
-		var quiet = await fontsMissingNow();
+		var quiet;
 
-		state.fontsChecking = false;
+		try {
+			quiet = await fontsMissingNow(state.info.uri);
+		} finally {
+			state.fontsChecking = false;
+		}
 
 		clearNotices();
 		setBusy(true);
@@ -2715,14 +2722,18 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		if (state.treeStatus !== 'error') await loadProductions();
 
-		setInterval(watchProduction, 2000);
-		window.addEventListener('focus', watchProduction);
+		var production = PAD_UTIL.vigiar(watchProduction, 2000);
+
+		window.addEventListener('focus', function () {
+			production();
+		});
 
 		// o pedido da janela PROMeiro · produções (Preencher templates): ao abrir, de tempos em tempos e ao voltar à frente
-		watchPedido(true);
-		setInterval(watchPedido, 1000);
+		var pedido = PAD_UTIL.vigiar(watchPedido, 1000);
+
+		pedido(true);
 		window.addEventListener('focus', function () {
-			watchPedido();
+			pedido();
 		});
 		window.addEventListener('resize', syncCardThumb); // a miniatura da lista acompanha a largura dos cartões
 	}

@@ -21,6 +21,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     pasta convertida pelo mapa de drives e cria nela; a letra fora do mapa não converte, e fica a pasta do índice;
   - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
+  - P16: dois pedidos da janela PROMeiro em seguida (o primeiro ainda convertendo a pasta): os dois recebem resposta,
+    e o segundo é o atendido.
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
     sem nenhuma na lista, fica o digitado;
   - R7: a pasta nova vem em azul, com a etiqueta PASTA NOVA (ou N PASTAS NOVAS) no fim da linha do projeto e da do
@@ -363,6 +365,50 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.waitForTimeout(800);
 			assert.strictEqual((await resposta(ed)).cancelado, true, 'o voltar não cancelou o pedido');
 			await ed.context().close();
+		});
+
+		await check('P16: dois pedidos da janela PROMeiro em seguida: o de antes nunca fica sem resposta', async () => {
+			const page = await open(browser, 'projetista.html', {
+				// a pasta do pedido demora a converter (a rede lenta): o segundo pedido chega com o primeiro no meio
+				fn: () => {
+					let host;
+
+					window.padRespostas = [];
+					Object.defineProperty(window, 'PAD_MOCK_HOST', {
+						configurable: true,
+						get: () => host,
+						set: (v) => {
+							host = v;
+
+							const call = v.call;
+
+							v.call = function (name, args) {
+								if (name === 'promeiroPedir' && args && args.para === 'projeto-feito') window.padRespostas.push(args.dados);
+								if (name === 'localPath') return new Promise((resolve) => setTimeout(resolve, 2500)).then(() => call.apply(this, [name, args]));
+
+								return call.apply(this, arguments);
+							};
+						}
+					});
+				},
+				arg: null
+			});
+			const pedir = (p, producao) => p.evaluate((producao) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: producao, claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '', filme: '', pasta: 'L:\\PREMIO\\PROJETOS' } }).then((r) => r.stamp), producao);
+
+			const a = await pedir(page, 'recP16a');
+
+			await page.waitForTimeout(1500);
+
+			const b = await pedir(page, 'recP16b');
+
+			await page.waitForTimeout(12000);
+
+			const respostas = await page.evaluate(() => window.padRespostas);
+			const de = (stamp) => respostas.filter((r) => r.pedido === stamp);
+
+			assert.ok(de(a).length > 0, 'o primeiro pedido ficou sem resposta: ' + JSON.stringify(respostas));
+			assert.ok(de(b).length > 0 && !de(b)[de(b).length - 1].cancelado, 'o segundo pedido não foi atendido: ' + JSON.stringify(respostas));
+			await page.context().close();
 		});
 
 		await check('P14: Enter com o nome pela metade fica com a primeira pasta', async () => {

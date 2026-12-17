@@ -59,8 +59,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		var info = source.info;
 
 		source.refreshing = SEARCH_INDEX.downloadTeam(info).then(function (text) {
-			SEARCH_INDEX.unwrap(JSON.parse(text)); // confere antes de trocar a cópia
-			SEARCH_INDEX.writeCopy(fs, info, text);
+			SEARCH_INDEX.writeCopy(fs, info, text); // confere o formato antes de trocar a cópia
 		}).finally(function () {
 			source.refreshing = null;
 		});

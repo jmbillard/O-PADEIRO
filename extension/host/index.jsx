@@ -64,6 +64,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/ultimo-render.js"
 // as fontes que faltam, achadas na pasta de arquivos do projeto (02ARQUIVOS/FONT…): padProjectFontsFolder, fontbank.jsx
 #include "../regras/fontes-do-projeto.js"
+// o nome da pasta nova d'O PROJETISTA (sem . nem .., sem \ : * ? " < > |): o painel limpa antes de mandar o caminho
+#include "../regras/nome-de-pasta.js"
 
 #include "api.jsx"
 #include "finder.jsx"

@@ -2024,6 +2024,33 @@ REGRAS.push({
 });
 
 REGRAS.push({
+	arquivo: 'nome-de-pasta.js',
+	global: 'PAD_NOME_DE_PASTA',
+	titulo: "o nome da pasta nova (O PROJETISTA: um nível do caminho do projeto ou do output)",
+	casos: function (api) {
+		test('sem acento, em maiúsculas e com os espaços juntos (como antes)', function () {
+			eq(api.limpar('  festa   anual  são joão '), { nome: 'FESTA ANUAL SAO JOAO', tirados: false, recusado: false });
+		});
+
+		test('saem os caracteres que o Windows não aceita no nome: \\ : * ? " < > |', function () {
+			eq(api.limpar('a\\b:c*d?e"f<g>h|i'), { nome: 'ABCDEFGHI', tirados: true, recusado: false });
+			eq(api.limpar('?'), { nome: '', tirados: true, recusado: false });
+		});
+
+		test('. e .. não viram pasta (o caminho sairia da pasta da atração)', function () {
+			eq(api.limpar('..'), { nome: '', tirados: false, recusado: true });
+			eq(api.limpar(' . '), { nome: '', tirados: false, recusado: true });
+			eq(api.limpar('...').nome, '...');
+			eq(api.limpar('.oculta').nome, '.OCULTA');
+		});
+	},
+	es3: function (g) {
+		eq(g.limpar('a:..').nome, 'A..');
+		eq(g.limpar('..').recusado, true);
+	}
+});
+
+REGRAS.push({
 	arquivo: 'entrada-no-tipo.js',
 	global: 'PAD_ENTRADA_NO_TIPO',
 	titulo: 'o nome digitado entra no tipo (O PROJETISTA, o chip do tipo; a tabela em docs/projetista-fluxo.md)',

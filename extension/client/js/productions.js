@@ -3831,14 +3831,18 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		var at = path.indexOf('{');
 		var head = at < 0 ? path : path.slice(0, at);
 		var cut = head.lastIndexOf('/', head.length - 2);
-		var shown = (cut > 0 ? '…' + path.slice(cut) : path).replace(/[&<>]/g, function (c) {
-			return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
-		});
+		var esc = function (text) {
+			return String(text).replace(/[&<>"]/g, function (c) {
+				return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+			});
+		};
+		var shown = esc(cut > 0 ? '…' + path.slice(cut) : path);
 
 		if (!path) return '';
 
+		// o exemplo também passa pelo escape: o {tipo} é o nome do tipo, digitado
 		return '→ ' + shown.replace(/\{(\w+)\}/g, function (all, k) {
-			return PATH_TOKENS.indexOf(k) >= 0 ? '<b>' + sample[k] + '</b>' : '<i>' + all + '</i>';
+			return PATH_TOKENS.indexOf(k) >= 0 ? '<b>' + esc(sample[k]) + '</b>' : '<i>' + all + '</i>';
 		});
 	}
 
@@ -4891,8 +4895,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		showTab('prods');
 
 		// a barra pode ter pedido uma aba (2 cliques numa ferramenta): ao abrir e enquanto a janela está aberta
-		watchRequestedTab(true);
-		setInterval(watchRequestedTab, 1000);
+		PAD_UTIL.vigiar(watchRequestedTab, 1000)(true);
 
 		state.newBtn = $('btn-new'); // a lista é redesenhada: o botão é guardado e reposto no fim dela
 		state.newBtn.addEventListener('click', addRow);
