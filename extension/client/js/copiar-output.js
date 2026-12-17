@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 O lado do painel do botão Copiar output: lê no disco o tamanho e a data de cada arquivo (Node), desenha a imagem do
-render num <canvas> (a janela do Finder, em lista, ou a do Explorer, em Detalhes, no tema claro, a 2x) e põe a imagem
+render num <canvas> (a janela do Finder, em lista, ou a do Explorer, em Detalhes, no tema claro, com 800 pontos, a 2x) e põe a imagem
 e o texto juntos na área de transferência do sistema. Os caminhos completos do Mac e do Windows vão só no texto: a imagem
 termina na barra de caminho do Finder ou na de status do Explorer. O que vai na imagem e no texto (as colunas, os
 caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
@@ -14,7 +14,7 @@ caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULT
   PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros }], na ordem dos caminhos.
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
-  PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (2000 de largura; a altura pelo número de arquivos)
+  PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
   PAD_COPIAR_OUTPUT.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
 
 A área de transferência: o navigator.clipboard não serve no painel do After (NotAllowedError). A imagem (PNG) e o
@@ -204,6 +204,13 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		return medir(s);
 	}
 
+	// as pastas do meio que viraram '…', seguidas, ficam num '…' só (como o Explorer e o Finder mostram)
+	function juntarReticencias(itens) {
+		return itens.filter(function (it, i) {
+			return !(it.reticencias && i && itens[i - 1].reticencias);
+		});
+	}
+
 	/* ---------------------------------------------------------
 	   ícones próprios, no estilo dos sistemas (sem logo nenhum)
 	   --------------------------------------------------------- */
@@ -327,10 +334,14 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.fillStyle = e.texto;
 		ctx.font = fonte(e, 15, 700);
 		ctx.textBaseline = 'middle';
-		escrever(ctx, titulo, 142, t.y + t.h / 2, 700, 'esq');
+		escrever(ctx, titulo, 142, t.y + t.h / 2, g.largura - 142 - 150, 'esq');
 
-		// os modos de ver (ícones, lista, colunas) e a busca: a lista escolhida
+		// os modos de ver (ícones, lista, colunas) e a busca: a lista escolhida. Desenhados como numa janela de
+		// 1000, presos à direita (o translate leva à largura da imagem)
 		var cy = t.y + t.h / 2;
+
+		ctx.save();
+		ctx.translate(g.largura - 1000, 0);
 
 		ctx.fillStyle = e.botao;
 		retangulo(ctx, 895, cy - 11, 29, 22, 6);
@@ -361,6 +372,7 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.moveTo(979.6, cy + 2.6);
 		ctx.lineTo(983.5, cy + 6.5);
 		ctx.stroke();
+		ctx.restore();
 	}
 
 	function topoDoWindows(ctx, e, g, titulo, nomes) {
@@ -391,7 +403,9 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.lineTo(233, a.y + 22.5);
 		ctx.stroke();
 
-		// minimizar, maximizar, fechar
+		// minimizar, maximizar, fechar: como numa janela de 1000, presos à direita
+		ctx.save();
+		ctx.translate(g.largura - 1000, 0);
 		ctx.beginPath();
 		ctx.moveTo(885, a.y + 17);
 		ctx.lineTo(895, a.y + 17);
@@ -403,6 +417,7 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.moveTo(983, a.y + 12);
 		ctx.lineTo(973, a.y + 22);
 		ctx.stroke();
+		ctx.restore();
 
 		// a faixa do endereço: voltar, avançar, subir, atualizar; o endereço e a busca
 		ctx.fillStyle = e.fundo;
@@ -426,20 +441,25 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.stroke();
 		ctx.restore();
 
+		// o Pesquisar preso à direita; o endereço com o resto (13 entre os dois)
+		var busca = 110;
+		var xBusca = g.largura - 12.5 - busca;
+		var endereco = xBusca - 13 - 122.5;
+
 		ctx.fillStyle = e.caixa;
-		retangulo(ctx, 122.5, d.y + 6.5, 725, d.h - 13, 4);
+		retangulo(ctx, 122.5, d.y + 6.5, endereco, d.h - 13, 4);
 		ctx.fill();
 		ctx.strokeStyle = e.linha;
 		ctx.lineWidth = 1;
 		ctx.stroke();
 
-		retangulo(ctx, 860.5, d.y + 6.5, 127, d.h - 13, 4);
+		retangulo(ctx, xBusca, d.y + 6.5, busca, d.h - 13, 4);
 		ctx.fillStyle = e.caixa;
 		ctx.fill();
 		ctx.stroke();
 		ctx.fillStyle = '#8a8a8a';
 		ctx.font = fonte(e, 12.5);
-		ctx.fillText('Pesquisar', 871, cy);
+		ctx.fillText('Pesquisar', xBusca + 10.5, cy);
 
 		// o computador e o « (o servidor fica escondido), e as pastas
 		ctx.fillStyle = e.pc;
@@ -459,7 +479,8 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		var medir = function (s) {
 			return ctx.measureText(s).width;
 		};
-		var itens = R.barra(nomes, 655, medir, 24);
+		// as pastas: do 179 até o fim da caixa do endereço, com o respiro
+		var itens = juntarReticencias(R.barra(nomes, 122.5 + endereco - 179 - 14, medir, 24));
 		var x = 179;
 
 		itens.forEach(function (it, i) {
@@ -556,7 +577,7 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.font = fonte(e, 12);
 		ctx.textBaseline = 'middle';
 
-		var itens = R.barra(nomes, g.largura - 24, medir, 38);
+		var itens = juntarReticencias(R.barra(nomes, g.largura - 24, medir, 38));
 		var x = 12;
 
 		itens.forEach(function (it, i) {
