@@ -32,21 +32,10 @@ uso: node extension/scripts/check-alertas.js   (sai com 1 se achar algum)
 
 const fs = require('fs');
 const path = require('path');
+const { ROOT, loadTypescript, readSource } = require('./read-source');
 
-let ts;
+const ts = loadTypescript('check-alertas');
 
-try {
-	ts = require('typescript');
-} catch (err) {
-	try {
-		ts = require(path.join(require('child_process').execSync('npm root -g').toString().trim(), 'typescript'));
-	} catch (err2) {
-		console.log('check-alertas: sem o pacote typescript para ler o código (npm i -g typescript). nada conferido.');
-		process.exit(1);
-	}
-}
-
-const ROOT = path.resolve(__dirname, '..');
 const K = ts.SyntaxKind;
 const INSTALADOR = path.join(ROOT, '..', 'INSTALAR O PADEIRO.jsx');
 
@@ -66,13 +55,6 @@ function files(dir) {
 	}, []);
 }
 
-function readSource(file) {
-	const buf = fs.readFileSync(file);
-	const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
-
-	// os #include e #target viram linhas em branco (a contagem das linhas fica a mesma)
-	return text.replace(/^﻿/, '').replace(/^#(include|target|targetengine|script).*$/gm, '');
-}
 
 const targets = files(path.join(ROOT, 'host')).concat(files(path.join(ROOT, 'regras'))).concat(fs.existsSync(INSTALADOR) ? [INSTALADOR] : []);
 const problems = [];

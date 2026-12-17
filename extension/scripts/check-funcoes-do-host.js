@@ -13,7 +13,15 @@ com nomes diferentes). Esta checagem lê a cadeia do host/index.jsx (os arquivos
   var, parâmetro ou atribuição) nem é do JavaScript ou do ExtendScript (app, File, Folder, $, system…);
 - todo PADX.nome usado (chamado ou passado adiante) sem um PADX.nome = … no host;
 - todo call('nome') dos painéis (client/js/*.js) sem PADX.nome no host. O mock-host.js não conta: ele pode ter
-  métodos só de teste.
+  métodos só de teste;
+- toda função global definida mais de uma vez no host (function nome no nível de fora do arquivo, ou var nome =
+  function no nível de fora): a última da cadeia dos #include vale para todo mundo, e a outra fica sem efeito sem
+  erro nenhum. Se as duas forem diferentes, quem chama a primeira roda a segunda.
+
+As exceções conhecidas (FUNCOES_REPETIDAS_CONHECIDAS, abaixo) aparecem na saída, mas não falham. Cada uma tem o
+motivo:
+- padIndexOf (coletar.jsx e productions.jsx): as duas cópias fazem o mesmo; a de sobra está saindo do host em
+  outra branch. Quando sair, tire daqui.
 
 Os nomes dentro de strings (as expressões do After, comp("NOME")) não contam: a leitura é pela árvore do código
 (o pacote typescript), não por texto. O que é definido em qualquer lugar do host conta como definido (sem escopo):
@@ -25,22 +33,10 @@ uso: node extension/scripts/check-funcoes-do-host.js   (sai com 1 se achar algum
 
 const fs = require('fs');
 const path = require('path');
+const { ROOT, loadTypescript, readSource, readText, hostFiles } = require('./read-source');
 
-let ts;
+const ts = loadTypescript('check-funcoes-do-host');
 
-try {
-	ts = require('typescript');
-} catch (err) {
-	try {
-		ts = require(path.join(require('child_process').execSync('npm root -g').toString().trim(), 'typescript'));
-	} catch (err2) {
-		console.log('check-funcoes-do-host: sem o pacote typescript para ler o código (npm i -g typescript). nada conferido.');
-		process.exit(1);
-	}
-}
-
-const ROOT = path.resolve(__dirname, '..');
-const HOST = path.join(ROOT, 'host');
 const K = ts.SyntaxKind;
 
 // os nomes do JavaScript (ES3) e do ExtendScript / After que o host usa sem definir
@@ -63,31 +59,11 @@ const GLOBAIS = [
 	'SolidSource', 'FileSource', 'PlaceholderSource', 'FontObject'
 ];
 
-function readSource(file) {
-	const buf = fs.readFileSync(file);
-	const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
-
-	// os #include viram linhas em branco (a contagem das linhas fica a mesma)
-	return text.replace(/^﻿/, '').replace(/^#(include|target|targetengine|script).*$/gm, '');
-}
 
 function relative(file) {
 	return path.relative(path.join(ROOT, '..'), file);
 }
 
-// os arquivos do host/index.jsx, na ordem dos #include (e o próprio index.jsx)
-function hostFiles() {
-	const index = path.join(HOST, 'index.jsx');
-	const list = [index];
-
-	fs.readFileSync(index, 'utf8').split('\n').forEach(function (line) {
-		const m = line.match(/^#include\s+"([^"]+)"/);
-
-		if (m) list.push(path.resolve(HOST, m[1]));
-	});
-
-	return list;
-}
 
 // PADX.nome ou PADX['nome'] → 'nome' (ou null)
 function padxMember(node) {
@@ -111,6 +87,10 @@ const defined = {};
 const padxDefined = {};
 const usedFns = []; // { name, where }
 const usedPadx = []; // { name, where }
+const globalFns = {}; // nome → [where]
+
+// as funções repetidas conhecidas (veja o começo): não falham
+const FUNCOES_REPETIDAS_CONHECIDAS = ['padIndexOf'];
 const files = hostFiles();
 
 GLOBAIS.forEach(function (n) { defined[n] = true; });
@@ -121,6 +101,16 @@ files.forEach(function (file) {
 	function where(node) {
 		return relative(file) + ':' + (src.getLineAndCharacterOfPosition(node.getStart()).line + 1);
 	}
+
+	// function nome() {} e var nome = function () {} no nível de fora do arquivo
+	src.statements.forEach(function (st) {
+		if (st.kind === K.FunctionDeclaration && st.name) (globalFns[st.name.text] = globalFns[st.name.text] || []).push(where(st));
+		if (st.kind === K.VariableStatement) {
+			st.declarationList.declarations.forEach(function (d) {
+				if (d.name.kind === K.Identifier && d.initializer && d.initializer.kind === K.FunctionExpression) (globalFns[d.name.text] = globalFns[d.name.text] || []).push(where(d));
+			});
+		}
+	});
 
 	(function walk(node) {
 		switch (node.kind) {
@@ -163,6 +153,19 @@ usedPadx.forEach(function (u) {
 	if (!padxDefined.hasOwnProperty(u.name)) problems.push(u.where + '  PADX.' + u.name + ' usado e não definido no host');
 });
 
+const repetidasConhecidas = [];
+
+Object.keys(globalFns).forEach(function (name) {
+	const where = globalFns[name];
+
+	if (where.length < 2) return;
+
+	const line = where[where.length - 1] + '  ' + name + '() definida ' + where.length + ' vezes no host (' + where.join(', ') + '): só a última vale';
+
+	if (FUNCOES_REPETIDAS_CONHECIDAS.indexOf(name) >= 0) repetidasConhecidas.push(line);
+	else problems.push(line);
+});
+
 // ---------------------------------------------------------------
 // os painéis: call('nome') sem PADX.nome no host
 // ---------------------------------------------------------------
@@ -172,7 +175,7 @@ let panelCalls = 0;
 
 fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').forEach(function (n) {
 	const file = path.join(CLIENT, n);
-	const src = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+	const src = ts.createSourceFile(file, readText(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 
 	(function walk(node) {
 		if (node.kind === K.CallExpression && node.arguments.length && node.arguments[0].kind === K.StringLiteral) {
@@ -192,10 +195,16 @@ fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').fo
 	})(src);
 });
 
+if (repetidasConhecidas.length) {
+	console.log('exceções conhecidas (não falham; o motivo está no começo do script):\n');
+	repetidasConhecidas.forEach((p) => console.log('  ' + p));
+	console.log('');
+}
+
 if (problems.length) {
-	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda):\n');
+	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda) ou funções globais definidas duas vezes:\n');
 	problems.forEach((p) => console.log('  ' + p));
 	process.exit(1);
 }
 
-console.log('toda função e todo PADX.* chamados existem no host (' + files.length + ' arquivos, ' + usedFns.length + ' chamadas, ' + usedPadx.length + ' usos de PADX, ' + panelCalls + " call('…') dos painéis).");
+console.log('toda função e todo PADX.* chamados existem no host, sem função global repetida (' + files.length + ' arquivos, ' + usedFns.length + ' chamadas, ' + usedPadx.length + ' usos de PADX, ' + panelCalls + " call('…') dos painéis).");

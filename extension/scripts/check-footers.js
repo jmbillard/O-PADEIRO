@@ -17,12 +17,12 @@ Rodapé em duas linhas (a janela estreita: o seletor do preset na linha dos bot�
 painel de templates): a última linha fica na linha do rodapé; cada linha de cima, logo acima dela, separada pelo gap
 do rodapé (o centro a --footer-center + meia linha de baixo + gap + meia linha de cima).
 
-Precisa do Playwright. Sai com código 1 quando acha algum botão fora.
+Precisa do Playwright. Sai com código 1 quando acha algum botão fora ou quando uma tela não deu para medir (erro na
+página, passo que falhou: veja o rodarTelas, em ui-states.js).
 
 */
 
-const { chromium } = require('playwright');
-const { CLIENT, CHECKS, windowSize, prepareContext } = require('./ui-states');
+const { rodarTelas } = require('./ui-states');
 
 const TOLERANCE = 1.5; // px (o hover sobe 1 px)
 const MENU_SIZE = 38;
@@ -91,39 +91,11 @@ function findFooters(opts) {
 	return Array.from(new Set(out));
 }
 
-(async () => {
-	const browser = await chromium.launch();
-	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-	let found = 0;
+rodarTelas(async (page) => {
+	await page.mouse.move(0, 0); // nada em hover
 
-	await prepareContext(context);
-
-	for (const [name, url, prepare] of CHECKS) {
-		const page = await context.newPage();
-		const errors = [];
-
-		page.on('pageerror', (err) => errors.push(err.message));
-		await page.setViewportSize(windowSize(url)); // o tamanho padrão da janela (manifest)
-		await page.goto(CLIENT + url);
-		await page.waitForTimeout(1500);
-		await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }' });
-
-		try {
-			if (prepare) await prepare(page);
-		} catch (err) {
-			errors.push('passo: ' + err.message.split('\n')[0]);
-		}
-
-		await page.mouse.move(0, 0); // nada em hover
-		const bad = await page.evaluate(findFooters, { tolerance: TOLERANCE, menu: MENU_SIZE });
-
-		found += bad.length;
-		console.log((bad.length ? '✗ ' : '✓ ') + name + (bad.length ? '\n  ' + bad.join('\n  ') : ''));
-		if (errors.length) console.log('  ! ' + errors.join('\n  ! '));
-		await page.close();
-	}
-
-	await browser.close();
-	console.log(found ? '\n' + found + ' botão(ões) fora da linha do rodapé.' : '\ntodos os rodapés na mesma linha.');
-	process.exit(found ? 1 : 0);
-})();
+	return page.evaluate(findFooters, { tolerance: TOLERANCE, menu: MENU_SIZE });
+}, {
+	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
+	resumo: { achou: (n) => n + ' botão(ões) fora da linha do rodapé.', nada: 'todos os rodapés na mesma linha.' }
+});

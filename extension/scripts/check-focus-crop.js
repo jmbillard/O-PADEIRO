@@ -11,15 +11,15 @@ se a folga do contorno do foco (3 px em volta: 1 px a 2 px de distância) cabe i
   node extension/scripts/check-focus-crop.js
 
 Precisa do Playwright (npm i -D playwright, ou o que já estiver instalado na máquina). Sai com código 1 quando
-acha algum corte. As transições ficam desligadas: o contorno é medido já no tamanho final.
+acha algum corte ou quando uma tela não deu para medir (erro na página, passo que falhou: veja o rodarTelas, em
+ui-states.js). As transições ficam desligadas: o contorno é medido já no tamanho final.
 
 Não cobre os campos que só aparecem depois de uma ação que não está nos passos de ui-states.js (ex: uma linha nova):
 quando criar um passo novo numa janela, acrescente lá.
 
 */
 
-const { chromium } = require('playwright');
-const { CLIENT, CHECKS, windowSize, prepareContext } = require('./ui-states');
+const { rodarTelas } = require('./ui-states');
 const RING = 3; // :focus-visible { outline: 1px solid …; outline-offset: 2px } (guia de UI: foco)
 
 // roda na página: foca cada campo visível e procura o primeiro bloco de cima que corta a folga do foco
@@ -63,38 +63,7 @@ function findCrops(ring) {
 	return Array.from(new Set(out));
 }
 
-(async () => {
-	const browser = await chromium.launch();
-	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-	let found = 0;
-
-	await prepareContext(context);
-
-	for (const [name, url, prepare] of CHECKS) {
-		const page = await context.newPage();
-		const errors = [];
-
-		page.on('pageerror', (err) => errors.push(err.message));
-		await page.setViewportSize(windowSize(url)); // o tamanho padrão da janela (manifest)
-		await page.goto(CLIENT + url);
-		await page.waitForTimeout(1500);
-		await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
-
-		try {
-			if (prepare) await prepare(page);
-		} catch (err) {
-			errors.push('passo: ' + err.message.split('\n')[0]);
-		}
-
-		const crops = await page.evaluate(findCrops, RING);
-
-		found += crops.length;
-		console.log((crops.length ? '✗ ' : '✓ ') + name + (crops.length ? '\n  ' + crops.join('\n  ') : ''));
-		if (errors.length) console.log('  ! ' + errors.join('\n  ! '));
-		await page.close();
-	}
-
-	await browser.close();
-	console.log(found ? '\n' + found + ' campo(s) com o foco cortado.' : '\nnenhum foco cortado.');
-	process.exit(found ? 1 : 0);
-})();
+rodarTelas((page) => page.evaluate(findCrops, RING), {
+	css: '*, *::before, *::after { transition: none !important; }',
+	resumo: { achou: (n) => n + ' campo(s) com o foco cortado.', nada: 'nenhum foco cortado.' }
+});

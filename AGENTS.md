@@ -24,11 +24,16 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 
 ## Regras do código
 
-- **Host (ExtendScript, ES3):** sem ternário encadeado e sem sintaxe moderna, também em `extension/regras/`.
-  `node extension/scripts/check-ternary.js` confere.
+- **Host (ExtendScript, ES3):** sem ternário encadeado, sem sintaxe moderna e sem as funções do ES5 que o
+  ExtendScript não tem (`forEach`, `map`, `Object.keys`, `Array.from`…, fora as que o host define antes), também em
+  `extension/regras/`. `node extension/scripts/check-ternary.js` confere.
   Antes de enviar uma mudança no host (ou um `call('…')` novo no painel), rodar
   `node extension/scripts/check-funcoes-do-host.js`: acha a função ou o `PADX.*` chamado e não definido no host
-  (no After, "Function … is undefined" só na hora em que a linha roda).
+  (no After, "Function … is undefined" só na hora em que a linha roda) e a função global definida duas vezes.
+  Código `#PAD_xxx` novo ou mudado: `node extension/scripts/check-codigos-de-erro.js` confere que ele está na tabela
+  do README, com mensagem do mesmo sentido.
+  As checagens do host leem o código pelo pacote `typescript` (`npm i -g typescript`): sem ele, saem com erro.
+  O que já existia e quebra a regra fica como exceção conhecida, comentada no começo de cada script.
   O host nunca abre a caixa do After (`alert`, `confirm`, `prompt`, `new Window`) nem usa o kaomoji do padeiro
   antigo: o aviso vai ao painel (`padAviso`, `warnings` na resposta ou `Error('#PAD_xxx - …')`).
   `node extension/scripts/check-alertas.js` confere; `node extension/scripts/test-avisos-do-host.js` testa o coletar.
@@ -44,8 +49,10 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.
 - **Interface:** quando a mudança mexe no layout ou no CSS de uma janela, rodar as checagens de `extension/scripts/`
   (`check-corners.js`, `check-footers.js`, `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com
-  `NODE_PATH=$(npm root -g)`; as telas testadas ficam em `ui-states.js`. Mudança só de regra, de dado ou de texto não
-  passa por elas.
+  `NODE_PATH=$(npm root -g)`. Todas passam pelas telas de `ui-states.js` (o `rodarTelas`) e falham também quando uma
+  tela não deu para medir (erro na página, passo que falhou). O `check-overlap.js` aceita um filtro do nome da tela
+  (`node extension/scripts/check-overlap.js '^projeto'`); sem filtro, roda todas. Mudança só de regra, de dado ou de
+  texto não passa por elas.
 - **Só o que a mudança toca:** cada checagem acima vale para a parte que ela cobre; não se roda a bateria inteira.
   Mudou `extension/regras/`: `test-regras.js` e `check-ternary.js`. Mudou o host ou um `call('…')`: as checagens do
   host, e o teste de scripts de template, de preenchimento ou de montagem só se mexeu nesse fluxo. Mudou uma janela do
