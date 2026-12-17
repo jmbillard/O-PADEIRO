@@ -322,6 +322,11 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (res && res.data && res.data.note) toast('warn', res.data.note);
 		},
 
+		// Pastas (clique esquerdo): a pasta do projeto aberto, a do .aep
+		openProjectFolder: async function () {
+			await call('openProjectFolder');
+		},
+
 		// O CONTINUÍSTA: a imagem do último render (a janela do Finder ou do Explorer, a de quem clica) e o texto com os
 		// caminhos do Mac e do Windows, juntos na área de transferência. o último render: o item mais embaixo da fila que
 		// já renderizou (regras/ultimo-render.js); um arquivo por output module (o final e o preview). a seleção da fila
@@ -623,8 +628,8 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			label: 'Pastas',
 			icon: 'folders',
 			name: 'O ADAPTADOR',
-			tips: [L_CLICK + 'abrir a pasta do último item da fila de render', R_CLICK + 'converter caminhos entre Windows e macOS'],
-			left: actions.openLastOutput,
+			tips: [L_CLICK + 'abrir a pasta do projeto', R_CLICK + 'converter caminhos entre Windows e macOS'],
+			left: actions.openProjectFolder,
 			right: actions.convertPaths
 		},
 		{

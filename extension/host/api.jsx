@@ -2321,6 +2321,22 @@ PADX.openLastOutput = function () {
 	return { messages: [], data: { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) } };
 };
 
+// Abre a pasta do projeto aberto (a que tem o .aep): o clique esquerdo em Pastas. projeto nunca salvo: erro, que o
+// painel mostra como aviso (o host não abre a caixa do After).
+PADX.openProjectFolder = function () {
+	var file = app.project.file;
+
+	if (!file) throw new Error('#PAD_128 - o projeto ainda não foi salvo: salve uma vez (Arquivo > Salvar) para abrir a pasta dele.');
+
+	var folder = file.parent;
+
+	if (!folder || !folder.exists) throw new Error('#PAD_019 - pasta não encontrada: ' + (folder ? folder.fsName : ''));
+
+	openFolder(folder.fsName);
+
+	return { messages: [], data: { path: folder.fsName } };
+};
+
 // O último render da fila (o botão Copiar output, O CONTINUÍSTA): o item escolhido pela regra (regras/ultimo-render.js:
 // o mais embaixo com status DONE; sem nenhum pronto, o último com arquivo do render) e um arquivo por output module (o
 // final e o preview), com o caminho nos dois sistemas (o conversor d'O ADAPTADOR: toMacPath / toWinPath, pelo mapa de
