@@ -11,6 +11,7 @@ const { rodarTelas } = require('./ui-states');
 const EXCECOES = {
 	'templates: produção aberta': ['dropdown-popover'],
 	'templates: preset aberto': ['dropdown-popover'],
+	'templates: preset aberto (340 px)': ['dropdown-popover'],
 	'criador: caixa de texto aberta': ['dropdown-popover'],
 	'configuração: tipos-de-projeto, as categorias': ['dropdown-popover']
 };
