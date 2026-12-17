@@ -39,8 +39,10 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     o mês trocado depois, e o {o_que_e} do padrão (o texto sai); a atração que já existe no tipo; o card sem atração
     com o nome trocado depois do chip e o quadro com pastas dentro; o editor; e a leitura lenta, que não apaga o que se digita depois do chip.
   - T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre.
-  - B1/B2: o botão Projetos da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, o Alterar,
-    ou o fluxo sem os dados do padeiro), e a janela abre nele, mesmo com o projeto já criado;
+  - B1/B2: o botão Projetos da barra pede o modo d'O PROJETISTA (o esquerdo, o fluxo; o direito, sempre o Alterar,
+    com ou sem os dados do padeiro e com a conferência da barra falhando), e a janela abre nele, mesmo com o projeto já criado;
+  - B3: o Alterar abre sempre o editor: no projeto nunca salvo (vazio, com o aviso, sem voltar sozinho ao projeto
+    novo; o Salvar grava na pasta da atração), com a janela já no projeto novo (salvo ou não) e nos dados do projeto;
   - RC: os projetos recentes abrem no clique do campo vazio e somem ao digitar e no Esc;
   - RC9: ao abrir a janela (e ao voltar à frente), a lista dos recentes abre sozinha quando a leitura termina, com o
     foco no campo vazio; não abre depois do Esc, do digitado ou com o foco fora do campo;
@@ -883,7 +885,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.context().close();
 		});
 
-		await check('B1: Projetos na barra: o esquerdo pede o fluxo; o direito, o Alterar (sem os dados, o fluxo)', async () => {
+		await check('B1: Projetos na barra: o esquerdo pede o fluxo; o direito, sempre o Alterar', async () => {
 			const modo = (p) => p.evaluate(() => (JSON.parse(localStorage.getItem('pad.mock.pedido.projetista') || 'null') || { dados: {} }).dados.modo);
 			const clique = async (p, tipo) => {
 				await p.evaluate((t) => document.getElementById('btn-projeto').dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })), tipo);
@@ -897,11 +899,106 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await modo(comDados), 'alterar', 'o clique direito não pediu o Alterar');
 			await comDados.context().close();
 
-			const semDados = await open(browser, 'bar.html?mock=saved');
+			// antes, sem os dados do padeiro (bolinha laranja) ou nunca salvo (sem bolinha), o direito pedia o fluxo
+			for (const m of ['saved', 'items', '']) {
+				const semDados = await open(browser, 'bar.html' + (m ? '?mock=' + m : ''));
 
-			await clique(semDados, 'contextmenu');
-			assert.strictEqual(await modo(semDados), 'fluxo', 'sem os dados do padeiro, o clique direito não pediu o fluxo');
-			await semDados.context().close();
+				await clique(semDados, 'contextmenu');
+				assert.strictEqual(await modo(semDados), 'alterar', 'mock=' + m + ': o clique direito não pediu o Alterar');
+				await clique(semDados, 'click');
+				assert.strictEqual(await modo(semDados), 'fluxo', 'mock=' + m + ': o clique esquerdo não pediu o fluxo');
+				await semDados.context().close();
+			}
+
+			// a conferência do projeto ainda não respondeu (ou falhou): o direito pede o Alterar do mesmo jeito
+			const semConferir = await open(browser, 'bar.html?mock=created', {
+				fn: () => {
+					const wrap = () => {
+						if (!window.PAD_MOCK_HOST) return setTimeout(wrap, 5);
+						const call = window.PAD_MOCK_HOST.call;
+
+						window.PAD_MOCK_HOST.call = function (method) {
+							if (method === 'projectStatus') return Promise.reject(new Error('o After não respondeu'));
+
+							return call.apply(this, arguments);
+						};
+					};
+
+					wrap();
+				},
+				arg: null
+			});
+
+			await clique(semConferir, 'contextmenu');
+			assert.strictEqual(await modo(semConferir), 'alterar', 'sem a conferência, o clique direito não pediu o Alterar');
+			await semConferir.context().close();
+		});
+
+		await check('B3: o Alterar abre sempre o editor do projeto aberto, até o nunca salvo (e o Salvar leva à pasta)', async () => {
+			const pedir = async (p, m) => {
+				await p.evaluate((mm) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: mm } }), m);
+				await p.waitForTimeout(1600);
+			};
+			const comPedido = (m) => ({
+				fn: (mm) => localStorage.setItem('pad.mock.pedido.projetista', JSON.stringify({ stamp: Date.now(), dados: { modo: mm } })),
+				arg: m
+			});
+
+			// nunca salvo, sem os dados: a janela abre no editor vazio, com o aviso, e fica nele (antes, o projeto novo)
+			const nunca = await open(browser, 'projetista.html', comPedido('alterar'));
+
+			assert.strictEqual(await tela2(nunca), 'editor', 'nunca salvo: o Alterar não abriu o editor');
+			assert.ok(/ainda não foi salvo/.test(await nunca.$eval('#ed-hint', (e) => (e.hidden ? '' : e.textContent))), 'nunca salvo: sem o aviso');
+			assert.strictEqual(await nunca.$eval('#ed-atracao', (e) => e.value), '', 'nunca salvo: a atração não veio vazia');
+			await nunca.waitForTimeout(2000); // o refresh (a cada 1,5 s) não volta ao projeto novo
+			assert.strictEqual(await tela2(nunca), 'editor', 'nunca salvo: o editor voltou sozinho ao projeto novo');
+
+			// o esquerdo vai ao projeto novo, com o voltar ao projeto, que volta ao editor
+			await pedir(nunca, 'fluxo');
+			assert.strictEqual(await tela2(nunca), 'claquete', 'nunca salvo: o fluxo não abriu o projeto novo');
+			assert.strictEqual(await hidden(nunca, 'claq-back'), false, 'nunca salvo: sem o voltar ao editor');
+			await nunca.click('#claq-back');
+			await nunca.waitForTimeout(800);
+			assert.strictEqual(await tela2(nunca), 'editor', 'nunca salvo: o voltar não voltou ao editor');
+
+			// escolhida a atração, o Salvar grava na pasta dela
+			await nunca.type('#ed-atracao', 'domingao com huck', { delay: 15 });
+			await nunca.waitForTimeout(1400);
+			await nunca.press('#ed-atracao', 'Tab');
+			await nunca.waitForTimeout(1500);
+			await nunca.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+			});
+			await nunca.click('#ed-save');
+			await nunca.waitForTimeout(1500);
+
+			const saved = await nunca.evaluate(() => window.PAD_MOCK_SAVE);
+
+			assert.ok(saved, 'nunca salvo: o Salvar não salvou');
+			assert.ok(/DOMING/i.test(saved.atracao) && /DOMING/i.test(saved.root), 'nunca salvo: não foi para a pasta da atração: ' + saved.root);
+			await nunca.context().close();
+
+			// a janela já aberta no projeto novo (o clique esquerdo de antes): o direito leva ao editor, salvo ou não
+			for (const m of ['', 'saved', 'created', 'outside']) {
+				const page = await open(browser, 'projetista.html' + (m ? '?mock=' + m : ''), comPedido('fluxo'));
+
+				assert.strictEqual(await tela2(page), 'claquete', 'mock=' + m + ': o fluxo ao abrir não abriu o projeto novo');
+				await pedir(page, 'alterar');
+				assert.strictEqual(await tela2(page), 'editor', 'mock=' + m + ': o Alterar com a janela aberta não levou ao editor');
+				await page.waitForTimeout(1600);
+				assert.strictEqual(await tela2(page), 'editor', 'mock=' + m + ': o editor não ficou');
+				await page.context().close();
+			}
+
+			// nos dados do projeto: o direito volta ao editor
+			const dados = await open(browser, 'projetista.html?mock=created');
+
+			await dados.click('#ed-info');
+			await dados.waitForTimeout(400);
+			assert.strictEqual(await tela2(dados), 'dados', 'o (i) não abriu os dados do projeto');
+			await pedir(dados, 'alterar');
+			assert.strictEqual(await tela2(dados), 'editor', 'nos dados, o Alterar não voltou ao editor');
+			await dados.context().close();
 		});
 
 		await check('B2: O PROJETISTA abre no modo pedido pela barra, mesmo com o projeto já criado', async () => {

@@ -6,7 +6,7 @@ a janela de projeto, **O PROJETISTA**, cria um projeto novo a partir da **atraç
 
 > 🚩 *coletar os arquivos é do botão **coletar** da barra ([abaixo](#-coletar-os-arquivos)).*
 
-abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele). num projeto ainda sem os dados do padeiro, o clique direito também abre o projeto novo. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica.
+abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre sempre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele), de qualquer tela em que a janela estiver: com ou sem os dados do padeiro, salvo ou nunca salvo. o que der vem preenchido; o que faltar fica vazio para você preencher. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica.
 
 <p align="center"><img src="images/anim/claquete.webp" alt="O PROJETISTA: a atração pela busca, o que é e o nome do .aep" width="480"></p>
 
@@ -156,6 +156,8 @@ no editor, `Enter` na atração com a lista aberta fica com o **nome digitado** 
 **um card no editor** → a lista da atração mostra os cards do Trello, como no projeto novo. escolhido um card e salvo, com o [webhook do projeto](webhook-projeto.md) na configuração, o padeiro avisa o n8n em segundo plano para pôr você no card (a linha de baixo mostra o resultado). escolher o card sem salvar, ou trocar depois a atração do campo por outra, não envia nada. o card não vai para o projeto. o editor nunca cadastra a atração no banco das atrações, nem a do card sem atração: só liga o projeto ao card (o cadastro é só ao criar o projeto).
 
 **projeto já salvo, mas sem os dados do padeiro** (um `.aep` antigo, por exemplo) → a janela abre direto no editor. a busca roda sozinha com o nome do arquivo: a primeira atração achada já vem marcada (com a pasta dela) e o resto do nome vai para o **o que é**. sem nenhuma, fica o nome do arquivo e o aviso. confira e **Salvar**.
+
+**projeto nunca salvo** (sem arquivo e sem os dados do padeiro) → o `◗ clique direito` abre o editor vazio, com o aviso *o projeto ainda não foi salvo*: escolha a atração (a pasta do projeto vem com ela) e o **Salvar** grava o `.aep` na pasta dela. o `◖ clique esquerdo` continua abrindo o projeto novo, com o **voltar** para o editor.
 
 abrir outro projeto troca os dados da janela.
 
