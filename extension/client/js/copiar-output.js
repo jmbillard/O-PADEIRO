@@ -11,7 +11,9 @@ termina na barra de caminho do Finder ou na de status do Explorer. O que vai na 
 caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
 
   PAD_COPIAR_OUTPUT.available()           → há Node (no navegador de teste, não)
-  PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms) }], na ordem dos caminhos
+  PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros }], na ordem dos caminhos.
+                                            a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
+                                            linha só (o tamanho somado, a data do primeiro; quadros: quantos)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (2000 de largura; a altura pelo número de arquivos)
   PAD_COPIAR_OUTPUT.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
 
@@ -64,17 +66,59 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		}
 
 		return Promise.all(caminhos.map(function (caminho) {
-			return new Promise(function (resolve) {
-				fs.stat(caminho, function (err, st) {
-					if (err || !st.isFile()) return resolve({ existe: false, bytes: 0, criado: null });
+			var seq = R.sequencia(nodePath.basename(caminho));
 
-					// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
-					var criado = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+			if (!seq) return lerArquivo(caminho);
 
-					resolve({ existe: true, bytes: st.size, criado: criado });
-				});
-			});
+			return lerSequencia(nodePath.dirname(caminho), seq);
 		}));
+	}
+
+	function lerArquivo(caminho) {
+		return new Promise(function (resolve) {
+			fs.stat(caminho, function (err, st) {
+				if (err || !st.isFile()) return resolve({ existe: false, bytes: 0, criado: null });
+
+				// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
+				var criado = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+
+				resolve({ existe: true, bytes: st.size, criado: criado, nome: nodePath.basename(caminho) });
+			});
+		});
+	}
+
+	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
+	// longa tem milhares de quadros na rede
+	function lerSequencia(pasta, seq) {
+		return new Promise(function (resolve) {
+			fs.readdir(pasta, function (err, nomes) {
+				if (err) return resolve(R.juntarQuadros([]));
+
+				var meus = nomes.filter(function (n) {
+					return R.quadroDaSequencia(seq, n);
+				});
+				var lidos = [];
+				var i = 0;
+
+				function lote() {
+					var parte = meus.slice(i, i + 64);
+
+					i += parte.length;
+					if (!parte.length) return resolve(R.juntarQuadros(lidos));
+
+					Promise.all(parte.map(function (n) {
+						return lerArquivo(nodePath.join(pasta, n));
+					})).then(function (res) {
+						res.forEach(function (r) {
+							if (r.existe) lidos.push(r);
+						});
+						lote();
+					});
+				}
+
+				lote();
+			});
+		});
 	}
 
 	/* =========================================================
@@ -584,10 +628,17 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		return path;
 	}
 
+	function primeiraLinha(texto) {
+		return String(texto || '').split(/\r?\n/).map(function (l) {
+			return l.trim();
+		}).filter(Boolean)[0] || '';
+	}
+
 	function rodar(programa, args) {
 		return new Promise(function (resolve, reject) {
 			childProcess.execFile(programa, args, { windowsHide: true, timeout: 20000 }, function (err, stdout, stderr) {
-				if (err) reject(new Error(String(stderr || err.message || err).trim().split('\n').pop()));
+				// a primeira linha não vazia: o motivo (o PowerShell põe embaixo o "+ FullyQualifiedErrorId…")
+				if (err) reject(new Error(primeiraLinha(stderr) || primeiraLinha(err.message || err)));
 				else resolve(String(stdout || ''));
 			});
 		});

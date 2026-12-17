@@ -58,7 +58,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 		renomear: { title: 'Renomear', l: ['O ETIQUETADOR', 'renomeia as comps selecionadas'], r: ['O ETIQUETADOR', 'renomeia todos os outputs da fila de render'] },
 		organizar: { title: 'Organizar', l: ['O CONTRARREGRA', 'organiza o projeto (selecione antes as comps do render)'], r: ['O CONTRARREGRA', 'aplica etiquetas nos itens do projeto'] },
 		pastas: { title: 'Pastas', l: ['O ADAPTADOR', 'abre a pasta do último render'], r: ['O ADAPTADOR', 'converte caminhos Windows ⇄ macOS'] },
-		'copiar-output': { title: 'Copiar output', l: ['O CONTINUÍSTA', 'copia a imagem e os caminhos (Mac e Windows) do último render, para colar no Teams'] },
+		'copiar-output': { title: 'Copiar output', l: ['O CONTINUÍSTA', 'copia a imagem e os caminhos (Mac e Windows) do último render da fila, para colar no Teams'] },
 		buscar: { title: 'Buscar', l: ['O ACESSORISTA', 'busca caminhos das atrações'], r: ['O ACESSORISTA', 'busca nos textos dos layers'] }
 	};
 	var LOGO = { id: 'logo', title: 'O pãozinho', l: ['O PADEIRO', 'ajuda e documentação'], r: ['O PADEIRO', 'refaz este tour'] };

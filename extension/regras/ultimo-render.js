@@ -11,24 +11,39 @@ Teams, no Trello ou num e-mail. Esta regra decide qual item da fila é o último
 texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel lê o tamanho e a data de cada arquivo
 (Node) e desenha num <canvas> (client/js/copiar-output.js).
 
-  escolher(itens) → { indice, feito } ou null (nenhum item com arquivo de saída)
+  escolher(itens) → { indice, feito } ou null (nenhum item com arquivo do render)
     itens: os itens da fila, na ordem da fila: [{ status: 'DONE' | 'QUEUED' | …, arquivos: quantos com arquivo }]
     o último render: de baixo para cima, o primeiro item com status DONE (o After renderiza de cima para baixo: o mais
     embaixo dos prontos é o mais recente). Sem nenhum pronto (a fila ainda não rodou, ou foi pelo Media Encoder), o
-    último item com arquivo de saída, como o botão Pastas faz (feito: false)
+    último item com arquivo do render, como o botão Pastas faz (feito: false)
 
   timecode(segundos, fps) → '00:00:30:00' (sem drop frame: os quadros pela taxa arredondada)
   numero(n, casas) → '29,97' (vírgula; sem os zeros do fim)
   tamanho(bytes, sistema) → '827,4 MB' (Mac: o Finder conta de 1000 em 1000; Win: o Explorer, de 1024 em 1024, em KB)
+  tamanhoNaColuna(bytes, sistema) → o da coluna Tamanho da imagem: no Mac, o mesmo; no Windows, como o Explorer em
+    Detalhes, sempre em KB com o ponto do milhar ('808.008 KB'). A barra de status e o texto continuam com tamanho()
   dataHora(ms) → '27/11/2026, 14:32'
   resolucao(largura, altura) → '1920 × 1080'
   tipo(arquivo) → 'MOV · ProRes 422 HQ' (a extensão e o preset de render do output module)
 
   colunas(arquivo, sistema) → { nome, tamanho, criado, duracao, resolucao, fps, tipo } (os textos de uma linha)
-    arquivo: { nome, mac, win, segundos, fps, largura, altura, preset, bytes, criado (ms) }
+    arquivo: { nome, mac, win, segundos, fps, largura, altura, preset, bytes, criado (ms), quadros }
+    quadros: numa sequência de imagens, quantos quadros (vai no texto: '120 quadros')
+
+  medidas(comp, rq, om) → { largura, altura, fps } do arquivo: a comp ({ largura, altura, fps }) pelos Render Settings
+    do item (rq: os getSettings do item, { texto: STRING, numero: NUMBER }: Resolution Half / Third / Quarter, ou o
+    fator { x, y }; "Use this frame rate") e pelo output module (om: os getSettings em NUMBER: Crop e Resize). O que
+    não vier (ou vier fora do formato) fica o da comp
+
+  sequencia(nome) → { prefixo, digitos, sufixo } ou null: o nome do arquivo de uma sequência de imagens, como o After
+    escreve, com o marcador dos quadros (CHAMADA_[#####].png → 'CHAMADA_', 5, '.png')
+  quadroDaSequencia(seq, nome) → true quando o nome é um quadro dela (CHAMADA_00012.png; sem caixa, com 5 dígitos ou mais)
+  juntarQuadros(quadros) → { existe, bytes, criado, quadros }: a linha da sequência (o tamanho somado, a data do
+    primeiro quadro, pelo nome). quadros: [{ nome, bytes, criado }]; nenhum → existe: false
   status(arquivos, sistema) → '2 itens    2 itens selecionados · 846,0 MB' (a barra de status do Explorer)
   texto(arquivos, sistema) → o texto que vai junto da imagem (para quem cola onde só aceita texto): um bloco por arquivo,
-    nome / dados / 'Mac:' e o caminho / 'Windows:' e o caminho, os blocos separados por uma linha em branco
+    nome / dados / 'Mac:' e o caminho / 'Windows:' e o caminho, os blocos separados por uma linha em branco. O caminho
+    vazio (o render num disco deste computador: o outro sistema não chega nele) não entra, nem o rótulo dele
 
   caber(texto, largura, medir, onde) → o texto que cabe na largura, com '…' ('meio': no meio, guardando a extensão,
     como o Finder; 'fim': no fim). medir(texto) → a largura dele
@@ -53,8 +68,8 @@ node extension/scripts/test-regras.js.
 
 	// as colunas da lista, as mesmas nos dois sistemas: x e largura em pontos; alinhar: 'esq' | 'dir'
 	var COLUNAS = [
-		{ chave: 'nome', x: 12, w: 348, alinhar: 'esq' },
-		{ chave: 'tamanho', x: 360, w: 88, alinhar: 'dir' },
+		{ chave: 'nome', x: 12, w: 328, alinhar: 'esq' },
+		{ chave: 'tamanho', x: 340, w: 108, alinhar: 'dir' }, // o Explorer: '2.725.002 KB'
 		{ chave: 'criado', x: 448, w: 130, alinhar: 'esq' },
 		{ chave: 'duracao', x: 578, w: 106, alinhar: 'dir' },
 		{ chave: 'resolucao', x: 684, w: 96, alinhar: 'dir' },
@@ -142,6 +157,28 @@ node extension/scripts/test-regras.js.
 		return numero(b / (1000 * 1000 * 1000), 2) + ' GB';
 	}
 
+	// o milhar com ponto: 808008 → '808.008'
+	function milhar(n) {
+		var s = String(Math.round(n));
+		var out = '';
+
+		while (s.length > 3) {
+			out = '.' + s.substring(s.length - 3) + out;
+			s = s.substring(0, s.length - 3);
+		}
+
+		return s + out;
+	}
+
+	function tamanhoNaColuna(bytes, sistema) {
+		var b = Number(bytes);
+
+		if (sistemaDe(sistema) != 'Win') return tamanho(bytes, sistema);
+		if (isNaN(b) || b < 0) return '';
+
+		return milhar(b > 0 ? Math.max(1, Math.ceil(b / 1024)) : 0) + ' KB';
+	}
+
 	function dataHora(ms) {
 		if (ms == null || isNaN(Number(ms))) return '';
 
@@ -174,7 +211,7 @@ node extension/scripts/test-regras.js.
 	function colunas(arquivo, sistema) {
 		return {
 			nome: String(arquivo.nome || ''),
-			tamanho: tamanho(arquivo.bytes, sistema),
+			tamanho: tamanhoNaColuna(arquivo.bytes, sistema),
 			criado: dataHora(arquivo.criado),
 			duracao: arquivo.segundos == null ? '' : timecode(arquivo.segundos, arquivo.fps),
 			resolucao: resolucao(arquivo.largura, arquivo.altura),
@@ -199,7 +236,8 @@ node extension/scripts/test-regras.js.
 	function dados(arquivo, sistema) {
 		var c = colunas(arquivo, sistema);
 		var ext = extensao(arquivo.nome);
-		var partes = [c.tamanho, ext, arquivo.preset, c.resolucao, c.fps ? c.fps + ' fps' : '', c.duracao, c.criado ? 'criado em ' + c.criado : ''];
+		var quadros = arquivo.quadros ? arquivo.quadros + (arquivo.quadros == 1 ? ' quadro' : ' quadros') : '';
+		var partes = [tamanho(arquivo.bytes, sistema), quadros, ext, arquivo.preset, c.resolucao, c.fps ? c.fps + ' fps' : '', c.duracao, c.criado ? 'criado em ' + c.criado : ''];
 		var out = [];
 
 		for (var i = 0; i < partes.length; i++) {
@@ -217,10 +255,119 @@ node extension/scripts/test-regras.js.
 		for (var i = 0; i < arquivos.length; i++) {
 			var a = arquivos[i];
 
-			blocos.push([a.nome, dados(a, sistema), '', 'Mac:', a.mac, '', 'Windows:', a.win].join('\n'));
+			var linhas = [a.nome, dados(a, sistema)];
+
+			if (a.mac) linhas.push('', 'Mac:', a.mac);
+			if (a.win) linhas.push('', 'Windows:', a.win);
+			blocos.push(linhas.join('\n'));
 		}
 
 		return blocos.join('\n\n');
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// as medidas do arquivo (a comp pelos Render Settings e pelo output module)
+	// ---------------------------------------------------------------------------------------------------------
+
+	var FATORES = { full: 1, half: 2, third: 3, quarter: 4 };
+
+	function positivo(v) {
+		var n = parseFloat(v);
+
+		return n > 0 ? n : 0;
+	}
+
+	function ligado(v) {
+		return v === true || v === 1 || v === '1' || /^(true|on|sim)$/i.test(String(v));
+	}
+
+	// o fator da Resolution do item: 'Half' → { x: 2, y: 2 }; o fator em número ({ x, y }); fora disso, null
+	function fator(rq) {
+		var t = rq && rq.texto ? rq.texto['Resolution'] : null;
+		var n = rq && rq.numero ? rq.numero['Resolution'] : null;
+		var nome = String(t == null ? '' : t).replace(/^\s+|\s+$/g, '').toLowerCase();
+
+		if (FATORES.hasOwnProperty(nome)) return { x: FATORES[nome], y: FATORES[nome] };
+		if (n && typeof n == 'object' && positivo(n.x) && positivo(n.y)) return { x: positivo(n.x), y: positivo(n.y) };
+		if (positivo(n) && !(n instanceof Object)) return { x: positivo(n), y: positivo(n) };
+
+		return null;
+	}
+
+	function medidas(comp, rq, om) {
+		var c = comp || {};
+		var largura = Number(c.largura) || 0;
+		var altura = Number(c.altura) || 0;
+		var fps = Number(c.fps) || 0;
+		var f = fator(rq);
+		var o = om || {};
+		var i;
+
+		// os Render Settings: a resolução (o After arredonda para cima) e a taxa do render
+		if (f) {
+			largura = Math.ceil(largura / f.x);
+			altura = Math.ceil(altura / f.y);
+		}
+
+		var t = (rq && rq.texto) || {};
+		var n = (rq && rq.numero) || {};
+		var propria = positivo(t['Use this frame rate']) || positivo(n['Use this frame rate']);
+		var escolha = t['Frame Rate'] != null ? String(t['Frame Rate']) : '';
+
+		if (propria && (/this/i.test(escolha) || (escolha === '' && ligado(n['Frame Rate'])))) fps = propria;
+
+		// o output module: o recorte (Crop) e depois o tamanho final (Resize)
+		if (ligado(o['Crop'])) {
+			var lados = [o['Crop Left'], o['Crop Right'], o['Crop Top'], o['Crop Bottom']];
+			var px = [];
+
+			for (i = 0; i < 4; i++) px.push(Number(lados[i]) || 0);
+			largura = Math.max(1, largura - px[0] - px[1]);
+			altura = Math.max(1, altura - px[2] - px[3]);
+		}
+		if (ligado(o['Resize']) && o['Resize to'] && positivo(o['Resize to'].x) && positivo(o['Resize to'].y)) {
+			largura = Math.round(positivo(o['Resize to'].x));
+			altura = Math.round(positivo(o['Resize to'].y));
+		}
+
+		return { largura: largura, altura: altura, fps: fps };
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// a sequência de imagens (o output module com o marcador dos quadros no nome)
+	// ---------------------------------------------------------------------------------------------------------
+
+	function sequencia(nome) {
+		var m = /^(.*)\[(#+)\]([^\[\]]*)$/.exec(String(nome || ''));
+
+		return m ? { prefixo: m[1], digitos: m[2].length, sufixo: m[3] } : null;
+	}
+
+	function quadroDaSequencia(seq, nome) {
+		var n = String(nome || '');
+		var p = seq.prefixo.toLowerCase();
+		var x = seq.sufixo.toLowerCase();
+		var l = n.toLowerCase();
+
+		if (l.length < p.length + seq.digitos + x.length) return false;
+		if (l.substring(0, p.length) != p || l.substring(l.length - x.length) != x) return false;
+
+		return /^\d+$/.test(n.substring(p.length, n.length - x.length)) && n.length - x.length - p.length >= seq.digitos;
+	}
+
+	function juntarQuadros(quadros) {
+		var lista = quadros || [];
+		var bytes = 0;
+		var primeiro = null;
+
+		for (var i = 0; i < lista.length; i++) {
+			bytes += Number(lista[i].bytes) || 0;
+			if (!primeiro || String(lista[i].nome) < String(primeiro.nome)) primeiro = lista[i];
+		}
+
+		if (!primeiro) return { existe: false, bytes: 0, criado: null, quadros: 0 };
+
+		return { existe: true, bytes: bytes, criado: primeiro.criado, quadros: lista.length };
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -349,6 +496,11 @@ node extension/scripts/test-regras.js.
 		timecode: timecode,
 		numero: numero,
 		tamanho: tamanho,
+		tamanhoNaColuna: tamanhoNaColuna,
+		medidas: medidas,
+		sequencia: sequencia,
+		quadroDaSequencia: quadroDaSequencia,
+		juntarQuadros: juntarQuadros,
 		dataHora: dataHora,
 		resolucao: resolucao,
 		tipo: tipo,

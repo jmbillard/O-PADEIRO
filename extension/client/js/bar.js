@@ -337,7 +337,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			res.arquivos.forEach(function (a, i) {
 				var d = lidos[i] || {};
 
-				if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado }));
+				if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado, quadros: d.quadros || 0 }));
 				else faltam.push(a.nome);
 			});
 

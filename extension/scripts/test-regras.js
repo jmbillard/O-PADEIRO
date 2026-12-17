@@ -2230,7 +2230,7 @@ REGRAS.push({
 		const FINAL = { nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', mac: MAC, win: WIN, segundos: 900 / 29.97, fps: 29.97, largura: 1920, altura: 1080, preset: 'ProRes 422 HQ', bytes: 827400000, criado: CRIADO };
 		const PREVIEW = Object.assign({}, FINAL, { nome: 'DOMINGAO COM HUCK CHAMADA 1_preview.mp4', mac: MAC.replace('1.mov', '1_preview.mp4'), win: WIN.replace('1.mov', '1_preview.mp4'), largura: 1280, altura: 720, preset: 'H.264 preview', bytes: 18600000 });
 
-		test('o último render: o mais embaixo dos prontos (DONE), com arquivo de saída', function () {
+		test('o último render: o mais embaixo dos prontos (DONE), com arquivo do render', function () {
 			eq(api.escolher([{ status: 'DONE', arquivos: 2 }, { status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }]), { indice: 1, feito: true });
 			eq(api.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'DONE', arquivos: 0 }]), { indice: 0, feito: true });
 		});
@@ -2239,7 +2239,7 @@ REGRAS.push({
 			eq(api.escolher([{ status: 'QUEUED', arquivos: 1 }, { status: 'UNQUEUED', arquivos: 1 }, { status: '', arquivos: 0 }]), { indice: 1, feito: false });
 		});
 
-		test('a fila vazia ou sem arquivo de saída: null', function () {
+		test('a fila vazia ou sem arquivo do render: null', function () {
 			eq(api.escolher([]), null);
 			eq(api.escolher([{ status: 'DONE', arquivos: 0 }]), null);
 		});
@@ -2292,6 +2292,92 @@ REGRAS.push({
 			eq(t.indexOf('DOMINGAO COM HUCK CHAMADA 1.mov') === 0, true);
 			eq(t.indexOf('\n\nDOMINGAO COM HUCK CHAMADA 1_preview.mp4\n18,6 MB · MP4 · H.264 preview · 1280 × 720') > 0, true);
 			eq(blocos.length, 6);
+		});
+
+		test('a coluna Tamanho do Windows: sempre em KB, com o ponto do milhar, como o Explorer em Detalhes', function () {
+			eq(api.tamanhoNaColuna(827400000, 'Win'), '808.008 KB');
+			eq(api.tamanhoNaColuna(18600000, 'Win'), '18.165 KB');
+			eq(api.tamanhoNaColuna(100, 'Win'), '1 KB');
+			eq(api.colunas(FINAL, 'Win').tamanho, '808.008 KB');
+			eq(api.tamanhoNaColuna(827400000, 'Mac'), '827,4 MB');
+		});
+
+		test('no Windows, a barra de status e o texto continuam em MB', function () {
+			eq(api.status([FINAL], 'Win'), '1 item    1 item selecionado · 789,1 MB');
+			eq(api.texto([FINAL], 'Win').split('\n')[1].indexOf('789,1 MB · MOV') === 0, true);
+		});
+
+		test('o render num disco deste computador: o caminho do outro sistema (vazio) não entra no texto, nem o rótulo', function () {
+			const local = Object.assign({}, FINAL, { mac: '/Users/designer/Desktop/A.mov', win: '' });
+			const t = api.texto([local], 'Mac');
+
+			eq(t.split('\n').slice(2), ['', 'Mac:', '/Users/designer/Desktop/A.mov']);
+			eq(/Windows/.test(t), false);
+			eq(/Mac:/.test(api.texto([Object.assign({}, FINAL, { mac: '', win: 'D:\\RENDER\\A.mov' })], 'Win')), false);
+		});
+
+		test('sequência de imagens: o marcador dos quadros no nome', function () {
+			eq(api.sequencia('CHAMADA_[#####].png'), { prefixo: 'CHAMADA_', digitos: 5, sufixo: '.png' });
+			eq(api.sequencia('CHAMADA [####].tif'), { prefixo: 'CHAMADA ', digitos: 4, sufixo: '.tif' });
+			eq(api.sequencia('CHAMADA.mov'), null);
+		});
+
+		test('sequência de imagens: os quadros dela na pasta (com os dígitos, sem caixa), e não os outros arquivos', function () {
+			const seq = api.sequencia('CHAMADA_[#####].png');
+
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_00000.png'), true);
+			eq(api.quadroDaSequencia(seq, 'chamada_00012.PNG'), true);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_123456.png'), true);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_0001.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_0001a.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_00001.jpg'), false);
+			eq(api.quadroDaSequencia(seq, 'OUTRA_00001.png'), false);
+			eq(api.quadroDaSequencia(seq, 'CHAMADA_[#####].png'), false);
+		});
+
+		test('sequência de imagens: uma linha só, o tamanho somado e a data do primeiro quadro; nenhum quadro, não existe', function () {
+			eq(api.juntarQuadros([{ nome: 'C_00002.png', bytes: 10, criado: 300 }, { nome: 'C_00000.png', bytes: 20, criado: 100 }, { nome: 'C_00001.png', bytes: 30, criado: 200 }]), { existe: true, bytes: 60, criado: 100, quadros: 3 });
+			eq(api.juntarQuadros([]), { existe: false, bytes: 0, criado: null, quadros: 0 });
+		});
+
+		test('sequência de imagens no texto: o caminho com o marcador e o número de quadros', function () {
+			const seq = Object.assign({}, FINAL, { nome: 'CHAMADA_[#####].png', mac: '/Volumes/VFX/X/CHAMADA_[#####].png', win: '\\\\srv\\VFX\\X\\CHAMADA_[#####].png', preset: 'PNG Sequence', bytes: 3000, quadros: 900 });
+			const linhas = api.texto([seq], 'Mac').split('\n');
+
+			eq(linhas[0], 'CHAMADA_[#####].png');
+			eq(linhas[1].indexOf('3 KB · 900 quadros · PNG · PNG Sequence') === 0, true);
+			eq(linhas[4], '/Volumes/VFX/X/CHAMADA_[#####].png');
+		});
+
+		test('medidas: sem Render Settings nem output module, as da comp', function () {
+			eq(api.medidas({ largura: 1920, altura: 1080, fps: 29.97 }, null, null), { largura: 1920, altura: 1080, fps: 29.97 });
+			eq(api.medidas({ largura: 1920, altura: 1080, fps: 29.97 }, { texto: { Resolution: 'Full' }, numero: {} }, { Crop: false, Resize: false }), { largura: 1920, altura: 1080, fps: 29.97 });
+		});
+
+		test('medidas: Resolution Half / Third / Quarter (ou o fator em número) dividem a comp, arredondando para cima', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 30 };
+
+			eq(api.medidas(comp, { texto: { Resolution: 'Half' } }, null), { largura: 960, altura: 540, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Third' } }, null), { largura: 640, altura: 360, fps: 30 });
+			eq(api.medidas({ largura: 1921, altura: 1081, fps: 30 }, { texto: { Resolution: 'Quarter' } }, null), { largura: 481, altura: 271, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Custom' }, numero: { Resolution: { x: 5, y: 5 } } }, null), { largura: 384, altura: 216, fps: 30 });
+		});
+
+		test('medidas: "Use this frame rate" troca o fps da comp; "Use comp\'s frame rate", não', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 29.97 };
+
+			eq(api.medidas(comp, { texto: { 'Frame Rate': 'Use this frame rate', 'Use this frame rate': '25' } }, null).fps, 25);
+			eq(api.medidas(comp, { texto: { 'Frame Rate': "Use comp's frame rate", 'Use this frame rate': '25' } }, null).fps, 29.97);
+			eq(api.medidas(comp, { numero: { 'Frame Rate': 1, 'Use this frame rate': 24 } }, null).fps, 24);
+		});
+
+		test('medidas: o Crop do output module tira dos lados; o Resize decide o tamanho final', function () {
+			const comp = { largura: 1920, altura: 1080, fps: 30 };
+
+			eq(api.medidas(comp, null, { Crop: true, 'Crop Left': 10, 'Crop Right': 10, 'Crop Top': 20, 'Crop Bottom': 0 }), { largura: 1900, altura: 1060, fps: 30 });
+			eq(api.medidas(comp, { texto: { Resolution: 'Half' } }, { Crop: 1, 'Crop Left': 60, 'Crop Right': 0, 'Crop Top': 0, 'Crop Bottom': 0, Resize: false }), { largura: 900, altura: 540, fps: 30 });
+			eq(api.medidas(comp, null, { Crop: true, 'Crop Left': 10, Resize: true, 'Resize to': { x: 1280, y: 720 } }), { largura: 1280, altura: 720, fps: 30 });
+			eq(api.medidas(comp, null, { Resize: false, 'Resize to': { x: 1280, y: 720 } }), { largura: 1920, altura: 1080, fps: 30 });
 		});
 
 		test('status do Explorer: os itens e a soma do tamanho', function () {
@@ -2370,6 +2456,10 @@ REGRAS.push({
 		eq(JSON.stringify(g.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }])), '{"indice":0,"feito":true}');
 		eq(g.timecode(900 / 29.97, 29.97), '00:00:30:00');
 		eq(g.tamanho(827400000, 'Mac'), '827,4 MB');
+		eq(g.tamanhoNaColuna(827400000, 'Win'), '808.008 KB');
+		eq(JSON.stringify(g.medidas({ largura: 1920, altura: 1080, fps: 30 }, { texto: { Resolution: 'Half' } }, null)), '{"largura":960,"altura":540,"fps":30}');
+		eq(g.quadroDaSequencia(g.sequencia('C_[###].png'), 'C_001.png'), true);
+		eq(g.texto([{ nome: 'A.mov', mac: '/Users/a/A.mov', win: '' }], 'Mac').indexOf('Windows'), -1);
 		eq(g.barra(['A', 'B', 'C'], 1000, function (t) {
 			return t.length;
 		}, 10).length, 3);
