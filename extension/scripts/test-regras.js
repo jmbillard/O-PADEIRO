@@ -1718,6 +1718,18 @@ REGRAS.push({
 			eq(api.avisos(resposta([{ codigo: 'designerEntrouNoCard' }, { codigo: 'projetoRegistrado' }]), CONHECIDA_POR_CARD).avisos[1], { kind: 'success', codigo: 'projetoRegistrado', texto: 'projeto registrado' });
 		});
 
+		// a pasta do Mac lida como Mac Roman (o til separado, CC 83, virou 'ÃÉ'): vai ao banco das atrações consertada
+		test('o envio conserta o acento do Mac lido errado na pasta, no output, no .aep e no nome (LUISAÃÉO → LUISÃO)', function () {
+			// como no host e no painel: a regra do acento do Mac é uma variável global
+			global.PAD_ACENTO_DO_MAC = require(path.join(DIR, 'acento-do-mac.js'));
+			const a = api.envio(situacao({ atracao: { nome: 'Pablo & Luis\u00c3o', nova: true, pasta: '/Volumes/VFX/SERIES/PABLO E LUISA\u00c3\u00c9O/01PROJETOS', output: '/Volumes/OUT/PABLO E LUISA\u0303O', aep: '/Volumes/VFX/SERIES/PABLO E LUISA\u00c3\u00c9O/01PROJETOS/PABLO.aep' } })).corpo.atracao;
+
+			eq(a.pasta, '/Volumes/VFX/SERIES/PABLO E LUIS\u00c3O/01PROJETOS');
+			eq(a.output, '/Volumes/OUT/PABLO E LUIS\u00c3O');
+			eq(a.aep, '/Volumes/VFX/SERIES/PABLO E LUIS\u00c3O/01PROJETOS/PABLO.aep');
+			eq(a.nome, 'Pablo & Luis\u00c3o');
+		});
+
 		test('um código desconhecido vira amarelo (com o texto do n8n, ou o código)', function () {
 			eq(api.avisos(resposta([{ codigo: 'outraCoisa', texto: 'algo novo' }]), ENVIO).avisos, [{ kind: 'warn', codigo: 'outraCoisa', texto: 'algo novo' }]);
 			eq(api.avisos(resposta([{ codigo: 'outraCoisa' }]), ENVIO).avisos, [{ kind: 'warn', codigo: 'outraCoisa', texto: 'o n8n respondeu outraCoisa' }]);
@@ -1735,6 +1747,57 @@ REGRAS.push({
 		eq(api.envio(situacao({ atracao: { nome: 'X', nova: false, filme: { ano: 2021 } } })).corpo.atracao.filme.ano, '2021');
 		eq(api.avisos('{"itens":[]}', api.envio(situacao({ atracao: { nome: 'X', nova: false } }))).avisos.length, 0);
 		eq(api.avisos('{"itens":[{"codigo":"projetoRegistrado"}]}', api.envio(situacao({ momento: 'aberto' }))).avisos.length, 0);
+	}
+});
+
+// ---- o acento do Mac lido errado: o til separado (NFD) em UTF-8 lido como Mac Roman (LUISAÃÉO → LUISÃO) ----
+
+REGRAS.push({
+	arquivo: 'acento-do-mac.js',
+	global: 'PAD_ACENTO_DO_MAC',
+	titulo: 'o acento do Mac lido errado (o til separado lido como Mac Roman: LUISAÃÉO)',
+	casos: function (api) {
+		// o caso do índice da equipe: a PASTA DO PROJETO de Pablo & Luisão, como veio do banco das atrações
+		const PABLO = '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u00c3\u00c9O/01PROJETOS';
+
+		test('o til separado lido como Mac Roman (A + Ã + É) volta a ser o Ã, junto (NFC)', function () {
+			eq(api.consertar(PABLO), '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUIS\u00c3O/01PROJETOS');
+			eq(api.consertar('PABLO E LUISA\u00c3\u00c9O'), 'PABLO E LUIS\u00c3O');
+		});
+
+		test('os outros acentos separados: o agudo (CC 81 → Ã + Å), o cedilha (CC A7 → Ã + ß), o circunflexo (CC 82 → Ã + Ç)', function () {
+			eq(api.consertar('REPO\u00c3\u00c5RTER'), 'REP\u00d3RTER');
+			eq(api.consertar('EDIC\u00c3\u00dfA\u00c3\u00c9O'), 'EDI\u00c7\u00c3O');
+			eq(api.consertar('VOCE\u00c3\u00c7'), 'VOC\u00ca');
+		});
+
+		test('a letra acentuada junta lida como Mac Roman (C3 A3 → √ + £) volta a ser ã', function () {
+			eq(api.consertar('S\u221a\u00a3O PAULO'), 'S\u00e3O PAULO');
+		});
+
+		test('o texto certo fica igual: ÃO, ÇÃO, ÕES, NÃO É, o til separado de verdade e o que não tem acento', function () {
+			['PABLO E LUIS\u00c3O', 'EDI\u00c7\u00c3O', 'CORA\u00c7\u00d5ES', 'N\u00c3O \u00c9 ISSO', 'N\u00c3O!\u00c9', 'MELHOR EDI\u00c7\u00c3O DE PRA\u00c7A TV1 \u2013 G5', 'PABLO E LUISAO', ''].forEach(function (t) {
+				eq(api.consertar(t), t, t);
+			});
+			// o til separado de verdade (o nome como o macOS grava) só fica junto
+			eq(api.consertar('LUISA\u0303O'), 'LUIS\u00c3O');
+			// 'Ã' + 'É' sem uma letra antes não é o acento separado (não há onde ele caia)
+			eq(api.consertar('\u00c3\u00c9'), '\u00c3\u00c9');
+			eq(api.consertar(' \u00c3\u00c9O'), ' \u00c3\u00c9O');
+		});
+
+		test('consertarTudo: todo texto do índice (listas e objetos), o resto igual', function () {
+			eq(api.consertarTudo({ v: 2, atracoes: [{ name: 'Pablo & Luis\u00e3o', proj: PABLO, pattern: ['PABLO E LUISAO'], ano: 2026, ok: true, nada: null }] }),
+				{ v: 2, atracoes: [{ name: 'Pablo & Luis\u00e3o', proj: api.consertar(PABLO), pattern: ['PABLO E LUISAO'], ano: 2026, ok: true, nada: null }] });
+			eq(api.consertarTudo('PABLO E LUISA\u00c3\u00c9O'), 'PABLO E LUIS\u00c3O');
+			eq(api.consertarTudo(null), null);
+		});
+	},
+	es3: function (api) {
+		// sem normalize (o ExtendScript): o acento volta, separado
+		eq(api.consertar('PABLO E LUISA\u00c3\u00c9O'), 'PABLO E LUISA\u0303O');
+		eq(api.consertar('EDI\u00c7\u00c3O'), 'EDI\u00c7\u00c3O');
+		eq(api.consertarTudo({ a: ['LUISA\u00c3\u00c9O'] }).a[0], 'LUISA\u0303O');
 	}
 });
 

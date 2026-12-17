@@ -52,6 +52,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/entrada-no-tipo.js"
 // as referências de comp nas expressões (comp("NOME")): o preenchimento reescreve as das precomps renomeadas
 #include "../regras/referencias-de-comp.js"
+// o acento do Mac lido errado (LUISAÃÉO → LUISÃO): o envio do webhook do projeto conserta o texto antes de mandar
+#include "../regras/acento-do-mac.js"
 // o webhook do projeto: o envio ao n8n do projeto criado, aberto ou alterado (project.jsx)
 #include "../regras/webhook-do-projeto.js"
 // os projetos recentes: o registro de cada .aep aberto, sem repetir (projectRegistro, project.jsx)

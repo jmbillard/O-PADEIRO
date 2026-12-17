@@ -90,15 +90,19 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 
 	// o índice do webhook: o JSON direto ({ v: 2, … }) ou embrulhado pelo n8n ([{ indice: '<o JSON em texto>' }]).
 	// o 'v' é um campo do JSON da equipe (montado no n8n), não um nome do padeiro
+	// o índice vem com o acento do Mac consertado (regras/acento-do-mac.js: a pasta gravada como LUISAÃÉO volta a
+	// LUISÃO) e com o acento junto (NFC), o mesmo texto para mostrar, buscar e abrir
 	function unwrap(data) {
 		if (typeof data === 'string') data = JSON.parse(data); // o JSON mandado como texto ("{\"v\": 2, …}")
 
 		var item = data instanceof Array ? data[0] : data;
 
-		if (item && typeof item.indice === 'string') return JSON.parse(item.indice);
-		if (item && item.indice && typeof item.indice === 'object') return item.indice;
+		if (item && typeof item.indice === 'string') data = JSON.parse(item.indice);
+		else if (item && item.indice && typeof item.indice === 'object') data = item.indice;
 
-		return data;
+		var acento = typeof window !== 'undefined' ? window.PAD_ACENTO_DO_MAC : null;
+
+		return acento ? acento.consertarTudo(data) : data;
 	}
 
 	// a linha do modo local: de quando é a cópia em uso (os caminhos podem estar desatualizados)
