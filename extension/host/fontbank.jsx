@@ -53,9 +53,10 @@ function padFontsSupported() {
 	}
 }
 
-// A pasta de fontes da estrutura do projeto (o coletar junta lá): a raiz gravada no projeto ou a de cima
-// da pasta de projetos. '' sem o projeto salvo. mount: pode montar o share (só depois de um clique)
-function padProjectFontsFolder(mount) {
+// Onde ficam as fontes do projeto: a raiz da estrutura (a gravada no projeto ou a de cima da pasta de projetos) e o
+// caminho da pasta de fontes nela (o do coletar, 02_ARQUIVOS/FONTS). → { roots: [a raiz e as duas de cima], sub } ou
+// null sem o projeto salvo. mount: pode montar o share (só depois de um clique). não lê pastas
+function padProjectFontsPlace(mount) {
 	var file = app.project.file;
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'fontes');
@@ -65,12 +66,51 @@ function padProjectFontsFolder(mount) {
 	if (m.pasta) root = mount ? padMountedPath(padPath(m.pasta)) : padResolvedPath(padPath(m.pasta));
 	else if (file) root = padColetarRoot(file, settings);
 
-	return root && sub ? new Folder(root + '/' + sub).fsName : '';
+	if (!root || !sub) return null;
+
+	var roots = [new Folder(root).fsName];
+	var up = new Folder(root).parent;
+
+	// o .aep fora da pasta de projetos (01PROJETOS/2026/x.aep): a raiz vira a pasta dele, e a de arquivos fica acima
+	for (var i = 0; i < 2 && up && up.parent; i++) {
+		roots.push(up.fsName);
+		up = up.parent;
+	}
+
+	return { roots: roots, sub: sub };
+}
+
+// A pasta de fontes da estrutura do projeto (o coletar junta lá). '' sem o projeto salvo.
+//   mount false (a barra, de tempos em tempos): o caminho da estrutura, sem ler pastas (ADR 0003: o Node do painel
+//     acha a grafia que existe, PAD_FONTBANK.check);
+//   mount true (um clique: instalar as fontes do projeto): pode montar o share e acha a pasta com a grafia que existir
+//     (02ARQUIVOS/FONT no lugar de 02_ARQUIVOS/FONTS), regras/fontes-do-projeto.js
+function padProjectFontsFolder(mount) {
+	var place = padProjectFontsPlace(mount);
+
+	if (!place) return '';
+	if (!mount) return new Folder(place.roots[0] + '/' + place.sub).fsName;
+
+	var found = PAD_FONTES_DO_PROJETO.ondeProcurar(place.roots, place.sub, function (path) {
+		var folder = new Folder(path);
+		var items = folder.exists ? folder.getFiles() || [] : [];
+		var names = [];
+
+		for (var i = 0; i < items.length; i++) {
+			if (items[i] instanceof Folder) names.push(decodeURI(items[i].name));
+		}
+
+		return names;
+	});
+
+	return found.fontes ? new Folder(found.fontes).fsName : '';
 }
 
 // As fontes usadas no projeto aberto e onde ficam as pastas. leve o bastante para a barra chamar de tempos
 // em tempos. → { supported, fonts: [{ name, family, style, location, missing, layers }], bank, copyToBank,
-//   copyToProject, uploadDesteComputador, projectFonts, project, user, machine }
+//   copyToProject, uploadDesteComputador, projectFonts, projectRoots, projectFontsSub, project, user, machine }
+//   (projectRoots e projectFontsSub: onde o Node do painel procura a pasta de fontes com outra grafia e as fontes que
+//   faltam na pasta de arquivos do projeto)
 PADX.fontsProject = function () {
 	var cfg = padReadFonts();
 	var out = {
@@ -82,6 +122,8 @@ PADX.fontsProject = function () {
 		copyToProject: cfg.copyToProject,
 		uploadDesteComputador: padLerSecao('fontesNoBanco'), // configuração > FONTES, neste computador
 		projectFonts: '',
+		projectRoots: [],
+		projectFontsSub: '',
 		project: app.project.file ? decodeURI(app.project.file.name) : '',
 		user: padSigla(),
 		machine: system.machineName,
@@ -91,7 +133,13 @@ PADX.fontsProject = function () {
 	if (!out.supported) return out;
 
 	try {
-		out.projectFonts = padProjectFontsFolder();
+		var place = padProjectFontsPlace(false);
+
+		if (place) {
+			out.projectFonts = new Folder(place.roots[0] + '/' + place.sub).fsName;
+			out.projectRoots = place.roots;
+			out.projectFontsSub = place.sub;
+		}
 	} catch (err) { }
 
 	var used = app.project.usedFonts;
@@ -148,7 +196,8 @@ PADX.fontsInstalled = function (a) {
 	return { count: count, fonts: fonts };
 };
 
-// Instala as fontes da pasta de fontes do projeto (02 ARQUIVOS/FONTS): poucas e perto, a primeira tentativa do
+// Instala as fontes da pasta de fontes do projeto (02_ARQUIVOS/FONTS, com a grafia que existir: 02ARQUIVOS/FONT) e das
+// subpastas dela: poucas e perto, a primeira tentativa do
 // resolver (as já instaladas ficam como estão). → { installed, already, errors, none } (none: sem a pasta ou
 // sem fontes nela; não é erro)
 PADX.fontsInstallProject = function () {
@@ -163,7 +212,7 @@ PADX.fontsInstallProject = function () {
 	return { installed: res.installed, already: res.already, errors: res.errors, none: false };
 };
 
-// Instala arquivos de fonte (do banco). a: { files: [caminho] } → { installed, already, errors }
+// Instala arquivos de fonte (do banco ou da pasta de arquivos do projeto). a: { files: [caminho] } → { installed, already, errors }
 PADX.fontsInstall = function (a) {
 	var files = [];
 

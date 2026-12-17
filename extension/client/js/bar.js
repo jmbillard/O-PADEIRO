@@ -282,16 +282,17 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				info = await call('fontsProject');
 			}
 
-			if (info.bank && PAD_FONTBANK.available() && info.fonts.some(function (f) {
+			// (e da pasta de arquivos do projeto, com outro nome e noutra subpasta: 02ARQUIVOS/FONT/FONTS)
+			if ((info.bank || info.projectFonts) && PAD_FONTBANK.available() && info.fonts.some(function (f) {
 				return f.missing;
 			})) {
 				progress('fontes', 'banco', 0.45);
 
 				var checked = await PAD_FONTBANK.check(info);
 				var files = checked.fonts.filter(function (f) {
-					return f.state === 'install' && f.bankFile;
+					return f.state === 'install' && f.installFile;
 				}).map(function (f) {
-					return f.bankFile;
+					return f.installFile;
 				});
 
 				if (files.length) {

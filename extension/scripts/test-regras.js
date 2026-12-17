@@ -2501,6 +2501,102 @@ REGRAS.push({
 	}
 });
 
+// ---- as fontes que faltam, achadas na pasta de arquivos do projeto (O TIPÓGRAFO: 02ARQUIVOS/FONT/FONTS) ----
+
+// as subpastas de cada pasta, como o Node ou o host listariam
+function lister(tree) {
+	return function (p) {
+		return tree[p] || null;
+	};
+}
+
+REGRAS.push({
+	arquivo: 'fontes-do-projeto.js',
+	global: 'PAD_FONTES_DO_PROJETO',
+	titulo: 'as fontes que faltam, achadas na pasta de arquivos do projeto (O TIPÓGRAFO)',
+	casos: function (api) {
+		const ATR = '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u0303O';
+		const ROOTS = [ATR, '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais', '/Volumes/VFX/imagem/drive_l/Fileserver_1'];
+
+		test('o caso do relato: 02_ARQUIVOS/FONTS da estrutura é 02ARQUIVOS/FONT na atração', function () {
+			const tree = {};
+
+			tree[ATR] = ['01PROJETOS', '02ARQUIVOS', '03SAIDA'];
+			tree[ATR + '/02ARQUIVOS'] = ['FONT', 'IMAGENS'];
+			eq(api.ondeProcurar(ROOTS, '02_ARQUIVOS/FONTS', lister(tree)), { fontes: ATR + '/02ARQUIVOS/FONT', arquivos: ATR + '/02ARQUIVOS' });
+		});
+
+		test('com o nome da estrutura, ele; 02 ARQUIVOS (com espaço) também vale', function () {
+			const tree = {};
+
+			tree[ATR] = ['02 ARQUIVOS', '02_ARQUIVOS'];
+			tree[ATR + '/02_ARQUIVOS'] = ['FONTS'];
+			eq(api.ondeProcurar(ROOTS, '02_ARQUIVOS/FONTS', lister(tree)).fontes, ATR + '/02_ARQUIVOS/FONTS');
+			tree[ATR] = ['02 ARQUIVOS'];
+			tree[ATR + '/02 ARQUIVOS'] = ['FONTS'];
+			eq(api.ondeProcurar(ROOTS, '02_ARQUIVOS/FONTS', lister(tree)).fontes, ATR + '/02 ARQUIVOS/FONTS');
+		});
+
+		test('sem a pasta de fontes: a de arquivos existe (procura nela) e a de fontes fica com o nome da estrutura', function () {
+			const tree = {};
+
+			tree[ATR] = ['02ARQUIVOS'];
+			tree[ATR + '/02ARQUIVOS'] = ['IMAGENS'];
+			eq(api.ondeProcurar(ROOTS, '02_ARQUIVOS/FONTS', lister(tree)), { fontes: ATR + '/02ARQUIVOS/FONTS', arquivos: ATR + '/02ARQUIVOS' });
+		});
+
+		test('o .aep fora da pasta de projetos (01PROJETOS/2026): a pasta de arquivos fica numa raiz de cima', function () {
+			const tree = {};
+			const deep = ATR + '/01PROJETOS/2026';
+
+			tree[deep] = [];
+			tree[ATR + '/01PROJETOS'] = ['2026'];
+			tree[ATR] = ['01PROJETOS', '02ARQUIVOS'];
+			tree[ATR + '/02ARQUIVOS'] = ['FONTS'];
+			eq(api.ondeProcurar([deep, ATR + '/01PROJETOS', ATR], '02_ARQUIVOS/FONTS', lister(tree)), { fontes: ATR + '/02ARQUIVOS/FONTS', arquivos: ATR + '/02ARQUIVOS' });
+		});
+
+		test('nada em lugar nenhum: o caminho da estrutura na primeira raiz, sem pasta de arquivos', function () {
+			eq(api.ondeProcurar(ROOTS, '02_ARQUIVOS/FONTS', lister({})), { fontes: ATR + '/02_ARQUIVOS/FONTS', arquivos: '' });
+			eq(api.ondeProcurar([], '02_ARQUIVOS/FONTS', lister({})), { fontes: '', arquivos: '' });
+			eq(api.ondeProcurar(ROOTS, '', lister({})), { fontes: '', arquivos: '' });
+		});
+
+		test('a pasta de fontes na raiz (FONTS): procura-se nela mesma', function () {
+			const tree = {};
+
+			tree[ATR] = ['Fontes do Projeto', 'FONT'];
+			eq(api.ondeProcurar(ROOTS, 'FONTS', lister(tree)), { fontes: ATR + '/FONT', arquivos: ATR + '/FONT' });
+		});
+
+		test('acharPasta: o nome igual, a mesma chave e, de longe, a primeira em ordem alfabética', function () {
+			eq(api.acharPasta('/x', '02_ARQUIVOS', lister({ '/x': ['05 ARQUIVO', '03 ARQUIVOS'] })), '03 ARQUIVOS');
+			eq(api.acharPasta('/x', 'ÁUDIOS', lister({ '/x': ['AUDIOS'] })), 'AUDIOS');
+			eq(api.acharPasta('/x', 'FONTS', lister({ '/x': ['IMAGENS'] })), '');
+			eq(api.acharPasta('/x', 'FONTS', lister({})), '');
+		});
+
+		test('chaveDaFonte e chaveDoArquivo: o nome PostScript e o nome do arquivo casam', function () {
+			eq(api.chaveDaFonte('SupraW03-BoldRoundedItalic'), 'supraw03boldroundeditalic');
+			eq(api.chaveDoArquivo('Supra W03 BoldRoundedItalic.ttf'), api.chaveDaFonte('SupraW03-BoldRoundedItalic'));
+			eq(api.chaveDoArquivo('/a/b/Supra_W03-BlackRoundedItalic.OTF'), api.chaveDaFonte('SupraW03-BlackRoundedItalic'));
+			assert.notStrictEqual(api.chaveDoArquivo('Supra W03 BoldRoundedItalic.ttf'), api.chaveDaFonte('SupraW03-BlackRoundedItalic'));
+		});
+
+		test('ehArquivoDeFonte: .otf .ttf .ttc .otc .dfont, e não o ._ do macOS na rede', function () {
+			eq(['a.otf', 'b.TTF', 'c.ttc', 'd.otc', 'e.dfont', '._a.ttf', 'f.png', 'g.ttf.part', 'ttf'].map(api.ehArquivoDeFonte), [true, true, true, true, true, false, false, false, false]);
+		});
+	},
+	es3: function (api) {
+		var tree = {};
+
+		tree['/A'] = ['02ARQUIVOS'];
+		tree['/A/02ARQUIVOS'] = ['FONT'];
+		eq(api.ondeProcurar(['/A'], '02_ARQUIVOS/FONTS', lister(tree)).fontes, '/A/02ARQUIVOS/FONT');
+		eq(api.chaveDoArquivo('Supra W03 BoldRoundedItalic.ttf'), 'supraw03boldroundeditalic');
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 
