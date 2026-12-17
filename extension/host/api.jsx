@@ -111,11 +111,12 @@ function getComps() {
 	return compArray;
 }
 
+// O caminho no formato deste sistema, para File e Folder (regras/caminhos.js: a letra do mapa de drives vira o caminho
+// de rede; no Mac, /Volumes/share e o volume que existe de fato, VFX-1 … VFX-5).
 function padPath(pathStr) {
-	var path = normalizeNetworkPath(pathStr, { silent: true });
+	if (appOs == 'Mac') return resolveMacVolumePath(PAD_CAMINHOS.paraMac(pathStr, padMapaDeDrives()));
 
-	// no macOS, normalizeNetworkPath escapa aspas ("D\'AVILA") para outro uso: aqui o caminho vai para File/Folder
-	return appOs == 'Mac' && path ? path.replace(/\\(['"])/g, '$1') : path;
+	return PAD_CAMINHOS.paraWin(pathStr, padMapaDeDrives());
 }
 
 // Caminho para MOSTRAR nas janelas: sempre no formato do sistema atual (/Volumes/... no macOS,
@@ -235,7 +236,9 @@ PADX.savePrefsDesteComputador = function (a) {
 		var names = {};
 		var p;
 
-		for (p = 0; p < team.length; p++) if (!padIsLocalPath(team[p].templatesPath)) names[team[p].name.toUpperCase()] = true;
+		var mapa = padMapaDeDrives();
+
+		for (p = 0; p < team.length; p++) if (!PAD_CAMINHOS.desteComputador(team[p].templatesPath, mapa)) names[team[p].name.toUpperCase()] = true;
 
 		for (p = 0; p < a.productions.length; p++) {
 			var pname = String(a.productions[p].name || '').replace(/^\s+|\s+$/g, '');
@@ -268,19 +271,6 @@ PADX.savePrefsDesteComputador = function (a) {
 };
 
 
-// Caminho deste computador (não da rede): a pasta do usuário (~, /Users, /home), o disco do Mac
-// (/Volumes/Macintosh HD) ou uma letra do Windows que não está no mapa de drives da rede (C:\...).
-// Produções da equipe com caminho assim são ignoradas: cada um cria as suas em configuração > templates (neste computador).
-function padIsLocalPath(path) {
-	var p = String(path == null ? '' : path).replace(/^\s+|\s+$/g, '').replace(/\\/g, '/');
-
-	if (/^~(\/|$)/.test(p) || /^\/(Users|home)\//i.test(p) || /^\/Volumes\/Macintosh HD(\/|$)/i.test(p)) return true;
-
-	var drive = /^([A-Za-z]):(\/|$)/.exec(p);
-
-	return !!drive && !(DRIVE_MAP && DRIVE_MAP[drive[1].toUpperCase()]);
-}
-
 // Produções deste computador (configuração > templates): [{ name, path }], independentes das da equipe. Sem a lista
 // ainda (versão anterior): as pastas deste computador escolhidas para as produções da equipe com caminho deste
 // computador ('templates': { 'produção': pasta }, ex: Ω MINHA PASTA) viram produções deste computador, gravadas na
@@ -306,10 +296,11 @@ function padProducoesDesteComputador() {
 	d = d || {};
 	var old = d.templates && typeof d.templates == 'object' ? d.templates : {};
 	var team = padLerSecao('producoes');
+	var mapa = padMapaDeDrives();
 	var rows = [];
 
 	for (var i = 0; i < team.length; i++) {
-		if (padIsLocalPath(team[i].templatesPath)) rows.push({ name: team[i].name, path: old[team[i].name] });
+		if (PAD_CAMINHOS.desteComputador(team[i].templatesPath, mapa)) rows.push({ name: team[i].name, path: old[team[i].name] });
 	}
 
 	return PAD_CONFIGURACAO.limpar('producoesDesteComputador', rows);
@@ -581,13 +572,14 @@ PADX.productions = function () {
 	list = padLerSecao('producoes'); // na ordem do arquivo (o editor arrasta para reordenar)
 
 	var productions = [];
+	var mapa = padMapaDeDrives();
 
 	for (var i = 0; i < list.length; i++) {
 		productions.push({
 			name: list[i].name,
 			templatesPath: list[i].templatesPath, // o da equipe (o editor da configuração edita este)
 			path: list[i].templatesPath,
-			ignored: padIsLocalPath(list[i].templatesPath), // caminho deste computador: fora do painel (cada um cria a sua)
+			ignored: PAD_CAMINHOS.desteComputador(list[i].templatesPath, mapa), // caminho deste computador: fora do painel (cada um cria a sua)
 			icon: list[i].icon || null // literal de string binária (PNG); decodificado no painel
 		});
 	}
@@ -650,7 +642,7 @@ function padProductionFolder(name) {
 	var list = padLerSecao('producoes');
 
 	for (var i = 0; i < list.length; i++) {
-		if (list[i].name == name && !padIsLocalPath(list[i].templatesPath)) return new Folder(padPath(list[i].templatesPath));
+		if (list[i].name == name && !PAD_CAMINHOS.desteComputador(list[i].templatesPath, padMapaDeDrives())) return new Folder(padPath(list[i].templatesPath));
 	}
 
 	// as produções deste computador (configuração > templates)
@@ -2405,6 +2397,8 @@ function padResolveRenamed(path) {
 // Abre a pasta do output da fila de render: a do último item; se ela não existe (nem renomeada), a do item de antes,
 // e assim por diante. nenhuma achada: a pasta mais próxima que existe da do último item.
 PADX.openLastOutput = function () {
+	var mapa = padMapaDeDrives();
+
 	padRequireNetwork('PAD_007');
 
 	var rq = app.project.renderQueue;
@@ -2437,7 +2431,7 @@ PADX.openLastOutput = function () {
 
 				var notes = [];
 
-				if (padPathKey(folder.fsName) != padPathKey(outputPath)) notes.push('a pasta foi renomeada: abri ' + padDisplayPath(folder.fsName));
+				if (PAD_CAMINHOS.chave(folder.fsName, mapa) != PAD_CAMINHOS.chave(outputPath, mapa)) notes.push('a pasta foi renomeada: abri ' + padDisplayPath(folder.fsName));
 				if (outputPath != first) notes.push('a pasta do último item não existe mais: abri a de um item anterior da fila');
 
 				return { messages: [], data: { path: folder.fsName, note: notes.join('\n') } };
@@ -2476,9 +2470,9 @@ PADX.openProjectFolder = function () {
 // (regras/ultimo-render.js, PAD_ULTIMO_RENDER.lote: os itens DONE cujo fim fica a até 5 minutos do fim mais recente,
 // até 12 arquivos; sem o fim de nenhum, o mais embaixo com status DONE; sem nenhum pronto, o último com arquivo do
 // render) e um arquivo por output module de cada item (o final e o preview), com o caminho nos dois sistemas (o
-// conversor d'O ADAPTADOR: toMacPath / toWinPath, pelo mapa de drives) e as medidas do arquivo (a comp pelos Render
+// conversor d'O ADAPTADOR: PAD_CAMINHOS.conversor, pelo mapa de drives) e as medidas do arquivo (a comp pelos Render
 // Settings e pelo output module: PAD_ULTIMO_RENDER.medidas). O render num disco deste computador
-// (regras/lugar-do-arquivo.js) leva só o caminho deste sistema: o outro não chega nele, e o conversor inventaria um. O
+// (regras/caminhos.js: desteComputador) leva só o caminho deste sistema: o outro não chega nele, e o conversor inventaria um. O
 // tamanho, a data e se o arquivo existe (na sequência de imagens, os quadros), o painel lê pelo Node (não trava o After).
 // O fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds (Integer,
 // null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles, a data
@@ -2542,7 +2536,8 @@ PADX.ultimoRender = function () {
 
 	var arquivos = [];
 	var doLote = [];
-	var lugar = null; // o contexto do lugar do arquivo (o mount / net use): lido uma vez, só se precisar
+	var mapa = padMapaDeDrives();
+	var montados = null; // o que está montado (o mount / net use): lido uma vez, só se precisar
 
 	for (i = 0; i < escolha.indices.length; i++) {
 		var indice = escolha.indices[i] + 1;
@@ -2588,12 +2583,13 @@ PADX.ultimoRender = function () {
 				if (comp) medida = { largura: comp.width, altura: comp.height, fps: comp.frameRate };
 			}
 
-			var mac = padNoVolumeSuffix(toMacPath(semSufixo)).replace(/\\(['"])/g, '$1');
-			var win = toWinPath(semSufixo);
+			var convertido = PAD_CAMINHOS.conversor(semSufixo, mapa);
+			var mac = convertido.mac;
+			var win = convertido.win;
 
 			// num disco deste computador, o caminho do outro sistema não existe: fica vazio (o texto não leva a linha dele)
-			if (lugar == null) lugar = padLugarDoArquivoContexto();
-			if (PAD_LUGAR_DO_ARQUIVO.desteComputador(caminho, lugar)) {
+			if (montados == null) montados = padMontados();
+			if (PAD_CAMINHOS.desteComputador(caminho, mapa, montados)) {
 				if (appOs == 'Win') mac = '';
 				else win = '';
 			}
@@ -2645,7 +2641,7 @@ PADX.installFonts = function () {
 	var own = folders.length > 0;
 
 	for (var i = 0; !own && i < list.length; i++) {
-		var tpl = new Folder(normalizeNetworkPath(list[i].path, { silent: true }) + '/FONTS');
+		var tpl = new Folder(padPath(list[i].path) + '/FONTS');
 
 		if (tpl.exists) folders.push(tpl.fsName);
 	}

@@ -30,22 +30,6 @@ function psSlashes(path) {
 	return String(path || '').replace(/\\/g, '/');
 }
 
-function psToMac(path) {
-	var p = psSlashes(path);
-
-	if (p.indexOf('//') != 0) return p;
-
-	var parts = p.replace(/^\/+/, '').split('/');
-
-	if (parts.length < 2) return p;
-
-	return '/Volumes/' + parts.slice(1).join('/');
-}
-
-function psToPlatform(path) {
-	return appOs == 'Mac' ? psToMac(path) : psSlashes(path).replace(/\//g, '\\');
-}
-
 function psShellQuote(text) {
 	return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
@@ -186,7 +170,7 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 		// mapa de drives (configuração > rede), as letras primeiro e depois os volumes sem letra: os dois só na
 		// configuração da equipe
 		server = PAD_CONFIGURACAO.servidorPelaPasta(padLerSecao('servidorPorPasta'), path);
-		if (!server && typeof findServerForShare == 'function') server = findServerForShare(volume) || '';
+		if (!server) server = PAD_CAMINHOS.servidorDoVolume(volume, padMapaDeDrives());
 
 		// o VFX e o EDIT_IN_PLACE fora do mapa: o servidor padrão do mapa (o mesmo armazenamento das letras)
 		if (!server && (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') && typeof PAD_DEFAULT_SERVER != 'undefined') server = PAD_DEFAULT_SERVER || '';
@@ -267,10 +251,8 @@ function psResolveOnMac(path, fixedServer, fixedShare) {
 function psOpenFolder(path, fixedServer, fixedShare) {
 	if (!path) return;
 
-	var folderPath = psToPlatform(path);
-
 	// no Windows, um caminho do Mac (/Volumes/SHARE/...) vira o de rede pelo mapa de drives (configuração > rede)
-	if (appOs != 'Mac' && /^\/Volumes\//i.test(psSlashes(path))) folderPath = toWinPath(path);
+	var folderPath = appOs == 'Mac' ? PAD_CAMINHOS.paraMac(path, padMapaDeDrives()) : PAD_CAMINHOS.paraWin(path, padMapaDeDrives()).replace(/\//g, '\\');
 
 	// A montagem só é tentada depois do clique do designer.
 	if (appOs == 'Mac') folderPath = psResolveOnMac(folderPath, fixedServer, fixedShare);
@@ -285,34 +267,4 @@ function psOpenFolder(path, fixedServer, fixedShare) {
 	} catch (err) {
 		padAviso('#PAD_PATH_002 - não foi possível abrir a pasta: ' + folderPath + ' (' + err.message + ')');
 	}
-}
-
-function cleanPathInput(str) {
-	return String(str || '')
-		.replace(/^\s+|\s+$/g, '')
-		.replace(/^["']+|["']+$/g, '')
-		.replace(/^smb:\/\/([^@\/]+@)?/i, '//');
-}
-
-function toMacPath(str) {
-	var path = cleanPathInput(str);
-
-	if (path == '') return '';
-
-	// caminho do disco do Windows (C:\Users\...) → /Users/...
-	if (/^[a-z]:[\\\/]/i.test(path) && !DRIVE_MAP[path.charAt(0).toUpperCase()]) {
-		return path.substring(2).replace(/\\/g, '/');
-	}
-
-	return normalizeNetworkPath(path, { forceMac: true, silent: true });
-}
-
-function toWinPath(str) {
-	var path = cleanPathInput(str);
-
-	if (path == '') return '';
-
-	return normalizeNetworkPath(path, { forceWin: true, silent: true })
-		.replace(/^\/Users\//, 'C:/Users/') // pasta do usuário no macOS → pasta do usuário no Windows
-		.replace(/\//g, '\\');
 }

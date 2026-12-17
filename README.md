@@ -521,7 +521,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_064` | a lista de produções compartilhada (na rede) não está acessível |
 | `#PAD_065` | outra pessoa salvou a lista de produções depois que você abriu o editor |
 | `#PAD_066` `#PAD_067` `#PAD_068` | o painel não conseguiu carregar o padeiro da rede |
-| `#PAD_070` `#PAD_071` `#PAD_072` `#PAD_PATH_001` `#PAD_PATH_002` | caminho de rede inválido, volume não montado ou pasta inacessível |
+| `#PAD_PATH_001` `#PAD_PATH_002` | pasta não encontrada, inacessível ou que não abriu |
 | `#PAD_142` | macOS: o volume ou o servidor tem caracteres que o padeiro não monta (só letras, números e `_ . $ -`); confira a configuração > rede |
 | `#PAD_073` `#PAD_074` | banco de fontes: trocar fontes sem o After Effects 2024 / nenhum arquivo para instalar ou banco sem pasta |
 | `#PAD_075` | criador: a fila de render já está renderizando (preview .mp4) |

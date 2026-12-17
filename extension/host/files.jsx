@@ -36,11 +36,6 @@ function padFilesUndoFile() {
 	return new File(scriptPreferencesPath + '/arquivista_desfazer.json');
 }
 
-// caminho com barras normais, sem barra no fim (para comparar e para montar os de dentro)
-function padFilesKey(path) {
-	return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
-}
-
 // o nome de um arquivo: { base, ext } (ext sem o ponto; pasta: ext vazio)
 function padFilesSplit(name, isFolder) {
 	var at = isFolder ? -1 : name.lastIndexOf('.');
@@ -65,7 +60,7 @@ function padFilesUsed() {
 		var item = app.project.item(i);
 
 		try {
-			if (item instanceof FootageItem && item.file) used[padFilesKey(item.file.fsName).toLowerCase()] = true;
+			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.barras(item.file.fsName).toLowerCase()] = true;
 		} catch (err) { }
 	}
 
@@ -74,7 +69,7 @@ function padFilesUsed() {
 
 // a pasta tem algum arquivo usado no projeto aberto (em qualquer nível dentro dela)? renomeá-la também religa
 function padFilesUsedInside(used, path) {
-	var head = padFilesKey(path).toLowerCase() + '/';
+	var head = PAD_CAMINHOS.barras(path).toLowerCase() + '/';
 
 	for (var k in used) {
 		if (used.hasOwnProperty(k) && k.indexOf(head) == 0) return true;
@@ -92,7 +87,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var files = [];
 	var names = [];
 	var listed = {};
-	var base = padFilesKey(folder.fsName);
+	var base = PAD_CAMINHOS.barras(folder.fsName);
 	var i;
 
 	var finish = function () {
@@ -291,7 +286,7 @@ function padFilesMove(ref, parentPath, newName, isFolder) {
 
 // um caminho de antes → onde ele está agora, passando pelas renomeações na ordem em que foram feitas
 function padFilesMap(path, ops) {
-	var p = padFilesKey(path);
+	var p = PAD_CAMINHOS.barras(path);
 
 	for (var i = 0; i < ops.length; i++) {
 		if (p == ops[i].from) p = ops[i].to;
@@ -320,7 +315,7 @@ function padFilesReligar(ops) {
 		try {
 			if (!(item instanceof FootageItem) || !item.file) continue;
 
-			var was = padFilesKey(item.file.fsName);
+			var was = PAD_CAMINHOS.barras(item.file.fsName);
 			var now = padFilesMap(was, ops);
 
 			if (now == was) continue;
@@ -345,7 +340,7 @@ PADX.filesRename = function (a) {
 
 	if (!a.path || !root.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
-	var base = padFilesKey(root.fsName);
+	var base = PAD_CAMINHOS.barras(root.fsName);
 	var list = a.items instanceof Array ? a.items.slice(0) : [];
 	var ops = [];
 	var errors = [];
@@ -440,7 +435,7 @@ PADX.filesRename = function (a) {
 				try {
 					var prev = JSON.parse(readFileContent(padFilesUndoFile()));
 
-					if (prev && prev.ops instanceof Array && padFilesKey(prev.folder) == base) {
+					if (prev && prev.ops instanceof Array && PAD_CAMINHOS.barras(prev.folder) == base) {
 						all = prev.ops.concat(ops);
 						total = (prev.count || 0) + count;
 					}

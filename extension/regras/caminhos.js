@@ -1,11 +1,13 @@
 /*
 
 ---------------------------------------------------------------
-> REGRA — caminhos (do caminho guardado no projeto para os lugares de hoje)
+> REGRA — caminhos e rede (o lugar de um caminho, a chave para comparar e a conversão entre Mac e Windows)
 ---------------------------------------------------------------
 
-O caminho de um arquivo que falta, como o After guarda, vira a lista dos lugares onde ele pode estar hoje, do mais
-provável para o menos. Não vai ao disco: quem chama confere cada um (o religar d'O CATADOR, host/coletar.jsx).
+Tudo o que se pergunta de um caminho sem ir ao disco: se ele é da rede ou deste computador, a chave para comparar o
+mesmo lugar dito de jeitos diferentes, o caminho no formato do Mac e no do Windows e os lugares onde um arquivo que falta
+pode estar hoje (o religar d'O CATADOR). O host fica só com o que vai ao disco: o volume com sufixo que existe de fato
+(VFX-1 … VFX-5) e a montagem.
 
 O mesmo lugar da rede aparece de muitas formas:
   - K:\3_ABERTURAS\…                                  a letra do mapa de drives;
@@ -16,24 +18,74 @@ O mesmo lugar da rede aparece de muitas formas:
     pasta do meio vira o nome do volume;
   - /K/… e /servidor/share/…                          o After do Mac mostrando um caminho do Windows.
 
-O que sai, nesta ordem (sem repetir):
-  1. 'direto': o próprio caminho (a letra trocada pelo caminho de rede do mapa de drives);
-  2. 'mapa': o caminho de rede de cada letra do mapa de drives cujo fim é o começo do caminho guardado
-     (imagem/drive_k/… → //servidor/VFX/imagem/drive_k/…). drive_<letra> fora do mapa vale pelo padrão das letras
-     do mapa (drive_l → //servidor/VFX/imagem/drive_l: drive_k → //servidor/VFX/imagem/drive_k); a letra do Windows
-     fora do mapa, também (K:\… → drive_k);
-  3. 'compartilhamento': o caminho guardado dentro de cada compartilhamento do mapa (//servidor/VFX/imagem/…) e,
-     com o nome do volume trocado, sem a primeira pasta (//servidor/VFX/drive_k/…);
-  4. 'volume': no Mac, dentro dos volumes montados (volumes: os nomes em /Volumes): o volume com o nome de uma
-     pasta do caminho (/Volumes/drive_k/…) e o caminho guardado dentro de cada volume.
-Os caminhos de rede saem como //servidor/share/…, os de volume como /Volumes/…: o host leva para o formato do
-sistema (e para o volume VFX-1 … VFX-5, se for o caso). Um caminho que não é da rede fica como está ('direto').
-
 mapa: a seção mapaDeDrives da configuração da equipe ({ drives: [{ letter, path }], shares: [{ share, server }],
-defaultServer }).
+defaultServer }). A letra pode vir com os dois pontos (L:).
+
+montados: o que o sistema diz que está montado (opcional): { volumes: ['VFX', 'PROMO_SP'] (Mac; volumesDaRede(saída
+do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
+
+  partes(path) → { letra, pastas } | { servidor, pastas } | { volume, pastas } ou null (não é da rede). pastas: depois
+    da letra, ou o share (o volume sem sufixo) e o resto
+
+  chave(path, mapa) → a chave de comparação, a mesma no Windows e no Mac: o que está na rede vira 'rede:share/resto/'
+    (sem o servidor, que muda de nome curto para completo), vindo de \\servidor\share\…, de uma letra do mapa
+    (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
+    Minúsculas, barras normais e com barra no fim
+
+  barras(path) → o caminho com barras normais e sem barra no fim, na caixa e com os espaços de antes (para montar os
+    de dentro)
+
+  daRede(path, mapa, montados) → o caminho é da rede?
+    - o caminho de rede (\\servidor\share, //servidor/share);
+    - a letra do mapa de drives ou uma mapeada para a rede neste computador (montados.letras); C: nunca;
+    - /Volumes/X quando X (ou X sem o sufixo -1 … -5) é um volume da rede montado (montados.volumes), um
+      compartilhamento do mapa ou uma pasta dos caminhos do mapa (/Volumes/imagem/drive_k/…, o projeto feito no
+      Windows). Sem saber o que está montado (montados.volumes ausente), o volume fora do mapa conta como da rede: na
+      dúvida, não é deste computador. O disco do Mac (Macintosh HD) nunca.
+    O resto (~, /Users, /private, C:\…, o caminho vazio) não é da rede
+
+  desteComputador(path, mapa, montados) → o caminho não vazio que não é da rede
+
+  volumesDaRede(saidaDoMount) → os volumes da rede montados no Mac: ['VFX', 'PROMO_SP'] (smbfs, afpfs, nfs, webdav…;
+    o \040 vira espaço)
+
+  letrasDaRede(saidaDoNetUse) → as letras mapeadas para a rede no Windows: ['M', 'N'] (as indisponíveis também)
+
+  servidorDoVolume(volume, mapa) → o servidor de um compartilhamento: o da letra cujo caminho começa ou termina nele, o
+    dos volumes sem letra ou '' (o servidor padrão fica para quem chama)
+
+  paraMac(path, mapa) → o caminho no formato do Mac: a letra do mapa vira o caminho de rede e o caminho de rede vira
+    /Volumes/share/resto (o servidor fica implícito na montagem). O resto, só com as barras normais. '' para o vazio e
+    para o caminho de rede sem o share. Sem escapar as aspas (D'AVILA fica D'AVILA)
+
+  paraWin(path, mapa) → o caminho no formato do Windows, com as barras normais (//servidor/share/…): a letra do mapa
+    vira o caminho de rede e /Volumes/SHARE/… (com ou sem o sufixo) vira //servidor/SHARE/… pelo servidorDoVolume ou
+    pelo servidor padrão; sem servidor, como está
+
+  conversor(texto, mapa) → { mac, win }: o texto colado no conversor d'O ACESSORISTA nos dois formatos. O texto perde
+    as aspas e o smb://usuario@ da frente; a letra fora do mapa (C:\Users\…) vira /Users/… no Mac e a pasta do
+    usuário do Mac (/Users/…) vira C:\Users\… no Windows. win com a barra invertida
+
+  candidatos(path, mapa, volumes) → [{ caminho, como }]: o caminho de um arquivo que falta, como o After guarda, vira a
+    lista dos lugares onde ele pode estar hoje, do mais provável para o menos (o religar d'O CATADOR, host/coletar.jsx):
+      1. 'direto': o próprio caminho (a letra trocada pelo caminho de rede do mapa de drives);
+      2. 'mapa': o caminho de rede de cada letra do mapa de drives cujo fim é o começo do caminho guardado
+         (imagem/drive_k/… → //servidor/VFX/imagem/drive_k/…). drive_<letra> fora do mapa vale pelo padrão das letras
+         do mapa (drive_l → //servidor/VFX/imagem/drive_l: drive_k → //servidor/VFX/imagem/drive_k); a letra do
+         Windows fora do mapa, também (K:\… → drive_k);
+      3. 'compartilhamento': o caminho guardado dentro de cada compartilhamento do mapa (//servidor/VFX/imagem/…) e,
+         com o nome do volume trocado, sem a primeira pasta (//servidor/VFX/drive_k/…);
+      4. 'volume': no Mac, dentro dos volumes montados (volumes: os nomes em /Volumes): o volume com o nome de uma
+         pasta do caminho (/Volumes/drive_k/…) e o caminho guardado dentro de cada volume.
+    Os caminhos de rede saem como //servidor/share/…, os de volume como /Volumes/…: o host leva para o formato do
+    sistema (e para o volume VFX-1 … VFX-5, se for o caso). Um caminho que não é da rede fica como está ('direto')
+
+  normalizar(path) → o caminho como o After do Mac mostra um caminho do Windows, de volta ao formato do Windows
+    (/L/… → L:/…, /servidor/share/… → //servidor/share/…)
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global
-PAD_CAMINHOS, usada por host/coletar.jsx) e o teste em Node por require (module.exports):
+PAD_CAMINHOS: padPath, o religar e a etiqueta d'O CATADOR, o conversor), o painel por <script> (a produção da equipe
+com caminho deste computador, a configuração; a chave d'O PROJETISTA) e o teste em Node por require (module.exports):
 node extension/scripts/test-regras.js.
 
 */
@@ -43,6 +95,8 @@ node extension/scripts/test-regras.js.
 	var MAC_ROOTS = /^\/(Volumes|Users|Applications|System|Library|private|tmp|var|opt|usr|bin|sbin|etc|cores|dev|Network|home)\//i;
 	var SYSTEM_VOLUME = /^Macintosh HD$/i;
 	var DRIVE_FOLDER = /^drive_([a-z])$/i;
+	// os tipos de montagem da rede no mount do macOS
+	var NETWORK_MOUNT = /^(.*) on (\/Volumes\/.+) \((smbfs|afpfs|nfs|webdav|cifs|ftp)[,)]/i;
 
 	function slashes(path) {
 		return String(path == null ? '' : path).replace(/\\/g, '/').replace(/^\s+|\s+$/g, '');
@@ -66,6 +120,205 @@ node extension/scripts/test-regras.js.
 
 	function same(a, b) {
 		return String(a).toLowerCase() == String(b).toLowerCase();
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// o mapa de drives
+	// ---------------------------------------------------------------------------------------------------------
+
+	// o caminho de rede da letra no mapa (//servidor/share/…, sem barra no fim) ou ''
+	function caminhoDaLetra(mapa, letra) {
+		var drives = (mapa && mapa.drives) || [];
+
+		for (var i = 0; i < drives.length; i++) {
+			if (String(drives[i].letter).replace(/:$/, '').toUpperCase() == letra) return slashes(drives[i].path).replace(/\/+$/, '');
+		}
+
+		return '';
+	}
+
+	function has(list, name) {
+		var key = String(name).toLowerCase();
+
+		for (var i = 0; list && i < list.length; i++) {
+			if (String(list[i]).toLowerCase() == key) return true;
+		}
+
+		return false;
+	}
+
+	// os nomes que um volume da rede pode ter, pelo mapa de drives: cada compartilhamento e cada pasta dos caminhos das
+	// letras (//servidor/VFX/imagem/drive_k → VFX, imagem, drive_k)
+	function nomesDoMapa(mapa) {
+		var out = [];
+		var i;
+
+		for (i = 0; mapa && mapa.shares && i < mapa.shares.length; i++) out.push(mapa.shares[i].share);
+
+		for (i = 0; mapa && mapa.drives && i < mapa.drives.length; i++) {
+			var parts = slashes(mapa.drives[i].path).replace(/^\/+/, '').split('/');
+
+			for (var p = 1; p < parts.length; p++) {
+				if (parts[p]) out.push(parts[p]);
+			}
+		}
+
+		return out;
+	}
+
+	// a letra do mapa trocada pelo caminho de rede dela (barras normais); o resto, só com as barras normais
+	function semLetra(path, mapa) {
+		var p = slashes(path);
+		var m = /^([A-Za-z]):(\/|$)/.exec(p);
+		var rede = m ? caminhoDaLetra(mapa, m[1].toUpperCase()) : '';
+
+		return rede ? rede + p.substring(2) : p;
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// a chave, a rede e o lugar
+	// ---------------------------------------------------------------------------------------------------------
+
+	// sem o trim: o nome de uma pasta pode acabar em espaço
+	function barras(path) {
+		return String(path == null ? '' : path).replace(/\\/g, '/').replace(/\/+$/, '');
+	}
+
+	function chave(path, mapa) {
+		var p = semLetra(path, mapa);
+		var m;
+
+		if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
+		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
+
+		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+	}
+
+	function daRede(path, mapa, montados) {
+		var p = slashes(path);
+		var m;
+
+		if (!p) return false;
+		if (/^\/\/[^\/]/.test(p)) return true; // \\servidor\share
+
+		if ((m = /^([A-Za-z]):(\/|$)/.exec(p))) {
+			var letra = m[1].toUpperCase();
+
+			return letra != 'C' && (!!caminhoDaLetra(mapa, letra) || has(montados && montados.letras, letra));
+		}
+
+		if ((m = /^\/Volumes\/([^\/]+)(\/|$)/i.exec(p))) {
+			var volume = m[1];
+			var base = noSuffix(volume);
+
+			if (SYSTEM_VOLUME.test(volume)) return false;
+			if (montados && (has(montados.volumes, volume) || has(montados.volumes, base))) return true;
+			if (has(nomesDoMapa(mapa), base)) return true;
+
+			return !(montados && montados.volumes); // sem saber o que está montado: da rede
+		}
+
+		return false; // ~, /Users, /private… o disco do Mac
+	}
+
+	function desteComputador(path, mapa, montados) {
+		return !!slashes(path) && !daRede(path, mapa, montados);
+	}
+
+	function volumesDaRede(saidaDoMount) {
+		var lines = String(saidaDoMount || '').split(/\r?\n/);
+		var out = [];
+
+		for (var i = 0; i < lines.length; i++) {
+			var m = NETWORK_MOUNT.exec(lines[i]);
+
+			if (!m) continue;
+
+			var point = m[2].replace(/\\040/g, ' ').replace(/\/+$/, '');
+
+			out.push(point.substring('/Volumes/'.length));
+		}
+
+		return out;
+	}
+
+	function letrasDaRede(saidaDoNetUse) {
+		var lines = String(saidaDoNetUse || '').split(/\r?\n/);
+		var out = [];
+
+		for (var i = 0; i < lines.length; i++) {
+			var m = /^\s*\S*\s+([A-Za-z]):\s+(\\\\|\/\/)/.exec(lines[i]);
+
+			if (m && !has(out, m[1].toUpperCase())) out.push(m[1].toUpperCase());
+		}
+
+		return out;
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// Mac e Windows
+	// ---------------------------------------------------------------------------------------------------------
+
+	function servidorDoVolume(volume, mapa) {
+		var drives = (mapa && mapa.drives) || [];
+		var shares = (mapa && mapa.shares) || [];
+		var i;
+
+		for (i = 0; i < drives.length; i++) {
+			var m = /^\/\/([^\/]+)\/(.+)/.exec(slashes(drives[i].path));
+
+			if (m && (m[2] === volume || m[2].indexOf(volume) === 0 || m[2].split('/').pop() === volume)) return m[1];
+		}
+
+		for (i = 0; i < shares.length; i++) {
+			if (shares[i].share === volume) return shares[i].server;
+		}
+
+		return '';
+	}
+
+	function paraMac(path, mapa) {
+		if (path == null) return '';
+
+		var p = semLetra(path, mapa);
+
+		if (p.indexOf('//') != 0) return p;
+
+		var parts = split(p);
+
+		return parts.length < 2 ? '' : '/Volumes/' + parts.slice(1).join('/');
+	}
+
+	function paraWin(path, mapa) {
+		if (path == null) return '';
+
+		var p = semLetra(path, mapa);
+		var m = /^\/Volumes\/([^\/]+)(\/.*)?$/i.exec(p);
+
+		if (!m) return p;
+
+		var share = noSuffix(m[1]);
+		var servidor = servidorDoVolume(share, mapa) || (mapa && mapa.defaultServer) || '';
+		var resto = split(m[2]);
+
+		return servidor ? '//' + servidor + '/' + share + (resto.length ? '/' + resto.join('/') : '') : p;
+	}
+
+	function conversor(texto, mapa) {
+		var p = String(texto == null ? '' : texto)
+			.replace(/^\s+|\s+$/g, '')
+			.replace(/^["']+|["']+$/g, '')
+			.replace(/^smb:\/\/([^@\/]+@)?/i, '//');
+		var letra = /^([A-Za-z]):[\\\/]/.exec(p);
+		var mac;
+
+		if (!p) return { mac: '', win: '' };
+
+		// caminho do disco do Windows (C:\Users\…) → /Users/…
+		if (letra && !caminhoDaLetra(mapa, letra[1].toUpperCase())) mac = slashes(p.substring(2));
+		else mac = paraMac(p, mapa);
+
+		return { mac: mac, win: paraWin(p, mapa).replace(/^\/Users\//, 'C:/Users/').replace(/\//g, '\\') };
 	}
 
 	// O caminho como o After do macOS mostra um caminho do Windows, de volta ao formato do Windows: /L/… → L:/…,
@@ -251,7 +504,21 @@ node extension/scripts/test-regras.js.
 		return out;
 	}
 
-	var api = { candidatos: candidatos, normalizar: normalizar };
+	var api = {
+		partes: partes,
+		chave: chave,
+		barras: barras,
+		daRede: daRede,
+		desteComputador: desteComputador,
+		volumesDaRede: volumesDaRede,
+		letrasDaRede: letrasDaRede,
+		servidorDoVolume: servidorDoVolume,
+		paraMac: paraMac,
+		paraWin: paraWin,
+		conversor: conversor,
+		candidatos: candidatos,
+		normalizar: normalizar
+	};
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_CAMINHOS = api;

@@ -882,6 +882,7 @@ PADX.projectFolders = function (a) {
 // → { names: [nome] }. list === false (com o Node do painel, ADR 0003): só os caminhos como o sistema os vê, sem ler
 // nada → { rootFs, hereFs, sub, depth, listed: false }: o Node anda pelas pastas. nunca monta
 PADX.projectQuadros = function (a) {
+	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'projeto') || '01_PROJETOS';
 	var level = [new Folder(padResolvedPath(padPath(a.root)))]; // listar nunca monta
@@ -889,7 +890,7 @@ PADX.projectQuadros = function (a) {
 
 	if (a.list === false) return { rootFs: level[0].fsName, hereFs: a.here ? new Folder(padResolvedPath(padPath(a.here))).fsName : '', sub: sub, depth: depth, listed: false };
 
-	var hereKey = a.here ? padPathKey(new Folder(padResolvedPath(padPath(a.here))).fsName) : '';
+	var hereKey = a.here ? PAD_CAMINHOS.chave(new Folder(padResolvedPath(padPath(a.here))).fsName, mapa) : '';
 	var names = [];
 	var seen = {};
 	var reads = 0;
@@ -923,7 +924,7 @@ PADX.projectQuadros = function (a) {
 	}
 
 	for (i = 0; i < level.length; i++) {
-		if (padPathKey(level[i].fsName) == hereKey) continue;
+		if (PAD_CAMINHOS.chave(level[i].fsName, mapa) == hereKey) continue;
 
 		var kids = folders(level[i]);
 
@@ -1175,7 +1176,7 @@ function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 	try {
 		// o registro é da equipe: o .aep deste computador (pasta do usuário, Área de Trabalho, Auto-Save) nem vai ao servidor. o
 		// 'alterado' leva o card, e esse vai sempre
-		if (momento != 'alterado' && !PAD_PROJETOS_RECENTES.daRede(aep, DRIVE_MAP)) return null;
+		if (momento != 'alterado' && !(PAD_PROJETOS_RECENTES.aepDoRegistro(aep) && PAD_CAMINHOS.daRede(aep, padMapaDeDrives()))) return null;
 
 		var envio = PAD_WEBHOOK_DO_PROJETO.envio({
 			momento: momento,
@@ -1275,6 +1276,7 @@ PADX.projectWebhook = function (a) {
 // O .aep está dentro da pasta gravada no projeto (padeiro:pasta)? sem pasta gravada, vale. o volume com sufixo
 // (VFX-1) conta como o mesmo.
 function padInRoot(file) {
+	var mapa = padMapaDeDrives();
 	var root = padMetaRead().pasta;
 
 	if (!root) return true;
@@ -1287,9 +1289,9 @@ function padInRoot(file) {
 
 	// o mesmo lugar escrito de outro jeito (\\servidor\… x /Volumes/…, a letra do drive): a chave da rede do coletar
 	try {
-		var here = padPathKey(file.fsName);
+		var here = PAD_CAMINHOS.chave(file.fsName, mapa);
 
-		return here.indexOf(padPathKey(root)) == 0 || here.indexOf(padPathKey(padPath(root) || root)) == 0;
+		return here.indexOf(PAD_CAMINHOS.chave(root, mapa)) == 0 || here.indexOf(PAD_CAMINHOS.chave(padPath(root) || root, mapa)) == 0;
 	} catch (err) {
 		return false;
 	}

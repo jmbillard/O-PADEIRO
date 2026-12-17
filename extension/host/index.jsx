@@ -43,10 +43,9 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/nomes-repetidos.js"
 // o preset de render: o nome curto, o H.264 preferido e a lista sem os _HIDDEN
 #include "../regras/preset-de-render.js"
-// do caminho guardado no projeto para os lugares de hoje (o religar d'O CATADOR, coletar.jsx)
+// caminhos e rede: da rede ou deste computador, a chave para comparar, Mac e Windows (padPath, o conversor) e o religar
+// d'O CATADOR (coletar.jsx)
 #include "../regras/caminhos.js"
-// o lugar do arquivo: neste computador ou na rede (a etiqueta d'O CATADOR, coletar.jsx)
-#include "../regras/lugar-do-arquivo.js"
 // a pasta mais próxima que existe: onde o navegador de pastas abre (pastaMaisProxima, project.jsx)
 #include "../regras/pasta-mais-proxima.js"
 // o nome digitado entra no tipo (O PROJETISTA): só o painel usa; fica aqui porque toda regra do ADR 0005 entra no host

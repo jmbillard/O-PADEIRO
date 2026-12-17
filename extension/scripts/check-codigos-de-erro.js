@@ -20,7 +20,7 @@ A mensagem montada só com variáveis ('#PAD_036 - ' + err.message) não tem o q
 
 As exceções conhecidas (EXCECOES, abaixo) aparecem na saída, mas não falham. Cada uma sai quando deixar de
 aparecer:
-- PAD_043, PAD_044 (cinco mensagens do editor de config), PAD_072 e PAD_099: a mensagem e a causa da tabela dizem a
+- PAD_043, PAD_044 (cinco mensagens do editor de config) e PAD_099: a mensagem e a causa da tabela dizem a
   mesma coisa com palavras diferentes ("método desconhecido" e "uma ação que o host não conhece"). Saem quando a
   tabela ou a mensagem mudar.
 
@@ -46,7 +46,6 @@ const EXCECOES = {
 		{ codigo: 'PAD_044', comeco: 'preencha o nome da comp principal' },
 		{ codigo: 'PAD_044', comeco: 'informe ao menos uma pasta de output' },
 		{ codigo: 'PAD_044', comeco: 'efeito de variações' },
-		{ codigo: 'PAD_072', comeco: "share ' ' não encontrado no mapeamento" },
 		{ codigo: 'PAD_099', comeco: 'configuração: seção desconhecida' }
 	]
 };

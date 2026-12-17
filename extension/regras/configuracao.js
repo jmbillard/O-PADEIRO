@@ -182,7 +182,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// ---------------------------------------------------------------------------------------------------------
 
 	// o padrão é vazio: os servidores e caminhos da rede da equipe ficam só na configuração da equipe (DRIVES), nunca
-	// no código. sem a seção, o padeiro não converte entre letra, rede e /Volumes e avisa (#PAD_072)
+	// no código. sem a seção, o padeiro não converte entre letra, rede e /Volumes (regras/caminhos.js)
 	var PADRAO_DRIVES = { drives: [], shares: [], defaultServer: '' };
 
 	function limparDrives(d) {

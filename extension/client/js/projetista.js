@@ -489,7 +489,7 @@ projetos com o nome certo).
 	// o newTail do caminho, guardado: na primeira vez, 0 e a conta em segundo plano, e redraw() quando ela chega
 	function newTailNow(path, redraw) {
 		var cache = state.newTails || (state.newTails = {});
-		var key = pathKey(path);
+		var key = PAD_CAMINHOS.chave(path);
 
 		if (!path) return 0;
 		if (cache[key] == null) {
@@ -2754,10 +2754,6 @@ projetos com o nome certo).
 		openBtn.title = 'abrir a pasta: ' + displayPath(open);
 	}
 
-	function pathKey(path) {
-		return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-	}
-
 	// a pasta onde o navegador de pastas abre: a do caminho ou, se ela ainda não existe, a mais perto que existe
 	// subindo pelo caminho (o host confere: regras/pasta-mais-proxima.js)
 	async function nearestFolder(path) {
@@ -2778,7 +2774,7 @@ projetos com o nome certo).
 		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', await nearestFolder(state.plan ? state.plan.root : pick.path));
 
 		if (!picked || pick !== flow.pick) return;
-		state.pathCustom = pathKey(picked) === pathKey(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
+		state.pathCustom = PAD_CAMINHOS.chave(picked) === PAD_CAMINHOS.chave(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
 		updatePick();
 	}
 

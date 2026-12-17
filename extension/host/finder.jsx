@@ -261,7 +261,7 @@ PADX.openTextResult = function (a) {
 > conversor de caminhos Windows / macOS
 ---------------------------------------------------------------
 
-Conversão em lib/acessorista.js (cleanPathInput / toMacPath / toWinPath).
+A conversão é a regra compartilhada (regras/caminhos.js: PAD_CAMINHOS.conversor), pelo mapa de drives.
 
 */
 
@@ -297,24 +297,19 @@ PADX.requestedConverter = function () {
 
 // Converte o texto colado em um dos formatos e devolve os dois. a: { text, from: 'mac' | 'win' }
 PADX.convertPaths = function (a) {
-	var mac;
-	var win;
+	var c = PAD_CAMINHOS.conversor(a.text, padMapaDeDrives());
 
-	if (a.from == 'mac') {
-		mac = a.text;
-		win = toWinPath(mac);
-	} else {
-		win = a.text;
-		mac = toMacPath(win);
-	}
+	// no Mac, o volume que existe de fato (VFX-1 … VFX-5), como o caminho que se abre
+	if (appOs == 'Mac') c.mac = resolveMacVolumePath(c.mac);
 
-	return { mac: mac, win: win, os: appOs };
+	return { mac: a.from == 'mac' ? a.text : c.mac, win: a.from == 'mac' ? c.win : a.text, os: appOs };
 };
 
 // Abre a pasta do caminho (ou a mais próxima que existe) no Finder / Explorer. a: { text }
 // O texto é o do campo do sistema atual.
 PADX.openConvertedPath = function (a) {
-	var fldPath = appOs == 'Mac' ? toMacPath(a.text) : toWinPath(a.text);
+	var c = PAD_CAMINHOS.conversor(a.text, padMapaDeDrives());
+	var fldPath = appOs == 'Mac' ? resolveMacVolumePath(c.mac) : c.win;
 
 	if (fldPath == '') throw new Error('#PAD_061 - informe um caminho.');
 

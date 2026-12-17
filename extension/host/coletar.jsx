@@ -560,7 +560,8 @@ function padColetarPaths(settings) {
 // Os itens que o coletar vai copiar (fora da pasta do projeto, com o tipo na árvore) e os que faltam.
 // → { ids, missing: [nome] }
 function padColetarQueue(root, paths) {
-	var rootKey = padPathKey(root.fsName); // L:\… e \\servidor\…, VFX e VFX-1: a mesma pasta
+	var mapa = padMapaDeDrives();
+	var rootKey = PAD_CAMINHOS.chave(root.fsName, mapa); // L:\… e \\servidor\…, VFX e VFX-1: a mesma pasta
 	var out = { ids: [], missing: [] };
 
 	for (var i = 1; i <= app.project.numItems; i++) {
@@ -574,7 +575,7 @@ function padColetarQueue(root, paths) {
 		}
 
 		if (paths[padColetarKind(item)] == null) continue; // tipo fora da árvore: não é coletado
-		if (padPathKey(item.file.fsName).indexOf(rootKey) == 0) continue; // já está na pasta do projeto
+		if (PAD_CAMINHOS.chave(item.file.fsName, mapa).indexOf(rootKey) == 0) continue; // já está na pasta do projeto
 
 		out.ids.push(item.id);
 	}
@@ -801,39 +802,10 @@ PADX.coletarEnd = function (a) {
 
 */
 
-// O arquivo está na rede? macOS: num volume montado (/Volumes/SHARE, menos o disco do sistema); Windows: um
-// caminho de rede (\\servidor\share) ou uma letra do mapa de drives (configuração > rede).
-function padIsNetworkPath(path) {
-	var p = String(path || '').replace(/\\/g, '/');
-
-	if (/^\/Volumes\/(?!Macintosh HD(\/|$))[^\/]+\//i.test(p)) return true;
-	if (/^\/\/[^\/]+\/[^\/]+/.test(p)) return true;
-
-	var drive = /^([A-Za-z]):\//.exec(p);
-
-	return !!drive && !!(DRIVE_MAP && DRIVE_MAP[drive[1].toUpperCase()]);
-}
-
-// A chave de comparação de um caminho, a mesma no Windows e no macOS: o que está na rede vira 'share/resto'
-// (sem o servidor, que muda de nome curto para completo), vindo de \\servidor\share\…, de uma letra do mapa de
-// drives (configuração > rede: L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo
-// -1 … -5). o resto fica como está. minúsculas, barras normais e com barra no fim. não vai ao disco.
-function padPathKey(path) {
-	var p = String(path || '').replace(/\\/g, '/').replace(/^\s+|\s+$/g, '');
-	var drive = /^([a-z]):(\/|$)/i.exec(p);
-	var m;
-
-	if (drive && DRIVE_MAP && DRIVE_MAP[drive[1].toUpperCase()]) p = String(DRIVE_MAP[drive[1].toUpperCase()]).replace(/\\/g, '/').replace(/\/+$/, '') + p.substring(2);
-
-	if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
-	else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
-
-	return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
-}
-
 // As pastas de projetos (configuração > TIPOS DE PROJETO): o começo fixo do caminho de cada tipo, antes do
 // primeiro token (…/PROGRAMAS/{atracao} → …/PROGRAMAS). [] sem tipos.
 function padProjectsRoots() {
+	var mapa = padMapaDeDrives();
 	var list = padLerSecao('tiposDeProjeto').tipos;
 	var roots = [];
 	var seen = {};
@@ -843,7 +815,7 @@ function padProjectsRoots() {
 
 		if (!fixed) continue;
 
-		var key = padPathKey(fixed);
+		var key = PAD_CAMINHOS.chave(fixed, mapa);
 
 		if (seen[key]) continue;
 
@@ -858,17 +830,17 @@ function padProjectsRoots() {
 // O mesmo lugar (ou dentro dele), qualquer que seja a forma do caminho: \\servidor\…, //servidor/…, L:\… (o mapa de
 // drives), /Volumes/VFX e /Volumes/VFX-1 a VFX-5. inside: o caminho a está dentro de b (ou é b)
 function padSamePath(a, b) {
-	return !!a && !!b && padPathKey(a) == padPathKey(b);
-}
+	var mapa = padMapaDeDrives();
 
-function padPathInside(a, b) {
-	return !!a && !!b && padPathKey(a).indexOf(padPathKey(b)) == 0;
+	return !!a && !!b && PAD_CAMINHOS.chave(a, mapa) == PAD_CAMINHOS.chave(b, mapa);
 }
 
 function padInProjects(path, roots) {
-	if (!roots.length) return padIsNetworkPath(path);
+	var mapa = padMapaDeDrives();
 
-	var key = padPathKey(path);
+	if (!roots.length) return PAD_CAMINHOS.daRede(path, mapa);
+
+	var key = PAD_CAMINHOS.chave(path, mapa);
 
 	for (var i = 0; i < roots.length; i++) {
 		if (key.indexOf(roots[i]) == 0) return true;
@@ -951,11 +923,11 @@ function padColetarStatusNow() {
 
 */
 
-// O que o sistema diz sobre a rede, para a regra do lugar do arquivo (regras/lugar-do-arquivo.js): o mapa de drives,
-// os volumes da rede montados no Mac (o mount) e as letras mapeadas para a rede no Windows (o net use). sem a resposta
-// do sistema, a lista fica de fora (a regra decide pelo mapa)
-function padLugarDoArquivoContexto() {
-	var c = { mapa: padMapaDeDrives() };
+// O que o sistema diz que está montado, para a regra do lugar do arquivo (regras/caminhos.js: daRede): os volumes da
+// rede montados no Mac (o mount) e as letras mapeadas para a rede no Windows (o net use). sem a resposta do sistema,
+// a lista fica de fora (a regra decide pelo mapa)
+function padMontados() {
+	var c = {};
 
 	var said = '';
 
@@ -965,24 +937,25 @@ function padLugarDoArquivoContexto() {
 
 	if (!/\S/.test(said)) return c; // o sistema não respondeu
 
-	if (appOs == 'Mac') c.volumesDaRede = PAD_LUGAR_DO_ARQUIVO.volumesDaRede(said);
-	else c.letrasDaRede = PAD_LUGAR_DO_ARQUIVO.letrasDaRede(said);
+	if (appOs == 'Mac') c.volumes = PAD_CAMINHOS.volumesDaRede(said);
+	else c.letras = PAD_CAMINHOS.letrasDaRede(said);
 
 	return c;
 }
 
 // As mídias do projeto e o estado de cada uma, para a janela do coletar:
-//   'ok'     já na pasta do projeto       'local'  fora da pasta do projeto, neste computador (regras/lugar-do-arquivo.js)
+//   'ok'     já na pasta do projeto       'local'  fora da pasta do projeto, neste computador (regras/caminhos.js)
 //   net      na rede, fora da pasta do projeto      missing  o arquivo não existe
 //   skip     tipo fora da árvore do coletar (configuração > coletar): não é coletado
 // → { project, root, migrated, dests, items: [{ id, name, file, kind, state, layers, frames }] }
 PADX.coletarList = function () {
+	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
 	var file = app.project.file;
 	var root = file ? padColetarRoot(file, settings) : '';
-	var rootKey = root ? padPathKey(new Folder(root).fsName) : '';
+	var rootKey = root ? PAD_CAMINHOS.chave(new Folder(root).fsName, mapa) : '';
 	var items = [];
-	var lugar = padLugarDoArquivoContexto();
+	var montados = padMontados();
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
@@ -1000,9 +973,9 @@ PADX.coletarList = function () {
 		var state;
 
 		if (missing) state = 'missing';
-		else if (rootKey && padPathKey(path).indexOf(rootKey) == 0) state = 'ok';
+		else if (rootKey && PAD_CAMINHOS.chave(path, mapa).indexOf(rootKey) == 0) state = 'ok';
 		else if (padColetarFolderPath(settings, kind) == null) state = 'skip';
-		else if (PAD_LUGAR_DO_ARQUIVO.desteComputador(path, lugar)) state = 'local';
+		else if (PAD_CAMINHOS.desteComputador(path, mapa, montados)) state = 'local';
 		else state = 'net';
 
 		var layers = 0;
@@ -1103,7 +1076,7 @@ function padReligarNormalize(path) {
 
 // O mapa de drives em uso (configuração > rede; padApplyConfig, productions.jsx), no formato da seção mapaDeDrives.
 function padMapaDeDrives() {
-	var mapa = { drives: [], shares: [] };
+	var mapa = { drives: [], shares: [], defaultServer: PAD_DEFAULT_SERVER };
 	var key;
 
 	for (key in DRIVE_MAP) {
@@ -1201,13 +1174,14 @@ var PAD_RELIGAR_FILES = 40000; // e o máximo de arquivos lidos
 // As pastas onde o projeto renderiza: a de output gravada no projeto e as dos outputs da fila de render (as que
 // existem, sem repetir). → [Folder]
 function padReligarOutputs() {
+	var mapa = padMapaDeDrives();
 	var list = [];
 	var seen = {};
 	var add = function (path) {
 		if (!path) return;
 
 		var folder = new Folder(path);
-		var key = padPathKey(folder.fsName);
+		var key = PAD_CAMINHOS.chave(folder.fsName, mapa);
 
 		if (seen[key] || !folder.exists) return;
 
@@ -1237,7 +1211,8 @@ function padReligarOutputs() {
 }
 
 function padReligarScan(folder, depth, state) {
-	var key = padPathKey(folder.fsName);
+	var mapa = padMapaDeDrives();
+	var key = PAD_CAMINHOS.chave(folder.fsName, mapa);
 
 	if (state.seen[key]) return;
 	state.seen[key] = true;

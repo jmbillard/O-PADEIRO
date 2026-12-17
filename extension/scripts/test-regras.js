@@ -1862,11 +1862,11 @@ REGRAS.push({
 	}
 });
 
-// ---- o lugar do arquivo: neste computador ou na rede (a etiqueta "neste computador" d'O CATADOR) ----
+// ---- caminhos e rede: o lugar do arquivo, neste computador ou na rede (a etiqueta "neste computador" d'O CATADOR) ----
 REGRAS.push({
-	arquivo: 'lugar-do-arquivo.js',
-	global: 'PAD_LUGAR_DO_ARQUIVO',
-	titulo: "o lugar do arquivo: neste computador ou na rede (O CATADOR)",
+	arquivo: 'caminhos.js',
+	global: 'PAD_CAMINHOS',
+	titulo: "caminhos e rede: o lugar do arquivo, neste computador ou na rede (O CATADOR)",
 	casos: function (api) {
 		const SP = 'srv-sp.exemplo.local';
 		const MAPA = {
@@ -1896,8 +1896,12 @@ REGRAS.push({
 			'OK                     \\\\' + SP + '\\IPC$       Microsoft Windows Network',
 			'The command completed successfully.'
 		].join('\r\n');
-		const MAC = { mapa: MAPA, volumesDaRede: api.volumesDaRede(MOUNT) };
-		const WIN = { mapa: MAPA, letrasDaRede: api.letrasDaRede(NET_USE) };
+		const MAC = { volumes: api.volumesDaRede(MOUNT) };
+		const WIN = { letras: api.letrasDaRede(NET_USE) };
+		// o caminho, o que está montado e o mapa (sem ele, o MAPA)
+		const deste = function (p, montados, mapa) {
+			return api.desteComputador(p, mapa === undefined ? MAPA : mapa, montados);
+		};
 
 		test('os volumes da rede saem do mount do Mac (smbfs, afpfs…; o SSD e o disco do Mac não)', function () {
 			eq(api.volumesDaRede(MOUNT), ['VFX', 'REDE_EXEMPLO', 'PROMO_SP', 'srv-cpp-sp', 'ARQUIVO SP']);
@@ -1910,57 +1914,142 @@ REGRAS.push({
 		});
 
 		test('servidor de SP fora do mapa de drives, montado no Mac: na rede, não neste computador', function () {
-			eq(api.desteComputador('/Volumes/PROMO_SP/BRUTOS/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/srv-cpp-sp/REDE_EXEMPLO/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/REDE_EXEMPLO/PROJETOS_EXEMPLO/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/ARQUIVO SP/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/PROMO_SP-1/BRUTOS/a.mov', MAC), false); // o mesmo share montado de novo
+			eq(deste('/Volumes/PROMO_SP/BRUTOS/a.mov', MAC), false);
+			eq(deste('/Volumes/srv-cpp-sp/REDE_EXEMPLO/a.mov', MAC), false);
+			eq(deste('/Volumes/REDE_EXEMPLO/PROJETOS_EXEMPLO/a.mov', MAC), false);
+			eq(deste('/Volumes/ARQUIVO SP/a.mov', MAC), false);
+			eq(deste('/Volumes/PROMO_SP-1/BRUTOS/a.mov', MAC), false); // o mesmo share montado de novo
 		});
 
 		test('caminho de rede (\\\\servidor\\share ou //servidor/share): na rede, em qualquer sistema', function () {
-			eq(api.desteComputador('\\\\srv-cpp-sp.exemplo.local\\REDE_EXEMPLO\\PROJETOS_EXEMPLO\\a.mov', WIN), false);
-			eq(api.desteComputador('//servidor/share/a.mov', MAC), false);
-			eq(api.desteComputador('//servidor/share/a.mov', {}), false);
+			eq(deste('\\\\srv-cpp-sp.exemplo.local\\REDE_EXEMPLO\\PROJETOS_EXEMPLO\\a.mov', WIN), false);
+			eq(deste('//servidor/share/a.mov', MAC), false);
+			eq(deste('//servidor/share/a.mov', {}, null), false);
 		});
 
 		test('letra do Windows: a do mapa de drives e a mapeada para a rede (net use) são da rede; C: e D: são deste computador', function () {
-			eq(api.desteComputador('K:\\3_ABERTURAS\\a.mov', WIN), false);
-			eq(api.desteComputador('k:/3_ABERTURAS/a.mov', WIN), false);
-			eq(api.desteComputador('M:\\BRUTOS\\a.mov', WIN), false);
-			eq(api.desteComputador('C:\\Users\\joao\\a.mov', WIN), true);
-			eq(api.desteComputador('D:\\BRUTOS\\a.mov', WIN), true);
-			eq(api.desteComputador('X:\\a.mov', { mapa: MAPA }), true); // sem o net use: só o mapa diz
+			eq(deste('K:\\3_ABERTURAS\\a.mov', WIN), false);
+			eq(deste('k:/3_ABERTURAS/a.mov', WIN), false);
+			eq(deste('M:\\BRUTOS\\a.mov', WIN), false);
+			eq(deste('C:\\Users\\joao\\a.mov', WIN), true);
+			eq(deste('D:\\BRUTOS\\a.mov', WIN), true);
+			eq(deste('X:\\a.mov'), true); // sem o net use: só o mapa diz
 		});
 
 		test('no Mac, as pastas do mapa de drives valem mesmo sem saber o que está montado (/Volumes/VFX, /Volumes/imagem/drive_k)', function () {
-			eq(api.desteComputador('/Volumes/imagem/drive_k/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/drive_k/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/VFX-1/imagem/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/EDIT_IN_PLACE/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/share_exemplo/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
+			eq(deste('/Volumes/imagem/drive_k/a.mov', MAC), false);
+			eq(deste('/Volumes/drive_k/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/VFX-1/imagem/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/EDIT_IN_PLACE/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/share_exemplo/a.mov', { volumes: [] }), false);
 		});
 
 		test('o disco do Mac e um disco externo: neste computador', function () {
-			eq(api.desteComputador('/Users/joao/Desktop/a.mov', MAC), true);
-			eq(api.desteComputador('~/Desktop/a.mov', MAC), true);
-			eq(api.desteComputador('/Volumes/Macintosh HD/Users/joao/a.mov', MAC), true);
-			eq(api.desteComputador('/Volumes/SSD/a.mov', MAC), true);
-			eq(api.desteComputador('/private/tmp/a.mov', MAC), true);
+			eq(deste('/Users/joao/Desktop/a.mov', MAC), true);
+			eq(deste('~/Desktop/a.mov', MAC), true);
+			eq(deste('/Volumes/Macintosh HD/Users/joao/a.mov', MAC), true);
+			eq(deste('/Volumes/SSD/a.mov', MAC), true);
+			eq(deste('/private/tmp/a.mov', MAC), true);
 		});
 
 		test('sem saber o que está montado (o mount não respondeu): o volume fora do mapa conta como da rede', function () {
-			eq(api.desteComputador('/Volumes/PROMO_SP/a.mov', { mapa: MAPA }), false);
-			eq(api.desteComputador('/Volumes/SSD/a.mov', { mapa: MAPA }), false);
+			eq(deste('/Volumes/PROMO_SP/a.mov'), false);
+			eq(deste('/Volumes/SSD/a.mov'), false);
+		});
+
+		test('a produção da equipe com caminho deste computador: a pasta do usuário, o disco do Mac e a letra fora do mapa (Mac e Windows)', function () {
+			eq(api.desteComputador('~/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/Users/ana/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/home/ana/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/Volumes/Macintosh HD/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('C:\\PRODUCOES', MAPA), true);
+			eq(api.desteComputador('l:\\PRODUCOES', { drives: [{ letter: 'L:', path: '//s/VFX/l' }] }), false); // a letra com os dois pontos
+			eq(api.desteComputador('//' + SP + '/VFX/PRODUCOES', MAPA), false);
+			eq(api.desteComputador('/Volumes/VFX/PRODUCOES', MAPA), false);
+			eq(api.desteComputador('  ', MAPA), false);
+		});
+
+		test('daRede: o .aep do registro (UNC, /Volumes, letra do mapa de drives); C: nunca, nem no mapa', function () {
+			const L = { drives: [{ letter: 'L', path: '\\\\srv\\VFX\\drive_l' }] };
+
+			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA.aep'), true);
+			eq(api.daRede('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep', L), true);
+			eq(api.daRede('l:/SHOWS/FESTA.aep', L), true);
+			eq(api.daRede('Z:\\SHOWS\\FESTA.aep', L), false);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep'), false);
+			eq(api.daRede('C:\\Users\\ana\\Desktop\\TESTE.aep', { drives: [{ letter: 'C', path: '//x/y' }] }), false);
+			eq(api.daRede('/Users/ana/Desktop/TESTE.aep'), false);
+			eq(api.daRede('/Volumes/Macintosh HD/Users/ana/TESTE.aep'), false);
+			eq(api.daRede(''), false);
+		});
+
+		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
+			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
+
+			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
+			eq(api.chave('\\\\' + SP + '\\VFX\\imagem\\drive_k\\3_ABERTURAS\\A.mov', MAPA), K);
+			eq(api.chave('//outro-nome/VFX/imagem/drive_k/3_ABERTURAS/A.mov/', MAPA), K); // o servidor não entra
+			eq(api.chave('/Volumes/VFX-2/imagem/drive_k/3_ABERTURAS/A.mov', MAPA), K);
+			eq(api.chave('/Volumes/Macintosh HD/Users/a', MAPA), '/volumes/macintosh hd/users/a/');
+			eq(api.chave('C:\\Users\\Ana\\\\x\\', MAPA), 'c:/users/ana/x/');
+			eq(api.chave('X:\\a', MAPA), 'x:/a/'); // a letra fora do mapa fica como está
+			eq(api.chave('/Users/ana/x'), '/users/ana/x/'); // sem o mapa
+			eq(api.chave(''), '/');
+		});
+
+		test('barras: as barras normais e sem a do fim, na caixa e com os espaços de antes', function () {
+			eq(api.barras('C:\\Pasta\\Sub \\'), 'C:/Pasta/Sub ');
+			eq(api.barras('/Volumes/VFX/a//'), '/Volumes/VFX/a');
+			eq(api.barras(null), '');
+		});
+
+		test('servidorDoVolume: o da letra (o share no começo ou no fim do caminho dela), o dos volumes sem letra', function () {
+			eq(api.servidorDoVolume('VFX', MAPA), SP);
+			eq(api.servidorDoVolume('drive_k', MAPA), SP);
+			eq(api.servidorDoVolume('EDIT_IN_PLACE', MAPA), SP);
+			eq(api.servidorDoVolume('share_exemplo', MAPA), '192.0.2.13');
+			eq(api.servidorDoVolume('OUTRO', MAPA), '');
+		});
+
+		test('paraMac: a letra do mapa e o caminho de rede viram /Volumes/share/…; o resto só ganha as barras normais', function () {
+			eq(api.paraMac('K:\\3_ABERTURAS\\a.mov', MAPA), '/Volumes/VFX/imagem/drive_k/3_ABERTURAS/a.mov');
+			eq(api.paraMac('\\\\' + SP + '\\EDIT_IN_PLACE\\PROMO\\', MAPA), '/Volumes/EDIT_IN_PLACE/PROMO');
+			eq(api.paraMac('//' + SP, MAPA), ''); // sem o share
+			eq(api.paraMac('X:\\a', MAPA), 'X:/a'); // a letra fora do mapa
+			eq(api.paraMac("  /Volumes/VFX/D'AVILA \"X\"  ", MAPA), "/Volumes/VFX/D'AVILA \"X\""); // sem escapar as aspas
+			eq(api.paraMac(null, MAPA), '');
+		});
+
+		test('paraWin: /Volumes/SHARE (com ou sem sufixo) vira //servidor/SHARE pelo mapa ou pelo servidor padrão', function () {
+			eq(api.paraWin('/Volumes/VFX-1/imagem/drive_k/a.mov/', MAPA), '//' + SP + '/VFX/imagem/drive_k/a.mov');
+			eq(api.paraWin('/Volumes/share_exemplo/a', MAPA), '//192.0.2.13/share_exemplo/a');
+			eq(api.paraWin('/Volumes/OUTRO/a', MAPA), '//' + SP + '/OUTRO/a'); // o servidor padrão
+			eq(api.paraWin('/Volumes/OUTRO/a', { drives: [], shares: [] }), '/Volumes/OUTRO/a'); // sem servidor: como está
+			eq(api.paraWin('K:\\a', MAPA), '//' + SP + '/VFX/imagem/drive_k/a');
+			eq(api.paraWin('C:\\Users\\a', MAPA), 'C:/Users/a');
+			eq(api.paraWin('\\\\srv\\x\\a', MAPA), '//srv/x/a');
+		});
+
+		test('conversor: o texto colado nos dois formatos (as aspas e o smb:// saem; C:\\Users e /Users trocam de lado)', function () {
+			eq(api.conversor('"K:\\3_ABERTURAS\\a.mov"', MAPA), { mac: '/Volumes/VFX/imagem/drive_k/3_ABERTURAS/a.mov', win: '\\\\' + SP + '\\VFX\\imagem\\drive_k\\3_ABERTURAS\\a.mov' });
+			eq(api.conversor('smb://ana@' + SP + '/VFX/a', MAPA), { mac: '/Volumes/VFX/a', win: '\\\\' + SP + '\\VFX\\a' });
+			eq(api.conversor('C:\\Users\\ana\\x', MAPA), { mac: '/Users/ana/x', win: 'C:\\Users\\ana\\x' });
+			eq(api.conversor('/Users/ana/x', MAPA), { mac: '/Users/ana/x', win: 'C:\\Users\\ana\\x' });
+			eq(api.conversor("/Volumes/VFX/D'AVILA", MAPA).mac, "/Volumes/VFX/D'AVILA");
+			eq(api.conversor('  ', MAPA), { mac: '', win: '' });
 		});
 
 		test('sem caminho: não é deste computador (não vira etiqueta)', function () {
-			eq(api.desteComputador('', MAC), false);
-			eq(api.desteComputador(null, MAC), false);
+			eq(deste('', MAC), false);
+			eq(deste(null, MAC), false);
 		});
 	},
 	es3: function (g) {
-		eq(g.desteComputador('/Volumes/PROMO_SP/a.mov', { volumesDaRede: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
-		eq(g.desteComputador('C:\\a.mov', {}), true);
+		eq(g.desteComputador('/Volumes/PROMO_SP/a.mov', null, { volumes: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
+		eq(g.desteComputador('C:\\a.mov', null, {}), true);
+		eq(g.chave('L:\\A\\', { drives: [{ letter: 'L', path: '//s/VFX/l' }] }), 'rede:vfx/l/a/');
+		eq(g.paraWin('/Volumes/VFX-1/a', { shares: [{ share: 'VFX', server: 's' }] }), '//s/VFX/a');
 		eq(JSON.stringify(g.letrasDaRede('OK           M:        \\\\srv\\P')), '["M"]'); // a lista vem de outro contexto (vm)
 	}
 });
@@ -2204,26 +2293,14 @@ REGRAS.push({
 			eq(r.marcas, { '/b.aep': AGORA - 2 * MIN, '/c.aep': AGORA });
 		});
 
-		test('daRede: só o .aep em volume da rede (UNC, /Volumes, letra do mapa de drives) vai ao registro', function () {
-			const L = { L: '\\\\srv\\VFX\\drive_l' };
-
-			eq(api.daRede(MAC), true);
-			eq(api.daRede('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
-			eq(api.daRede('L:\\SHOWS\\FESTA.aep', L), true);
-			eq(api.daRede('l:/SHOWS/FESTA.aep', L), true);
-			eq(api.daRede('Z:\\SHOWS\\FESTA.aep', L), false);
-			eq(api.daRede('L:\\SHOWS\\FESTA.aep'), false);
-		});
-
-		test('daRede: o .aep deste computador (pasta do usuário, Área de Trabalho, C:, disco do Mac) e o Auto-Save ficam de fora', function () {
-			eq(api.daRede('C:\\Users\\ana\\Desktop\\TESTE.aep', { C: 'x' }), false);
-			eq(api.daRede('C:\\Users\\ana\\Documents\\TESTE.aep'), false);
-			eq(api.daRede('/Users/ana/Desktop/TESTE.aep'), false);
-			eq(api.daRede('/Volumes/Macintosh HD/Users/ana/TESTE.aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/Adobe After Effects 2025 Auto-Save/FESTA-auto-save1.aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA (converted).aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA.aet'), false);
-			eq(api.daRede(''), false);
+		test('aepDoRegistro: o .aep vai; o Auto-Save, o (converted) e o .aet ficam de fora (a rede, PAD_CAMINHOS.daRede)', function () {
+			eq(api.aepDoRegistro(MAC), true);
+			eq(api.aepDoRegistro('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
+			eq(api.aepDoRegistro('C:\\Users\\ana\\Desktop\\TESTE.aep'), true);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/Adobe After Effects 2025 Auto-Save/FESTA-auto-save1.aep'), false);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/FESTA (converted).aep'), false);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/FESTA.aet'), false);
+			eq(api.aepDoRegistro(''), false);
 		});
 
 		test('sem .aep, nada vai', function () {

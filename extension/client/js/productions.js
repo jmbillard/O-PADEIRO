@@ -485,27 +485,16 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return PAD_UTIL.decodeIcon(row.icon) || PAD_UTIL.decodeIcon(state.newIcon) || ''; // sem ícone: mostra o padrão (não é gravado)
 	}
 
-	// caminho deste computador (~, /Users, /home, o disco do Mac ou uma letra do Windows fora do mapa da rede):
-	// a produção da equipe é ignorada (cada um cria as suas em templates, neste computador). a mesma regra do host.
-	function isLocalPath(path) {
-		var p = String(path || '').trim().replace(/\\/g, '/');
-		var drive = /^([A-Za-z]):(\/|$)/.exec(p);
-
-		if (/^~(\/|$)/.test(p) || /^\/(Users|home)\//i.test(p) || /^\/Volumes\/Macintosh HD(\/|$)/i.test(p)) return true;
-
-		return !!drive && !(state.drives.drives || []).some(function (d) {
-			return String(d.letter || '').replace(/:$/, '').toUpperCase() === drive[1].toUpperCase();
-		});
-	}
-
+	// a produção da equipe com caminho deste computador (regras/caminhos.js, a mesma regra do host, pelo mapa de drives
+	// da aba REDE) é ignorada: cada um cria as suas em templates, neste computador
 	function dotClass(row) {
-		if (isLocalPath(row.path)) return 'prod-dot is-ignored';
+		if (PAD_CAMINHOS.desteComputador(row.path, state.drives)) return 'prod-dot is-ignored';
 
 		return 'prod-dot' + (row.exists === true ? ' is-ok' : row.exists === false ? ' is-missing' : '');
 	}
 
 	function dotTitle(row) {
-		if (isLocalPath(row.path)) return 'caminho deste computador: a produção é ignorada (cada um cria as suas em produções deste computador, embaixo)';
+		if (PAD_CAMINHOS.desteComputador(row.path, state.drives)) return 'caminho deste computador: a produção é ignorada (cada um cria as suas em produções deste computador, embaixo)';
 
 		return row.exists === true ? 'pasta de templates encontrada' : row.exists === false ? 'pasta de templates não localizada' : 'verificando a pasta…';
 	}
@@ -563,7 +552,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			row.exists = null;
 			dot.className = dotClass(row);
 			dot.title = dotTitle(row);
-			box.classList.toggle('is-ignored', isLocalPath(row.path));
+			box.classList.toggle('is-ignored', PAD_CAMINHOS.desteComputador(row.path, state.drives));
 			box.classList.remove('has-error');
 			updateDirty();
 
@@ -612,7 +601,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		box.classList.add('has-del');
 
 		row.nodes = { box: box, dot: dot, name: name, path: path };
-		box.classList.toggle('is-ignored', isLocalPath(row.path));
+		box.classList.toggle('is-ignored', PAD_CAMINHOS.desteComputador(row.path, state.drives));
 
 		if (row.error) box.classList.add('has-error');
 

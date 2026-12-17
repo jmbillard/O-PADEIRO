@@ -168,7 +168,7 @@ PADX.writeProductionsFile = function (a) {
 
 // Caminho no formato de rede neutro ('//servidor/share/...'), como as listas existentes guardam.
 PADX.canonicalPath = function (a) {
-	return { path: normalizeNetworkPath(a.path, { forceWin: true, silent: true }) };
+	return { path: PAD_CAMINHOS.paraWin(a.path, padMapaDeDrives()) };
 };
 
 // Quais pastas existem (para o indicador de cada produção). a: { paths }
