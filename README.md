@@ -28,7 +28,7 @@ o padeiro é uma **extensão** do After Effects: a **barra** é um painel que po
 | <img src="docs/images/icons/organize.png" width="40" alt="organizar"> | **Organizar** (gaveta **Organização**) | **[O CONTRARREGRA](#organizar)** organiza o projeto | abre **[O CONTRARREGRA](#organizar)**: as etiquetas dos itens do projeto |
 | <img src="docs/images/icons/files.png" width="40" alt="arquivos"> | **Arquivos** (gaveta **Organização**) | abre **[O ARQUIVISTA](#arquivos)**: renomear os arquivos e as pastas de uma pasta | |
 | <img src="docs/images/icons/import.png" width="40" alt="importar"> | **Importar AEP** | **[O VERSIONADOR](docs/versionador.md)** importa um projeto do After de qualquer versão | abre **[O VERSIONADOR](docs/versionador.md)**: salvar o projeto em versões mais velhas do After |
-| <img src="docs/images/icons/folders.png" width="40" alt="pastas"> | **Pastas** | **O ADAPTADOR** abre a pasta do último render | abre **[O ADAPTADOR](docs/conversor.md)**: caminhos Windows ⇄ macOS |
+| <img src="docs/images/icons/folders.png" width="40" alt="pastas"> | **Pastas** | **O ADAPTADOR** abre a pasta do output (a do último render) | abre a pasta do projeto |
 | <img src="docs/images/icons/clipboard.png" width="40" alt="copiar output"> | **Copiar output** | **[O CONTINUÍSTA](#copiar-output)** copia a imagem do último render da fila (a janela do Finder ou do Explorer, com os dados em colunas) e, em texto, os caminhos do Mac e do Windows | |
 | <img src="docs/images/icons/search.png" width="40" alt="buscar"> | **Buscar** | abre **[O ACESSORISTA](docs/acessorista.md)**: busca de caminhos | abre **O ACESSORISTA**: busca nos textos dos layers |
 | <img src="extension/client/icons/barra-logo-globo.svg" width="40" alt="logo Globo"> | **Logo Globo** | o logo da Globo animado na comp aberta (shape layer, a animação do PROMO) | o logo parado |
@@ -302,7 +302,9 @@ o coletar **copia** para a pasta do projeto o que está fora dela. a migração 
 
 `◖ clique esquerdo` → abre a pasta do primeiro output do último item da fila de render. se a pasta ainda não existir (antes do render), abre a mais próxima que existe.
 
-`◗ clique direito` → abre o [conversor de caminhos](docs/conversor.md).
+`◗ clique direito` → abre a pasta do projeto aberto (a do `.aep`). projeto ainda não salvo: o painel avisa (`#PAD_128`).
+
+o [conversor de caminhos](docs/conversor.md) está sem botão por enquanto.
 
 ### copiar output
 
@@ -552,6 +554,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_125` | copiar output: a fila de render está vazia, ou nenhum item tem arquivo do render |
 | `#PAD_126` | copiar output: o arquivo do último render não está no disco (ainda não renderizado, apagado ou movido; na sequência de imagens, nenhum quadro na pasta); com mais de um, os que faltam ficam de fora |
 | `#PAD_127` | copiar output: a área de transferência recusou (o script do sistema, `osascript` no Mac ou `powershell` no Windows, falhou) |
+| `#PAD_128` | pastas: o projeto aberto ainda não foi salvo, não há pasta do projeto para abrir |
 | `#PAD_119` | instalador (`Shift` + `◗` no pãozinho): `INSTALAR O PADEIRO.jsx` não foi encontrado na pasta do padeiro na rede (ao lado da pasta `extension/`) |
 | `#PAD_099` | erro inesperado: anote a mensagem e avise a equipe |
 
