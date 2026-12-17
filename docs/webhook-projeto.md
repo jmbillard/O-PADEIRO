@@ -387,8 +387,8 @@ sozinha, em 10 minutos).
 
 ## os projetos recentes
 
-O PROJETISTA, ao **clicar** no campo vazio, mostra todos os `.aep` que a equipe criou ou abriu **hoje**: os seus em
-cima (**seus · hoje**), os da equipe embaixo (**da equipe · hoje**), numa caixa que rola, com o nome do `.aep`, o nome
+O PROJETISTA, ao **clicar** no campo vazio, mostra todos os `.aep` que a equipe criou ou abriu **hoje e nos 3 dias anteriores**
+(desde a meia-noite de 3 dias antes): os seus em cima (**seus**), os da equipe embaixo (**da equipe**), numa caixa que rola, com o nome do `.aep`, o nome
 do designer e quando. Ao **digitar**, mostra todos os que batem com o texto, dos últimos 7 dias, no topo da lista, numa
 caixa de 3,5 linhas que rola. Um clique abre o `.aep`. A lista vem do registro do projeto, que se preenche sozinho.
 
@@ -460,7 +460,7 @@ PROJETOS RECENTES**). Os dois respondem igual:
 ### só o que existe: o `.aep` que sumiu
 
 A lista esconde o `.aep` que não existe no disco **desta máquina** (`aepsEstado()` em `attractions.js`). A leitura traz
-até 400, e o painel confere só **os que aparecem** (`conferirRecentes()`): os de hoje, junto da leitura em segundo
+até 400, e o painel confere só **os que aparecem** (`conferirRecentes()`): os do campo vazio (hoje e os 3 dias anteriores), junto da leitura em segundo
 plano, e os que batem na busca, quando ela muda. Cada `.aep` vai à rede no máximo uma vez por minuto
 (`regras/projetos-recentes.js`, `aConferir`); o que nunca foi conferido aparece como veio. No clique de abrir, o painel
 confere de novo (se sumiu nesse meio tempo, a linha sai com a animação e nada vai ao After). O Node do painel confere;

@@ -646,8 +646,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			var list = PAD_PROJETOS_RECENTES.lista(data);
 
-			// os de hoje (o campo vazio) chegam conferidos; os dos outros dias, só quando a busca os mostra
-			if (list) await conferirRecentes(PAD_PROJETOS_RECENTES.deHoje(list, Date.now()).map(function (p) {
+			// os do campo vazio (hoje e os 3 dias anteriores) chegam conferidos; os mais antigos, só quando a busca os mostra
+			if (list) await conferirRecentes(PAD_PROJETOS_RECENTES.dosUltimosDias(list, Date.now(), PAD_PROJETOS_RECENTES.DIAS_DO_CAMPO_VAZIO).map(function (p) {
 				return p.aep;
 			}));
 
