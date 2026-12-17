@@ -2469,7 +2469,7 @@ REGRAS.push({
 			eq(g.colunas[g.colunas.length - 1].x + g.colunas[g.colunas.length - 1].w <= g.largura - 12, true);
 		});
 
-		test('a imagem com 800 de largura, sem o tamanho, a resolução e o fps (só no texto): o nome com o resto, nos dois sistemas', function () {
+		test('a imagem com 800 de largura, sem o tamanho, o tipo, a resolução e o fps (só no texto): o nome com o resto, nos dois sistemas', function () {
 			['Mac', 'Win'].forEach(function (s) {
 				const g = api.geometria(s, 1);
 				const ultima = g.colunas[g.colunas.length - 1];
@@ -2477,10 +2477,10 @@ REGRAS.push({
 				eq(g.largura, 800);
 				eq(g.colunas.map(function (c) {
 					return c.chave;
-				}), ['nome', 'criado', 'duracao', 'tipo']);
-				eq(g.colunas[0].w, 374);
+				}), ['nome', 'criado', 'duracao']);
+				eq(g.colunas[0].w, 544);
 				eq(ultima.x + ultima.w, 800 - 12);
-				eq([g.titulos.tamanho, g.titulos.resolucao, g.titulos.fps], [undefined, undefined, undefined]);
+				eq([g.titulos.tamanho, g.titulos.tipo, g.titulos.resolucao, g.titulos.fps], [undefined, undefined, undefined, undefined]);
 			});
 			eq(api.texto([FINAL], 'Win').split('\n')[1], '789,1 MB · MOV · ProRes 422 HQ · 1920 × 1080 · 29,97 fps · 00:00:30:00 · criado em 27/11/2026, 14:32');
 		});
@@ -2489,7 +2489,7 @@ REGRAS.push({
 		eq(JSON.stringify(g.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }])), '{"indice":0,"feito":true}');
 		eq(g.timecode(900 / 29.97, 29.97), '00:00:30:00');
 		eq(g.tamanho(827400000, 'Mac'), '827,4 MB');
-		eq(g.geometria('Win', 1).colunas.length, 4);
+		eq(g.geometria('Win', 1).colunas.length, 3);
 		eq(g.geometria('Mac', 1).largura, 800);
 		eq(JSON.stringify(g.medidas({ largura: 1920, altura: 1080, fps: 30 }, { texto: { Resolution: 'Half' } }, null)), '{"largura":960,"altura":540,"fps":30}');
 		eq(g.quadroDaSequencia(g.sequencia('C_[###].png'), 'C_001.png'), true);

@@ -559,7 +559,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 					return;
 				}
 
-				ctx.fillStyle = c.chave === 'tipo' ? e.texto : e.apagado;
+				ctx.fillStyle = e.apagado;
 				escrever(ctx, col[c.chave], c.x + pad, cy, c.w - pad * 2, c.alinhar);
 			});
 		});
