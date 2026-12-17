@@ -944,6 +944,32 @@ REGRAS.push({
 			eq(m.doc('personal_config.json').APPEARANCE.accent, '#111111'); // o antigo fica no lugar
 		});
 
+		test('os códigos de erro na tabela: todo código que a limpeza de uma seção lança está nos codigos dela', function () {
+			['producoes', 'mapaDeDrives', 'regraDoRenomear', 'organizar', 'buscaDeCaminhos', 'links', 'registroDeUso', 'aparencia', 'coletar', 'tiposDeProjeto', 'webhookDoProjeto', 'projetosRecentes', 'promeiro', 'webhooksDoProjetista', 'servidorPorPasta', 'linksDesteComputador', 'aparenciaDesteComputador'].forEach(function (nome) {
+				const s = api.secao(nome);
+				const lancados = (s.limpar.toString().match(/#PAD_\d+(?= - )/g) || []).filter(function (c) {
+					return c !== '#PAD_099';
+				});
+
+				assert.ok(lancados.length > 0, nome + ': a limpeza não lança código');
+				lancados.forEach(function (c) {
+					assert.ok(s.codigos.indexOf(c) >= 0, nome + ': ' + c + ' fora dos codigos');
+				});
+			});
+		});
+
+		test('secaoDoErro: a seção do código, de preferência do lado pedido', function () {
+			eq(api.secaoDoErro('#PAD_078 - log: endereço do webhook inválido'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'equipe'), 'links');
+			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'computador'), 'linksDesteComputador');
+			eq(api.secaoDoErro('#PAD_088 - aparência: cor inválida', 'computador'), 'aparenciaDesteComputador');
+			eq(api.secaoDoErro('#PAD_098 - produção deste computador 1: precisa de um nome e de uma pasta.', 'equipe'), 'producoesDesteComputador');
+			eq(api.secaoDoErro('#PAD_078 - log', 'computador'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_045 - outra coisa'), null);
+			eq(api.secaoDoErro('sem código'), null);
+			eq(api.secaoDoErro(null), null);
+		});
+
 		// #45: as chaves guardadas da configuração passam aos termos do glossário. Cada uma: a antiga é lida, a nova é
 		// gravada (e a antiga sai)
 		// e #46: "tipo" no lugar do nome antigo: o campo guardado 'categories' vira 'tipos'

@@ -787,15 +787,6 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		renderLog();
 	}
 
-	function validateLog() {
-		var log = logForSave();
-		var bad = log.mode === 'webhook' && !/^https?:\/\/[^\s"'`$\\;&|<>]+$/i.test(log.webhook);
-
-		$('log-webhook').classList.toggle('has-error', bad);
-
-		return bad ? '#PAD_078 - log: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).' : null;
-	}
-
 	function bindLog() {
 		$('log-modes').addEventListener('change', function (e) {
 			if (e.target.name !== 'log-mode') return;
@@ -845,21 +836,14 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		renderWebhookDoProjeto();
 	}
 
-	// a validação da tabela de seções (regras/configuracao.js), a mesma do host → { message (#PAD_129), input } ou null
+	// as duas seções da telemetria pela regra → { message (#PAD_129), input } ou null
 	function validateWebhookDoProjeto() {
 		var campos = [['webhookDoProjeto', webhookDoProjetoForSave(), 'projeto-webhook'], ['projetosRecentes', projetosRecentesForSave(), 'recentes-leitura']];
 		var problem = null;
 
 		campos.forEach(function (c) {
-			var message = null;
+			var message = validarSecao(c[0], c[1], c[2]);
 
-			try {
-				window.PAD_CONFIGURACAO.limpar(c[0], c[1]);
-			} catch (err) {
-				message = err.message;
-			}
-
-			$(c[2]).classList.toggle('has-error', !!message);
 			if (message && !problem) problem = { message: message, input: c[2] };
 		});
 
@@ -2481,21 +2465,6 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 		if (input.value !== state.promeiro.url) input.value = state.promeiro.url;
 		input.disabled = !state.available;
-	}
-
-	// a validação da tabela de seções (regras/configuracao.js), a mesma do host → a mensagem (#PAD_124) ou null
-	function validatePromeiro() {
-		var problem = null;
-
-		try {
-			window.PAD_CONFIGURACAO.limpar('promeiro', promeiroForSave());
-		} catch (err) {
-			problem = err.message;
-		}
-
-		$('search-promeiro').classList.toggle('has-error', !!problem);
-
-		return problem;
 	}
 
 	function bindPromeiro() {
@@ -4442,22 +4411,49 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		});
 	}
 
-	// erro do host numa seção: abre a aba dela
-	function tabForError(message) {
-		if (/#PAD_078/.test(message)) return 'telemetry'; // o registro de uso
-		if (/#PAD_0(79|80|81)/.test(message)) return 'drives'; // aba rede, na seção dos drives
-		if (/#PAD_08[23]/.test(message)) return 'rename';
-		if (/#PAD_08[45]/.test(message)) return 'organize';
-		if (/#PAD_086/.test(message)) return 'search';
-		if (/#PAD_087/.test(message)) return 'links';
-		if (/#PAD_088/.test(message)) return 'appearance';
-		if (/#PAD_089/.test(message)) return 'tipos-de-projeto';
-		if (/#PAD_094/.test(message)) return 'coletar';
-		if (/#PAD_124/.test(message)) return 'search'; // o endereço do PROMeiro
-		if (/#PAD_129/.test(message)) return 'telemetry'; // o webhook do projeto e a leitura dos projetos recentes
-		if (/#PAD_098/.test(message)) return 'prods-computador'; // produção deste computador (aba templates, embaixo)
+	// a aba de cada seção da configuração (regras/configuracao.js)
+	var TAB_DA_SECAO = {
+		producoes: 'prods',
+		producoesDesteComputador: 'prods-computador',
+		tiposDeProjeto: 'tipos-de-projeto',
+		coletar: 'coletar',
+		regraDoRenomear: 'rename',
+		organizar: 'organize',
+		buscaDeCaminhos: 'search',
+		promeiro: 'search',
+		links: 'links',
+		linksDesteComputador: 'mylinks',
+		mapaDeDrives: 'drives',
+		servidorPorPasta: 'drives',
+		registroDeUso: 'telemetry',
+		webhookDoProjeto: 'telemetry',
+		projetosRecentes: 'telemetry',
+		webhooksDoProjetista: 'telemetry',
+		aparencia: 'appearance',
+		aparenciaDesteComputador: 'appearance'
+	};
 
-		return null;
+	// erro do host numa seção: abre a aba dela (onde: 'equipe' ou 'computador', o lado que estava gravando)
+	function showErrorTab(message, onde) {
+		var tab = TAB_DA_SECAO[window.PAD_CONFIGURACAO.secaoDoErro(message, onde)];
+
+		if (tab) showTab(tab);
+	}
+
+	// a seção pela regra (regras/configuracao.js), a mesma limpeza do host: a mensagem (#PAD_…) ou null; o campo, quando
+	// vem, fica marcado
+	function validarSecao(nome, valor, input) {
+		var message = null;
+
+		try {
+			window.PAD_CONFIGURACAO.limpar(nome, valor);
+		} catch (err) {
+			message = err.message;
+		}
+
+		if (input) $(input).classList.toggle('has-error', !!message);
+
+		return message;
 	}
 
 	/* =========================================================
@@ -4519,34 +4515,24 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		checkFolders(state.rows);
 	}
 
-	function validate() {
-		var names = {};
-		var problems = [];
+	// a lista de produções pela regra; cada linha com problema fica marcada: ela sozinha (nome e pasta) ou depois da
+	// primeira com o mesmo nome (nome repetido)
+	function validarProducoes() {
+		var list = listForSave();
+		var message = validarSecao('producoes', list);
 
-		state.rows.forEach(function (row) {
-			var key = row.name.trim().toUpperCase();
+		state.rows.forEach(function (row, i) {
+			var key = list[i].name.toUpperCase();
+			var antes = list.slice(0, i).filter(function (r) {
+				return key !== '' && r.name.toUpperCase() === key;
+			});
 
-			row.error = false;
-
-			if (row.name.trim() === '') {
-				row.error = true;
-				problems.push('#PAD_052 - preencha o nome de todas as produções.');
-			} else if (names[key]) {
-				row.error = true;
-				problems.push('#PAD_054 - "' + row.name.trim() + '": já existe uma produção com esse nome.');
-			}
-
-			names[key] = true;
-
-			if (row.path.trim() === '') {
-				row.error = true;
-				problems.push('#PAD_053 - ' + (row.name.trim() ? '"' + row.name.trim() + '": ' : '') + 'preencha a pasta de templates.');
-			}
+			row.error = !!validarSecao('producoes', antes.slice(0, 1).concat([list[i]]));
 		});
 
 		render();
 
-		return problems;
+		return message ? [message] : [];
 	}
 
 	async function save() {
@@ -4562,7 +4548,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 					updateDirty();
 					toast('success', 'salvo: deste computador.');
 				} catch (err) {
-					if (tabForError(err.message)) showTab(/#PAD_087/.test(err.message) ? 'mylinks' : tabForError(err.message));
+					showErrorTab(err.message, 'computador');
 					toast('error', err.message);
 				}
 
@@ -4570,13 +4556,11 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			}
 		}
 
-		if (!state.rows.length) return toast('error', '#PAD_051 - a lista de produções não pode ficar vazia.');
-
-		var problems = validate();
+		var problems = validarProducoes();
 
 		if (problems.length) return toast('error', problems[0]);
 
-		var logProblem = validateLog();
+		var logProblem = validarSecao('registroDeUso', logForSave(), 'log-webhook');
 
 		if (logProblem) {
 			showTab('telemetry');
@@ -4592,7 +4576,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			return toast('error', webhookProblem.message);
 		}
 
-		var promeiroProblem = validatePromeiro();
+		var promeiroProblem = validarSecao('promeiro', promeiroForSave(), 'search-promeiro');
 
 		if (promeiroProblem) {
 			showTab('search');
@@ -4631,7 +4615,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			try {
 				mine = await saveDesteComputador();
 			} catch (err) {
-				if (tabForError(err.message)) showTab(/#PAD_087/.test(err.message) ? 'mylinks' : tabForError(err.message));
+				showErrorTab(err.message, 'computador');
 				toast('error', err.message);
 				return;
 			}
@@ -4639,7 +4623,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			updateDirty();
 			toast('success', 'salvo: da equipe (na rede)' + (mine ? ' e deste computador' : '') + '. os painéis atualizam sozinhos.');
 		} catch (err) {
-			if (tabForError(err.message)) showTab(tabForError(err.message));
+			showErrorTab(err.message, 'equipe');
 			toast('error', err.message);
 		} finally {
 			state.saving = false;
@@ -4683,7 +4667,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 	// salvar uma cópia da lista de produções num arquivo (no formato do arquivo da equipe)
 	async function salvarCopia() {
-		var problems = validate();
+		var problems = validarProducoes();
 
 		if (problems.length) return toast('error', problems[0]);
 

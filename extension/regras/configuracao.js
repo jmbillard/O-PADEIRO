@@ -11,6 +11,8 @@ Cada seção da configuração é uma linha da tabela (TABELA, abaixo), que diz:
   - a limpeza (limpar): valida e normaliza o valor vindo do painel; lança Error com a mensagem (#PAD_…) quando ele não
     serve. Na leitura, um valor que não passa na limpeza vira o padrão (lerLimpo, quando existe, é a limpeza mais
     tolerante usada só na leitura);
+  - os códigos de erro (codigos) que a limpeza dela lança, para o painel achar a seção (e a aba) de um erro do host
+    (secaoDoErro); o #PAD_098 é do host (api.jsx), que confere as produções deste computador com as da equipe;
   - os nomes antigos: as chaves antigas da seção (antigos) e os campos antigos de dentro dela (camposAntigos:
     { novo: [antigos] }), lidos quando o nome novo não existe; e os arquivos antigos do arquivo da seção
     (ARQUIVOS_ANTIGOS, abaixo: os arquivos de antes de cada arquivo deste computador, com as mesmas chaves), lidos
@@ -1203,24 +1205,24 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// ---------------------------------------------------------------------------------------------------------
 
 	var TABELA = [
-		{ nome: 'producoes', onde: 'equipe', arquivo: EQUIPE, chave: 'PRODUCTIONS', padrao: function () { return []; }, limpar: limparProducoes, lerLimpo: lerProducoes },
-		{ nome: 'mapaDeDrives', onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
-		{ nome: 'regraDoRenomear', onde: 'equipe', arquivo: EQUIPE, chave: 'RENAME', camposAntigos: { formatos: ['types'] }, padrao: function () { return PADRAO_RENOMEAR; }, limpar: limparRenomear },
-		{ nome: 'organizar', onde: 'equipe', arquivo: EQUIPE, chave: 'ORGANIZE', padrao: function () { return PADRAO_ORGANIZAR; }, limpar: limparOrganizar, depoisDeLer: organizarDepoisDeLer },
-		{ nome: 'buscaDeCaminhos', onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
-		{ nome: 'links', onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
+		{ nome: 'producoes', codigos: ['#PAD_051', '#PAD_052', '#PAD_053', '#PAD_054'], onde: 'equipe', arquivo: EQUIPE, chave: 'PRODUCTIONS', padrao: function () { return []; }, limpar: limparProducoes, lerLimpo: lerProducoes },
+		{ nome: 'mapaDeDrives', codigos: ['#PAD_079', '#PAD_080', '#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
+		{ nome: 'regraDoRenomear', codigos: ['#PAD_082', '#PAD_083'], onde: 'equipe', arquivo: EQUIPE, chave: 'RENAME', camposAntigos: { formatos: ['types'] }, padrao: function () { return PADRAO_RENOMEAR; }, limpar: limparRenomear },
+		{ nome: 'organizar', codigos: ['#PAD_084', '#PAD_085'], onde: 'equipe', arquivo: EQUIPE, chave: 'ORGANIZE', padrao: function () { return PADRAO_ORGANIZAR; }, limpar: limparOrganizar, depoisDeLer: organizarDepoisDeLer },
+		{ nome: 'buscaDeCaminhos', codigos: ['#PAD_086'], onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
+		{ nome: 'links', codigos: ['#PAD_087'], onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
 		{ nome: 'barra', onde: 'equipe', arquivo: EQUIPE, chave: 'BAR', padrao: function () { return limparBarra({}); }, limpar: limparBarra },
-		{ nome: 'registroDeUso', onde: 'equipe', arquivo: EQUIPE, chave: 'LOG', padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
-		{ nome: 'aparencia', onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
+		{ nome: 'registroDeUso', codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'LOG', padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
+		{ nome: 'aparencia', codigos: ['#PAD_088'], onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
 		// antigos: a chave com o nome antigo (o termo evitado pelo glossário), lida por compatibilidade
-		{ nome: 'coletar', onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
+		{ nome: 'coletar', codigos: ['#PAD_094'], onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
-		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
-		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
-		{ nome: 'projetosRecentes', onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
-		{ nome: 'promeiro', onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
-		{ nome: 'webhooksDoProjetista', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
-		{ nome: 'servidorPorPasta', onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
+		{ nome: 'tiposDeProjeto', codigos: ['#PAD_089'], onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
+		{ nome: 'webhookDoProjeto', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'projetosRecentes', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
+		{ nome: 'promeiro', codigos: ['#PAD_124'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
+		{ nome: 'webhooksDoProjetista', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
+		{ nome: 'servidorPorPasta', codigos: ['#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
@@ -1231,14 +1233,14 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'presetsDeRender', onde: 'computador', arquivo: COMPUTADOR, chave: 'render', padrao: function () { return limparPresetsDeRender({}); }, limpar: limparPresetsDeRender },
 		// sem a lista (padrão null), o host monta as produções deste computador das pastas de antes ('templates'), que
 		// dependem das produções da equipe (api.jsx: padProducoesDesteComputador)
-		{ nome: 'producoesDesteComputador', onde: 'computador', arquivo: COMPUTADOR, chave: 'productions', padrao: vazio, limpar: limparProducoesDesteComputador },
+		{ nome: 'producoesDesteComputador', codigos: ['#PAD_098'], onde: 'computador', arquivo: COMPUTADOR, chave: 'productions', padrao: vazio, limpar: limparProducoesDesteComputador },
 		{ nome: 'indiceLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'search', padrao: function () { return limparIndiceLocal({}); }, limpar: limparIndiceLocal },
 		{ nome: 'listaDosTemplates', onde: 'computador', arquivo: COMPUTADOR, chave: 'lists', padrao: function () { return limparListaDosTemplates({}); }, limpar: limparListaDosTemplates },
 		{ nome: 'fontesNoBanco', onde: 'computador', arquivo: COMPUTADOR, chave: 'fontsUpload', padrao: function () { return true; }, limpar: ligado },
 		{ nome: 'fontesConferir', onde: 'computador', arquivo: COMPUTADOR, chave: 'fontsCheck', padrao: function () { return true; }, limpar: ligado },
-		{ nome: 'linksDesteComputador', onde: 'computador', arquivo: LINKS_DESTE_COMPUTADOR, chave: 'LINKS', padrao: function () { return []; }, limpar: limparLinks },
+		{ nome: 'linksDesteComputador', codigos: ['#PAD_087'], onde: 'computador', arquivo: LINKS_DESTE_COMPUTADOR, chave: 'LINKS', padrao: function () { return []; }, limpar: limparLinks },
 		// sem a personalizada (padrão null): vale a da equipe
-		{ nome: 'aparenciaDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'APPEARANCE', padrao: vazio, limpar: limparAparencia },
+		{ nome: 'aparenciaDesteComputador', codigos: ['#PAD_088'], onde: 'computador', arquivo: PERSONALIZADO, chave: 'APPEARANCE', padrao: vazio, limpar: limparAparencia },
 		{ nome: 'barraDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'BAR', padrao: vazio, limpar: limparBarra },
 		// sem a chave (padrão null): o painel pede uma ao PROMeiro (js/promeiro.js)
 		{ nome: 'chaveDoPromeiro', onde: 'computador', arquivo: PROMEIRO_DESTE_COMPUTADOR, chave: 'CHAVE', padrao: vazio, limpar: limparChaveDoPromeiro }
@@ -1260,6 +1262,23 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			}
 
 			throw new Error('#PAD_099 - configuração: seção desconhecida: ' + nome);
+		}
+
+		// a seção de um erro (#PAD_…): a primeira com o código, de preferência do lado pedido ('equipe' ou
+		// 'computador'); null quando nenhuma seção lança o código
+		function secaoDoErro(mensagem, onde) {
+			var m = /#PAD_\d+/.exec(String(mensagem == null ? '' : mensagem));
+			var outra = null;
+
+			if (!m) return null;
+
+			for (var i = 0; i < tabela.length; i++) {
+				if (!tabela[i].codigos || indexOf(tabela[i].codigos, m[0]) < 0) continue;
+				if (!onde || tabela[i].onde == onde) return tabela[i].nome;
+				if (!outra) outra = tabela[i].nome;
+			}
+
+			return outra;
 		}
 
 		function padrao(nome) {
@@ -1440,7 +1459,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		return {
-			secao: secao, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
+			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
 			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
