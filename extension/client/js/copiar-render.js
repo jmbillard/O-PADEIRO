@@ -1,0 +1,703 @@
+/*
+
+---------------------------------------------------------------
+> copiar o render — a imagem e a área de transferência (O CONTINUÍSTA)
+---------------------------------------------------------------
+
+O lado do painel do botão Copiar render: lê no disco o tamanho e a data de cada arquivo (Node), desenha a imagem do
+render num <canvas> (a janela do Finder, em lista, ou a do Explorer, em Detalhes, no tema claro, a 2x) e põe a imagem
+e o texto juntos na área de transferência do sistema. O que vai na imagem e no texto (as colunas, os caminhos, o que
+cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
+
+  PAD_COPIAR_RENDER.available()           → há Node (no navegador de teste, não)
+  PAD_COPIAR_RENDER.disco(caminhos)       → Promise [{ existe, bytes, criado (ms) }], na ordem dos caminhos
+  PAD_COPIAR_RENDER.desenhar(sistema, arquivos) → o <canvas> (2000 de largura; a altura pelo número de arquivos)
+  PAD_COPIAR_RENDER.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
+
+A área de transferência: o navigator.clipboard não serve no painel do After (NotAllowedError). A imagem (PNG) e o
+texto (UTF-8) vão para a pasta temporária e o script do sistema põe os dois no mesmo item: no Mac,
+client/scripts/copiar-mac.js (JXA, osascript); no Windows, client/scripts/copiar-win.ps1 (PowerShell). Os scripts
+são copiados antes para a pasta temporária (o código fica na rede) e chamados pelo execFile, com os caminhos como
+argumentos (nunca uma linha de comando montada em texto).
+No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é baixada.
+
+*/
+
+(function () {
+	'use strict';
+
+	var R = window.PAD_ULTIMO_RENDER;
+	var fs = null;
+	var nodePath = null;
+	var os = null;
+	var childProcess = null;
+
+	try {
+		if (typeof require === 'function') {
+			fs = require('fs');
+			nodePath = require('path');
+			os = require('os');
+			childProcess = require('child_process');
+		}
+	} catch (err) { }
+
+	var ESCALA = 2;
+	var ARQUIVO = 'padeiro-ultimo-render';
+
+	function available() {
+		return !!(fs && childProcess);
+	}
+
+	/* =========================================================
+	   o disco: o tamanho e a data de cada arquivo
+	   ========================================================= */
+
+	function disco(caminhos) {
+		if (!fs) {
+			// o navegador de teste: o host de mentira diz o que há no "disco"
+			if (window.PAD_MOCK_HOST) return window.PAD_MOCK_HOST.call('ultimoRenderDisco', { caminhos: caminhos });
+
+			return Promise.resolve(caminhos.map(function () {
+				return { existe: false, bytes: 0, criado: null };
+			}));
+		}
+
+		return Promise.all(caminhos.map(function (caminho) {
+			return new Promise(function (resolve) {
+				fs.stat(caminho, function (err, st) {
+					if (err || !st.isFile()) return resolve({ existe: false, bytes: 0, criado: null });
+
+					// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
+					var criado = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+
+					resolve({ existe: true, bytes: st.size, criado: criado });
+				});
+			});
+		}));
+	}
+
+	/* =========================================================
+	   a imagem: as cores e as fontes de cada sistema (tema claro)
+	   são as do Finder e do Explorer, não as do tema do padeiro:
+	   a imagem mostra a janela do sistema
+	   ========================================================= */
+
+	var ESTILO = {
+		Mac: {
+			fonte: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif',
+			fundo: '#ffffff',
+			barra: '#f6f6f6',
+			linha: '#e3e3e3',
+			texto: '#1d1d1f',
+			apagado: '#6e6e73',
+			rotulo: '#8a8a8e',
+			escolhido: '#dce6fb',
+			pasta: '#5aa9f4',
+			pastaEscura: '#3d8fe0',
+			volume: '#9a9aa0',
+			botao: '#e6e6e8',
+			icone: '#6e6e73',
+			semaforo: ['#ff5f57', '#febc2e', '#28c840']
+		},
+		Win: {
+			fonte: '"Segoe UI Variable Text", "Segoe UI", Tahoma, Arial, sans-serif',
+			fundo: '#ffffff',
+			barra: '#f3f3f3',
+			linha: '#e5e5e5',
+			texto: '#1a1a1a',
+			apagado: '#5f5f5f',
+			rotulo: '#6f6f6f',
+			escolhido: '#cce4f7',
+			pasta: '#f8c645',
+			pastaEscura: '#e0a91c',
+			caixa: '#f9f9f9',
+			icone: '#3b3b3b',
+			video: '#7b5cd6',
+			pc: '#3a8ee6'
+		}
+	};
+
+	function fonte(e, tamanho, peso) {
+		return (peso || 400) + ' ' + tamanho + 'px ' + e.fonte;
+	}
+
+	function retangulo(ctx, x, y, w, h, r) {
+		ctx.beginPath();
+		ctx.moveTo(x + r, y);
+		ctx.lineTo(x + w - r, y);
+		ctx.arcTo(x + w, y, x + w, y + r, r);
+		ctx.lineTo(x + w, y + h - r);
+		ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+		ctx.lineTo(x + r, y + h);
+		ctx.arcTo(x, y + h, x, y + h - r, r);
+		ctx.lineTo(x, y + r);
+		ctx.arcTo(x, y, x + r, y, r);
+		ctx.closePath();
+	}
+
+	function linhaH(ctx, cor, x1, x2, y) {
+		ctx.fillStyle = cor;
+		ctx.fillRect(x1, y, x2 - x1, 1);
+	}
+
+	function traco(ctx, cor, largura) {
+		ctx.strokeStyle = cor;
+		ctx.lineWidth = largura || 1.4;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
+	}
+
+	// o texto que cabe na largura (a regra corta; o canvas mede)
+	function escrever(ctx, t, x, y, largura, alinhar, onde) {
+		var medir = function (s) {
+			return ctx.measureText(s).width;
+		};
+		var s = R.caber(t, largura, medir, onde || 'fim');
+
+		ctx.textAlign = alinhar === 'dir' ? 'right' : 'left';
+		ctx.fillText(s, alinhar === 'dir' ? x + largura : x, y);
+		ctx.textAlign = 'left';
+
+		return medir(s);
+	}
+
+	/* ---------------------------------------------------------
+	   ícones próprios, no estilo dos sistemas (sem logo nenhum)
+	   --------------------------------------------------------- */
+
+	// a folha do vídeo: a folha com a dobra e, embaixo, a faixa de filme com o play
+	function iconeDoVideo(ctx, e, sistema, x, y) {
+		ctx.save();
+		ctx.beginPath();
+		ctx.moveTo(x + 1, y);
+		ctx.lineTo(x + 9, y);
+		ctx.lineTo(x + 13, y + 4);
+		ctx.lineTo(x + 13, y + 16);
+		ctx.lineTo(x + 1, y + 16);
+		ctx.closePath();
+		ctx.fillStyle = '#ffffff';
+		ctx.fill();
+		traco(ctx, sistema === 'Win' ? '#9a9a9a' : '#8e8e93', 1);
+		ctx.stroke();
+		ctx.beginPath();
+		ctx.moveTo(x + 9, y);
+		ctx.lineTo(x + 9, y + 4);
+		ctx.lineTo(x + 13, y + 4);
+		ctx.stroke();
+
+		// a faixa de filme (Mac: escura; Windows: o roxo dos vídeos)
+		var fx = x + 3;
+		var fy = y + 7;
+
+		ctx.fillStyle = sistema === 'Win' ? e.video : '#2c2c2e';
+		retangulo(ctx, fx, fy, 8, 6.5, 1.2);
+		ctx.fill();
+		ctx.fillStyle = '#ffffff';
+		ctx.beginPath();
+		ctx.moveTo(fx + 3, fy + 1.6);
+		ctx.lineTo(fx + 5.8, fy + 3.25);
+		ctx.lineTo(fx + 3, fy + 4.9);
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+	}
+
+	function iconeDaPasta(ctx, e, x, y, w, h) {
+		ctx.save();
+		ctx.fillStyle = e.pastaEscura;
+		retangulo(ctx, x, y, w * 0.45, h * 0.4, 1.2);
+		ctx.fill();
+		ctx.fillStyle = e.pasta;
+		retangulo(ctx, x, y + h * 0.18, w, h * 0.82, 1.5);
+		ctx.fill();
+		ctx.restore();
+	}
+
+	function iconeDoVolume(ctx, e, x, y) {
+		ctx.save();
+		ctx.fillStyle = e.volume;
+		retangulo(ctx, x, y + 3, 14, 6, 1.5);
+		ctx.fill();
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(x + 10, y + 5.5, 2, 1);
+		ctx.restore();
+	}
+
+	function chevron(ctx, cor, x, y, lado) {
+		ctx.save();
+		traco(ctx, cor, 1.3);
+		ctx.beginPath();
+		if (lado === 'baixo') {
+			ctx.moveTo(x - 3.5, y - 1.5);
+			ctx.lineTo(x, y + 2);
+			ctx.lineTo(x + 3.5, y - 1.5);
+		} else if (lado === 'esq') {
+			ctx.moveTo(x + 2, y - 4);
+			ctx.lineTo(x - 2, y);
+			ctx.lineTo(x + 2, y + 4);
+		} else {
+			ctx.moveTo(x - 2, y - 4);
+			ctx.lineTo(x + 2, y);
+			ctx.lineTo(x - 2, y + 4);
+		}
+		ctx.stroke();
+		ctx.restore();
+	}
+
+	function seta(ctx, cor, x, y, sentido) {
+		ctx.save();
+		traco(ctx, cor, 1.3);
+		ctx.translate(x, y);
+		ctx.rotate({ esq: 0, dir: Math.PI, cima: Math.PI / 2 }[sentido]);
+		ctx.beginPath();
+		ctx.moveTo(6, 0);
+		ctx.lineTo(-6, 0);
+		ctx.moveTo(-1.5, -4.5);
+		ctx.lineTo(-6, 0);
+		ctx.lineTo(-1.5, 4.5);
+		ctx.stroke();
+		ctx.restore();
+	}
+
+	/* ---------------------------------------------------------
+	   as faixas de cima de cada janela
+	   --------------------------------------------------------- */
+
+	function topoDoMac(ctx, e, g, titulo) {
+		var t = g.titulo;
+
+		ctx.fillStyle = e.barra;
+		ctx.fillRect(0, t.y, g.largura, t.h);
+		linhaH(ctx, e.linha, 0, g.largura, t.y + t.h - 1);
+
+		// os três botões da janela
+		e.semaforo.forEach(function (cor, i) {
+			ctx.beginPath();
+			ctx.arc(20 + i * 20, t.y + t.h / 2, 6, 0, Math.PI * 2);
+			ctx.fillStyle = cor;
+			ctx.fill();
+		});
+
+		chevron(ctx, e.icone, 93, t.y + t.h / 2, 'esq');
+		chevron(ctx, '#b0b0b5', 121, t.y + t.h / 2, 'dir');
+
+		ctx.fillStyle = e.texto;
+		ctx.font = fonte(e, 15, 700);
+		ctx.textBaseline = 'middle';
+		escrever(ctx, titulo, 142, t.y + t.h / 2, 700, 'esq');
+
+		// os modos de ver (ícones, lista, colunas) e a busca: a lista escolhida
+		var cy = t.y + t.h / 2;
+
+		ctx.fillStyle = e.botao;
+		retangulo(ctx, 895, cy - 11, 29, 22, 6);
+		ctx.fill();
+		traco(ctx, e.icone, 1.3);
+		[[871, cy - 5], [878.5, cy - 5], [871, cy + 2.5], [878.5, cy + 2.5]].forEach(function (p) {
+			retangulo(ctx, p[0] - 3, p[1] - 3, 5.5, 5.5, 1);
+			ctx.stroke();
+		});
+		[-4.5, 0, 4.5].forEach(function (d) {
+			ctx.beginPath();
+			ctx.moveTo(903, cy + d);
+			ctx.lineTo(903.1, cy + d);
+			ctx.moveTo(907, cy + d);
+			ctx.lineTo(917, cy + d);
+			ctx.stroke();
+		});
+		retangulo(ctx, 933, cy - 6.5, 15, 13, 2);
+		ctx.stroke();
+		ctx.beginPath();
+		ctx.moveTo(938, cy - 6.5);
+		ctx.lineTo(938, cy + 6.5);
+		ctx.moveTo(943, cy - 6.5);
+		ctx.lineTo(943, cy + 6.5);
+		ctx.stroke();
+		ctx.beginPath();
+		ctx.arc(976, cy - 1, 5, 0, Math.PI * 2);
+		ctx.moveTo(979.6, cy + 2.6);
+		ctx.lineTo(983.5, cy + 6.5);
+		ctx.stroke();
+	}
+
+	function topoDoWindows(ctx, e, g, titulo, nomes) {
+		var a = g.abas;
+		var d = g.endereco;
+
+		ctx.fillStyle = e.barra;
+		ctx.fillRect(0, a.y, g.largura, a.h);
+
+		// a aba, com a pasta, o nome e o ×; depois o +
+		ctx.fillStyle = e.fundo;
+		retangulo(ctx, 8, a.y + 6, 210, a.h - 6 + 8, 8);
+		ctx.fill();
+		iconeDaPasta(ctx, e, 21, a.y + 14, 14, 11);
+		ctx.fillStyle = e.texto;
+		ctx.font = fonte(e, 12.5);
+		ctx.textBaseline = 'middle';
+		escrever(ctx, titulo, 44, a.y + 20, 140, 'esq');
+		traco(ctx, e.icone, 1.1);
+		ctx.beginPath();
+		ctx.moveTo(198, a.y + 16.5);
+		ctx.lineTo(204, a.y + 22.5);
+		ctx.moveTo(204, a.y + 16.5);
+		ctx.lineTo(198, a.y + 22.5);
+		ctx.moveTo(228, a.y + 17.5);
+		ctx.lineTo(238, a.y + 17.5);
+		ctx.moveTo(233, a.y + 12.5);
+		ctx.lineTo(233, a.y + 22.5);
+		ctx.stroke();
+
+		// minimizar, maximizar, fechar
+		ctx.beginPath();
+		ctx.moveTo(885, a.y + 17);
+		ctx.lineTo(895, a.y + 17);
+		ctx.stroke();
+		ctx.strokeRect(929.5, a.y + 12.5, 9, 9);
+		ctx.beginPath();
+		ctx.moveTo(973, a.y + 12);
+		ctx.lineTo(983, a.y + 22);
+		ctx.moveTo(983, a.y + 12);
+		ctx.lineTo(973, a.y + 22);
+		ctx.stroke();
+
+		// a faixa do endereço: voltar, avançar, subir, atualizar; o endereço e a busca
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, d.y, g.largura, d.h);
+		linhaH(ctx, e.linha, 0, g.largura, d.y + d.h - 1);
+
+		var cy = d.y + d.h / 2;
+
+		seta(ctx, e.icone, 19, cy, 'esq');
+		seta(ctx, '#a8a8a8', 47, cy, 'dir');
+		seta(ctx, e.icone, 75, cy, 'cima');
+		ctx.save();
+		traco(ctx, e.icone, 1.3);
+		ctx.beginPath();
+		ctx.arc(103, cy, 5.5, -Math.PI * 0.35, Math.PI * 1.45);
+		ctx.stroke();
+		ctx.beginPath();
+		ctx.moveTo(107.5, cy - 7.5);
+		ctx.lineTo(107.8, cy - 3);
+		ctx.lineTo(103.4, cy - 3.2);
+		ctx.stroke();
+		ctx.restore();
+
+		ctx.fillStyle = e.caixa;
+		retangulo(ctx, 122.5, d.y + 6.5, 725, d.h - 13, 4);
+		ctx.fill();
+		ctx.strokeStyle = e.linha;
+		ctx.lineWidth = 1;
+		ctx.stroke();
+
+		retangulo(ctx, 860.5, d.y + 6.5, 127, d.h - 13, 4);
+		ctx.fillStyle = e.caixa;
+		ctx.fill();
+		ctx.stroke();
+		ctx.fillStyle = '#8a8a8a';
+		ctx.font = fonte(e, 12.5);
+		ctx.fillText('Pesquisar', 871, cy);
+
+		// o computador e o « (o servidor fica escondido), e as pastas
+		ctx.fillStyle = e.pc;
+		ctx.fillRect(135, cy - 6, 12, 8);
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(136.5, cy - 4.5, 9, 5);
+		ctx.fillStyle = e.pc;
+		ctx.fillRect(140, cy + 2, 2, 3);
+		ctx.fillRect(137, cy + 5, 8, 1.3);
+
+		ctx.fillStyle = e.apagado;
+		ctx.font = fonte(e, 13);
+		ctx.fillText('«', 154, cy - 1);
+		chevron(ctx, e.apagado, 170, cy, 'dir');
+
+		ctx.font = fonte(e, 13);
+		var medir = function (s) {
+			return ctx.measureText(s).width;
+		};
+		var itens = R.barra(nomes, 655, medir, 24);
+		var x = 179;
+
+		itens.forEach(function (it, i) {
+			ctx.fillStyle = e.texto;
+			ctx.fillText(it.reticencias ? '…' : it.nome, x, cy);
+			x += medir(it.reticencias ? '…' : it.nome);
+			if (i < itens.length - 1) chevron(ctx, e.apagado, x + 12, cy, 'dir');
+			x += 24;
+		});
+	}
+
+	/* ---------------------------------------------------------
+	   o cabeçalho, as linhas e o rodapé (barra de caminho / status)
+	   --------------------------------------------------------- */
+
+	function cabecalho(ctx, e, g) {
+		var c = g.cabecalho;
+		var cy = c.y + c.h / 2;
+
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, c.y, g.largura, c.h);
+		linhaH(ctx, e.linha, g.sistema === 'Mac' ? 6 : 0, g.sistema === 'Mac' ? g.largura - 6 : g.largura, c.y + c.h - 1);
+
+		ctx.font = fonte(e, 12.5, g.sistema === 'Mac' ? 600 : 400);
+		ctx.fillStyle = g.sistema === 'Mac' ? e.texto : e.apagado;
+		ctx.textBaseline = 'middle';
+
+		g.colunas.forEach(function (col, i) {
+			var pad = 8;
+
+			// o separador entre as colunas
+			if (i) {
+				ctx.fillStyle = e.linha;
+				ctx.fillRect(col.x, c.y + 4, 1, c.h - 8);
+			}
+			ctx.fillStyle = g.sistema === 'Mac' ? e.texto : e.apagado;
+			// o nome: o espaço da seta de ordenar (Mac) no fim
+			escrever(ctx, g.titulos[col.chave], col.x + pad + (i ? 0 : 2), cy, col.w - pad * 2 - (i ? 0 : 20), col.alinhar);
+		});
+
+		// o Finder mostra por onde a lista está ordenada (o nome)
+		if (g.sistema === 'Mac') chevron(ctx, e.icone, g.colunas[0].x + g.colunas[0].w - 16, cy, 'baixo');
+	}
+
+	function linhas(ctx, e, g, arquivos) {
+		var l = g.lista;
+		var primeira = g.linhas[0];
+		var ultima = g.linhas[g.linhas.length - 1];
+
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, l.y, g.largura, l.h);
+
+		// todas escolhidas: o fundo suave, num bloco só
+		ctx.fillStyle = e.escolhido;
+		if (g.sistema === 'Mac') retangulo(ctx, 6, primeira.y, g.largura - 12, ultima.y + ultima.h - primeira.y, 6);
+		else retangulo(ctx, 6, primeira.y, g.largura - 12, ultima.y + ultima.h - primeira.y, 0.01);
+		ctx.fill();
+
+		ctx.font = fonte(e, 13);
+		ctx.textBaseline = 'middle';
+
+		arquivos.forEach(function (a, i) {
+			var linha = g.linhas[i];
+			var cy = linha.y + linha.h / 2;
+			var col = R.colunas(a, g.sistema);
+
+			g.colunas.forEach(function (c, k) {
+				var pad = 8;
+
+				if (!k) {
+					iconeDoVideo(ctx, e, g.sistema, c.x + 6, cy - 8);
+					ctx.fillStyle = e.texto;
+					escrever(ctx, col.nome, c.x + 26, cy, c.w - 26 - pad, 'esq', 'meio');
+					return;
+				}
+
+				ctx.fillStyle = c.chave === 'tipo' ? e.texto : e.apagado;
+				escrever(ctx, col[c.chave], c.x + pad, cy, c.w - pad * 2, c.alinhar);
+			});
+		});
+	}
+
+	function barraDoMac(ctx, e, g, nomes) {
+		var b = g.barra;
+		var cy = b.y + b.h / 2;
+		var medir = function (s) {
+			return ctx.measureText(s).width;
+		};
+
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, b.y, g.largura, b.h);
+		linhaH(ctx, e.linha, 0, g.largura, b.y);
+
+		ctx.font = fonte(e, 12);
+		ctx.textBaseline = 'middle';
+
+		var itens = R.barra(nomes, g.largura - 24, medir, 38);
+		var x = 12;
+
+		itens.forEach(function (it, i) {
+			if (i) iconeDaPasta(ctx, e, x, cy - 5.5, 14, 11);
+			else iconeDoVolume(ctx, e, x, cy - 6);
+			x += 20;
+			ctx.fillStyle = e.apagado;
+			ctx.fillText(it.reticencias ? '…' : it.nome, x, cy);
+			x += medir(it.reticencias ? '…' : it.nome);
+			if (i < itens.length - 1) chevron(ctx, e.apagado, x + 8, cy, 'dir');
+			x += 18;
+		});
+	}
+
+	function statusDoWindows(ctx, e, g, arquivos) {
+		var s = g.status;
+
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, s.y, g.largura, s.h);
+		linhaH(ctx, e.linha, 0, g.largura, s.y);
+		ctx.font = fonte(e, 12);
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = e.apagado;
+
+		var partes = R.status(arquivos, 'Win').split('    ');
+
+		ctx.fillText(partes[0], 14, s.y + s.h / 2);
+		ctx.fillText(partes[1], 14 + ctx.measureText(partes[0]).width + 22, s.y + s.h / 2);
+	}
+
+	// os caminhos completos: os do Mac, depois os do Windows; o que não cabe quebra depois de uma barra, recuado
+	function blocosDosCaminhos(ctx, e, sistema, arquivos) {
+		var medir = function (s) {
+			return ctx.measureText(s).width;
+		};
+		var c = R.geometria(sistema, 1, 1).caminhos; // a largura e o recuo não dependem do número de linhas
+		var blocos = [];
+
+		ctx.font = fonte(e, 12);
+		[['Mac', 'mac'], ['Windows', 'win']].forEach(function (par) {
+			arquivos.forEach(function (a, i) {
+				blocos.push({ rotulo: i ? '' : par[0], linhas: R.quebrar(a[par[1]], c.largura, c.recuo, medir) });
+			});
+		});
+
+		return blocos;
+	}
+
+	function caminhos(ctx, e, g, blocos) {
+		var c = g.caminhos;
+		var y = c.topo + c.linha / 2;
+
+		ctx.fillStyle = g.sistema === 'Mac' ? e.barra : e.caixa;
+		ctx.fillRect(0, c.y, g.largura, c.h);
+		linhaH(ctx, e.linha, 0, g.largura, c.y);
+		ctx.font = fonte(e, 12);
+		ctx.textBaseline = 'middle';
+
+		blocos.forEach(function (b) {
+			if (b.rotulo) {
+				ctx.fillStyle = e.rotulo;
+				ctx.fillText(b.rotulo, c.rotulo, y);
+			}
+			ctx.fillStyle = e.texto;
+			b.linhas.forEach(function (l, i) {
+				ctx.fillText(l, c.x + (i ? c.recuo : 0), y);
+				y += c.linha;
+			});
+		});
+	}
+
+	function desenhar(sistema, arquivos) {
+		var s = sistema === 'Win' ? 'Win' : 'Mac';
+		var e = ESTILO[s];
+		var canvas = document.createElement('canvas');
+		var ctx = canvas.getContext('2d');
+		var blocos = blocosDosCaminhos(ctx, e, s, arquivos);
+		var total = blocos.reduce(function (n, b) {
+			return n + b.linhas.length;
+		}, 0);
+		var g = R.geometria(s, arquivos.length, total);
+		var nomes = R.pastas(s === 'Win' ? arquivos[0].win : arquivos[0].mac);
+		var titulo = nomes.length ? nomes[nomes.length - 1] : '';
+
+		canvas.width = g.largura * ESCALA;
+		canvas.height = g.altura * ESCALA;
+		ctx.scale(ESCALA, ESCALA);
+		ctx.fillStyle = e.fundo;
+		ctx.fillRect(0, 0, g.largura, g.altura);
+
+		if (s === 'Win') topoDoWindows(ctx, e, g, titulo, nomes);
+		else topoDoMac(ctx, e, g, titulo);
+
+		cabecalho(ctx, e, g);
+		linhas(ctx, e, g, arquivos);
+
+		if (s === 'Win') statusDoWindows(ctx, e, g, arquivos);
+		else barraDoMac(ctx, e, g, nomes);
+
+		caminhos(ctx, e, g, blocos);
+
+		return canvas;
+	}
+
+	/* =========================================================
+	   a área de transferência
+	   ========================================================= */
+
+	// a pasta 'client' desta página (o código vive na rede), como o Node entende
+	function pastaDoPainel() {
+		var path = decodeURIComponent(location.pathname).replace(/\/[^\/]*$/, '');
+
+		if (location.host) return '//' + location.host + path; // Windows: \\servidor\share
+		if (/^\/[A-Za-z]:\//.test(path)) return path.slice(1); // Windows: C:/...
+
+		return path;
+	}
+
+	function rodar(programa, args) {
+		return new Promise(function (resolve, reject) {
+			childProcess.execFile(programa, args, { windowsHide: true, timeout: 20000 }, function (err, stdout, stderr) {
+				if (err) reject(new Error(String(stderr || err.message || err).trim().split('\n').pop()));
+				else resolve(String(stdout || ''));
+			});
+		});
+	}
+
+	function copiarPeloSistema(canvas, texto) {
+		var tmp = os.tmpdir();
+		var png = nodePath.join(tmp, ARQUIVO + '.png');
+		var txt = nodePath.join(tmp, ARQUIVO + '.txt');
+		var mac = process.platform === 'darwin';
+		var script = mac ? 'copiar-mac.js' : 'copiar-win.ps1';
+		var local = nodePath.join(tmp, 'padeiro-' + script);
+		var dados = canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+
+		fs.writeFileSync(png, Buffer.from(dados, 'base64'));
+		fs.writeFileSync(txt, texto, 'utf8');
+		// o script vem da rede: a cópia na pasta temporária (o PowerShell e o osascript leem do disco daqui)
+		fs.writeFileSync(local, fs.readFileSync(nodePath.join(pastaDoPainel(), 'scripts', script)));
+
+		if (mac) return rodar('/usr/bin/osascript', ['-l', 'JavaScript', local, png, txt]);
+
+		var ps = nodePath.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+		return rodar(ps, ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', local, png, txt]);
+	}
+
+	function baixar(canvas) {
+		var a = document.createElement('a');
+
+		a.href = canvas.toDataURL('image/png');
+		a.download = ARQUIVO + '.png';
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+	}
+
+	async function copiar(canvas, texto) {
+		if (available()) {
+			try {
+				await copiarPeloSistema(canvas, texto);
+			} catch (err) {
+				throw new Error('#PAD_127 - não foi possível copiar para a área de transferência (' + err.message + ').');
+			}
+
+			return 'sistema';
+		}
+
+		// o navegador de teste
+		try {
+			var blob = await new Promise(function (resolve) {
+				canvas.toBlob(resolve, 'image/png');
+			});
+
+			await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob, 'text/plain': new Blob([texto], { type: 'text/plain' }) })]);
+
+			return 'navegador';
+		} catch (err) {
+			baixar(canvas);
+
+			return 'baixado';
+		}
+	}
+
+	window.PAD_COPIAR_RENDER = { available: available, disco: disco, desenhar: desenhar, copiar: copiar };
+})();

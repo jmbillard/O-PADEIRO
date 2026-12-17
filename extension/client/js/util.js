@@ -488,8 +488,10 @@
 	   hidden: as ferramentas escondidas, 'gaveta:<chave>' (a gaveta inteira) e 'links'
 	   --------------------------------------------------------------- */
 	var BAR_GROUPS = { templates: ['preencher', 'duplicar', 'criar-template'], projeto: ['projeto', 'fontes', 'coletar', 'render'], organizar: ['renomear', 'organizar', 'arquivos'] };
-	var BAR_LOOSE = ['importar', 'pastas', 'buscar', 'logo-globo'];
-	var BAR_DEFAULT = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'buscar', 'importar', 'logo-globo'];
+	var BAR_LOOSE = ['importar', 'pastas', 'copiar-render', 'buscar', 'logo-globo'];
+	var BAR_DEFAULT = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-render', 'buscar', 'importar', 'logo-globo'];
+	// a ferramenta nova que falta num layout guardado entra logo depois desta (se ela está na barra), não no fim
+	var BAR_NEW_AFTER = { 'copiar-render': 'pastas' };
 
 	function barGroupOf(key) {
 		for (var g in BAR_GROUPS) {
@@ -552,7 +554,12 @@
 			});
 		});
 		BAR_LOOSE.forEach(function (k) {
-			if (!seen[k]) items.push(k);
+			if (seen[k]) return;
+
+			var at = BAR_NEW_AFTER[k] ? items.indexOf(BAR_NEW_AFTER[k]) : -1;
+
+			if (at >= 0) items.splice(at + 1, 0, k);
+			else items.push(k);
 		});
 		while (items.length && items[items.length - 1] === 'divider') items.pop();
 

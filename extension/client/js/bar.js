@@ -12,7 +12,8 @@ A barra de hoje (o padrão; a ordem e o que aparece vêm da aba LAYOUT da config
   - a gaveta Templates: Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO);
   - a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render (O FORNO);
   - a gaveta Organização: Renomear (O ETIQUETADOR), Organizar (O CONTRARREGRA) e Arquivos (O ARQUIVISTA);
-  - soltas: Pastas (O ADAPTADOR), Buscar (O ACESSORISTA), Importar AEP (O VERSIONADOR) e Logo Globo;
+  - soltas: Pastas (O ADAPTADOR), Copiar render (O CONTINUÍSTA), Buscar (O ACESSORISTA), Importar AEP (O VERSIONADOR)
+    e Logo Globo;
   - na ponta, o botão da rede (rede / modo local) e o pãozinho (ajuda e tour).
 O clique numa gaveta abre as ferramentas dela; o clique direito faz a primeira. A configuração (O PRODUTOR) abre
 pelo ⋯ do painel de templates e pelo botão da rede.
@@ -321,6 +322,39 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (res && res.data && res.data.note) toast('warn', res.data.note);
 		},
 
+		// O CONTINUÍSTA: a imagem do último render (a janela do Finder ou do Explorer, a de quem clica) e o texto com os
+		// caminhos do Mac e do Windows, juntos na área de transferência. o último render: o item mais embaixo da fila que
+		// já renderizou (regras/ultimo-render.js); um arquivo por output module (o final e o preview). a seleção da fila
+		// não entra: o After não diz aos scripts quais itens estão selecionados no Render Queue
+		copyRender: async function () {
+			var res = await call('ultimoRender');
+			var lidos = await PAD_COPIAR_RENDER.disco(res.arquivos.map(function (a) {
+				return a.caminho;
+			}));
+			var existem = [];
+			var faltam = [];
+
+			res.arquivos.forEach(function (a, i) {
+				var d = lidos[i] || {};
+
+				if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado }));
+				else faltam.push(a.nome);
+			});
+
+			if (!existem.length) {
+				throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do último render não existe' : 'os arquivos do último render não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
+			}
+
+			var canvas = PAD_COPIAR_RENDER.desenhar(res.sistema, existem);
+			var como = await PAD_COPIAR_RENDER.copiar(canvas, PAD_ULTIMO_RENDER.texto(existem, res.sistema));
+			var what = como === 'baixado' ? 'imagem baixada' : 'imagem e caminhos copiados';
+			var lines = [what + ': ' + (res.item.comp || existem[0].nome) + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
+
+			if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + faltam.join(' · ')));
+
+			toast(faltam.length ? 'warn' : 'success', lines.join('\n'));
+		},
+
 		renameComps: async function () {
 			var res = await call('renameComps');
 			var n = res && res.data ? res.data.count : null;
@@ -592,6 +626,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			tips: [L_CLICK + 'abrir a pasta do último item da fila de render', R_CLICK + 'converter caminhos entre Windows e macOS'],
 			left: actions.openLastOutput,
 			right: actions.convertPaths
+		},
+		{
+			key: 'copiar-render',
+			label: 'Copiar render',
+			icon: 'clipboard',
+			name: 'O CONTINUÍSTA',
+			tips: [L_CLICK + 'copiar a imagem e os caminhos (Mac e Windows) do último render da fila'],
+			left: actions.copyRender
 		},
 		{
 			key: 'renomear',
@@ -1682,7 +1724,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   vez a cada 30 s) e a cada 5 minutos. sem a rede, ou trabalhando (coletar, fontes, tour), espera
 	   ========================================================= */
 
-	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'client/js/copiar-render.js', 'regras/ultimo-render.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende

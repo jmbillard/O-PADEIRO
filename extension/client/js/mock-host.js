@@ -978,6 +978,37 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { messages: [], data: { path: '/mock/output' } };
 		},
 
+		// O CONTINUÍSTA (Copiar render): o último render da fila. ?mock=win: o designer no Windows; ?mock=mac1 ou win1:
+		// um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco; ?mock=semrender: a fila vazia
+		ultimoRender: async function () {
+			await wait(delay);
+
+			if (mode === 'semrender') throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo de saída): renderize antes de copiar.');
+
+			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/';
+			var win = '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
+			var sistema = /win/.test(mode) ? 'Win' : 'Mac';
+			var arquivos = [
+				{ nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', preset: 'ProRes 422 HQ', largura: 1920, altura: 1080 },
+				{ nome: 'DOMINGAO COM HUCK CHAMADA 1_preview.mp4', preset: 'H.264 preview', largura: 1280, altura: 720 }
+			].slice(0, /1$/.test(mode) ? 1 : 2).map(function (a) {
+				return Object.assign(a, { caminho: (sistema === 'Win' ? win : mac) + a.nome, mac: mac + a.nome, win: win + a.nome, segundos: 900 / 29.97, fps: 29.97 });
+			});
+
+			return { sistema: sistema, item: { indice: 3, comp: 'DOMINGAO COM HUCK CHAMADA 1', feito: true }, arquivos: arquivos };
+		},
+
+		// o "disco" do Copiar render no navegador (o painel do After lê pelo Node): o tamanho e a data de criação
+		ultimoRenderDisco: function (a) {
+			return a.caminhos.map(function (c) {
+				var preview = /_preview/.test(c);
+
+				if (preview && mode === 'faltando') return { existe: false, bytes: 0, criado: null };
+
+				return { existe: true, bytes: preview ? 18600000 : 827400000, criado: new Date(2026, 10, 27, 14, preview ? 33 : 32).getTime() };
+			});
+		},
+
 		projectShape: function () {
 			return { folders: [
 				{ name: '01_PROJETOS', depth: 0, contents: ['projeto'] },

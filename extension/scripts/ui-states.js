@@ -157,6 +157,13 @@ const CHECKS = [
 		await p.click('#drawer-projeto');
 		await p.waitForTimeout(700);
 	}],
+	// Copiar render (O CONTINUÍSTA) com o preview fora do disco: o aviso amarelo na barra (no navegador, a imagem baixa)
+	['barra: copiar render, aviso, horizontal 86 px', 'bar.html?mock=faltando', async (p) => {
+		await p.setViewportSize({ width: 900, height: 86 });
+		await p.waitForTimeout(800);
+		await p.click('#btn-copiar-render');
+		await p.waitForTimeout(900);
+	}],
 	['barra: gaveta templates, vertical 86 px', 'bar.html', async (p) => {
 		await p.setViewportSize({ width: 86, height: 720 });
 		await p.waitForTimeout(800);

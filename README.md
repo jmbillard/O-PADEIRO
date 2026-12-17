@@ -29,6 +29,7 @@ o padeiro é uma **extensão** do After Effects: a **barra** é um painel que po
 | <img src="docs/images/icons/files.png" width="40" alt="arquivos"> | **Arquivos** (gaveta **Organização**) | abre **[O ARQUIVISTA](#arquivos)**: renomear os arquivos e as pastas de uma pasta | |
 | <img src="docs/images/icons/import.png" width="40" alt="importar"> | **Importar AEP** | **[O VERSIONADOR](docs/versionador.md)** importa um projeto do After de qualquer versão | abre **[O VERSIONADOR](docs/versionador.md)**: salvar o projeto em versões mais velhas do After |
 | <img src="docs/images/icons/folders.png" width="40" alt="pastas"> | **Pastas** | **O ADAPTADOR** abre a pasta do último render | abre **[O ADAPTADOR](docs/conversor.md)**: caminhos Windows ⇄ macOS |
+| <img src="docs/images/icons/clipboard.png" width="40" alt="copiar render"> | **Copiar render** | **[O CONTINUÍSTA](#copiar-render)** copia a imagem do último render (a janela do Finder ou do Explorer, com os dados em colunas) e os caminhos do Mac e do Windows | |
 | <img src="docs/images/icons/search.png" width="40" alt="buscar"> | **Buscar** | abre **[O ACESSORISTA](docs/acessorista.md)**: busca de caminhos | abre **O ACESSORISTA**: busca nos textos dos layers |
 | <img src="extension/client/icons/barra-logo-globo.svg" width="40" alt="logo Globo"> | **Logo Globo** | o logo da Globo animado na comp aberta (shape layer, a animação do PROMO) | o logo parado |
 
@@ -303,6 +304,27 @@ o coletar **copia** para a pasta do projeto o que está fora dela. a migração 
 
 `◗ clique direito` → abre o [conversor de caminhos](docs/conversor.md).
 
+### copiar render
+
+`◖ clique esquerdo` → **O CONTINUÍSTA** copia o último render para colar no Teams, no Trello ou num e-mail: uma **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, tamanho, criado em, duração, resolução, fps e o tipo: o formato e o preset de render) e, embaixo, os **caminhos completos do Mac e do Windows**. junto vai o mesmo em **texto**, para quem cola onde só aceita texto:
+
+```
+DOMINGAO COM HUCK CHAMADA 1.mov
+827,4 MB · MOV · ProRes 422 HQ · 1920 × 1080 · 29,97 fps · 00:00:30:00 · criado em 27/11/2026, 14:32
+
+Mac:
+/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DOMINGAO COM HUCK CHAMADA 1.mov
+
+Windows:
+\\vfx-ml-sp.servicos.corp.tvglobo.com.br\EDIT_IN_PLACE\PROMO\cdesign_output\PROGRAMAS\DOMINGAO COM HUCK\2026\DOMINGAO COM HUCK CHAMADA 1.mov
+```
+
+- **o último render** é o item mais embaixo da fila de render que já renderizou (status *Done*). sem nenhum renderizado (a fila não rodou, ou foi pelo Media Encoder), o último item com arquivo de saída, o mesmo do botão Pastas.
+- cada output module do item é um arquivo (o render final e o preview): uma linha para cada. o que não está no disco fica de fora, com o aviso na barra.
+- **a seleção da fila não entra**: o After não diz aos scripts quais itens estão selecionados no painel Render Queue.
+- o caminho do outro sistema sai pelo [conversor de caminhos](docs/conversor.md) (o mapa de drives da [configuração > rede](docs/producoes.md#-rede)).
+- quem cola escolhe o que aceita: a imagem ou o texto (o Teams e o WhatsApp decidem sozinhos qual dos dois usar).
+
 ### renomear
 
 **O ETIQUETADOR**: dá a cada comp e a cada output da fila o nome no padrão da equipe.
@@ -524,6 +546,9 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_112` | projeto: o `.aep` marcado na lista d'O PROJETISTA não foi encontrado (apagado ou movido) |
 | `#PAD_111` | migrar: a pasta não pode ser migrada (pasta do sistema, raiz de um volume, a pasta de um tipo de projeto inteiro, fora das pastas de projetos, ou com projetos de outros programas, como Cinema 4D, Max e Premiere, que perderiam os arquivos: use o Coletar, que copia) |
 | `#PAD_113` | render: nenhuma comp selecionada no painel Project nem aberta |
+| `#PAD_125` | copiar render: a fila de render está vazia, ou nenhum item tem arquivo de saída |
+| `#PAD_126` | copiar render: o arquivo do último render não está no disco (ainda não renderizado, apagado ou movido); com mais de um, os que faltam ficam de fora |
+| `#PAD_127` | copiar render: a área de transferência recusou (o script do sistema, `osascript` no Mac ou `powershell` no Windows, falhou) |
 | `#PAD_119` | instalador (`Shift` + `◗` no pãozinho): `INSTALAR O PADEIRO.jsx` não foi encontrado na pasta do padeiro na rede (ao lado da pasta `extension/`) |
 | `#PAD_099` | erro inesperado: anote a mensagem e avise a equipe |
 
