@@ -323,7 +323,7 @@ Windows:
 \\vfx-ml-sp.servicos.corp.tvglobo.com.br\EDIT_IN_PLACE\PROMO\cdesign_output\PROGRAMAS\DOMINGAO COM HUCK\2026\DOMINGAO COM HUCK CHAMADA 1.mov
 ```
 
-`◗ clique direito` → copia só a **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, criado em, duração e o tipo: o formato e o preset de render; o tamanho, a resolução, o fps e os caminhos ficam só no texto), com 800 pontos de largura (1600 px), terminando na barra de caminho (Mac) ou na de status (Windows).
+`◗ clique direito` → copia só a **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, criado em e duração; o tamanho, o tipo, a resolução, o fps e os caminhos ficam só no texto), com 800 pontos de largura (1600 px), terminando na barra de caminho (Mac) ou na de status (Windows).
 
 - **o último render** é o item mais embaixo da fila de render que já renderizou (status *Done*). sem nenhum renderizado (a fila não rodou, ou foi pelo Media Encoder), o último item com arquivo do render, o mesmo do botão Pastas.
 - cada output module do item é um arquivo (o render final e o preview): uma linha para cada. o que não está no disco fica de fora, com o aviso na barra.

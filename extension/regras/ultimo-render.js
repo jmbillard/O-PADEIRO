@@ -52,8 +52,8 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     penúltima; a primeira e a última ficam sempre (a última encolhe com '…' se nem assim couber)
 
   geometria(sistema, linhas) → { largura, altura, ...as faixas da janela, colunas }
-    a largura é fixa: 800 pontos (1600 px a 2x). As colunas da imagem: Nome, Criado em (Data de criação), Duração e
-    Tipo; o tamanho, a resolução e o fps vão só no texto
+    a largura é fixa: 800 pontos (1600 px a 2x). As colunas da imagem: Nome, Criado em (Data de criação) e Duração;
+    o tamanho, o tipo, a resolução e o fps vão só no texto
     os números da imagem, em pontos (o canvas desenha a 2x): Mac → titulo 40 · cabecalho 24 · linhas · barra 25;
     Win → abas 34 · endereco 40 · cabecalho 24 · linhas · status 24. Cada faixa: { y, h }
 
@@ -68,20 +68,19 @@ node extension/scripts/test-regras.js.
 	var LINHA = 24; // a altura de uma linha da lista (Finder e Explorer)
 
 	// as colunas da lista, as mesmas nos dois sistemas: x e largura em pontos; alinhar: 'esq' | 'dir'
-	// sem o tamanho, a resolução e o fps (vão só no texto). Criado em, Duração e Tipo com a largura justa do que
-	// mostram ('27/11/2026, 14:32', '00:00:30:00', 'MOV · ProRes 422 HQ'); o Nome leva o resto dos 800
-	// (12 de margem de cada lado). O nome mais longo que isso encolhe com '…' no meio
+	// sem o tamanho, o tipo, a resolução e o fps (vão só no texto). Criado em e Duração com a largura justa do que
+	// mostram ('27/11/2026, 14:32', '00:00:30:00'); o Nome leva o resto dos 800 (12 de margem de cada lado). O nome
+	// mais longo que isso encolhe com '…' no meio
 	var COLUNAS = [
-		{ chave: 'nome', x: 12, w: 374, alinhar: 'esq' },
-		{ chave: 'criado', x: 386, w: 132, alinhar: 'esq' },
-		{ chave: 'duracao', x: 518, w: 100, alinhar: 'dir' },
-		{ chave: 'tipo', x: 618, w: 170, alinhar: 'esq' }
+		{ chave: 'nome', x: 12, w: 544, alinhar: 'esq' },
+		{ chave: 'criado', x: 556, w: 132, alinhar: 'esq' },
+		{ chave: 'duracao', x: 688, w: 100, alinhar: 'dir' }
 	];
 
 	// os títulos das colunas, como cada sistema escreve
 	var TITULOS = {
-		Mac: { nome: 'Nome', criado: 'Criado em', duracao: 'Duração', tipo: 'Tipo' },
-		Win: { nome: 'Nome', criado: 'Data de criação', duracao: 'Duração', tipo: 'Tipo' }
+		Mac: { nome: 'Nome', criado: 'Criado em', duracao: 'Duração' },
+		Win: { nome: 'Nome', criado: 'Data de criação', duracao: 'Duração' }
 	};
 
 	function dois(n) {
