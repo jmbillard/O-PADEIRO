@@ -559,10 +559,10 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// ---------------------------------------------------------------------------------------------------------
 
 	var BARRA_GAVETAS = { templates: ['preencher', 'duplicar', 'criar-template'], projeto: ['projeto', 'fontes', 'coletar', 'render'], organizar: ['renomear', 'organizar', 'arquivos'] };
-	var BARRA_SOLTAS = ['importar', 'pastas', 'copiar-render', 'buscar', 'logo-globo'];
-	var BARRA_PADRAO = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-render', 'buscar', 'importar', 'logo-globo'];
+	var BARRA_SOLTAS = ['importar', 'pastas', 'copiar-output', 'buscar', 'logo-globo'];
+	var BARRA_PADRAO = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-output', 'buscar', 'importar', 'logo-globo'];
 	// a ferramenta nova que falta numa barra guardada entra logo depois desta (se ela está na barra), não no fim
-	var BARRA_NOVA_DEPOIS_DE = { 'copiar-render': 'pastas' };
+	var BARRA_NOVA_DEPOIS_DE = { 'copiar-output': 'pastas' };
 
 	function gavetaDe(key) {
 		for (var g in BARRA_GAVETAS) {

@@ -4,15 +4,16 @@
 > copiar o render — a imagem e a área de transferência (O CONTINUÍSTA)
 ---------------------------------------------------------------
 
-O lado do painel do botão Copiar render: lê no disco o tamanho e a data de cada arquivo (Node), desenha a imagem do
+O lado do painel do botão Copiar output: lê no disco o tamanho e a data de cada arquivo (Node), desenha a imagem do
 render num <canvas> (a janela do Finder, em lista, ou a do Explorer, em Detalhes, no tema claro, a 2x) e põe a imagem
-e o texto juntos na área de transferência do sistema. O que vai na imagem e no texto (as colunas, os caminhos, o que
-cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
+e o texto juntos na área de transferência do sistema. Os caminhos completos do Mac e do Windows vão só no texto: a imagem
+termina na barra de caminho do Finder ou na de status do Explorer. O que vai na imagem e no texto (as colunas, os
+caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
 
-  PAD_COPIAR_RENDER.available()           → há Node (no navegador de teste, não)
-  PAD_COPIAR_RENDER.disco(caminhos)       → Promise [{ existe, bytes, criado (ms) }], na ordem dos caminhos
-  PAD_COPIAR_RENDER.desenhar(sistema, arquivos) → o <canvas> (2000 de largura; a altura pelo número de arquivos)
-  PAD_COPIAR_RENDER.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
+  PAD_COPIAR_OUTPUT.available()           → há Node (no navegador de teste, não)
+  PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms) }], na ordem dos caminhos
+  PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (2000 de largura; a altura pelo número de arquivos)
+  PAD_COPIAR_OUTPUT.copiar(canvas, texto) → Promise 'sistema' | 'navegador' | 'baixado'
 
 A área de transferência: o navigator.clipboard não serve no painel do After (NotAllowedError). A imagem (PNG) e o
 texto (UTF-8) vão para a pasta temporária e o script do sistema põe os dois no mesmo item: no Mac,
@@ -90,7 +91,6 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 			linha: '#e3e3e3',
 			texto: '#1d1d1f',
 			apagado: '#6e6e73',
-			rotulo: '#8a8a8e',
 			escolhido: '#dce6fb',
 			pasta: '#5aa9f4',
 			pastaEscura: '#3d8fe0',
@@ -106,7 +106,6 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 			linha: '#e5e5e5',
 			texto: '#1a1a1a',
 			apagado: '#5f5f5f',
-			rotulo: '#6f6f6f',
 			escolhido: '#cce4f7',
 			pasta: '#f8c645',
 			pastaEscura: '#e0a91c',
@@ -544,57 +543,12 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		ctx.fillText(partes[1], 14 + ctx.measureText(partes[0]).width + 22, s.y + s.h / 2);
 	}
 
-	// os caminhos completos: os do Mac, depois os do Windows; o que não cabe quebra depois de uma barra, recuado
-	function blocosDosCaminhos(ctx, e, sistema, arquivos) {
-		var medir = function (s) {
-			return ctx.measureText(s).width;
-		};
-		var c = R.geometria(sistema, 1, 1).caminhos; // a largura e o recuo não dependem do número de linhas
-		var blocos = [];
-
-		ctx.font = fonte(e, 12);
-		[['Mac', 'mac'], ['Windows', 'win']].forEach(function (par) {
-			arquivos.forEach(function (a, i) {
-				blocos.push({ rotulo: i ? '' : par[0], linhas: R.quebrar(a[par[1]], c.largura, c.recuo, medir) });
-			});
-		});
-
-		return blocos;
-	}
-
-	function caminhos(ctx, e, g, blocos) {
-		var c = g.caminhos;
-		var y = c.topo + c.linha / 2;
-
-		ctx.fillStyle = g.sistema === 'Mac' ? e.barra : e.caixa;
-		ctx.fillRect(0, c.y, g.largura, c.h);
-		linhaH(ctx, e.linha, 0, g.largura, c.y);
-		ctx.font = fonte(e, 12);
-		ctx.textBaseline = 'middle';
-
-		blocos.forEach(function (b) {
-			if (b.rotulo) {
-				ctx.fillStyle = e.rotulo;
-				ctx.fillText(b.rotulo, c.rotulo, y);
-			}
-			ctx.fillStyle = e.texto;
-			b.linhas.forEach(function (l, i) {
-				ctx.fillText(l, c.x + (i ? c.recuo : 0), y);
-				y += c.linha;
-			});
-		});
-	}
-
 	function desenhar(sistema, arquivos) {
 		var s = sistema === 'Win' ? 'Win' : 'Mac';
 		var e = ESTILO[s];
 		var canvas = document.createElement('canvas');
 		var ctx = canvas.getContext('2d');
-		var blocos = blocosDosCaminhos(ctx, e, s, arquivos);
-		var total = blocos.reduce(function (n, b) {
-			return n + b.linhas.length;
-		}, 0);
-		var g = R.geometria(s, arquivos.length, total);
+		var g = R.geometria(s, arquivos.length);
 		var nomes = R.pastas(s === 'Win' ? arquivos[0].win : arquivos[0].mac);
 		var titulo = nomes.length ? nomes[nomes.length - 1] : '';
 
@@ -612,8 +566,6 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 
 		if (s === 'Win') statusDoWindows(ctx, e, g, arquivos);
 		else barraDoMac(ctx, e, g, nomes);
-
-		caminhos(ctx, e, g, blocos);
 
 		return canvas;
 	}
@@ -699,5 +651,5 @@ No navegador de teste, sem Node: o navigator.clipboard; sem ele, a imagem é bai
 		}
 	}
 
-	window.PAD_COPIAR_RENDER = { available: available, disco: disco, desenhar: desenhar, copiar: copiar };
+	window.PAD_COPIAR_OUTPUT = { available: available, disco: disco, desenhar: desenhar, copiar: copiar };
 })();

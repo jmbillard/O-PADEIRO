@@ -192,8 +192,8 @@ O render de avaliação, que vai para a saída; também a imagem ou o vídeo que
 
 **Último render**:
 O item mais embaixo da fila de render que já renderizou (sem nenhum, o último com arquivo de saída), com um arquivo
-por output module (o render final e o preview). É o que o botão Copiar render (O CONTINUÍSTA) copia: a imagem da pasta
-e os caminhos do Mac e do Windows.
+por output module (o render final e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: a imagem da pasta
+e, só no texto, os caminhos do Mac e do Windows.
 
 ### Templates
 
@@ -404,7 +404,7 @@ Minhas) e a Produção aberta, com Abrir projeto, Preencher templates, as artes,
 | arquivos | O ARQUIVISTA |
 | importar AEP (versões do After) | O VERSIONADOR |
 | pastas (e o conversor de caminhos) | O ADAPTADOR |
-| copiar render (o último render na área de transferência) | O CONTINUÍSTA |
+| copiar output (o último render na área de transferência) | O CONTINUÍSTA |
 | buscar | O ACESSORISTA |
 | configuração | O PRODUTOR |
 

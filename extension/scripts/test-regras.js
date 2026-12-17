@@ -552,7 +552,7 @@ REGRAS.push({
 
 		test('barra, sem nada: a ordem de sempre, nada escondido', function () {
 			eq(api.ler(memoria(), 'barra'), {
-				items: ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-render', 'buscar', 'importar', 'logo-globo'],
+				items: ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-output', 'buscar', 'importar', 'logo-globo'],
 				hidden: []
 			});
 		});
@@ -692,17 +692,17 @@ REGRAS.push({
 			const m = memoria({ [EQUIPE]: { BAR: { items: ['divider', 'buscar', 'nova', 'organizar', 'divider', 'divider', 'pastas'], hidden: ['links', 'xyz', 'gaveta:projeto'] } } });
 
 			eq(api.ler(m, 'barra'), {
-				items: ['buscar', 'organizar', 'renomear', 'arquivos', 'divider', 'pastas', 'copiar-render', 'preencher', 'duplicar', 'criar-template', 'projeto', 'fontes', 'coletar', 'render', 'importar', 'logo-globo'],
+				items: ['buscar', 'organizar', 'renomear', 'arquivos', 'divider', 'pastas', 'copiar-output', 'preencher', 'duplicar', 'criar-template', 'projeto', 'fontes', 'coletar', 'render', 'importar', 'logo-globo'],
 				hidden: ['links', 'gaveta:projeto']
 			});
 		});
 
-		test('barra: a ferramenta nova (Copiar render) que falta entra logo depois de Pastas; sem Pastas, no fim', function () {
+		test('barra: a ferramenta nova (Copiar output) que falta entra logo depois de Pastas; sem Pastas, no fim', function () {
 			const antiga = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'buscar', 'pastas', 'importar', 'logo-globo'];
 
-			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: antiga } } }), 'barra').items.slice(-5), ['buscar', 'pastas', 'copiar-render', 'importar', 'logo-globo']);
-			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['buscar', 'logo-globo'] } } }), 'barra').items.slice(-3), ['importar', 'pastas', 'copiar-render']);
-			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['copiar-render', 'divider', 'pastas'] } } }), 'barra').items.slice(0, 3), ['copiar-render', 'divider', 'pastas']);
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: antiga } } }), 'barra').items.slice(-5), ['buscar', 'pastas', 'copiar-output', 'importar', 'logo-globo']);
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['buscar', 'logo-globo'] } } }), 'barra').items.slice(-3), ['importar', 'pastas', 'copiar-output']);
+			eq(api.ler(memoria({ [EQUIPE]: { BAR: { items: ['copiar-output', 'divider', 'pastas'] } } }), 'barra').items.slice(0, 3), ['copiar-output', 'divider', 'pastas']);
 		});
 
 		// nome antigo: lido, e a gravação seguinte usa o novo
@@ -2217,7 +2217,7 @@ REGRAS.push({
 REGRAS.push({
 	arquivo: 'ultimo-render.js',
 	global: 'PAD_ULTIMO_RENDER',
-	titulo: 'o último render (o botão Copiar render: o item da fila, o texto e a geometria da imagem)',
+	titulo: 'o último render (o botão Copiar output: o item da fila, o texto e a geometria da imagem)',
 	casos: function (api) {
 		// uma letra = 7 pontos: dá para conferir o que cabe sem canvas
 		const medir = function (t) {
@@ -2313,32 +2313,6 @@ REGRAS.push({
 			eq(/…$/.test(fim), true);
 		});
 
-		test('quebrar: só depois de uma barra, a segunda linha com recuo, nenhuma passando da largura', function () {
-			const linhas = api.quebrar(WIN, 908, 14, medir);
-
-			eq(linhas.join(''), WIN);
-			eq(linhas.length > 1, true);
-			linhas.forEach(function (l, i) {
-				eq(medir(l) <= (i ? 894 : 908), true, 'a linha ' + i + ' passou: ' + l);
-				if (i < linhas.length - 1) eq(/\\$/.test(l), true, 'quebrou no meio de um nome: ' + l);
-			});
-			eq(linhas[linhas.length - 1], 'DOMINGAO COM HUCK CHAMADA 1.mov');
-			eq(linhas[0].indexOf('\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\') === 0, true);
-		});
-
-		test('quebrar: o caminho que cabe fica numa linha só', function () {
-			eq(api.quebrar('/Volumes/VFX/A.mov', 908, 14, medir), ['/Volumes/VFX/A.mov']);
-		});
-
-		test('quebrar: um nome sozinho maior que a linha é cortado com …', function () {
-			const linhas = api.quebrar('/Volumes/' + 'X'.repeat(200) + '.mov', 300, 14, medir);
-
-			linhas.forEach(function (l, i) {
-				eq(medir(l) <= (i ? 286 : 300), true);
-			});
-			eq(/…X*\.mov$/.test(linhas[linhas.length - 1]), true);
-		});
-
 		test('pastas: do volume (ou do compartilhamento) até a pasta do arquivo', function () {
 			eq(api.pastas(MAC), ['EDIT_IN_PLACE', 'PROMO', 'cdesign_output', 'PROGRAMAS', 'DOMINGAO COM HUCK', '2026']);
 			eq(api.pastas(WIN), ['EDIT_IN_PLACE', 'PROMO', 'cdesign_output', 'PROGRAMAS', 'DOMINGAO COM HUCK', '2026']);
@@ -2362,29 +2336,29 @@ REGRAS.push({
 			}, 0) <= 500, true);
 		});
 
-		test('geometria do Mac: título 40 · cabeçalho 24 · linhas de 24 · barra 25 · caminhos (12 + 17 por linha)', function () {
-			const g = api.geometria('Mac', 2, 6);
+		test('geometria do Mac: título 40 · cabeçalho 24 · linhas de 24 · barra 25, e a imagem termina na barra (os caminhos vão só no texto)', function () {
+			const g = api.geometria('Mac', 2);
 
 			eq(g.largura, 1000);
 			eq([g.titulo.y, g.titulo.h, g.cabecalho.y, g.cabecalho.h], [0, 40, 40, 24]);
 			eq(g.linhas, [{ y: 68, h: 24 }, { y: 92, h: 24 }]);
-			eq([g.barra.y, g.barra.h, g.caminhos.y, g.caminhos.h, g.altura], [120, 25, 145, 114, 259]);
+			eq([g.barra.y, g.barra.h, g.altura], [120, 25, 145]);
 			eq(g.titulos.criado, 'Criado em');
-			eq(g.abas, undefined);
+			eq([g.abas, g.caminhos], [undefined, undefined]);
 		});
 
-		test('geometria do Windows: abas 34 · endereço 40 · cabeçalho 24 · linhas · status 24 · caminhos', function () {
-			const g = api.geometria('Win', 1, 3);
+		test('geometria do Windows: abas 34 · endereço 40 · cabeçalho 24 · linhas · status 24, e a imagem termina no status', function () {
+			const g = api.geometria('Win', 1);
 
 			eq([g.abas.h, g.endereco.y, g.endereco.h, g.cabecalho.y], [34, 34, 40, 74]);
 			eq(g.linhas, [{ y: 102, h: 24 }]);
-			eq([g.status.y, g.status.h, g.caminhos.y, g.caminhos.h, g.altura], [130, 24, 154, 63, 217]);
+			eq([g.status.y, g.status.h, g.altura], [130, 24, 154]);
 			eq(g.titulos.criado, 'Data de criação');
-			eq(g.barra, undefined);
+			eq([g.barra, g.caminhos], [undefined, undefined]);
 		});
 
 		test('as colunas cabem na largura, uma depois da outra', function () {
-			const g = api.geometria('Mac', 1, 1);
+			const g = api.geometria('Mac', 1);
 
 			g.colunas.forEach(function (c, i) {
 				if (i) eq(c.x, g.colunas[i - 1].x + g.colunas[i - 1].w);
@@ -2396,13 +2370,10 @@ REGRAS.push({
 		eq(JSON.stringify(g.escolher([{ status: 'DONE', arquivos: 1 }, { status: 'QUEUED', arquivos: 1 }])), '{"indice":0,"feito":true}');
 		eq(g.timecode(900 / 29.97, 29.97), '00:00:30:00');
 		eq(g.tamanho(827400000, 'Mac'), '827,4 MB');
-		eq(g.quebrar('\\\\srv\\VFX\\A\\B.mov', 70, 7, function (t) {
-			return t.length * 7;
-		}).join('|'), '\\\\srv\\VFX\\|A\\B.mov');
 		eq(g.barra(['A', 'B', 'C'], 1000, function (t) {
 			return t.length;
 		}, 10).length, 3);
-		eq(g.geometria('Win', 2, 2).altura, 34 + 40 + 24 + 56 + 24 + 46);
+		eq(g.geometria('Win', 2).altura, 34 + 40 + 24 + 56 + 24);
 	}
 });
 

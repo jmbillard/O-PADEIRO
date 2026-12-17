@@ -2321,7 +2321,7 @@ PADX.openLastOutput = function () {
 	return { messages: [], data: { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) } };
 };
 
-// O último render da fila (o botão Copiar render, O CONTINUÍSTA): o item escolhido pela regra (regras/ultimo-render.js:
+// O último render da fila (o botão Copiar output, O CONTINUÍSTA): o item escolhido pela regra (regras/ultimo-render.js:
 // o mais embaixo com status DONE; sem nenhum pronto, o último com arquivo de saída) e um arquivo por output module (o
 // final e o preview), com o caminho nos dois sistemas (o conversor d'O ADAPTADOR: toMacPath / toWinPath, pelo mapa de
 // drives) e os dados da comp. O tamanho, a data e se o arquivo existe, o painel lê pelo Node (não trava o After).

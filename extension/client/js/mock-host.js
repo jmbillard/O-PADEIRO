@@ -978,7 +978,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { messages: [], data: { path: '/mock/output' } };
 		},
 
-		// O CONTINUÍSTA (Copiar render): o último render da fila. ?mock=win: o designer no Windows; ?mock=mac1 ou win1:
+		// O CONTINUÍSTA (Copiar output): o último render da fila. ?mock=win: o designer no Windows; ?mock=mac1 ou win1:
 		// um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco; ?mock=semrender: a fila vazia
 		ultimoRender: async function () {
 			await wait(delay);
@@ -998,7 +998,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { sistema: sistema, item: { indice: 3, comp: 'DOMINGAO COM HUCK CHAMADA 1', feito: true }, arquivos: arquivos };
 		},
 
-		// o "disco" do Copiar render no navegador (o painel do After lê pelo Node): o tamanho e a data de criação
+		// o "disco" do Copiar output no navegador (o painel do After lê pelo Node): o tamanho e a data de criação
 		ultimoRenderDisco: function (a) {
 			return a.caminhos.map(function (c) {
 				var preview = /_preview/.test(c);

@@ -1,4 +1,4 @@
-// O PADEIRO: o botao Copiar render (O CONTINUISTA), no macOS. Poe a imagem (PNG) e o texto (UTF-8) no mesmo item da
+// O PADEIRO: o botao Copiar output (O CONTINUISTA), no macOS. Poe a imagem (PNG) e o texto (UTF-8) no mesmo item da
 // area de transferencia: quem cola escolhe o que aceita (a imagem no Teams, o texto num campo que so aceita texto).
 // O painel copia este arquivo para a pasta temporaria e chama (child_process.execFile, sem shell):
 //   osascript -l JavaScript copiar-mac.js <png> <txt>

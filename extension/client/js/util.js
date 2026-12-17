@@ -488,10 +488,10 @@
 	   hidden: as ferramentas escondidas, 'gaveta:<chave>' (a gaveta inteira) e 'links'
 	   --------------------------------------------------------------- */
 	var BAR_GROUPS = { templates: ['preencher', 'duplicar', 'criar-template'], projeto: ['projeto', 'fontes', 'coletar', 'render'], organizar: ['renomear', 'organizar', 'arquivos'] };
-	var BAR_LOOSE = ['importar', 'pastas', 'copiar-render', 'buscar', 'logo-globo'];
-	var BAR_DEFAULT = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-render', 'buscar', 'importar', 'logo-globo'];
+	var BAR_LOOSE = ['importar', 'pastas', 'copiar-output', 'buscar', 'logo-globo'];
+	var BAR_DEFAULT = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-output', 'buscar', 'importar', 'logo-globo'];
 	// a ferramenta nova que falta num layout guardado entra logo depois desta (se ela está na barra), não no fim
-	var BAR_NEW_AFTER = { 'copiar-render': 'pastas' };
+	var BAR_NEW_AFTER = { 'copiar-output': 'pastas' };
 
 	function barGroupOf(key) {
 		for (var g in BAR_GROUPS) {

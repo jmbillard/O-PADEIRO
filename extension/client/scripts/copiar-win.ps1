@@ -1,4 +1,4 @@
-# O PADEIRO: o botao Copiar render (O CONTINUISTA), no Windows. Poe a imagem (PNG e bitmap) e o texto (Unicode) no
+# O PADEIRO: o botao Copiar output (O CONTINUISTA), no Windows. Poe a imagem (PNG e bitmap) e o texto (Unicode) no
 # mesmo item da area de transferencia: quem cola escolhe o que aceita.
 # O painel copia este arquivo para a pasta temporaria e chama (child_process.execFile, sem shell):
 #   powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File copiar-win.ps1 <png> <txt>

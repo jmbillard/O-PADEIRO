@@ -1,14 +1,15 @@
 /*
 
 ---------------------------------------------------------------
-> REGRA — o último render (o botão Copiar render, O CONTINUÍSTA)
+> REGRA — o último render (o botão Copiar output, O CONTINUÍSTA)
 ---------------------------------------------------------------
 
-O botão Copiar render da barra copia para a área de transferência uma imagem do render (a janela do Finder, em lista,
-ou a do Explorer, em Detalhes: a do sistema de quem clica) e o texto com os caminhos do Mac e do Windows, para colar no
+O botão Copiar output da barra copia para a área de transferência uma imagem do render (a janela do Finder, em lista,
+ou a do Explorer, em Detalhes: a do sistema de quem clica) e o texto com os caminhos do Mac e do Windows (os caminhos
+completos vão só no texto: a imagem termina na barra de caminho do Finder ou na de status do Explorer), para colar no
 Teams, no Trello ou num e-mail. Esta regra decide qual item da fila é o último render e monta o que vai na imagem e no
 texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel lê o tamanho e a data de cada arquivo
-(Node) e desenha num <canvas> (client/js/copiar-render.js).
+(Node) e desenha num <canvas> (client/js/copiar-output.js).
 
   escolher(itens) → { indice, feito } ou null (nenhum item com arquivo de saída)
     itens: os itens da fila, na ordem da fila: [{ status: 'DONE' | 'QUEUED' | …, arquivos: quantos com arquivo }]
@@ -31,16 +32,14 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
 
   caber(texto, largura, medir, onde) → o texto que cabe na largura, com '…' ('meio': no meio, guardando a extensão,
     como o Finder; 'fim': no fim). medir(texto) → a largura dele
-  quebrar(caminho, largura, recuo, medir) → as linhas do caminho: quebra só depois de uma barra (/ ou \), nunca no meio
-    de um nome; da segunda em diante, a linha tem 'recuo' a menos. Um nome sozinho maior que a linha é cortado com '…'
   pastas(caminho) → os nomes das pastas do caminho do arquivo, do volume (ou do compartilhamento) até a pasta dele
   barra(nomes, largura, medir, extra) → [{ nome, reticencias }]: a barra de caminho do Finder ou o endereço do Explorer.
     extra: a largura fixa de cada item (o ícone, a seta). Não cabendo, as pastas do meio viram '…', da segunda para a
     penúltima; a primeira e a última ficam sempre (a última encolhe com '…' se nem assim couber)
 
-  geometria(sistema, linhas, linhasDosCaminhos) → { largura, altura, ...as faixas da janela, colunas, caminhos }
-    os números da imagem, em pontos (o canvas desenha a 2x): Mac → titulo 40 · cabecalho 24 · linhas · barra 25 ·
-    caminhos; Win → abas 34 · endereco 40 · cabecalho 24 · linhas · status 24 · caminhos. Cada faixa: { y, h }
+  geometria(sistema, linhas) → { largura, altura, ...as faixas da janela, colunas }
+    os números da imagem, em pontos (o canvas desenha a 2x): Mac → titulo 40 · cabecalho 24 · linhas · barra 25;
+    Win → abas 34 · endereco 40 · cabecalho 24 · linhas · status 24. Cada faixa: { y, h }
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (PAD_ULTIMO_RENDER: escolher,
 em PADX.ultimoRender, api.jsx), o painel por <script> (a barra) e o teste em Node por require:
@@ -51,8 +50,6 @@ node extension/scripts/test-regras.js.
 (function (root) {
 	var LARGURA = 1000;
 	var LINHA = 24; // a altura de uma linha da lista (Finder e Explorer)
-	var LINHA_DO_CAMINHO = 17;
-	var RESPIRO_DOS_CAMINHOS = 6;
 
 	// as colunas da lista, as mesmas nos dois sistemas: x e largura em pontos; alinhar: 'esq' | 'dir'
 	var COLUNAS = [
@@ -70,9 +67,6 @@ node extension/scripts/test-regras.js.
 		Mac: { nome: 'Nome', tamanho: 'Tamanho', criado: 'Criado em', duracao: 'Duração', resolucao: 'Resolução', fps: 'fps', tipo: 'Tipo' },
 		Win: { nome: 'Nome', tamanho: 'Tamanho', criado: 'Data de criação', duracao: 'Duração', resolucao: 'Resolução', fps: 'fps', tipo: 'Tipo' }
 	};
-
-	// a coluna dos caminhos: o rótulo (Mac, Windows) à esquerda, os caminhos a partir de x
-	var CAMINHOS = { rotulo: 14, x: 78, direita: 14, recuo: 14 };
 
 	function dois(n) {
 		return n < 10 ? '0' + n : String(n);
@@ -264,51 +258,6 @@ node extension/scripts/test-regras.js.
 		return '…';
 	}
 
-	// os pedaços do caminho, cada um com a barra do fim: '/Volumes/', 'EDIT/', 'arquivo.mov'
-	function pedacos(caminho) {
-		var s = String(caminho || '');
-		var out = [];
-		var atual = '';
-
-		for (var i = 0; i < s.length; i++) {
-			var ch = s.charAt(i);
-
-			atual += ch;
-			// as barras seguidas do começo (\\servidor, //servidor) ficam juntas no primeiro pedaço
-			if ((ch == '/' || ch == '\\') && s.charAt(i + 1) != '/' && s.charAt(i + 1) != '\\') {
-				out.push(atual);
-				atual = '';
-			}
-		}
-		if (atual) out.push(atual);
-
-		return out;
-	}
-
-	function quebrar(caminho, largura, recuo, medir) {
-		var partes = pedacos(caminho);
-		var linhas = [];
-		var atual = '';
-
-		for (var i = 0; i < partes.length; i++) {
-			var cabe = linhas.length ? largura - recuo : largura;
-
-			if (atual && medir(atual + partes[i]) > cabe) {
-				linhas.push(atual);
-				atual = '';
-				cabe = largura - recuo;
-			}
-
-			atual += partes[i];
-
-			// um nome sozinho maior que a linha: corta com '…' (a última linha guarda o fim, com a extensão)
-			if (medir(atual) > cabe) atual = caber(atual, cabe, medir, 'meio');
-		}
-		if (atual || !linhas.length) linhas.push(atual);
-
-		return linhas;
-	}
-
 	function pastas(caminho) {
 		var s = String(caminho || '').replace(/\\/g, '/');
 		var nomes = [];
@@ -359,10 +308,9 @@ node extension/scripts/test-regras.js.
 	// a geometria da imagem
 	// ---------------------------------------------------------------------------------------------------------
 
-	function geometria(sistema, linhas, linhasDosCaminhos) {
+	function geometria(sistema, linhas) {
 		var s = sistemaDe(sistema);
 		var n = Math.max(1, Number(linhas) || 1);
-		var m = Math.max(1, Number(linhasDosCaminhos) || 1);
 		var g = { sistema: s, largura: LARGURA, linha: LINHA, colunas: [], titulos: TITULOS[s] };
 		var y = 0;
 
@@ -387,14 +335,6 @@ node extension/scripts/test-regras.js.
 		if (s == 'Win') faixa('status', 24);
 		else faixa('barra', 25);
 
-		faixa('caminhos', RESPIRO_DOS_CAMINHOS * 2 + m * LINHA_DO_CAMINHO);
-		g.caminhos.linha = LINHA_DO_CAMINHO;
-		g.caminhos.topo = g.caminhos.y + RESPIRO_DOS_CAMINHOS;
-		g.caminhos.rotulo = CAMINHOS.rotulo;
-		g.caminhos.x = CAMINHOS.x;
-		g.caminhos.recuo = CAMINHOS.recuo;
-		g.caminhos.largura = LARGURA - CAMINHOS.x - CAMINHOS.direita;
-
 		for (var c = 0; c < COLUNAS.length; c++) {
 			g.colunas.push({ chave: COLUNAS[c].chave, x: COLUNAS[c].x, w: COLUNAS[c].w, alinhar: COLUNAS[c].alinhar });
 		}
@@ -416,7 +356,6 @@ node extension/scripts/test-regras.js.
 		status: status,
 		texto: texto,
 		caber: caber,
-		quebrar: quebrar,
 		pastas: pastas,
 		barra: barra,
 		geometria: geometria
