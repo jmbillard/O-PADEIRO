@@ -624,13 +624,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		{
 			key: 'pastas',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
 			label: 'Pastas',
 			icon: 'folders',
 			name: 'O ADAPTADOR',
-			tips: [L_CLICK + 'abrir a pasta do projeto', R_CLICK + 'converter caminhos entre Windows e macOS'],
-			left: actions.openProjectFolder,
-			right: actions.convertPaths
+			// o conversor de caminhos (actions.convertPaths, janela do O ADAPTADOR) fica sem botão por enquanto
+			tips: [L_CLICK + 'abrir a pasta do output (a do último item da fila de render)', R_CLICK + 'abrir a pasta do projeto'],
+			left: actions.openLastOutput,
+			right: actions.openProjectFolder
 		},
 		{
 			key: 'copiar-output',

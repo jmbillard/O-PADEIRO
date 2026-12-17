@@ -2213,7 +2213,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		organizar: ['Organizar', 'organizar o projeto · aplicar as etiquetas', 'organize'],
 		arquivos: ['Arquivos', 'O ARQUIVISTA: renomear os arquivos e as pastas de uma pasta', 'files'],
 		importar: ['Importar AEP', 'O VERSIONADOR: importar um projeto de qualquer versão · salvar em versões mais velhas', 'import'],
-		pastas: ['Pastas', 'pasta do projeto · conversor de caminhos', 'folders'],
+		pastas: ['Pastas', 'pasta do output · pasta do projeto (clique direito)', 'folders'],
 		'copiar-output': ['Copiar output', 'O CONTINUÍSTA: copiar a imagem e os caminhos do último render da fila', 'clipboard'],
 		buscar: ['Buscar', 'busca de caminhos · busca em textos', 'search'],
 		'logo-globo': ['Logo Globo', 'logo animado · logo parado', 'logo-globo']
