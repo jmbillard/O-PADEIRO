@@ -105,14 +105,6 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			.trim();
 	}
 
-	function titleCase(str) {
-		return str.toLowerCase().replace(/\s(.)/g, function (m) {
-			return m.toUpperCase();
-		}).replace(/^(.)/, function (m) {
-			return m.toUpperCase();
-		});
-	}
-
 	// Tempo de referência em frames inteiros (o After Effects guarda em segundos).
 	function formatFrame(seconds, fps) {
 		return 'frame ' + Math.round(Math.max(0, seconds || 0) * (fps || 30));
@@ -133,13 +125,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function applyTextCase(str) {
-		var kind = $('f-case').value;
-
-		if (kind === 'upperCase') return str.toUpperCase();
-		if (kind === 'lowerCase') return str.toLowerCase();
-		if (kind === 'titleCase') return titleCase(str);
-
-		return str;
+		return PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(str, $('f-case').value);
 	}
 
 	function firstExampleBlock() {

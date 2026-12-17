@@ -3026,6 +3026,115 @@ REGRAS.push({
 	}
 });
 
+REGRAS.push({
+	arquivo: 'config-do-template.js',
+	global: 'PAD_CONFIG_DO_TEMPLATE',
+	titulo: 'a config do template: caixas, nome da comp e validação',
+	casos: function (api) {
+		function cfgBoa() {
+			return {
+				atracao: { name: 'MAIS VOCE', path: '/x', out: '' },
+				configName: 'SERVICO',
+				compName: 'COMP TEMPLATE',
+				textCase: 'upperCase',
+				refTime: 2,
+				inputLayers: [{ layerIndex: 1, method: 'textContent' }, { layerIndex: 2, method: 'layerName' }],
+				outputPath: ['~/Desktop'],
+				importPath: '~/Downloads'
+			};
+		}
+
+		function campos(cfg) {
+			return api.validar(cfg).map(function (e) {
+				return e.campo + ': ' + e.texto;
+			});
+		}
+
+		test('as caixas do editor, na ordem do seletor', function () {
+			eq(api.CAIXAS.map(function (c) { return c[0]; }), ['upperCase', 'lowerCase', 'titleCase', 'freeCase']);
+		});
+
+		test('aplicarCaixa: alta, baixa, título; livre e desconhecida ficam como vieram', function () {
+			eq(api.aplicarCaixa('João da silva', 'upperCase'), 'JOÃO DA SILVA');
+			eq(api.aplicarCaixa('João DA Silva', 'lowerCase'), 'joão da silva');
+			eq(api.aplicarCaixa('JOÃO DA SILVA\nrua x', 'titleCase'), 'João Da Silva\nRua X');
+			eq(api.aplicarCaixa('JoÃo', 'freeCase'), 'JoÃo');
+			eq(api.aplicarCaixa('JoÃo', undefined), 'JoÃo');
+		});
+
+		test('limparNome: os acentos do português saem, os símbolos viram espaço', function () {
+			eq(api.limparNome('TARJA - JOÃO D\'ÁVILA'), 'TARJA - JOAO D AVILA');
+			eq(api.limparNome('Ação_Especial!!'), 'Acao Especial');
+			eq(api.limparNome('A/B\\C  x — y'), 'A B C x y');
+			eq(api.limparNome(null), '');
+		});
+
+		test('limparNome: como o host sempre fez (Ñ vira espaço, sai uma ponta só, î vira I)', function () {
+			eq(api.limparNome('ESPAÑA'), 'ESPA A');
+			eq(api.limparNome('-ABC-'), 'ABC-');
+			eq(api.limparNome('ABC-'), 'ABC');
+			eq(api.limparNome('pîn ïx'), 'pIn Ix');
+		});
+
+		test('validar: a config completa passa', function () {
+			eq(api.validar(cfgBoa()), []);
+		});
+
+		test('validar: todos os problemas, na ordem dos campos do editor', function () {
+			const cfg = cfgBoa();
+
+			cfg.atracao = null;
+			cfg.configName = ' ';
+			cfg.compName = '';
+			cfg.textCase = 'x';
+			cfg.refTime = NaN;
+			cfg.importPath = '';
+			eq(campos(cfg), [
+				'atracao: escolha a atração do template (ou crie uma nova).',
+				'configName: preencha o que é.',
+				'compName: preencha o nome da comp principal.',
+				'textCase: tipo de caixa de texto inválido: x',
+				'refTime: o tempo de referência precisa ser um número maior ou igual a 0.',
+				'importPath: informe a pasta de import.'
+			]);
+		});
+
+		test('validar: layers e pastas de output', function () {
+			const cfg = cfgBoa();
+
+			cfg.inputLayers = [{ layerIndex: 0, method: 'textContent' }, { layerIndex: 3, method: 'x' }];
+			cfg.outputPath = ['~/a', ' '];
+			eq(campos(cfg), [
+				'null: campo 1: o índice do layer precisa ser um número maior que 0.',
+				'null: campo 2: método inválido.',
+				'null: há uma pasta de output vazia.'
+			]);
+			cfg.inputLayers = null;
+			cfg.outputPath = [];
+			eq(campos(cfg), ['null: lista de layers inválida.', 'null: informe ao menos uma pasta de output.']);
+			eq(campos(null), ['null: configuração inválida.']);
+		});
+
+		test('validar: o efeito de variações, quando tem', function () {
+			const cfg = cfgBoa();
+
+			cfg.inputFx = { layerIndex: 1, fxName: 'LAYOUT', optionIndex: 1, options: ['A', 'B'] };
+			eq(api.validar(cfg), []);
+			cfg.inputFx = { layerIndex: NaN, fxName: '', optionIndex: 0, options: [] };
+			eq(api.validar(cfg).map(function (e) { return e.campo; }), ['fxLayerIndex', 'fxName', 'fxOptionIndex', 'fxOptions']);
+			cfg.inputFx = { layerIndex: 1, fxName: 'X', optionIndex: 1, kind: 'checkbox', options: ['A', 'B', 'C'] };
+			eq(campos(cfg), ['fxOptions: variações: o checkbox tem só 2 sufixos (desligado e ligado).']);
+			cfg.inputFx = null;
+			eq(api.validar(cfg), []);
+		});
+	},
+	es3: function (api) {
+		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO O');
+		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
+		eq(api.validar({}).length > 0, true);
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 

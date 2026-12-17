@@ -1001,33 +1001,11 @@ PADX.saveTemplateConfig = function (a) {
 	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
 
 	var cfg = a.config;
-	var cases = ['upperCase', 'lowerCase', 'titleCase', 'freeCase'];
+	var erros = PAD_CONFIG_DO_TEMPLATE.validar(cfg);
 
-	if (!cfg || typeof cfg !== 'object') throw new Error('#PAD_044 - configuração inválida');
-	if (!cfg.atracao || String(cfg.atracao.name || '').trim() == '') throw new Error('#PAD_044 - escolha a atração do template');
-	if (String(cfg.configName).trim() == '') throw new Error('#PAD_044 - preencha o que é');
-	if (String(cfg.compName).trim() == '') throw new Error('#PAD_044 - preencha o nome da comp principal');
-	if (cases.indexOf(cfg.textCase) < 0) throw new Error('#PAD_044 - tipo de caixa de texto inválido: ' + cfg.textCase);
-	if (typeof cfg.refTime !== 'number' || isNaN(cfg.refTime) || cfg.refTime < 0) throw new Error('#PAD_044 - tempo de referência inválido');
-	if (!(cfg.inputLayers instanceof Array)) throw new Error('#PAD_044 - lista de layers inválida');
-	if (!(cfg.outputPath instanceof Array) || cfg.outputPath.length == 0) throw new Error('#PAD_044 - informe ao menos uma pasta de output');
+	if (erros.length) throw new Error('#PAD_044 - ' + erros[0].texto);
 	for (var cp = 0; cp < cfg.outputPath.length; cp++) cfg.outputPath[cp] = padCleanSpaces(cfg.outputPath[cp]); // sem espaços a mais
-
-	for (var l = 0; l < cfg.inputLayers.length; l++) {
-		var layer = cfg.inputLayers[l];
-
-		if (typeof layer.layerIndex !== 'number' || layer.layerIndex < 1) throw new Error('#PAD_044 - índice de layer inválido no campo ' + (l + 1));
-		if (layer.method != 'textContent' && layer.method != 'layerName') throw new Error('#PAD_044 - método inválido no campo ' + (l + 1));
-	}
-
-	// efeito de variações é opcional
-	if (cfg.inputFx == null) {
-		delete cfg.inputFx;
-	} else if (!(cfg.inputFx.options instanceof Array) || cfg.inputFx.options.length == 0 || String(cfg.inputFx.fxName).trim() == '') {
-		throw new Error('#PAD_044 - efeito de variações incompleto');
-	} else if (cfg.inputFx.kind == 'checkbox' && cfg.inputFx.options.length > 2) {
-		throw new Error('#PAD_044 - efeito de variações: um checkbox tem só 2 opções (desligado e ligado)');
-	}
+	if (cfg.inputFx == null) delete cfg.inputFx; // o efeito de variações é opcional
 
 	var configFile = padTemplateFiles(projectFile).config;
 
@@ -1278,10 +1256,7 @@ PADX.fillBegin = function (a) {
 
 	if (text.trim() == '') throw new Error('#PAD_046 - o texto de input está vazio');
 
-	// Ajusta a caixa do texto
-	if (templateData.textCase == 'upperCase') text = text.toUpperCase();
-	if (templateData.textCase == 'lowerCase') text = text.toLowerCase();
-	if (templateData.textCase == 'titleCase') text = text.toTitleCase();
+	text = PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(text, templateData.textCase);
 
 	var inputTextArray = text.split(/[\n\r]{2,}/);
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)

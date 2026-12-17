@@ -16,12 +16,7 @@ são preservadas ao salvar.
 (function () {
 	'use strict';
 
-	var CASES = [
-		['upperCase', 'CAIXA ALTA'],
-		['lowerCase', 'caixa baixa'],
-		['titleCase', 'Título'],
-		['freeCase', 'livre']
-	];
+	var CASES = PAD_CONFIG_DO_TEMPLATE.CAIXAS;
 
 	var METHODS = [
 		['textContent', 'conteúdo do texto'],
@@ -567,35 +562,13 @@ são preservadas ao salvar.
 			return cfg;
 		}
 
+		// o que a regra recusa (regras/config-do-template.js), com o campo que fica marcado
 		function validate(cfg) {
-			var errors = [];
+			if (cfg.inputFx && !cfg.inputFx.kind) delete cfg.inputFx.kind;
 
-			function bad(key, msg) {
-				errors.push({ key: key, msg: msg });
-			}
-
-			if (!cfg.atracao) bad('atracao', 'escolha a atração do template (ou crie uma nova).');
-			if (cfg.configName === '') bad('configName', 'preencha o que é.');
-			if (cfg.compName === '') bad('compName', 'preencha o nome da comp principal.');
-			if (isNaN(cfg.refTime) || cfg.refTime < 0) bad('refTime', 'o tempo de referência precisa ser um número maior ou igual a 0.');
-
-			cfg.inputLayers.forEach(function (l, i) {
-				if (!(l.layerIndex >= 1)) bad(null, 'campo ' + (i + 1) + ': o índice do layer precisa ser um número maior que 0.');
+			return PAD_CONFIG_DO_TEMPLATE.validar(cfg).map(function (e) {
+				return { key: e.campo, msg: e.texto };
 			});
-
-			if (cfg.outputPath.some(function (p) { return p === ''; })) bad(null, 'há uma pasta de output vazia.');
-			if (cfg.importPath === '') bad('importPath', 'informe a pasta de import.');
-
-			if (cfg.inputFx) {
-				if (!(cfg.inputFx.layerIndex >= 1)) bad('fxLayerIndex', 'variações: índice de layer inválido.');
-				if (cfg.inputFx.fxName === '') bad('fxName', 'variações: informe o nome do efeito.');
-				if (!(cfg.inputFx.optionIndex >= 1)) bad('fxOptionIndex', 'variações: índice da opção inválido.');
-				if (cfg.inputFx.options.length === 0) bad('fxOptions', 'variações: informe ao menos um sufixo.');
-				if (cfg.inputFx.kind === 'checkbox' && cfg.inputFx.options.length > 2) bad('fxOptions', 'variações: o checkbox tem só 2 sufixos (desligado e ligado).');
-				if (!cfg.inputFx.kind) delete cfg.inputFx.kind;
-			}
-
-			return errors;
 		}
 
 		function showErrors(errors, message) {
@@ -642,11 +615,7 @@ são preservadas ao salvar.
 				} catch (err) { }
 			}
 
-			var info = parts.join(' ').replace(/[\s-]+/g, ' ');
-			var kind = text('textCase');
-
-			if (kind === 'upperCase') info = info.toUpperCase();
-			if (kind === 'lowerCase') info = info.toLowerCase();
+			var info = PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(parts.join(' ').replace(/[\s-]+/g, ' '), text('textCase'));
 
 			var prefix = text('prefix').trim();
 			var name = cleanName(((prefix ? prefix + RENAME_SEPARATOR : '') + info).toUpperCase());

@@ -18,6 +18,9 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/JSON lib.js"
 #include "lib/PROT lib.js"
 
+// a config do template (regra compartilhada, ADR 0005): o String.replaceSpecialCharacters e o toTitleCase
+// (lib/PROT lib.js) chamam esta regra
+#include "../regras/config-do-template.js"
 // os tokens do caminho e o nome do .aep (regra compartilhada, ADR 0005): antes da tabela de seções, que confere os
 // tokens dos tipos de projeto
 #include "../regras/tokens-do-caminho.js"
