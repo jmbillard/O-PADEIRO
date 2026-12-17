@@ -10,3 +10,8 @@ eslint.config.mjs
 .eslintrc.json
 .markdownlint.json
 .DS_Store
+
+# a configuração da equipe fica só na rede (dado real: servidores, caminhos, webhooks); nunca no repositório
+/O_PADEIRO_GLOBAL_config.json
+/O_PADEIRO_GLOBAL_config.bak.json
+/O_PADEIRO_config.json

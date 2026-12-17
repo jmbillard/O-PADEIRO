@@ -21,12 +21,12 @@ Este é o primeiro webhook que pede mudanças no banco: os outros (a [busca](ace
 ## endereço
 
 ```
-POST https://workflows.jmbillard.com/webhook/projeto
+POST <n8n da equipe>/webhook/projeto
 ```
 
 O endereço fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **registro** (a
-chave `WEBHOOK_DO_PROJETO` do arquivo da equipe). O padrão é o endereço acima, o workflow da equipe; **vazio, nada é
-enviado** (é assim que se desliga o envio todo, o cadastro junto). Para desligar só o registro dos projetos recentes,
+chave `WEBHOOK_DO_PROJETO` do arquivo da equipe). O endereço do workflow da equipe fica só no arquivo da rede, nunca no
+código: o padrão é vazio. **Vazio, nada é enviado** (é assim que se desliga o envio todo, o cadastro junto). Para desligar só o registro dos projetos recentes,
 há o switch da mesma seção ([os projetos recentes](#os-projetos-recentes)). A validação é a mesma da URL do registro de
 uso (`http://` ou `https://`, sem espaços, aspas nem símbolos do terminal): uma URL inválida é recusada ao salvar
 (`#PAD_129`).
@@ -69,7 +69,7 @@ enviado (e nenhum aviso aparece).
   editor), sem criar, abrir nem salvar;
 - **não** envia no **modo local**;
 - **não** envia ao n8n com o endereço vazio (a chave `WEBHOOK_DO_PROJETO` gravada com `url: ""`). Sem a chave no
-  arquivo da equipe, vale o padrão. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
+  arquivo da equipe, vale o padrão, que é vazio. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
 - e, fora d'O PROJETISTA, a **barra** envia o registro de todo `.aep` aberto no After e de todo projeto salvo pela
   primeira vez, calada ([os projetos recentes](#os-projetos-recentes)).
 
@@ -94,9 +94,9 @@ A atração nova, sem card:
     "tipo": "PROGRAMAS",
     "nova": true,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/LA NA MINHA TERRA",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026/01_PROJETOS/LA NA MINHA TERRA CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/LA NA MINHA TERRA",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026/01_PROJETOS/LA NA MINHA TERRA CHAMADA.aep"
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -138,9 +138,9 @@ A atração conhecida escolhida sem card, pela busca (o n8n só registra o proje
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/MAIS VOCE",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/MAIS VOCE",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE CHAMADA.aep"
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -159,9 +159,9 @@ registra o projeto, o banco dos filmes é outro):
     "tipo": "FILME",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)/01_PROJETOS/OS PEQUENOS VESTIGIOS (2021) CHAMADA.aep",
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)/01_PROJETOS/OS PEQUENOS VESTIGIOS (2021) CHAMADA.aep",
     "filme": { "ano": "2021" }
   },
   "card": null,
@@ -180,9 +180,9 @@ A atração nova a partir de um card sem atração (o n8n cadastra, liga o card 
     "tipo": "SHOWS",
     "nova": true,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/RIO SUMMER BEATS",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/RIO SUMMER BEATS",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee03", "claquete": "RIO SUMMER BEATS 5-12" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -200,9 +200,9 @@ A atração conhecida escolhida por um card (o n8n só põe o designer no card; 
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CHAMADA.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee09", "claquete": "DOMINGAO 25/11" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -225,9 +225,9 @@ janela e a pasta dela, e o output vai vazio:
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026/01 PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026/01 PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee04", "claquete": "PREMIO 2026 CH PGM REGIONAL G5" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -246,9 +246,9 @@ pasta, o output e o `.aep` são os do projeto já salvo:
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee09", "claquete": "DOMINGAO 25/11" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -426,12 +426,12 @@ Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou c
 GET <endereço do PROMeiro>/api/padeiro/projetos-recentes
 X-Chave-Do-Padeiro: <a chave deste computador>
 
-GET https://workflows.jmbillard.com/webhook/projetos-recentes
+GET <n8n da equipe>/webhook/projetos-recentes
 ```
 
 O endereço do n8n fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **leitura**
-(a chave `PROJETOS_RECENTES` do arquivo da equipe, `{ ligado, leitura }`; o padrão é o endereço acima, o workflow
-**PADEIRO - PROJETOS RECENTES**). Os dois respondem igual:
+(a chave `PROJETOS_RECENTES` do arquivo da equipe, `{ ligado, leitura }`; o workflow **PADEIRO - PROJETOS RECENTES**.
+O endereço fica só no arquivo da rede: o padrão é vazio, e sem ele a lista não aparece). Os dois respondem igual:
 
 ```json
 {
@@ -440,7 +440,7 @@ O endereço do n8n fica na configuração da equipe: configuração > **TELEMETR
   "projetos": [
     {
       "nome": "DOMINGAO COM HUCK CHAMADA",
-      "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
+      "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
       "designer": "J M Billard",
       "sigla": "JMBILLARD",
       "login": "jmbillard",
@@ -491,9 +491,10 @@ Só o `sumiu` vai ao servidor, em segundo plano, calado e **uma vez por `.aep`**
 POST <endereço do PROMeiro>/api/padeiro/projetos-recentes/sumiu      (com a chave do Padeiro, pendente ou ligada)
 X-Chave-Do-Padeiro: <a chave deste computador>
 
-POST https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PROMeiro fora)
+POST <n8n da equipe>/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PROMeiro fora; o endereço é o campo
+                                                     `sumiu` da chave WEBHOOKS_DO_PROJETISTA do arquivo da equipe)
 
-{ "aep": "//vfx-ml-sp/VFX/…/01_PROJETOS/ZZ.aep" }   →   200 { "apagados": 2 }
+{ "aep": "//srv-sp/VFX/…/01_PROJETOS/ZZ.aep" }   →   200 { "apagados": 2 }
 ```
 
 Os dois apagam da tabela `projetos` **todos** os registros desse `.aep`, comparando o caminho como a leitura compara (o

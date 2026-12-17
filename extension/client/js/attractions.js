@@ -359,7 +359,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		});
 	}
 
-	// o pôster de um filme como data: (o <img> mostra). o servidor dos pôsteres (o Teable, em db.promo-globo.com)
+	// o pôster de um filme como data: (o <img> mostra). o servidor dos pôsteres (o Teable)
 	// responde com Cross-Origin-Resource-Policy: same-origin, e o Chromium do CEP (o painel é file://) recusa a
 	// imagem num <img src="https://…">: o Node do painel baixa (ele não confere esse cabeçalho). segue até 3
 	// redirecionamentos; o que não é imagem (o JSON de erro do Teable, a página de login do Cloudflare) é falha.

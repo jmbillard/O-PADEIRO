@@ -13,10 +13,10 @@
 
 /*
 MAC caminho:
-- /Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/ESPORTES/FUTEBOL/SUPERCOPA/SUPERCOPA REI 2026/LETTERINGS APLICADOS
+- /Volumes/SHARE/PROMO/ESPORTES/FUTEBOL/2026/LETTERINGS
 
 Windows caminho:
-- //vfx-ml-hp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/ESPORTES/FUTEBOL/SUPERCOPA/SUPERCOPA REI 2026/LETTERINGS APLICADOS
+- //servidor/SHARE/PROMO/ESPORTES/FUTEBOL/2026/LETTERINGS
 
 ---------------------------------------------------------------
 > command line
@@ -318,6 +318,14 @@ function normalizeNetworkPath(pathStr, options) {
 
 		// Procura o servidor correto nas variáveis globais DRIVE_MAP
 		var serverName = findServerForShare(shareName);
+
+		// sem o mapa de drives na configuração da equipe (o padrão é vazio): não há para onde converter
+		if (!serverName && !PAD_DEFAULT_SERVER) {
+			if (!silent) {
+				padAviso("#PAD_072 - share '" + shareName + "' não está no mapa de drives e não há servidor padrão: confira a aba REDE da configuração da equipe.");
+			}
+			return applyBackslash(normalizedPath, forceBackslash);
+		}
 
 		if (!serverName) {
 			if (!silent) {

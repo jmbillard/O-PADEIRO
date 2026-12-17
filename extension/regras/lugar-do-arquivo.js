@@ -11,7 +11,7 @@ que o sistema disse (host/coletar.jsx: o mount no Mac, o net use no Windows).
 É da rede:
   - o caminho de rede, \\servidor\share\… ou //servidor/share/…;
   - no Windows, a letra do mapa de drives (K:\…) ou uma letra mapeada para a rede neste computador (o net use: M:\…
-    mapeado para \\cpp-ml-sp…\PROMO_REDE). As outras (C:\, D:\, o pendrive) são deste computador;
+    mapeado para \\srv-cpp-sp…\REDE_EXEMPLO). As outras (C:\, D:\, o pendrive) são deste computador;
   - no Mac, /Volumes/X quando X é um volume da rede montado (o mount: smbfs, afpfs, nfs, webdav…), um compartilhamento
     do mapa de drives (VFX, EDIT_IN_PLACE…) ou uma pasta dos caminhos do mapa (/Volumes/imagem/drive_k/…, o projeto
     feito no Windows). VFX-1 … VFX-5 (o mesmo share montado de novo) vale como VFX.

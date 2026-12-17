@@ -7,11 +7,12 @@ aparece). Os filmes que ainda não têm pasta de projeto ganham a etiqueta **A P
 ## endereço
 
 ```
-GET https://workflows.jmbillard.com/webhook/filmes-recentes
+GET <n8n da equipe>/webhook/filmes-recentes
 ```
 
-O workflow é o **PROMO: FILMES PARA O PADEIRO** (n8n). O endereço fica em `PS_FILMS_URL`, no começo de
-`extension/host/lib/acessorista.js`.
+O workflow é o **PROMO: FILMES PARA O PADEIRO** (n8n). O endereço fica só no arquivo da equipe, na rede: a chave
+`WEBHOOKS_DO_PROJETISTA`, campo `filmes` (a seção `webhooksDoProjetista` de `extension/regras/configuracao.js`, sem aba
+no painel). Sem ele, a lista não aparece.
 
 O painel faz um `GET` simples, sem corpo e sem autenticação (tempo máximo de 15 s), e guarda a lista por 10 min: com
 a janela aberta o dia todo, os filmes novos e os pôsteres (o link expira) chegam sozinhos. Sem resposta, a lista não

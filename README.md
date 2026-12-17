@@ -320,7 +320,7 @@ Mac:
 /Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DOMINGAO COM HUCK CHAMADA 1.mov
 
 Windows:
-\\vfx-ml-sp.servicos.corp.tvglobo.com.br\EDIT_IN_PLACE\PROMO\cdesign_output\PROGRAMAS\DOMINGAO COM HUCK\2026\DOMINGAO COM HUCK CHAMADA 1.mov
+\\srv-sp.exemplo.local\EDIT_IN_PLACE\PROMO\cdesign_output\PROGRAMAS\DOMINGAO COM HUCK\2026\DOMINGAO COM HUCK CHAMADA 1.mov
 ```
 
 `◗ clique direito` → copia só a **imagem** da pasta (a janela do Finder, em lista, no Mac; a do Explorer, em Detalhes, no Windows: a do sistema de quem clica, no tema claro), com uma linha por arquivo (nome, criado em e duração; o tamanho, o tipo, a resolução, o fps e os caminhos ficam só no texto), com 800 pontos de largura (1600 px), terminando na barra de caminho (Mac) ou na de status (Windows).

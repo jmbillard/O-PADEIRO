@@ -69,13 +69,15 @@ PADX.searchInfo = function () {
 	var search = padLerSecao('indiceLocal');
 	// os projetos recentes (configuração da equipe, aba TELEMETRIA): desligados, o painel nem lê a lista
 	var recentes = padLerSecao('projetosRecentes');
+	// os filmes recentes e o .aep que sumiu: os webhooks d'O PROJETISTA (configuração da equipe; vazios, desligados)
+	var projetista = padLerSecao('webhooksDoProjetista');
 
 	return {
 		url: PS_INDEX_URL,
-		films: PS_FILMS_URL,
+		films: projetista.filmes,
 		recentes: recentes.ligado ? recentes.leitura : '',
 		recentesLigado: recentes.ligado,
-		sumiu: PS_SUMIU_URL,
+		sumiu: projetista.sumiu,
 		copia: psCopyFile().fsName,
 		copiasAntigas: psOldCopyPaths(),
 		local: padLocalMode(),
@@ -106,16 +108,10 @@ PADX.searchDownload = function (a) {
 	var part = new File(copy.fsName + '.part');
 	var downloaded = false;
 
-	if (!padLocalMode()) {
+	if (!padLocalMode() && PS_INDEX_URL) {
 		if (part.exists) part.remove();
 
-		var cmd = appOs == 'Win'
-			? 'cmd.exe /c curl.exe -s -L --compressed --connect-timeout 5 --max-time 25 -o "' + part.fsName.replace(/"/g, '') + '" "' + PS_INDEX_URL + '"'
-			: 'curl -s -L --compressed --connect-timeout 5 --max-time 25 -o ' + psShellQuote(part.fsName) + ' ' + psShellQuote(PS_INDEX_URL);
-
-		try {
-			system.callSystem(cmd);
-		} catch (err) { }
+		padCurl({ url: PS_INDEX_URL, saida: part.fsName, conectar: 5, maximo: 25, redirecionar: true });
 
 		if (part.exists && part.length > 0) {
 			var text = readFileContent(part);
@@ -133,6 +129,7 @@ PADX.searchDownload = function (a) {
 
 	var read = psCopyToRead();
 
+	if (!read.exists && !PS_INDEX_URL) throw new Error('#PAD_058 - a busca da equipe não tem endereço: confira a aba BUSCAR da configuração da equipe.');
 	if (!read.exists) throw new Error('#PAD_058 - não foi possível carregar o índice. verifique a conexão e o workflow.');
 
 	return { text: readFileContent(read), downloaded: downloaded };

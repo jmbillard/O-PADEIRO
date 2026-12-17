@@ -88,7 +88,7 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 
 	/* ---------- antes de montar: o servidor responde? (macOS) ---------- */
 
-	// No Mac, montar um compartilhamento cujo servidor não responde (o de SP, 10.193.48.13 / promo_ber, só abre na rede
+	// No Mac, montar um compartilhamento cujo servidor não responde (um que só abre na rede
 	// da Globo) abre o diálogo do macOS "There was a problem connecting to the server…" e trava o After até o OK. Antes
 	// de uma ação que pode montar (criar, abrir, salvar), o Node do painel testa a porta do compartilhamento (445) dos
 	// servidores que a ação vai precisar, sem travar o After, e avisa o host dos que não responderam: o host não monta

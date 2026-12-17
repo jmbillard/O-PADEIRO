@@ -20,6 +20,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 
 // a tabela de seções da configuração (regra compartilhada, ADR 0005): antes das libs, que tiram dela os padrões
 #include "../regras/configuracao.js"
+// a linha de comando do curl (regra compartilhada): o padCurl de lib/functions/web lib.js monta por ela
+#include "../regras/curl.js"
 
 #include "lib/globals.js"
 

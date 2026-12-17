@@ -181,23 +181,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//   defaultServer → o servidor usado quando o share não está em nenhum dos dois
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_DRIVES = {
-		drives: [
-			{ letter: 'L', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l' },
-			{ letter: 'K', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_k' },
-			{ letter: 'T', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign' },
-			{ letter: 'V', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE' },
-			{ letter: 'Y', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX' },
-			{ letter: 'P', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_p' }
-		],
-		shares: [
-			{ share: 'VFX', server: 'vfx-ml-sp.servicos.corp.tvglobo.com.br' },
-			{ share: 'cdesign', server: 'egcdesign01.servicos.corp.tvglobo.com.br' },
-			{ share: 'EDIT_IN_PLACE', server: 'vfx-ml-hp.servicos.corp.tvglobo.com.br' },
-			{ share: 'promo_ber', server: '10.193.48.13' }
-		],
-		defaultServer: 'vfx-ml-sp.servicos.corp.tvglobo.com.br'
-	};
+	// o padrão é vazio: os servidores e caminhos da rede da equipe ficam só na configuração da equipe (DRIVES), nunca
+	// no código. sem a seção, o padeiro não converte entre letra, rede e /Volumes e avisa (#PAD_072)
+	var PADRAO_DRIVES = { drives: [], shares: [], defaultServer: '' };
 
 	function limparDrives(d) {
 		d = d || {};
@@ -482,13 +468,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// sem 'url' nem os caminhos fixos (o formato de antes do índice da equipe): o padrão
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_BUSCA = {
-		url: 'https://workflows.jmbillard.com/webhook/buscar',
-		caminhosFixos: [
-			{ name: '#INGEST', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/#INGEST' },
-			{ name: 'BASES VALENDO', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/HOME OFFICE - NAO APAGAR/BASES E VALENDO' }
-		]
-	};
+	// o padrão é vazio (o endereço do n8n e os caminhos da rede ficam só na configuração da equipe): sem a seção, a
+	// busca da equipe avisa que não tem endereço (#PAD_058) e o índice local continua
+	var PADRAO_BUSCA = { url: '', caminhosFixos: [] };
 
 	function limparBusca(o) {
 		o = o || {};
@@ -497,13 +479,14 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 		if (o.url == null && list == null) return copiar(PADRAO_BUSCA);
 
-		var clean = { url: trim(o.url) || PADRAO_BUSCA.url, caminhosFixos: [] };
+		var clean = { url: trim(o.url), caminhosFixos: [] };
 		var seen = {};
 
 		list = isArray(list) ? list : [];
 
-		// o endereço também vai para a linha de comando do curl (plano B): sem espaços, aspas nem símbolos do terminal
-		if (!URL_DO_WEBHOOK.test(clean.url)) {
+		// o endereço também vai para a linha de comando do curl (plano B): sem espaços, aspas nem símbolos do terminal.
+		// vazio: sem a busca da equipe
+		if (clean.url && !URL_DO_WEBHOOK.test(clean.url)) {
 			throw new Error('#PAD_086 - busca: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
@@ -527,9 +510,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// binária, como o das produções); vazio = o favicon do site. A mesma forma dos links pessoais.
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_LINKS = [
-		{ name: 'apontamento de projetos', url: 'https://tvglobocorp.sharepoint.com/:x:/s/Planejamento-DTEN/Planejamento/EbkuFueT_DlFlUyRqlMSnJIBRpRsPPY72NSDqgKq0DvOKg?e=T7sn7i', icon: '' }
-	];
+	var PADRAO_LINKS = [];
 
 	function limparLinks(list) {
 		var clean = [];
@@ -664,7 +645,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//          lado da configuração da equipe; antes 'csvGlobal', ainda lido) ou off
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_REGISTRO = { mode: 'webhook', webhook: 'https://workflows.jmbillard.com/webhook/log_db_padeiro' };
+	// o endereço padrão é vazio (o webhook fica só na configuração da equipe): no modo webhook, vazio não envia nada
+	var PADRAO_REGISTRO = { mode: 'webhook', webhook: '' };
 
 	function limparRegistro(o) {
 		var clean = copiar(PADRAO_REGISTRO);
@@ -676,7 +658,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		clean.webhook = trim(o.webhook);
 
 		// sem aspas, espaços e símbolos do terminal: o endereço vai para a linha de comando do curl
-		if (clean.mode == 'webhook' && !URL_DO_WEBHOOK.test(clean.webhook)) {
+		if (clean.mode == 'webhook' && clean.webhook && !URL_DO_WEBHOOK.test(clean.webhook)) {
 			throw new Error('#PAD_078 - log: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
@@ -912,7 +894,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// o webhook do projeto ('WEBHOOK_DO_PROJETO'; aba TELEMETRIA): { url }, o webhook do n8n que recebe o registro de
 	// cada .aep da rede criado ou aberto (os projetos recentes) e o cadastro da atração nova (regras/webhook-do-projeto.js;
 	// docs/webhook-projeto.md)
-	//   url → o padrão é o workflow da equipe (https://workflows.jmbillard.com/webhook/projeto); vazia: nada é
+	//   url → o padrão é vazio (o workflow da equipe fica só na configuração da equipe); vazia: nada é
 	//         enviado. a validação é a da URL do registro de uso: o
 	//         endereço também vai para a linha de comando do curl (o plano B do host, sem o Node do painel)
 	// ---------------------------------------------------------------------------------------------------------
@@ -935,7 +917,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//             validação é a do webhook do projeto
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_PROJETOS_RECENTES = { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' };
+	// a leitura padrão é vazia (o webhook fica só na configuração da equipe): sem ela, a lista não aparece
+	var PADRAO_PROJETOS_RECENTES = { ligado: true, leitura: '' };
 
 	function limparProjetosRecentes(o) {
 		o = o && typeof o == 'object' ? o : {};
@@ -947,6 +930,71 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		return { ligado: o.ligado !== false, leitura: leitura };
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// os webhooks d'O PROJETISTA ('WEBHOOKS_DO_PROJETISTA'; só no arquivo da equipe, sem aba no painel): { filmes, sumiu }
+	//   filmes → o webhook dos filmes criados na base nos últimos dias (docs/webhook-filmes.md); vazio: sem a lista
+	//   sumiu  → o webhook que apaga os registros do .aep que sumiu do disco (docs/webhook-projeto.md); vazio: não avisa
+	// o padrão é vazio: os endereços do n8n ficam só na configuração da equipe. a validação é a do webhook do projeto
+	// ---------------------------------------------------------------------------------------------------------
+
+	function limparWebhooksDoProjetista(o) {
+		o = o && typeof o == 'object' ? o : {};
+
+		var clean = { filmes: trim(o.filmes), sumiu: trim(o.sumiu) };
+
+		if ((clean.filmes && !URL_DO_WEBHOOK.test(clean.filmes)) || (clean.sumiu && !URL_DO_WEBHOOK.test(clean.sumiu))) {
+			throw new Error('#PAD_129 - telemetria: endereço de webhook d\'O PROJETISTA inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: desligado).');
+		}
+
+		return clean;
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// o servidor pela pasta ('SERVIDOR_POR_PASTA'; só no arquivo da equipe, sem aba no painel): [{ pasta, servidor }]
+	//   no Mac, ao montar um compartilhamento: o caminho que tem a pasta (uma pasta inteira, sem diferença de
+	//   maiúsculas) monta do servidor dela, antes do mapa de drives. vale a primeira da lista que bate. ex.: um mesmo
+	//   compartilhamento em dois servidores, e uma pasta dele que só existe no segundo
+	// o padrão é vazio (os servidores ficam só na configuração da equipe): sem a seção, vale o mapa de drives
+	// ---------------------------------------------------------------------------------------------------------
+
+	function limparServidorPorPasta(list) {
+		var clean = [];
+
+		list = isArray(list) ? list : [];
+
+		for (var i = 0; i < list.length; i++) {
+			var pasta = trim((list[i] || {}).pasta).replace(/^[\\\/]+|[\\\/]+$/g, '');
+			var servidor = trim((list[i] || {}).servidor).replace(/^[\\\/]+|[\\\/]+$/g, '');
+
+			if (pasta == '' && servidor == '') continue;
+			if (pasta == '' || /[\\\/]/.test(pasta)) throw new Error('#PAD_081 - drives: a pasta ' + (i + 1) + ' do servidor pela pasta precisa de um nome, sem barras.');
+			if (servidor == '' || /[\\\/\s]/.test(servidor)) throw new Error('#PAD_081 - drives: "' + pasta + '" precisa do servidor (só o nome, sem barras).');
+
+			clean.push({ pasta: pasta, servidor: servidor });
+		}
+
+		return clean;
+	}
+
+	// o servidor de um caminho do Mac (/Volumes/SHARE/…) pela lista do servidor pela pasta: '' quando nenhuma bate
+	function servidorPelaPasta(lista, path) {
+		var pastas = String(path || '').replace(/\\/g, '/').toLowerCase().split('/');
+
+		lista = isArray(lista) ? lista : [];
+
+		for (var i = 0; i < lista.length; i++) {
+			var alvo = String((lista[i] || {}).pasta || '').toLowerCase();
+
+			if (!alvo) continue;
+
+			for (var j = 0; j < pastas.length; j++) {
+				if (pastas[j] == alvo) return String(lista[i].servidor || '');
+			}
+		}
+
+		return '';
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -1156,9 +1204,11 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'coletar', onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
-		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: 'https://workflows.jmbillard.com/webhook/projeto' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
 		{ nome: 'projetosRecentes', onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
 		{ nome: 'promeiro', onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
+		{ nome: 'webhooksDoProjetista', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
+		{ nome: 'servidorPorPasta', onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
@@ -1385,6 +1435,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	var api = criar(TABELA);
+
+	api.servidorPelaPasta = servidorPelaPasta;
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_CONFIGURACAO = api;

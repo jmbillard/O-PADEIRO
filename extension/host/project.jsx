@@ -1260,41 +1260,16 @@ PADX.projectRegistro = function () {
 	return { envio: padEnvioDoProjeto(momento, { atracao: m.atracao, quadro: m.quadro }, padNoVolumeSuffix(m.pasta), padNoVolumeSuffix(m.output), aep) };
 };
 
-// Plano B do envio ao webhook do projeto, sem o Node do painel: o POST pelo curl (como o registro de uso), com o corpo
-// num arquivo temporário (sem aspas nem acentos na linha de comando) e a URL da configuração (a validada, nunca a que
-// vem do painel). Trava o After até a resposta (no máximo 8 s): por isso é só o plano B.
+// Plano B do envio ao webhook do projeto, sem o Node do painel: o POST pelo curl do host (padCurl, como o registro de
+// uso), com a URL da configuração (a validada, nunca a que vem do painel). Trava o After até a resposta (no máximo
+// 8 s): por isso é só o plano B.
 // a: { envio: { corpo } } → { status (o HTTP; 0: sem resposta), texto (o corpo da resposta) }
 PADX.projectWebhook = function (a) {
 	var url = padLerSecao('webhookDoProjeto').url;
 
 	if (!url || padLocalMode() || !a || !a.envio || !a.envio.corpo) return { status: 0, texto: '' };
 
-	var body = new File(tempPath + '/webhook_do_projeto_' + new Date().getTime() + '.json');
-	var out = '';
-
-	padEnsureFolder(tempPath);
-	body.encoding = 'UTF-8';
-	writeFileContent(body, JSON.stringify(a.envio.corpo));
-
-	// -k e --tlsv1.2: os mesmos do registro de uso (a rede da empresa intercepta o TLS). -w: o HTTP na última linha
-	var cmd = appOs == 'Win'
-		? 'cmd.exe /c curl.exe -s -k --tlsv1.2 --connect-timeout 3 --max-time 8 -X POST -H "Content-Type: application/json" --data-binary @"' + body.fsName.replace(/"/g, '') + '" -w "\\n%{http_code}" "' + url + '"'
-		: 'curl -s -k --tlsv1.2 --connect-timeout 3 --max-time 8 -X POST -H "Content-Type: application/json" --data-binary @' + psShellQuote(body.fsName) + ' -w "\\n%{http_code}" ' + psShellQuote(url);
-
-	try {
-		out = String(system.callSystem(cmd) || '');
-	} catch (err) {
-		out = '';
-	}
-
-	try {
-		body.remove();
-	} catch (err2) { }
-
-	var lines = out.replace(/\s+$/, '').split(/\r?\n/);
-	var status = parseInt(lines.pop(), 10) || 0;
-
-	return { status: status, texto: lines.join('\n') };
+	return PAD_CURL.resposta(padCurl({ url: url, corpo: a.envio.corpo, conectar: 3, maximo: 8, status: true, tlsDaEmpresa: true }));
 };
 
 // O .aep está dentro da pasta gravada no projeto (padeiro:pasta)? sem pasta gravada, vale. o volume com sufixo

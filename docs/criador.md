@@ -126,7 +126,7 @@ opcional: um efeito de menu da comp principal (ex: um Dropdown Menu Control com 
 >
 >   "importPath": "~/Downloads", // → pasta padrão para importar footages.
 >   "outputPath": [              // → pastas de output.
->     "//10.228.183.146/edit_in_place/PROMO/cdesign_output/C# ABERTA & INTER/ARTE SP/CONVERSA COM BIAL/CONVIDADOS"
+>     "//192.0.2.14/edit_in_place/PROMO/cdesign_output/C# ABERTA & INTER/ARTE SP/CONVERSA COM BIAL/CONVIDADOS"
 >   ]
 > }
 > ```

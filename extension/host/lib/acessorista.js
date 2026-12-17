@@ -8,14 +8,14 @@ var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApp
 
 // Os filmes criados na base nos últimos dias (O PROJETISTA mostra com o campo vazio e marca os que ainda não têm
 // pasta). O workflow (PROMO: FILMES PARA O PADEIRO) responde { filmes: [{ titulo, ano, exibicao, sessao, poster, … }] }.
-var PS_FILMS_URL = 'https://workflows.jmbillard.com/webhook/filmes-recentes';
+// O endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.filmes; PADX.searchInfo).
 
 // Os projetos recentes (O PROJETISTA mostra ao clicar no campo vazio), para quem não tem a chave do Padeiro: o endereço
 // da leitura fica na configuração da equipe, aba TELEMETRIA (regras/configuracao.js: projetosRecentes; PADX.searchInfo)
 
 // O .aep que sumiu do disco (o Padeiro confere a pasta e o arquivo), também para quem não tem a chave: o workflow PADEIRO -
-// PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md)
-var PS_SUMIU_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu';
+// PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md). O
+// endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.sumiu; PADX.searchInfo).
 
 var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)
 
@@ -25,13 +25,6 @@ var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice ante
 // antes (lidos enquanto não há a cópia com o nome de agora; o próximo download grava a de agora) ficam na tabela de
 // seções (regras/configuracao.js: COPIA_DA_BUSCA).
 var PS_COPY = PAD_CONFIGURACAO.COPIA_DA_BUSCA;
-
-var PS_SMB = {
-	sp: 'vfx-ml-sp.servicos.corp.tvglobo.com.br',
-	hp: 'vfx-ml-hp.servicos.corp.tvglobo.com.br',
-	cppHp: 'cpp-ml-hp.servicos.corp.tvglobo.com.br',
-	cppSp: 'cpp-ml-sp.servicos.corp.tvglobo.com.br'
-};
 
 function psSlashes(path) {
 	return String(path || '').replace(/\\/g, '/');
@@ -121,8 +114,8 @@ function psMountedSharePath(server, share) {
 	return '';
 }
 
-// Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. o de SP
-// (10.193.48.13, promo_ber) só abre na rede da Globo: fora dela (em casa, pela VPN), montar abre o diálogo do macOS
+// Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. alguns só abrem
+// na rede da Globo: fora dela (em casa, pela VPN), montar abre o diálogo do macOS
 // "There was a problem connecting to the server…" e o After fica travado até o OK. o que não respondeu fica lembrado
 // por uns minutos (sem testar de novo a cada clique); o que respondeu, por um minuto
 var PS_SERVIDORES = {};
@@ -176,7 +169,7 @@ function psAvisoServidorFora(server, share) {
 }
 
 // O servidor e o compartilhamento de um caminho do Mac (/Volumes/SHARE/…), sem montar nem testar nada:
-// { server, share } ou null (fora de /Volumes, ou sem servidor no mapa de drives)
+// { server, share } ou null (fora de /Volumes, ou sem servidor no servidor pela pasta nem no mapa de drives)
 function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	var match = String(path || '').match(/^\/Volumes\/([^\/]+)(\/.*)?$/);
 
@@ -187,11 +180,10 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	var share = fixedShare || volume;
 
 	if (!server) {
-		var lowerVolume = volume.toLowerCase();
-
-		if (/(^|\/)edit_output(\/|$)/i.test(path)) server = PS_SMB.cppHp; // edit_output fica no cpp-ml-hp
-		else if (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') server = PS_SMB.sp; // -sp é o padrão
-		else if (typeof findServerForShare == 'function') server = findServerForShare(volume) || ''; // os outros: o servidor do mapa de drives (configuração > rede)
+		// o servidor pela pasta (uma pasta que fica noutro servidor que o resto do compartilhamento) e, sem ela, o do
+		// mapa de drives (configuração > rede): os dois só na configuração da equipe
+		server = PAD_CONFIGURACAO.servidorPelaPasta(padLerSecao('servidorPorPasta'), path);
+		if (!server && typeof findServerForShare == 'function') server = findServerForShare(volume) || '';
 	}
 
 	return server ? { server: server, share: share, rest: match[2] || '' } : null;

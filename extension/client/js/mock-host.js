@@ -286,14 +286,14 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		var doc = {
 			PRODUCTIONS: [
-				{ name: 'DIA-A-DIA', templatesPath: '//vfx-ml-hp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/TEMPLATES/TEMPLATES PADEIRO', icon: 'tv' },
+				{ name: 'DIA-A-DIA', templatesPath: '//srv-hp.exemplo.local/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/TEMPLATES/TEMPLATES PADEIRO', icon: 'tv' },
 				{ name: 'Ω MINHA PASTA', templatesPath: '~/Downloads/TEMP_PADEIRO', icon: null },
 				{ name: 'Ω TESTES (vazia)', templatesPath: '//servidor/TESTES', icon: 'alvo' }
 			],
 			DRIVES: {
-				drives: [{ letter: 'L', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l' }, { letter: 'T', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign' }, { letter: 'V', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE' }],
-				shares: [{ share: 'VFX', server: 'vfx-ml-sp.servicos.corp.tvglobo.com.br' }, { share: 'promo_ber', server: '10.193.48.13' }],
-				defaultServer: 'vfx-ml-sp.servicos.corp.tvglobo.com.br'
+				drives: [{ letter: 'L', path: '//srv-sp.exemplo.local/VFX/imagem/drive_l' }, { letter: 'T', path: '//srv-design.exemplo.local/cdesign' }, { letter: 'V', path: '//srv-sp.exemplo.local/EDIT_IN_PLACE' }],
+				shares: [{ share: 'VFX', server: 'srv-sp.exemplo.local' }, { share: 'share_exemplo', server: '192.0.2.13' }],
+				defaultServer: 'srv-sp.exemplo.local'
 			},
 			RENAME: window.PAD_CONFIGURACAO.padrao('regraDoRenomear'), // a regra do renomear da equipe, como vem de fábrica
 			ORGANIZE: {
@@ -315,14 +315,14 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				fileTags: ['FUNDO', 'LOGO', 'FOTO', 'TRILHA', 'LOC']
 			},
 			LINKS: [
-				{ name: 'apontamento de projetos', url: 'https://tvglobocorp.sharepoint.com/planilha', icon: '' },
+				{ name: 'apontamento de projetos', url: 'https://exemplo.sharepoint.com/planilha', icon: '' },
 				{ name: 'github', url: 'https://github.com/jmbillard/O-PADEIRO', icon: '' }
 			],
 			SEARCH: {
-				url: 'https://workflows.jmbillard.com/webhook/buscar',
+				url: 'https://n8n.exemplo.com/webhook/buscar',
 				caminhosFixos: [
-					{ name: '#INGEST', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/#INGEST' },
-					{ name: 'BASES VALENDO', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/HOME OFFICE - NAO APAGAR/BASES E VALENDO' }
+					{ name: '#INGEST', path: '//srv-cpp-sp.exemplo.local/REDE_EXEMPLO/PROJETOS_EXEMPLO/#INGEST' },
+					{ name: 'BASES VALENDO', path: '//srv-cpp-sp.exemplo.local/REDE_EXEMPLO/PROJETOS_EXEMPLO/BASES/VALENDO' }
 				]
 			},
 			COLETAR: {
@@ -339,7 +339,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					{ name: '04_REFS', parent: '', contents: [] },
 					{ name: '05_EXTERNOS', parent: '', contents: ['externos'] }
 				]
-			}
+			},
+			// os webhooks da equipe (o padrão do código é vazio: ficam só no arquivo da equipe), com endereços de mentira
+			LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' },
+			WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/webhook/projeto' },
+			PROJETOS_RECENTES: { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' }
 		};
 
 		if (bar) doc.BAR = bar;
@@ -509,7 +513,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	function mockSearchIndex(age) {
 		var H = 3600000;
 		var iso = function (h) { return new Date(Date.now() - h * H).toISOString().replace(/\.\d+Z$/, 'Z'); };
-		var srv = '//vfx-ml-sp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER';
+		var srv = '//srv-sp.exemplo.local/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER';
 
 		return JSON.stringify({
 			v: 2,
@@ -518,7 +522,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			teams: [
 				{ at: iso(1), msg: '1700000000005', chat: '19:a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6@thread.v2', from: 'J M Billard', role: 'DESIGNER III', path: srv + '/ARTE SP/FAVELA POTENCIA/DUPLAS' },
 				{ at: iso(2), msg: '1700000000004', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Teodoro Valim', role: 'DESIGNER I', path: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026/LETTERINGS/G REPORTER 6 11' },
-				{ at: iso(3), msg: '1700000000003', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Silas Carrara', role: 'EDITOR MIDIAS AUDIOVISUAIS III', path: '//cpp-ml-hp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE/PROMO/edit_output/_C# ABERTA & INTER/PARA_CDESIGN/EDIT_RJ/G REPORTER 6-11 N' },
+				{ at: iso(3), msg: '1700000000003', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Silas Carrara', role: 'EDITOR MIDIAS AUDIOVISUAIS III', path: '//srv-cpp-hp.exemplo.local/EDIT_IN_PLACE/PROMO/edit_output/_C# ABERTA & INTER/PARA_CDESIGN/EDIT_RJ/G REPORTER 6-11 N' },
 				{ at: iso(50), msg: '1700000000002', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Otto Barreto', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE-2/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/PROGRAMAS/AUDITORIO/CALDEIRAO/2026/NA ORDEM CERTA' },
 				{ at: iso(30), msg: '1700000000001', chat: '19:f0e1d2c3b4a5968778695a4b3c2d1e0f@thread.v2', from: 'Otto Barreto', role: 'DESIGNER III', path: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/SHOWS/POR DENTRO_NEY MATOGROSSO' }
 			],
@@ -535,11 +539,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ claq: 'G REPORTER 27/10', red: 'Zélia Moura', ed: 'Vera Cotrim', card: '6750aa11bb22cc33dd44ff10' }
 			],
 			atracoes: [
-				{ name: 'Globo Repórter', cat: 'JORNALISMO', pattern: ['G REPORTER', 'GLOBO REPORTER'], proj: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/JORNALISMO/GLOBO REPORTER/2021-2026/01 PROJETOS', out: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026' },
-				{ name: 'Festival de Inverno', cat: 'SHOWS', pattern: ['FESTIVAL'], proj: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_3/SHOWS/FESTIVAL DE INVERNO/2026/01PROJETOS', out: srv + '/ARTE RJ/SHOWS/FESTIVAL DE INVERNO RIO/2026' },
+				{ name: 'Globo Repórter', cat: 'JORNALISMO', pattern: ['G REPORTER', 'GLOBO REPORTER'], proj: '//srv-sp.exemplo.local/VFX/imagem/drive_l/Fileserver_1/JORNALISMO/GLOBO REPORTER/2021-2026/01 PROJETOS', out: srv + '/ARTE RJ/JORNALISMO/GLOBO REPORTER/2026' },
+				{ name: 'Festival de Inverno', cat: 'SHOWS', pattern: ['FESTIVAL'], proj: '//srv-sp.exemplo.local/VFX/imagem/drive_l/Fileserver_3/SHOWS/FESTIVAL DE INVERNO/2026/01PROJETOS', out: srv + '/ARTE RJ/SHOWS/FESTIVAL DE INVERNO RIO/2026' },
 				// como veio do banco das atrações: o til separado do Mac lido como Mac Roman (LUISÃO → LUISAÃÉO); o painel conserta
 				// ao ler o índice (regras/acento-do-mac.js)
-				{ name: 'Pablo & Luis\u00e3o', cat: 'SERIES', pattern: ['PABLO E LUISAO'], proj: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u00c3\u00c9O/01PROJETOS', out: srv + '/ARTE RJ/SERIES E SERIADOS/SERIES NACIONAIS/PABLO E LUISAO' }
+				{ name: 'Pablo & Luis\u00e3o', cat: 'SERIES', pattern: ['PABLO E LUISAO'], proj: '//srv-sp.exemplo.local/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u00c3\u00c9O/01PROJETOS', out: srv + '/ARTE RJ/SERIES E SERIADOS/SERIES NACIONAIS/PABLO E LUISAO' }
 			],
 			filmes: [
 				{ name: 'ANNA - O PERIGO TEM NOME', year: '2019', out: srv + '/ARTE RJ/FILMES/TITULOS/_A_/ANNA - O PERIGO TEM NOME' },
@@ -998,7 +1002,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			if (mode === 'semrender') throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo do render): renderize antes de copiar.');
 
 			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/';
-			var win = '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
+			var win = '\\\\srv-sp.exemplo.local\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
 			var sistema = /win/.test(mode) ? 'Win' : 'Mac';
 			var arquivos = [
 				{ nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', preset: 'ProRes 422 HQ', largura: 1920, altura: 1080 },
@@ -1184,14 +1188,14 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				localIndex: '/mock/indice_local.json',
 				recentes: mockLer('projetosRecentes').ligado ? mockLer('projetosRecentes').leitura : '',
 				recentesLigado: mockLer('projetosRecentes').ligado,
-				url: 'https://workflows.jmbillard.com/webhook/buscar',
+				url: 'https://n8n.exemplo.com/webhook/buscar',
 				copia: '/tmp/' + C.COPIA_DA_BUSCA.arquivo,
 				copiasAntigas: C.COPIA_DA_BUSCA.arquivosAntigos.map(function (n) { return '/tmp/' + n; }), // os nomes de antes da cópia (lidos quando não há a de agora)
 				local: !!(mockLer('modoLocal') || localStorage.getItem('pad.mock.offline') || mode === 'modolocal' || mode === 'nocopy'),
 				platform: 'Mac',
 				caminhosFixos: ((window.PAD_MOCK_LIST && mockLer('buscaDeCaminhos').caminhosFixos) || [
-					{ name: '#INGEST', path: '//cpp-ml-sp/PROMO_REDE/CPP_JB_PROMO/#INGEST' },
-					{ name: 'BASES VALENDO', path: '//cpp-ml-sp/PROMO_REDE/CPP_JB_PROMO/HOME OFFICE - NAO APAGAR/BASES E VALENDO' }
+					{ name: '#INGEST', path: '//srv-cpp-sp/REDE_EXEMPLO/PROJETOS_EXEMPLO/#INGEST' },
+					{ name: 'BASES VALENDO', path: '//srv-cpp-sp/REDE_EXEMPLO/PROJETOS_EXEMPLO/BASES/VALENDO' }
 				]).map(function (r) {
 					var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(r.path);
 
@@ -1390,7 +1394,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			if (a.from === 'mac') {
 				var parts = text.replace(/^\/Volumes\//, '').split('/');
 
-				return { mac: text, win: '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\' + parts.join('\\'), os: 'Mac' };
+				return { mac: text, win: '\\\\srv-sp.exemplo.local\\' + parts.join('\\'), os: 'Mac' };
 			}
 
 			return { win: text, mac: '/Volumes/' + text.replace(/^\\\\[^\\]+\\/, '').replace(/\\/g, '/'), os: 'Mac' };
@@ -2305,9 +2309,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		projectRetrancasFromIndex: function () {
 			return {
 				retrancas: [
-					{ code: 'INS', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/CANAL/institucional' },
-					{ code: 'EMP', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/JORNAIS/em ponto' },
-					{ code: 'MAC', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/MARCA E COMUNICACAO' }
+					{ code: 'INS', path: '//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/CANAL/institucional' },
+					{ code: 'EMP', path: '//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/JORNAIS/em ponto' },
+					{ code: 'MAC', path: '//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/MARCA E COMUNICACAO' }
 				]
 			};
 		},

@@ -3,27 +3,27 @@
 		{
 			"name": "PROMO GNEWS",
 			"icon": "",
-			"templatesPath": "//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/TEMPLATES"
+			"templatesPath": "//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/TEMPLATES"
 		}
 	],
 	"DRIVES": {
 		"drives": [
 			{
 				"letter": "T",
-				"path": "//egcdesign01.servicos.corp.tvglobo.com.br/cdesign"
+				"path": "//srv-design.exemplo.local/cdesign"
 			}
 		],
 		"shares": [
 			{
 				"share": "cdesign",
-				"server": "egcdesign01.servicos.corp.tvglobo.com.br"
+				"server": "srv-design.exemplo.local"
 			},
 			{
 				"share": "Arte_Ilha",
-				"server": "pamjb.servicos.corp.tvglobo.com.br"
+				"server": "srv-ilha.exemplo.local"
 			}
 		],
-		"defaultServer": "egcdesign01.servicos.corp.tvglobo.com.br"
+		"defaultServer": "srv-design.exemplo.local"
 	},
 	"RENAME": {
 		"types": [
@@ -162,7 +162,7 @@
 	"SEARCH": {
 		"source": "file",
 		"webhook": "",
-		"file": "//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/O PADEIRO/gnews_path_index.json",
+		"file": "//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/O PADEIRO/gnews_path_index.json",
 		"labels": [
 			{
 				"key": "canal",
@@ -197,7 +197,7 @@
 	"LINKS": [
 		{
 			"name": "onedrive",
-			"url": "https://tvglobocorp-my.sharepoint.com/",
+			"url": "https://exemplo-my.sharepoint.com/",
 			"icon": ""
 		},
 		{
@@ -212,12 +212,12 @@
 		},
 		{
 			"name": "planner",
-			"url": "https://tasks.office.com/tvglobocorp.onmicrosoft.com/en-US/Home/Planner/#/userboard",
+			"url": "https://tasks.office.com/exemplo.onmicrosoft.com/en-US/Home/Planner/#/userboard",
 			"icon": ""
 		}
 	],
 	"PROJECT": {
-		"root": "//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO",
+		"root": "//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO",
 		"folder": true,
 		"fileName": "{id} {projeto}",
 		"retrancas": [

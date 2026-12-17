@@ -10,7 +10,7 @@ Uma configuração do O PADEIRO montada a partir do **PROMO-GNEWS-script** (a ba
 ## Como usar
 
 1. Copie `gnews_path_index.json` para a rede, no caminho de `SEARCH.file`:
-   `//egcdesign01.servicos.corp.tvglobo.com.br/cdesign/JORNALISMO/GLOBONEWS/PROMO/O PADEIRO/gnews_path_index.json`
+   `//srv-design.exemplo.local/cdesign/JORNALISMO/GLOBONEWS/PROMO/O PADEIRO/gnews_path_index.json`
    (ou outro caminho, e ajuste `SEARCH.file` / a aba BUSCAR).
 2. Use `O_PADEIRO_GLOBAL_config.json` como a configuração compartilhada (ou importe as seções pela janela de configuração).
 3. Os templates da pasta `PROMO/TEMPLATES` são os da barra antiga: passe-os pelo [conversor](../../conversor.md) antes de usar a produção **PROMO GNEWS**.
@@ -85,7 +85,7 @@ O botão **coletar** da barra faz o collect do script: todos os tipos de arquivo
 
 ### Drives (DRIVES)
 
-Os volumes dos dois servidores do script: `cdesign` (egcdesign01) e `Arte_Ilha` (pamjb), com `T:` para o cdesign.
+Os volumes dos dois servidores do script: `cdesign` (srv-design) e `Arte_Ilha` (srv-ilha), com `T:` para o cdesign.
 
 ## Quão perto chega
 

@@ -627,7 +627,7 @@ PADX.productions = function () {
 O da equipe é a seção registroDeUso da tabela de seções ('LOG' no O_PADEIRO_GLOBAL_config.json), editável no painel
 de produções: 'webhook' (envia o registro para a URL), 'csv' (uma linha em 'O_PADEIRO_log.csv', na pasta de
 templates da produção usada), 'csvEquipe' (ao lado da configuração da equipe; antes 'csvGlobal') ou 'off' (nenhum registro). Sem 'LOG' no
-arquivo: o webhook de sempre. Neste computador, registroDeUsoLigado desliga só aqui.
+arquivo: o modo webhook sem endereço (nada é enviado; o endereço fica só na configuração da equipe). Neste computador, registroDeUsoLigado desliga só aqui.
 
 */
 

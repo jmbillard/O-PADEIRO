@@ -487,7 +487,7 @@ async function estadoNaConfiguracao(context) {
 		await abrirPeloCard(context, 'domingao', 'DOMINGAO 26/11 SP');
 		assert.equal(promeiro.projetos().length, 2, 'sem o endereço do n8n: o PROMeiro registrou o projeto');
 		assert.equal(n8n.length, 1);
-		await urlDoWebhookDoProjeto(context, 'https://workflows.jmbillard.com/webhook/projeto');
+		await urlDoWebhookDoProjeto(context, 'https://n8n.exemplo.com/webhook/projeto');
 		promeiro.trello.pedidos.length = 2; // o designer de novo no card (o webhook do projeto): fora da conta de baixo
 		passo('o webhook do projeto: sem o endereço do n8n, a chave ligada manda ao PROMeiro');
 

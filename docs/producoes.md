@@ -273,15 +273,16 @@ a aba **rede** junta o que é configurado uma vez para a equipe e quase nunca mu
 
 ### drives
 
-é o mapa da rede que o padeiro usa para converter caminhos entre Windows e Mac (conversor, busca de caminhos e os caminhos dos templates). vem preenchida com o mapa de sempre; outra equipe, com outros servidores, ajusta aqui.
+é o mapa da rede que o padeiro usa para converter caminhos entre Windows e Mac (conversor, busca de caminhos e os caminhos dos templates). o mapa fica só na configuração da equipe, na rede (o código não traz servidor nenhum): sem ele, o padeiro não converte e avisa. outra equipe, com outros servidores, ajusta aqui.
 
-- **drives da rede** → a letra do Windows e o caminho de rede que ela representa (`//servidor/share/pasta`). ex: `L:` → `//vfx-ml-sp.../VFX/imagem/drive_l`: `L:\PROMO\x` vira `//vfx-ml-sp.../VFX/imagem/drive_l/PROMO/x` (e `/Volumes/drive_l/PROMO/x` no Mac).
+- **drives da rede** → a letra do Windows e o caminho de rede que ela representa (`//servidor/share/pasta`). ex: `L:` → `//srv-sp.../VFX/imagem/drive_l`: `L:\PROMO\x` vira `//srv-sp.../VFX/imagem/drive_l/PROMO/x` (e `/Volumes/drive_l/PROMO/x` no Mac).
 - **volumes sem letra** → volumes montados no Mac (`/Volumes/NOME`) que não têm letra no Windows: o nome do volume e o servidor onde ele está.
 - **servidor padrão** → usado quando o volume não está em nenhuma das listas.
 
 > 🚩 *obs:*\
 > • a letra pode ser digitada com ou sem `:`; caminhos com `\` são convertidos para `/` ao salvar.\
 > • os painéis passam a usar o mapa novo em alguns segundos, sem reiniciar o After Effects.
+> • no Mac, uma pasta que fica num servidor diferente do resto do compartilhamento (o mesmo `EDIT_IN_PLACE` em dois servidores, por exemplo) vai na chave `SERVIDOR_POR_PASTA` do arquivo da equipe, sem aba no painel: `[{ "pasta": "edit_output", "servidor": "nome-do-servidor" }]`. ao montar, o caminho que tem essa pasta monta desse servidor, antes do mapa de drives.
 <br>
 
 ---

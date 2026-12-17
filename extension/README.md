@@ -36,7 +36,7 @@ os ids seguem o glossário: a janela de projeto é `projetista`, o criador de te
 ```text
 O-PADEIRO/
 ├─ INSTALAR O PADEIRO.jsx        → instalador do carregador (File > Scripts > Run Script File... no After Effects)
-├─ O_PADEIRO_GLOBAL_config.json         → lista de produções COMPARTILHADA pela equipe
+├─ O_PADEIRO_GLOBAL_config.json  → a configuração da equipe COMPARTILHADA (só na pasta da rede; fora do repositório)
 ├─ docs/images/                  → imagens da documentação
 └─ extension/
    ├─ CSXS/manifest.xml          → os 14 painéis (os ids, as páginas e o tamanho padrão de cada janela)
@@ -160,7 +160,7 @@ powershell -ExecutionPolicy Bypass -File extension\scripts\install-win.ps1
 no Windows o instalador sempre copia (`-Uninstall` remove).
 
 > 🚩 *obs:*\
-> • rodando a partir do repositório, a lista "compartilhada" é o `O_PADEIRO_GLOBAL_config.json` da raiz do repo: salvar no editor de produções grava nele.\
+> • rodando a partir do repositório, a lista "compartilhada" é o `O_PADEIRO_GLOBAL_config.json` da raiz do repo, que não vem no repositório (está no `.gitignore`: a configuração de verdade, com os servidores e os webhooks, fica só na rede). aponte para o da rede na primeira vez ou crie um novo; salvar no editor de produções grava nele.\
 > • os instaladores ligam o `PlayerDebugMode` (CSXS 9 a 13), sem o qual o CEP não carrega extensões sem assinatura.\
 > • os instaladores também removem o `O PADEIRO.jsx` da versão antiga (script ScriptUI) das pastas `Scripts/ScriptUI Panels`.\
 > • mudanças no `manifest.xml` só valem depois de reiniciar o After Effects.

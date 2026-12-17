@@ -427,7 +427,7 @@ const CHECKS = [
 		await p.evaluate(async () => {
 			const prods = await window.PAD_MOCK_HOST.call('productions', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://workflows.jmbillard.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 0, texto: '' };
 			};
@@ -442,7 +442,7 @@ const CHECKS = [
 		await p.evaluate(async () => {
 			const prods = await window.PAD_MOCK_HOST.call('productions', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://workflows.jmbillard.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 200, texto: JSON.stringify({ itens: [{ codigo: 'atracaoCadastrada', texto: 'RIO SUMMER BEATS cadastrada no banco das atrações' }, { codigo: 'cardLigado' }, { codigo: 'designerNaoEncontrado' }] }) };
 			};
@@ -461,7 +461,7 @@ const CHECKS = [
 		await p.evaluate(async () => {
 			const prods = await window.PAD_MOCK_HOST.call('productions', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://workflows.jmbillard.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 0, texto: '' };
 			};
