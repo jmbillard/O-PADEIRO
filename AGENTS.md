@@ -37,6 +37,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   O host nunca abre a caixa do After (`alert`, `confirm`, `prompt`, `new Window`) nem usa o kaomoji do padeiro
   antigo: o aviso vai ao painel (`padAviso`, `warnings` na resposta ou `Error('#PAD_xxx - …')`).
   `node extension/scripts/check-alertas.js` confere; `node extension/scripts/test-avisos-do-host.js` testa o coletar.
+  Os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) têm um teste com um disco na
+  memória: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-arquivos-do-host.js`.
 - **Regras compartilhadas (ADR 0005):** as regras puras do domínio ficam em `extension/regras/`, em ES3, sem After e
   sem DOM (o host inclui por `#include`, o painel por `<script>`). Antes de enviar, rodar
   `node extension/scripts/test-regras.js`; regra nova ganha uma entrada em `REGRAS` nesse teste.
@@ -53,6 +55,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   tela não deu para medir (erro na página, passo que falhou). O `check-overlap.js` aceita um filtro do nome da tela
   (`node extension/scripts/check-overlap.js '^projeto'`); sem filtro, roda todas. Mudança só de regra, de dado ou de
   texto não passa por elas.
+- **Painel (Node):** o vigia periódico (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave
+  do Padeiro e a fila do `mock-host.js` têm um teste sem navegador: antes de enviar uma mudança nesses pedaços do
+  painel, rodar `node extension/scripts/test-painel.js`.
 - **Só o que a mudança toca:** cada checagem acima vale para a parte que ela cobre; não se roda a bateria inteira.
   Mudou `extension/regras/`: `test-regras.js` e `check-ternary.js`. Mudou o host ou um `call('…')`: as checagens do
   host, e o teste de scripts de template, de preenchimento ou de montagem só se mexeu nesse fluxo. Mudou uma janela do
