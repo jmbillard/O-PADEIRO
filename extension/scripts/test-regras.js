@@ -14,7 +14,8 @@ Cada regra é carregada de dois jeitos (e o host tem de incluí-la em host/index
     (forEach, map, filter, indexOf, Object.keys, trim, normalize…). A regra tem de carregar, virar uma variável global e
     responder a um caso simples.
 
-Para acrescentar uma regra: uma entrada em REGRAS (o arquivo, a variável global e os casos). Para acrescentar casos: mais
+Para acrescentar uma regra: uma entrada em REGRAS (o arquivo, a variável global, os casos e, se ela usa outra regra,
+antes: os arquivos dela). Para acrescentar casos: mais
 uma chamada a test() dentro dos casos da regra.
 
 uso: node extension/scripts/test-regras.js   (sai com 1 se algum caso falhar)
@@ -27,6 +28,9 @@ const vm = require('vm');
 const assert = require('assert');
 
 const DIR = path.resolve(__dirname, '..', 'regras');
+
+// a tabela de seções usa os tokens do caminho (a variável global, como no host e nas páginas)
+global.PAD_TOKENS_DO_CAMINHO = require(path.join(DIR, 'tokens-do-caminho.js'));
 
 let failed = 0;
 let passed = 0;
@@ -46,8 +50,9 @@ function eq(got, want, msg) {
 	assert.deepStrictEqual(got, want, msg);
 }
 
-// carrega a regra como o ExtendScript: sem module, a variável global no lugar de window, sem os métodos do ES5
-function loadEs3(file, globalName) {
+// carrega a regra como o ExtendScript: sem module, a variável global no lugar de window, sem os métodos do ES5. antes:
+// as regras que ela usa, carregadas antes no mesmo contexto (como no host/index.jsx)
+function loadEs3(file, globalName, antes) {
 	const ctx = vm.createContext({});
 
 	vm.runInContext(
@@ -59,6 +64,11 @@ function loadEs3(file, globalName) {
 		].join('\n'),
 		ctx
 	);
+	(antes || []).forEach(function (dep) {
+		const depFile = path.join(DIR, dep);
+
+		vm.runInContext(fs.readFileSync(depFile, 'utf8'), ctx, { filename: depFile });
+	});
 	vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 
 	return ctx[globalName];
@@ -473,6 +483,7 @@ function lancaErro(fn, re) {
 REGRAS.push({
 	arquivo: 'configuracao.js',
 	global: 'PAD_CONFIGURACAO',
+	antes: ['tokens-do-caminho.js'], // os tokens dos tipos de projeto e o nome do .aep
 	titulo: 'a tabela de seções da configuração',
 	casos: function (api) {
 		test('as seções da equipe moram no arquivo da equipe, cada uma na sua chave', function () {
@@ -2926,6 +2937,95 @@ REGRAS.push({
 	}
 });
 
+// os tokens do caminho e o nome do .aep: O PROJETISTA, a prévia da configuração e as pastas de output do template
+REGRAS.push({
+	arquivo: 'tokens-do-caminho.js',
+	global: 'PAD_TOKENS_DO_CAMINHO',
+	titulo: 'os tokens do caminho e o nome do .aep',
+	casos: function (api) {
+		const NOV = new Date(2026, 10, 12); // novembro
+		const DEZ = new Date(2026, 11, 3);
+
+		test('valores de data: o mês, o próximo mês e o ano dele (em dezembro, o ano que vem)', function () {
+			eq(api.valores(NOV), { ano: '2026', mes: '11', mes_extenso: 'NOVEMBRO', proximo_mes: 'DEZEMBRO', proximo_mes_num: '12', ano_proximo_mes: '2026' });
+			eq(api.valores(DEZ).proximo_mes, 'JANEIRO');
+			eq(api.valores(DEZ).proximo_mes_num, '01');
+			eq(api.valores(DEZ).ano_proximo_mes, '2027');
+		});
+
+		test('o ano escolhido n\'O PROJETISTA vale para o {ano} e o {ano_proximo_mes}', function () {
+			const v = api.valores(DEZ, { ano: 2028 });
+
+			eq([v.ano, v.ano_proximo_mes, v.mes], ['2028', '2028', '12']);
+		});
+
+		test('o mês do card vale mais que a data (JANEIRO NA GLOBO)', function () {
+			const v = api.valores(NOV, { mes: { index: 0, year: 2027 } });
+
+			eq([v.ano, v.ano_proximo_mes, v.mes, v.proximo_mes_num, v.mes_extenso, v.proximo_mes], ['2027', '2027', '01', '01', 'JANEIRO', 'JANEIRO']);
+		});
+
+		test('os outros tokens só quando vêm, como vieram; os nomes antigos valem o mesmo', function () {
+			const v = api.valores(NOV, { atracao: 'MAIS VOCE', tipo: 'PROGRAMAS', letra: 'M', designer: 'JMB', ano_producao: '', o_que_e: 'SERVICO' });
+
+			eq([v.atracao, v.tipo, v.letra, v.designer, v.ano_producao, v.o_que_e, v.categoria, v.usuario], ['MAIS VOCE', 'PROGRAMAS', 'M', 'JMB', '', 'SERVICO', 'PROGRAMAS', 'JMB']);
+			eq(api.valores(NOV, { atracao: null }).hasOwnProperty('atracao'), false);
+			eq(api.valores(NOV).hasOwnProperty('categoria'), false);
+		});
+
+		test('preencher: troca os tokens; o desconhecido e o sem valor ficam como estão', function () {
+			const v = api.valores(NOV, { atracao: 'BBB' });
+
+			eq(api.preencher('/x/{atracao}/BBB {ano}/{mes}_{mes_extenso}/{tipo}/{nada}', v), '/x/BBB/BBB 2026/11_NOVEMBRO/{tipo}/{nada}');
+			eq(api.preencher('{constructor}', v), '{constructor}');
+			eq(api.preencher(null, v), '');
+		});
+
+		test('preencher: o ano de produção vazio sai com os parênteses (ou colchetes) e o espaço antes', function () {
+			eq(api.preencher('{atracao} ({ano_producao}) {o_que_e}', api.valores(NOV, { atracao: 'FILME', ano_producao: '', o_que_e: 'X' })), 'FILME X');
+			eq(api.preencher('{atracao} [ {ano_producao} ]', api.valores(NOV, { atracao: 'FILME', ano_producao: '' })), 'FILME');
+			eq(api.preencher('{atracao} {ano_producao}', api.valores(NOV, { atracao: 'FILME', ano_producao: '' })), 'FILME');
+			eq(api.preencher('{atracao} ({ano_producao})', api.valores(NOV, { atracao: 'FILME', ano_producao: '2022' })), 'FILME (2022)');
+			eq(api.preencher('{atracao} ({ano_producao})', api.valores(NOV, { atracao: 'FILME' })), 'FILME ({ano_producao})'); // o host não troca
+		});
+
+		test('o token do caminho: os da lista, os antigos e os do output do template', function () {
+			eq(api.TOKENS.length, 12);
+			eq(api.ANTIGOS, { categoria: 'tipo', usuario: 'designer' });
+			eq(api.DO_OUTPUT, ['ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'atracao']);
+			eq(api.MESES[2], 'MARCO');
+		});
+
+		test('nomeDoAep: sem acento e sem símbolos, em maiúsculas (o Ñ e o acento separado do Mac também)', function () {
+			eq(api.nomeDoAep('Não! Não olhe!'), 'NAO NAO OLHE');
+			eq(api.nomeDoAep('S.Tarde 3/11'), 'S TARDE 3 11');
+			eq(api.nomeDoAep('Edição_Especial  — Ação'), 'EDICAO ESPECIAL ACAO');
+			eq(api.nomeDoAep('España Åçaí îï ÿ'), 'ESPANA ACAI II Y');
+			eq(api.nomeDoAep('JOA\u0303O'), 'JOAO');
+			eq(api.nomeDoAep(null), '');
+		});
+
+		test('nomeDoAepComAno: o ano de produção fica entre parênteses', function () {
+			eq(api.nomeDoAepComAno('Não, não olhe (2022) chamada'), 'NAO NAO OLHE (2022) CHAMADA');
+			eq(api.nomeDoAepComAno('A (2020) B (2021)'), 'A (2020) B (2021)');
+			eq(api.nomeDoAepComAno('A (20) B'), 'A 20 B');
+		});
+
+		test('letra: a primeira do título sem o artigo; # para números', function () {
+			eq(api.letra('O Poderoso Chefão'), 'P');
+			eq(api.letra('The Batman'), 'B');
+			eq(api.letra('Os'), 'O');
+			eq(api.letra('2 Filhos'), '#');
+			eq(api.letra(''), '#');
+		});
+	},
+	es3: function (api) {
+		eq(api.preencher('{atracao} {mes_extenso}', api.valores(new Date(2026, 2, 1), { atracao: api.nomeDoAep('Ação') })), 'ACAO MARCO');
+		eq(api.letra('Um Lugar'), 'L');
+		eq(api.nomeDoAepComAno('X (2022)'), 'X (2022)');
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 
@@ -2940,7 +3040,7 @@ REGRAS.forEach(function (r) {
 	if (api) r.casos(api);
 
 	test('carrega como no ExtendScript (ES3, variável global ' + r.global + ')', function () {
-		const g = loadEs3(file, r.global);
+		const g = loadEs3(file, r.global, r.antes);
 
 		assert.ok(g, 'a variável global ' + r.global + ' não existe');
 		r.es3(g);

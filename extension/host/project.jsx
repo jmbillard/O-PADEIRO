@@ -137,8 +137,8 @@ function padMetaRead() {
 		var dc = function (f) {
 			return padXmpProp(meta, XMPConst.NS_DC, f);
 		};
-		var claq = padAepName(dc('identifier'));
-		var atr = padAepName(dc('coverage'));
+		var claq = PAD_TOKENS_DO_CAMINHO.nomeDoAep(dc('identifier'));
+		var atr = PAD_TOKENS_DO_CAMINHO.nomeDoAep(dc('coverage'));
 
 		out.atracao = dc('coverage');
 		out.designer = dc('creator');
@@ -355,70 +355,25 @@ o projeto: sem output, não grava).
 
 */
 
-// Para nomes de arquivo e pastas: sem acentos e símbolos, em maiúsculas (NÃO! NÃO OLHE! → NAO NAO OLHE).
 // Os tokens de data num caminho de output de template ({ano}, {mes}, {mes_extenso}, {proximo_mes},
 // {proximo_mes_num}, {ano_proximo_mes}) e o {atracao} (a atração do template): …/BBB/BBB {ano} vale todo ano. o
-// que não é token fica como está.
-var PAD_MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
-
+// que não é token fica como está (regras/tokens-do-caminho.js)
 function padFillDateTokens(path, atracao) {
-	var d = new Date();
-	var m = d.getMonth();
-	var two = function (n) {
-		return (n < 10 ? '0' : '') + n;
-	};
-	var values = {
-		ano: String(d.getFullYear()),
-		mes: two(m + 1),
-		mes_extenso: PAD_MONTHS[m],
-		proximo_mes: PAD_MONTHS[(m + 1) % 12],
-		proximo_mes_num: two((m + 1) % 12 + 1),
-		ano_proximo_mes: String(d.getFullYear() + (m == 11 ? 1 : 0)),
-		atracao: atracao ? padAepName(atracao) : null
-	};
+	var TOK = PAD_TOKENS_DO_CAMINHO;
 
 	// depois dos tokens: um token vazio não deixa dois espaços (nem um espaço na ponta) no caminho de output
-	return padCleanSpaces(String(path || '').replace(/\{(\w+)\}/g, function (all, key) {
-		return values[key] != null ? values[key] : all;
-	}));
-}
-
-// O nome do .aep: como o padAepName, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022)
-// CHAMADA). só um ano de 4 algarismos sozinho nos parênteses; o resto dos parênteses sai como qualquer símbolo
-function padAepFileName(text) {
-	var rest = String(text == null ? '' : text);
-	var re = /\((\d{4})\)/;
-	var out = [];
-	var m;
-
-	// um ano por vez (o split com grupo não é confiável no ExtendScript)
-	while ((m = re.exec(rest)) != null) {
-		var before = padAepName(rest.substring(0, m.index));
-
-		if (before) out.push(before);
-		out.push('(' + m[1] + ')');
-		rest = rest.substring(m.index + m[0].length);
-	}
-
-	rest = padAepName(rest);
-	if (rest) out.push(rest);
-
-	return out.join(' ');
-}
-
-function padAepName(text) {
-	return String(text == null ? '' : text).replaceSpecialCharacters().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/^\s+|\s+$/g, '');
+	return padCleanSpaces(TOK.preencher(path, TOK.valores(new Date(), { atracao: atracao ? TOK.nomeDoAep(atracao) : null })));
 }
 
 // Palavras da claquete, para comparar com os padrões (S.TARDE 3/11 → S TARDE 3 11).
 function padClaqueteWords(text) {
-	var key = padAepName(text);
+	var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(text);
 
 	return key ? key.split(' ') : [];
 }
 
 function padCompact(text) {
-	return padAepName(text).replace(/\s+/g, '');
+	return PAD_TOKENS_DO_CAMINHO.nomeDoAep(text).replace(/\s+/g, '');
 }
 
 // O índice da busca (a cópia guardada; baixa de novo se estiver velha e houver rede).
@@ -513,7 +468,7 @@ PADX.projectFilmsDone = function (a) {
 
 	for (var i = 0; i < items.length; i++) {
 		var parent = padResolvedPath(padPath(items[i].parent || '')); // sem montar: só confere
-		var key = padAepName(String(items[i].title || '').replace(/\(\d{4}\)/g, ' '));
+		var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(String(items[i].title || '').replace(/\(\d{4}\)/g, ' '));
 		var year = String(items[i].year || '');
 		var found = '';
 
@@ -527,7 +482,7 @@ PADX.projectFilmsDone = function (a) {
 					if (!(files[f] instanceof Folder)) continue;
 
 					var nm = decodeURI(files[f].name);
-					var k = padAepName(nm.replace(/\(\d{4}\)/g, ' '));
+					var k = PAD_TOKENS_DO_CAMINHO.nomeDoAep(nm.replace(/\(\d{4}\)/g, ' '));
 					var y = nm.match(/\((\d{4})\)\s*$/);
 
 					if (!names.hasOwnProperty(k)) names[k] = [];
@@ -601,7 +556,7 @@ PADX.projectLookup = function (a) {
 		return y.score - x.score;
 	});
 
-	return { claquete: padAepName(a.claquete), matches: found.slice(0, 6) };
+	return { claquete: PAD_TOKENS_DO_CAMINHO.nomeDoAep(a.claquete), matches: found.slice(0, 6) };
 };
 
 // Onde fica cada coisa: a raiz da estrutura, a pasta dos .aep e o nome do arquivo.
@@ -690,8 +645,8 @@ function padNewProjectPlan(a, mount) {
 	// o nome do tipo (aba TIPOS DE PROJETO > ARQUIVO) com {o_que_e}: o o que é entra no lugar do token, não no fim
 	var custom = padTrim(a.fileName);
 
-	if (!padTrim(levels[levels.length - 1]) && custom.indexOf('{o_que_e}') >= 0) fileBase = padAepFileName(custom.split('{o_que_e}').join(' ' + (a.what || '') + ' '));
-	else fileBase = padAepFileName((padTrim(levels[levels.length - 1]) || custom.split('{o_que_e}').join(' ') || a.atracao) + ' ' + (a.what || ''));
+	if (!padTrim(levels[levels.length - 1]) && custom.indexOf('{o_que_e}') >= 0) fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoAepComAno(custom.split('{o_que_e}').join(' ' + (a.what || '') + ' '));
+	else fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoAepComAno((padTrim(levels[levels.length - 1]) || custom.split('{o_que_e}').join(' ') || a.atracao) + ' ' + (a.what || ''));
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
 	root = mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path));
 
@@ -930,7 +885,7 @@ PADX.projectQuadros = function (a) {
 
 		for (j = 0; j < kids.length; j++) {
 			var name = decodeURI(kids[j].name);
-			var key = padAepName(name);
+			var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(name);
 
 			if (!key || seen[key] || !new Folder(kids[j].fsName + '/' + sub).exists) continue;
 			seen[key] = true;

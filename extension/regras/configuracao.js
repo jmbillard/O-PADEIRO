@@ -807,7 +807,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// tipos de projeto ('TIPOS_DE_PROJETO', antes 'PROJECT'; aba TIPOS DE PROJETO): { tipos: [{ name, path, output,
 	// file, icon, categoria }] }, a lista "dentro de" da atração nova (host/project.jsx). 'categories': o nome antigo de
 	// 'tipos' (camposAntigos, na tabela; #46)
-	//   path   → a pasta do projeto, com os tokens do caminho (TOKENS_DO_CAMINHO); sem {atracao}, o tipo é a atração
+	//   path   → a pasta do projeto, com os tokens do caminho (regras/tokens-do-caminho.js); sem {atracao}, o tipo é a
+	//            atração
 	//   output → a pasta de output proposta no projeto novo (opcional, com tokens); file → o nome do .aep (opcional,
 	//            com tokens); icon → um ícone do seletor (client/js/util.js)
 	//   categoria → a categoria da atração nova no banco das atrações (FIM DE ANO → INSTITUCIONAL), que vai no envio
@@ -816,11 +817,22 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// sem a seção (ou no formato antigo, com raiz e retrancas): sem tipos
 	// ---------------------------------------------------------------------------------------------------------
 
-	var TOKENS_DO_CAMINHO = ['atracao', 'ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'tipo', 'letra', 'o_que_e', 'ano_producao', 'designer'];
-	// os tokens com o nome antigo, lidos por compatibilidade nos caminhos já salvos (antigo → novo)
-	var TOKENS_ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
+	// os tokens do caminho e o nome do .aep (regras/tokens-do-caminho.js): o host, as páginas e os testes carregam
+	// aquela regra antes desta (a variável global PAD_TOKENS_DO_CAMINHO)
+	function tokensDoCaminho() {
+		var t = typeof PAD_TOKENS_DO_CAMINHO != 'undefined' ? PAD_TOKENS_DO_CAMINHO : root.PAD_TOKENS_DO_CAMINHO;
 
-	for (var tokenAntigo in TOKENS_ANTIGOS) TOKENS_DO_CAMINHO.push(tokenAntigo);
+		if (!t) throw new Error('#PAD_099 - erro inesperado: falta a regra dos tokens do caminho (regras/tokens-do-caminho.js).');
+
+		return t;
+	}
+
+	// o token do caminho, também com o nome antigo
+	function ehToken(nome) {
+		var t = tokensDoCaminho();
+
+		return indexOf(t.TOKENS, nome) >= 0 || t.ANTIGOS.hasOwnProperty(nome);
+	}
 
 	// um caminho de output sem espaços a mais: dois ou mais espaços seguidos viram um, e somem os espaços em volta das
 	// barras e nas pontas ("ARTE RJ /SHOWS  2026 " → "ARTE RJ/SHOWS 2026"). Vale em todo caminho de output (o host usa
@@ -830,9 +842,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		return String(path == null ? '' : path).replace(/[ \t\u00A0]{2,}/g, ' ').replace(/ *([\\\/]) */g, '$1').replace(/^ +| +$/g, '');
 	}
 
-	// o nome comparável de um tipo (o mesmo do nome do .aep, padAepName do host): sem acentos nem símbolos
+	// o nome comparável de um tipo: o nome do .aep (sem acentos nem símbolos)
 	function chaveDoTipo(name) {
-		return trim(semEspeciais(name).toUpperCase().replace(/[^A-Z0-9]+/g, ' '));
+		return tokensDoCaminho().nomeDoAep(name);
 	}
 
 	function limparTiposDeProjeto(o) {
@@ -863,7 +875,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			if (path.indexOf('{o_que_e}') >= 0) throw new Error('#PAD_089 - tipos de projeto: o tipo ' + name + ' usa {o_que_e} na pasta do PROJETO. ele só vale no OUTPUT e no ARQUIVO.');
 
 			while ((m = re.exec(path + ' ' + output + ' ' + fileName)) != null) {
-				if (indexOf(TOKENS_DO_CAMINHO, m[1]) < 0) throw new Error('#PAD_089 - tipos de projeto: {' + m[1] + '} não é um token do caminho (use {atracao}, {ano}, {mes}, {mes_extenso}, {proximo_mes}, {proximo_mes_num}, {ano_proximo_mes}, {tipo}, {letra}, {o_que_e}, {ano_producao} ou {designer}).');
+				if (!ehToken(m[1])) throw new Error('#PAD_089 - tipos de projeto: {' + m[1] + '} não é um token do caminho (use {atracao}, {ano}, {mes}, {mes_extenso}, {proximo_mes}, {proximo_mes_num}, {ano_proximo_mes}, {tipo}, {letra}, {o_que_e}, {ano_producao} ou {designer}).');
 			}
 
 			seen[key] = true;

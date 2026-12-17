@@ -3689,14 +3689,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 	// cada tipo: o nome (a lista "dentro de"), o caminho da pasta da atração nova com tokens e o ícone
 	// (do seletor, ou '' = o automático pelo nome). um tipo com {letra} ganha a etapa dos parecidos.
-	var PATH_TOKENS = ['atracao', 'ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'tipo', 'letra', 'o_que_e', 'ano_producao', 'designer'];
-	// os tokens com o nome antigo, lidos por compatibilidade nos caminhos já salvos (antigo → novo; regras/configuracao.js)
-	var TOKENS_ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
-
-	Object.keys(TOKENS_ANTIGOS).forEach(function (k) {
-		PATH_TOKENS.push(k);
-	});
-	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+	// os tokens do caminho, também com os nomes antigos (regras/tokens-do-caminho.js)
+	var TOK = window.PAD_TOKENS_DO_CAMINHO;
 	var TIPO_FOLDER_SVG = PAD_UTIL.iconMarkup('pasta');
 
 	function setTiposDeProjeto(p) {
@@ -3719,14 +3713,9 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	// a prévia de um caminho (key: 'path', o do projeto, ou 'output'): os tokens trocados por um exemplo, em
 	// destaque (o começo fica de fora)
 	function tipoPreview(row, key) {
-		var d = new Date();
 		var path = String(row[key] || '').trim().replace(/\\/g, '/');
 		// o exemplo: a palavra ATRACAO no lugar do nome da atração nova
-		var sample = { atracao: 'ATRACAO', ano: String(d.getFullYear()), mes: ('0' + (d.getMonth() + 1)).slice(-2), mes_extenso: MONTHS[d.getMonth()], proximo_mes: MONTHS[(d.getMonth() + 1) % 12], proximo_mes_num: ('0' + ((d.getMonth() + 1) % 12 + 1)).slice(-2), ano_proximo_mes: String(d.getFullYear() + (d.getMonth() === 11 ? 1 : 0)), o_que_e: 'O QUE E', ano_producao: '2022', tipo: row.name.trim().toUpperCase() || 'TIPO', letra: 'A', designer: 'DESIGNER' };
-
-		Object.keys(TOKENS_ANTIGOS).forEach(function (k) {
-			sample[k] = sample[TOKENS_ANTIGOS[k]];
-		});
+		var sample = TOK.valores(new Date(), { atracao: 'ATRACAO', o_que_e: 'O QUE E', ano_producao: '2022', tipo: row.name.trim().toUpperCase() || 'TIPO', letra: 'A', designer: 'DESIGNER' });
 
 		var at = path.indexOf('{');
 		var head = at < 0 ? path : path.slice(0, at);
@@ -3742,7 +3731,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 		// o exemplo também passa pelo escape: o {tipo} é o nome do tipo, digitado
 		return '→ ' + shown.replace(/\{(\w+)\}/g, function (all, k) {
-			return PATH_TOKENS.indexOf(k) >= 0 ? '<b>' + esc(sample[k]) + '</b>' : '<i>' + all + '</i>';
+			return sample.hasOwnProperty(k) ? '<b>' + esc(sample[k]) + '</b>' : '<i>' + all + '</i>';
 		});
 	}
 

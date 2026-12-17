@@ -393,7 +393,7 @@ function fakeDoc(html) {
 	console.log('\no host de teste (mock-host.js) × o host: a fila dos avisos');
 	// ---------------------------------------------------------------
 	{
-		const ctx = page(['regras/configuracao.js', 'client/js/mock-host.js'], { location: { search: '?mock=janela', href: 'file:///x/client/promeiro.html', pathname: '/x/client/promeiro.html', host: '' } });
+		const ctx = page(['regras/tokens-do-caminho.js', 'regras/configuracao.js', 'client/js/mock-host.js'], { location: { search: '?mock=janela', href: 'file:///x/client/promeiro.html', pathname: '/x/client/promeiro.html', host: '' } });
 		const H = ctx.PAD_MOCK_HOST;
 
 		await test('a ação na fila sai cortada como no host: arte em 200, produção e desfaz em 100, claquete em 120', async () => {

@@ -15,18 +15,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	var call = PAD_BRIDGE.call;
 
-	// nome de arquivo: sem acentos e símbolos, em maiúsculas (o mesmo do host)
-	function aepName(text) {
-		return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-	}
-
-	// o nome do .aep: o mesmo, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022) CHAMADA),
-	// como no host (padAepFileName)
-	function aepFileName(text) {
-		return String(text || '').split(/\((\d{4})\)/).map(function (piece, i) {
-			return i % 2 ? '(' + piece + ')' : aepName(piece);
-		}).filter(Boolean).join(' ');
-	}
+	// os tokens do caminho e o nome do .aep: a regra do host (regras/tokens-do-caminho.js)
+	var TOK = window.PAD_TOKENS_DO_CAMINHO;
+	// nome de arquivo: sem acentos e símbolos, em maiúsculas
+	var aepName = TOK.nomeDoAep;
+	// o nome do .aep: o mesmo, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022) CHAMADA)
+	var aepFileName = TOK.nomeDoAepComAno;
 
 	/* ---------------------------------------------------------------
 	   a claquete → a atração, procurada aqui mesmo, na memória (rápido a cada tecla): as atrações do índice da
@@ -966,10 +960,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return { label: c.name, icon: c.icon, pattern: pattern, outPattern: c.reachable ? c.output || '' : '', filePattern: c.file || '', path: fixed, display: displayPath(fixed), offline: !c.reachable };
 	}
 
-	// O caminho do tipo com os tokens trocados: {atracao} {ano} {mes} {mes_extenso} {proximo_mes} {proximo_mes_num}
-	// {ano_proximo_mes} (o ano do próximo mês, ou o escolhido n'O PROJETISTA) {tipo} (e o nome antigo dele)
-	// {letra}. os meses por extenso como os nomes de pasta: em maiúsculas, sem acento (MARCO)
-	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+	// O caminho do tipo com os tokens trocados (regras/tokens-do-caminho.js): {atracao} {ano} {mes} {mes_extenso}
+	// {proximo_mes} {proximo_mes_num} {ano_proximo_mes} (o ano do próximo mês, ou o escolhido n'O PROJETISTA) {tipo} (e o
+	// nome antigo dele) {letra} {ano_producao} {designer}
 
 	// o ano do projeto: o de agora, ou o escolhido n'O PROJETISTA (o BBB do ano que vem começa antes)
 	var yearOverride = 0;
@@ -1021,28 +1014,15 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// month: o mês do card do Trello ({ index: 0-11, year }), que vale mais que a data de hoje (monthOf): JANEIRO NA
 	// GLOBO → os tokens de mês e de ano são os de janeiro (o próximo)
 	function fillPattern(pattern, name, tipo, year, month) {
-		var d = new Date();
-
-		year = /^\d{4}$/.test(String(year || '')) ? String(year) : '';
-		if (!year) pattern = String(pattern || '').replace(/\s*[\(\[]\s*\{ano_producao\}\s*[\)\]]/g, '').replace(/\s*\{ano_producao\}/g, '');
-
-		var values = { atracao: aepName(name), ano: String(projectYear()), mes: ('0' + (d.getMonth() + 1)).slice(-2), mes_extenso: MONTHS[d.getMonth()], proximo_mes: MONTHS[(d.getMonth() + 1) % 12], proximo_mes_num: ('0' + ((d.getMonth() + 1) % 12 + 1)).slice(-2), ano_proximo_mes: String(yearOverride || d.getFullYear() + (d.getMonth() === 11 ? 1 : 0)), tipo: aepName(tipo), letra: letterOf(name), ano_producao: year, designer: designerSigla };
-		// os tokens com o nome antigo, lidos por compatibilidade nos caminhos já salvos (antigo → novo)
-		var TOKENS_ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
-
-		for (var antigo in TOKENS_ANTIGOS) values[antigo] = values[TOKENS_ANTIGOS[antigo]];
-
-		if (month && month.index >= 0) {
-			var num = ('0' + (month.index + 1)).slice(-2);
-
-			values.ano = values.ano_proximo_mes = String(month.year);
-			values.mes = values.proximo_mes_num = num;
-			values.mes_extenso = values.proximo_mes = MONTHS[month.index];
-		}
-
-		return pattern.replace(/\{(\w+)\}/g, function (all, key) {
-			return values[key] != null ? values[key] : all;
-		});
+		return TOK.preencher(pattern, TOK.valores(new Date(), {
+			ano: yearOverride,
+			mes: month,
+			atracao: aepName(name),
+			tipo: aepName(tipo),
+			letra: TOK.letra(name),
+			ano_producao: /^\d{4}$/.test(String(year || '')) ? String(year) : '',
+			designer: designerSigla
+		}));
 	}
 
 	// os tipos de projeto da equipe (configuração > TIPOS DE PROJETO); sem nenhum, a pasta é livre (escolher a pasta…)
@@ -1065,7 +1045,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		var index = -1;
 
 		words.some(function (w) {
-			index = MONTHS.indexOf(w);
+			index = TOK.MESES.indexOf(w);
 			return index >= 0;
 		});
 		if (index < 0) return null;
@@ -1076,18 +1056,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		return { index: index, year: typed ? Number(typed[1]) : year };
 	}
-
-	// a mesma regra do host: a primeira letra do título sem o artigo, ou # para números
-	function letterOf(title) {
-		var words = aepName(title).split(' ');
-
-		if (words.length > 1 && ['O', 'A', 'OS', 'AS', 'UM', 'UMA', 'UNS', 'UMAS', 'THE', 'AN'].indexOf(words[0]) >= 0) words.shift();
-
-		var c = (words[0] || '').charAt(0);
-
-		return /[A-Z]/.test(c) ? c : '#';
-	}
-
 
 	/* ---------------------------------------------------------------
 	   a atração nova: o caminho do tipo com os tokens trocados (sem tipo: dentro da pasta escolhida)
@@ -1523,7 +1491,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		setYear: setYear,
 		setDesigner: setDesigner,
 		shiftYear: shiftYear,
-		letterOf: letterOf,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,

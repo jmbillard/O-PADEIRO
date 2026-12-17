@@ -1868,9 +1868,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ name: 'Festa na Praça', pat: ['FESTA NA PRACA'], path: V + '/SHOWS/FESTA NA PRACA/01 PROJETOS' },
 				{ name: 'O Mentiroso', pat: ['MENTIROSO'], path: '', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_M_/O MENTIROSO', isFilm: true, year: '1997' }
 			];
-			var key = function (t) {
-				return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-			};
+			var key = window.PAD_TOKENS_DO_CAMINHO.nomeDoAep; // o nome do .aep, a regra do host
 			var words = key(a.claquete).split(' ');
 			var pre = {};
 			var acc = '';
@@ -1929,9 +1927,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		projectPlan: function (a) {
-			var key = function (t) {
-				return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-			};
+			var key = window.PAD_TOKENS_DO_CAMINHO.nomeDoAep; // o nome do .aep, a regra do host
 			var film = a.kind === 'film';
 			// o nome do .aep do tipo (aba TIPOS DE PROJETO > ARQUIVO), como no host: {o_que_e} no lugar do token, ou no fim
 			var custom = String(a.fileName || '');
@@ -2014,7 +2010,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		projectSave: function (a) {
 			window.PAD_MOCK_SAVE = a; // o que o painel pediu (os testes conferem: test-output-da-subpasta.js)
 
-			var base = String((String(a.quadro || '').split('/').pop().trim() || a.atracao) + ' ' + (a.what || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+			var base = window.PAD_TOKENS_DO_CAMINHO.nomeDoAep((String(a.quadro || '').split('/').pop().trim() || a.atracao) + ' ' + (a.what || ''));
 
 			if (!base) throw new Error('#PAD_090 - escolha a atração.');
 			if (a.fileBase) base = a.fileBase;

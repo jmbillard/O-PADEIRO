@@ -627,8 +627,9 @@
 	}
 
 	// A barra de tokens das pastas de output de template: um clique põe o token no último campo de output usado (no
-	// cursor), ou no primeiro. list: o elemento com os campos. onInput(input): avisa a mudança (o input dispara)
-	var OUT_TOKENS = [['ano', 'o ano atual (2026)'], ['mes', 'o mês atual (01 a 12)'], ['mes_extenso', 'o mês atual por extenso (NOVEMBRO)'], ['proximo_mes', 'o próximo mês por extenso (DEZEMBRO)'], ['proximo_mes_num', 'o número do próximo mês (12)'], ['ano_proximo_mes', 'o ano do próximo mês (em dezembro, o que vem)'], ['atracao', 'a atração do template']];
+	// cursor), ou no primeiro. list: o elemento com os campos. onInput(input): avisa a mudança (o input dispara). Os
+	// tokens são os que o host troca no output (regras/tokens-do-caminho.js: DO_OUTPUT); aqui, só a dica de cada um
+	var OUT_TOKEN_HINTS = { ano: 'o ano atual (2026)', mes: 'o mês atual (01 a 12)', mes_extenso: 'o mês atual por extenso (NOVEMBRO)', proximo_mes: 'o próximo mês por extenso (DEZEMBRO)', proximo_mes_num: 'o número do próximo mês (12)', ano_proximo_mes: 'o ano do próximo mês (em dezembro, o que vem)', atracao: 'a atração do template' };
 
 	function outputTokens(list) {
 		var bar = document.createElement('div');
@@ -639,13 +640,13 @@
 			if (e.target.tagName === 'INPUT') last = e.target;
 		});
 		bar.appendChild(Object.assign(document.createElement('span'), { className: 'out-tokens-label', textContent: 'tokens (o caminho vale todo ano):' }));
-		OUT_TOKENS.forEach(function (t) {
+		window.PAD_TOKENS_DO_CAMINHO.DO_OUTPUT.forEach(function (name) {
 			var b = document.createElement('button');
 
 			b.type = 'button';
 			b.className = 'out-token';
-			b.textContent = '{' + t[0] + '}';
-			b.title = t[1];
+			b.textContent = '{' + name + '}';
+			b.title = OUT_TOKEN_HINTS[name];
 			b.addEventListener('mousedown', function (e) {
 				e.preventDefault(); // o campo continua com o foco (e o cursor)
 			});
@@ -656,7 +657,7 @@
 
 				var at = typeof input.selectionStart === 'number' && document.activeElement === input ? input.selectionStart : input.value.length;
 				var end = typeof input.selectionEnd === 'number' && document.activeElement === input ? input.selectionEnd : at;
-				var tok = '{' + t[0] + '}';
+				var tok = '{' + name + '}';
 
 				input.value = input.value.slice(0, at) + tok + input.value.slice(end);
 				input.focus();

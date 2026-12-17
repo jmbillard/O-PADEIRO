@@ -18,6 +18,9 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/JSON lib.js"
 #include "lib/PROT lib.js"
 
+// os tokens do caminho e o nome do .aep (regra compartilhada, ADR 0005): antes da tabela de seções, que confere os
+// tokens dos tipos de projeto
+#include "../regras/tokens-do-caminho.js"
 // a tabela de seções da configuração (regra compartilhada, ADR 0005): antes das libs, que tiram dela os padrões
 #include "../regras/configuracao.js"
 // a linha de comando do curl (regra compartilhada): o padCurl de lib/functions/web lib.js monta por ela

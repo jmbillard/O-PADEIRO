@@ -325,7 +325,7 @@ PADX.confeiteiroTest = function (a) {
 // na busca), na pasta do projeto aberto (já salvo) ou, sem ela, na pasta de templates da produção escolhida (sem
 // acesso: a Área de Trabalho)
 function padConfeiteiroSaveTarget(cfg) {
-	var name = padAepName((cfg.prefix || '') + ' ' + cfg.configName) || 'TEMPLATE';
+	var name = PAD_TOKENS_DO_CAMINHO.nomeDoAep((cfg.prefix || '') + ' ' + cfg.configName) || 'TEMPLATE';
 	var folder = app.project.file ? app.project.file.parent : null;
 
 	if (!folder) {

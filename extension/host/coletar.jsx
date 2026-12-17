@@ -687,7 +687,7 @@ function padColetarFinish(target, settings, res) {
 		padEditorsNote();
 		app.project.save();
 	} else {
-		var dest = new File(new Folder(target).fsName + (sub ? '/' + sub : '') + '/' + (padAepName(padXmpGet('title')) || 'projeto') + '.aep');
+		var dest = new File(new Folder(target).fsName + (sub ? '/' + sub : '') + '/' + (PAD_TOKENS_DO_CAMINHO.nomeDoAep(padXmpGet('title')) || 'projeto') + '.aep');
 
 		if (dest.exists) saved = false;
 		else {

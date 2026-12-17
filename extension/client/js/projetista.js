@@ -96,10 +96,8 @@ projetos com o nome certo).
 		status(notes.join(' · '), 'warn');
 	});
 
-	// nome de arquivo: sem acentos e símbolos, em maiúsculas (o mesmo do host)
-	function aepName(text) {
-		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-	}
+	// nome de arquivo: sem acentos e símbolos, em maiúsculas (regras/tokens-do-caminho.js, a regra do host)
+	var aepName = window.PAD_TOKENS_DO_CAMINHO.nomeDoAep;
 
 	/* ---------------------------------------------------------------
 	   telas
@@ -2937,7 +2935,7 @@ projetos com o nome certo).
 	// MENSAL, ADR 0002), o mês. cada um diz de onde veio (pelo card, este ano, produção, próximo mês, trocado); o clique
 	// troca sem perder a escolha
 	var CAL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M8 3.5v4M16 3.5v4M4 10h16" /></svg>';
-	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+	var MONTHS = window.PAD_TOKENS_DO_CAMINHO.MESES;
 	var MONTH_TOKENS = /\{(mes|mes_extenso|proximo_mes|proximo_mes_num|ano_proximo_mes)\}/;
 
 	function ruleChip(icon, label, note, tip, on, click) {
