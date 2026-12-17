@@ -19,7 +19,7 @@ empilhada. Os avisos ficam em laranja: '!# Título:' abre um grupo e cada '! lin
 */
 
 (function () {
-	var DELAY = 2000; // o tempo parado em cima até a dica aparecer (vale para todas as janelas)
+	var DELAY = 1000; // o tempo parado em cima até a dica aparecer (vale para todas as janelas)
 	var GAP = 6;
 	var MARGIN = 4;
 
