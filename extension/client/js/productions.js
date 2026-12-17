@@ -32,7 +32,8 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		search: { url: '', caminhosFixos: [] }, // aba BUSCAR: o webhook da busca e os caminhos fixos [{ name, path }]
 		links: [], // aba LINKS: [{ name, url, icon }] (icon vazio = favicon do site)
 		tiposDeProjeto: { tipos: [] }, // aba TIPOS DE PROJETO: os tipos da atração nova [{ name, path e output (com tokens), icon, categoria }]
-		webhookDoProjeto: { url: '' }, // aba TIPOS DE PROJETO: o webhook do projeto (o cadastro da atração nova; vazio: nada é enviado)
+		webhookDoProjeto: { url: '' }, // aba TELEMETRIA: o webhook do projeto (o registro dos projetos recentes e o cadastro da atração nova; vazio: nada é enviado)
+		projetosRecentes: { ligado: true, leitura: '' }, // aba TELEMETRIA: ligar/desligar os projetos recentes e o endereço da leitura
 		promeiro: { url: '' }, // aba BUSCAR: o endereço do PROMeiro (a seção 'promeiro'; vazio: nada fala com ele)
 		coletar: { folders: [] }, // aba COLETAR (folders: { name, parent, contents })
 		bar: { items: [], hidden: [] }, // aba LAYOUT: a ordem da barra ('divider' entre os grupos) e as escondidas
@@ -446,6 +447,10 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		return { url: state.webhookDoProjeto.url.trim() };
 	}
 
+	function projetosRecentesForSave() {
+		return { ligado: state.projetosRecentes.ligado !== false, leitura: state.projetosRecentes.leitura.trim() };
+	}
+
 	function promeiroForSave() {
 		return { url: state.promeiro.url.trim().replace(/\/+$/, '') };
 	}
@@ -475,7 +480,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	function currentSnapshot() {
-		return JSON.stringify({ list: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave() });
+		return JSON.stringify({ list: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), projetosRecentes: projetosRecentesForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave() });
 	}
 
 	// os links pessoais têm o próprio estado salvo (não dependem da lista da rede)
@@ -909,42 +914,69 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	}
 
 	/* =========================================================
-	   O webhook do projeto (aba TIPOS DE PROJETO): o cadastro da atração nova no banco das atrações. o mesmo campo e a
-	   mesma validação da URL do registro de uso; vazio: nada é enviado (regras/configuracao.js)
+	   O webhook do projeto e os projetos recentes (aba TELEMETRIA): o registro de cada .aep da rede criado ou aberto (de
+	   onde O PROJETISTA lê a lista dos recentes) e o cadastro da atração nova. o switch desliga só o registro e a lista
+	   (o cadastro e o card continuam). a mesma validação da URL do registro de uso (regras/configuracao.js)
 	   ========================================================= */
 
 	function renderWebhookDoProjeto() {
-		var input = $('tipo-webhook');
+		var input = $('projeto-webhook');
+		var leitura = $('recentes-leitura');
 
 		if (input.value !== state.webhookDoProjeto.url) input.value = state.webhookDoProjeto.url;
+		if (leitura.value !== state.projetosRecentes.leitura) leitura.value = state.projetosRecentes.leitura;
+		$('recentes-ligado').checked = state.projetosRecentes.ligado !== false;
 		input.disabled = !state.available;
+		leitura.disabled = !state.available;
+		$('recentes-ligado').disabled = !state.available;
 	}
 
 	function setWebhookDoProjeto(w) {
 		state.webhookDoProjeto = { url: (w && w.url) || '' };
-		$('tipo-webhook').classList.remove('has-error');
+		$('projeto-webhook').classList.remove('has-error');
 		renderWebhookDoProjeto();
 	}
 
-	// a validação da tabela de seções (regras/configuracao.js), a mesma do host → a mensagem (#PAD_089) ou null
+	function setProjetosRecentes(r) {
+		state.projetosRecentes = { ligado: !(r && r.ligado === false), leitura: (r && r.leitura) || '' };
+		$('recentes-leitura').classList.remove('has-error');
+		renderWebhookDoProjeto();
+	}
+
+	// a validação da tabela de seções (regras/configuracao.js), a mesma do host → { message (#PAD_129), input } ou null
 	function validateWebhookDoProjeto() {
+		var campos = [['webhookDoProjeto', webhookDoProjetoForSave(), 'projeto-webhook'], ['projetosRecentes', projetosRecentesForSave(), 'recentes-leitura']];
 		var problem = null;
 
-		try {
-			window.PAD_CONFIGURACAO.limpar('webhookDoProjeto', webhookDoProjetoForSave());
-		} catch (err) {
-			problem = err.message;
-		}
+		campos.forEach(function (c) {
+			var message = null;
 
-		$('tipo-webhook').classList.toggle('has-error', !!problem);
+			try {
+				window.PAD_CONFIGURACAO.limpar(c[0], c[1]);
+			} catch (err) {
+				message = err.message;
+			}
+
+			$(c[2]).classList.toggle('has-error', !!message);
+			if (message && !problem) problem = { message: message, input: c[2] };
+		});
 
 		return problem;
 	}
 
 	function bindWebhookDoProjeto() {
-		$('tipo-webhook').addEventListener('input', function () {
-			state.webhookDoProjeto.url = $('tipo-webhook').value;
-			$('tipo-webhook').classList.remove('has-error');
+		$('projeto-webhook').addEventListener('input', function () {
+			state.webhookDoProjeto.url = $('projeto-webhook').value;
+			$('projeto-webhook').classList.remove('has-error');
+			updateDirty();
+		});
+		$('recentes-leitura').addEventListener('input', function () {
+			state.projetosRecentes.leitura = $('recentes-leitura').value;
+			$('recentes-leitura').classList.remove('has-error');
+			updateDirty();
+		});
+		$('recentes-ligado').addEventListener('change', function () {
+			state.projetosRecentes.ligado = $('recentes-ligado').checked;
 			updateDirty();
 		});
 	}
@@ -4532,6 +4564,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		if (/#PAD_089/.test(message)) return 'tipos-de-projeto';
 		if (/#PAD_094/.test(message)) return 'coletar';
 		if (/#PAD_124/.test(message)) return 'search'; // o endereço do PROMeiro
+		if (/#PAD_129/.test(message)) return 'telemetry'; // o webhook do projeto e a leitura dos projetos recentes
 		if (/#PAD_098/.test(message)) return 'prods-computador'; // produção deste computador (aba templates, embaixo)
 
 		return null;
@@ -4568,6 +4601,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			setLinks(res.links);
 			setTiposDeProjeto(res.tiposDeProjeto);
 			setWebhookDoProjeto(res.webhookDoProjeto);
+			setProjetosRecentes(res.projetosRecentes);
 			setPromeiro(res.promeiro);
 			setColetar(res.coletar);
 			setBar(res.bar);
@@ -4663,9 +4697,9 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		var webhookProblem = validateWebhookDoProjeto();
 
 		if (webhookProblem) {
-			showTab('tipos-de-projeto');
-			$('tipo-webhook').focus();
-			return toast('error', webhookProblem);
+			showTab('telemetry');
+			$(webhookProblem.input).focus();
+			return toast('error', webhookProblem.message);
 		}
 
 		var promeiroProblem = validatePromeiro();
@@ -4681,7 +4715,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		$('btn-save').classList.add('is-busy');
 
 		try {
-			var res = await call('saveProductions', { productions: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave(), stamp: state.stamp });
+			var res = await call('saveProductions', { productions: listForSave(), log: logForSave(), drives: drivesForSave(), rename: renameForSave(), organize: organizeForSave(), search: searchForSave(), links: linksForSave(), tiposDeProjeto: tiposDeProjetoForSave(), webhookDoProjeto: webhookDoProjetoForSave(), projetosRecentes: projetosRecentesForSave(), promeiro: promeiroForSave(), coletar: coletarForSave(), bar: barForSave(), appearance: appearanceForSave(), fonts: fontsForSave(), stamp: state.stamp });
 
 			state.stamp = res.stamp;
 			if (res.log) setLog(res.log);
@@ -4692,6 +4726,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			if (res.links) setLinks(res.links);
 			if (res.tiposDeProjeto) setTiposDeProjeto(res.tiposDeProjeto);
 			if (res.webhookDoProjeto) setWebhookDoProjeto(res.webhookDoProjeto);
+			if (res.projetosRecentes) setProjetosRecentes(res.projetosRecentes);
 			if (res.promeiro) setPromeiro(res.promeiro);
 			if (res.coletar) setColetar(res.coletar);
 			if (res.bar) setBar(res.bar);

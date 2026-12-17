@@ -1219,7 +1219,7 @@ projetos com o nome certo).
 			caixa.appendChild(el('p', 'combo-more recentes-nota', texto));
 		};
 
-		// o modo local não tem a lista da equipe: o clique no campo vazio não abre nada
+		// o modo local (e os projetos recentes desligados pela equipe, aba TELEMETRIA) não tem a lista: o clique no campo vazio não abre nada
 		if (lidos === false) {
 			state.recentes = false;
 

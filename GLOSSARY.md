@@ -58,8 +58,10 @@ Onde a equipe guarda as atrações, os cards e a relação de cada designer com 
 padeiro não o lê direto: lê o índice da busca e pede as mudanças ao n8n.
 
 **Webhook do projeto**:
-O webhook do n8n que a janela de projeto avisa, em segundo plano, quando cria o projeto de uma atração nova, para
-cadastrá-la no banco das atrações. Fica na configuração da equipe, na aba TIPOS DE PROJETO; vazio, nada é enviado.
+O webhook do n8n que recebe, em segundo plano, o registro de cada `.aep` da rede criado ou aberto (de onde saem os
+projetos recentes) e, quando O PROJETISTA cria o projeto de uma atração nova, o cadastro dela no banco das atrações.
+Fica na configuração da equipe, na aba TELEMETRIA, com o endereço da leitura dos projetos recentes e o switch que
+desliga o registro (o cadastro continua); vazio, nada é enviado.
 
 **Tipo**:
 A classe de uma atração que decide onde ficam as pastas dela: PROGRAMA, NOVELA, VT, FILME…

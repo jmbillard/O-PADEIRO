@@ -43,7 +43,8 @@ PADX.requestedTab = function () {
 // O que o painel precisa para baixar o índice sozinho. 'local': o modo local (só a cópia, sem a rede). 'copia': a cópia
 // do índice (onde o painel grava); 'copiasAntigas': as dos nomes de antes (regras/configuracao.js: COPIA_DA_BUSCA), lidas
 // enquanto não há a de agora.
-// → { url, films, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
+// 'recentes': a leitura dos projetos recentes ('' desligados ou sem endereço); 'recentesLigado': false, a lista não aparece.
+// → { url, films, recentes, recentesLigado, sumiu, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
 PADX.searchInfo = function () {
 	var list = PS_CAMINHOS_FIXOS || PAD_CONFIGURACAO.padrao('buscaDeCaminhos').caminhosFixos;
 	var caminhosFixos = [];
@@ -66,11 +67,14 @@ PADX.searchInfo = function () {
 
 	// o índice local (configuração > buscar, neste computador): as pastas deste computador, lidas pelo painel
 	var search = padLerSecao('indiceLocal');
+	// os projetos recentes (configuração da equipe, aba TELEMETRIA): desligados, o painel nem lê a lista
+	var recentes = padLerSecao('projetosRecentes');
 
 	return {
 		url: PS_INDEX_URL,
 		films: PS_FILMS_URL,
-		recentes: PS_RECENTES_URL,
+		recentes: recentes.ligado ? recentes.leitura : '',
+		recentesLigado: recentes.ligado,
 		sumiu: PS_SUMIU_URL,
 		copia: psCopyFile().fsName,
 		copiasAntigas: psOldCopyPaths(),

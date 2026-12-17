@@ -625,7 +625,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		recentes.loading = (async function () {
 			if (!source.info) source.info = await call('searchInfo');
-			if (source.info.local) return false;
+			// o modo local e os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre nada
+			if (source.info.local || source.info.recentesLigado === false) return false;
 
 			var data = null;
 

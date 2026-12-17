@@ -434,7 +434,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			versao: api.ping().version,
 			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: window.PAD_CONFIGURACAO.categoriaDoTipo(mockLer('tiposDeProjeto'), a.tipo) },
 			card: a.card || null,
-			designer: { login: MOCK_LOGIN.toLowerCase(), sigla: mockLer('sigla') || MOCK_LOGIN }
+			designer: { login: MOCK_LOGIN.toLowerCase(), sigla: mockLer('sigla') || MOCK_LOGIN },
+			registro: mockLer('projetosRecentes').ligado
 		}) : null;
 	}
 
@@ -637,6 +638,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				links: mockLer('links'),
 				tiposDeProjeto: mockLer('tiposDeProjeto'),
 				webhookDoProjeto: mockLer('webhookDoProjeto'),
+				projetosRecentes: mockLer('projetosRecentes'),
 				promeiro: mockLer('promeiro'),
 				coletar: mockLer('coletar'),
 				fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')),
@@ -873,7 +875,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			mockAdaptador.gravar(equipe, doc);
 			window.PAD_MOCK_LIST.stamp += 1000;
 
-			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, log: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
+			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, log: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), projetosRecentes: mockLer('projetosRecentes'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
 		},
 
 		// TARJA DUPLA tem duas fontes faltando (até "instalar")
@@ -1180,6 +1182,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				foldersOnly: ms.foldersOnly,
 				daily: ms.daily,
 				localIndex: '/mock/indice_local.json',
+				recentes: mockLer('projetosRecentes').ligado ? mockLer('projetosRecentes').leitura : '',
+				recentesLigado: mockLer('projetosRecentes').ligado,
 				url: 'https://workflows.jmbillard.com/webhook/buscar',
 				copia: '/tmp/' + C.COPIA_DA_BUSCA.arquivo,
 				copiasAntigas: C.COPIA_DA_BUSCA.arquivosAntigos.map(function (n) { return '/tmp/' + n; }), // os nomes de antes da cópia (lidos quando não há a de agora)

@@ -909,8 +909,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// o webhook do projeto ('WEBHOOK_DO_PROJETO'; aba TIPOS DE PROJETO): { url }, o webhook do n8n que a janela de
-	// projeto avisa ao criar ou abrir um projeto (regras/webhook-do-projeto.js; docs/webhook-projeto.md)
+	// o webhook do projeto ('WEBHOOK_DO_PROJETO'; aba TELEMETRIA): { url }, o webhook do n8n que recebe o registro de
+	// cada .aep da rede criado ou aberto (os projetos recentes) e o cadastro da atração nova (regras/webhook-do-projeto.js;
+	// docs/webhook-projeto.md)
 	//   url → o padrão é o workflow da equipe (https://workflows.jmbillard.com/webhook/projeto); vazia: nada é
 	//         enviado. a validação é a da URL do registro de uso: o
 	//         endereço também vai para a linha de comando do curl (o plano B do host, sem o Node do painel)
@@ -920,10 +921,32 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		var url = trim(o && o.url);
 
 		if (url && !URL_DO_WEBHOOK.test(url)) {
-			throw new Error('#PAD_089 - tipos de projeto: endereço do webhook do projeto inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
+			throw new Error('#PAD_129 - telemetria: endereço do webhook do projeto inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
 		}
 
 		return { url: url };
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// os projetos recentes ('PROJETOS_RECENTES'; aba TELEMETRIA): { ligado, leitura }
+	//   ligado  → false: nenhum .aep vai ao registro (o aberto e o criado sem cadastro) e O PROJETISTA não mostra a
+	//             lista; o cadastro da atração nova e o card do Alterar continuam pelo webhook do projeto
+	//   leitura → o webhook de onde O PROJETISTA lê a lista (sem a chave do Padeiro); vazio: a lista não aparece. a
+	//             validação é a do webhook do projeto
+	// ---------------------------------------------------------------------------------------------------------
+
+	var PADRAO_PROJETOS_RECENTES = { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' };
+
+	function limparProjetosRecentes(o) {
+		o = o && typeof o == 'object' ? o : {};
+
+		var leitura = o.leitura === undefined ? PADRAO_PROJETOS_RECENTES.leitura : trim(o.leitura);
+
+		if (leitura && !URL_DO_WEBHOOK.test(leitura)) {
+			throw new Error('#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: a lista não aparece).');
+		}
+
+		return { ligado: o.ligado !== false, leitura: leitura };
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -1100,7 +1123,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	var CAMPOS_DO_PAINEL = {
 		productions: 'producoes', drives: 'mapaDeDrives', rename: 'regraDoRenomear', organize: 'organizar', search: 'buscaDeCaminhos', links: 'links',
 		bar: 'barra', log: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
-		webhookDoProjeto: 'webhookDoProjeto', promeiro: 'promeiro'
+		webhookDoProjeto: 'webhookDoProjeto', projetosRecentes: 'projetosRecentes', promeiro: 'promeiro'
 	};
 
 	// { campo do painel: valor } → { seção: valor }, só com os campos que vieram (sem as produções: a lista vazia, que
@@ -1134,6 +1157,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
 		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: 'https://workflows.jmbillard.com/webhook/projeto' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'projetosRecentes', onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
 		{ nome: 'promeiro', onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
 
 		// deste computador

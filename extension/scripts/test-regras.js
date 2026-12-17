@@ -1080,7 +1080,7 @@ REGRAS.push({
 			eq(api.categoriaDoTipo(null, 'FIM DE ANO'), '');
 		});
 
-		// #49: a URL do webhook do projeto (o cadastro da atração nova no banco das atrações), na aba TIPOS DE PROJETO
+		// #49: a URL do webhook do projeto (o registro dos projetos recentes e o cadastro da atração nova), na aba TELEMETRIA
 		test('webhook do projeto: na tabela (WEBHOOK_DO_PROJETO da equipe); o padrão é o workflow da equipe (vazio desliga o envio)', function () {
 			const s = api.secao('webhookDoProjeto');
 
@@ -1100,12 +1100,39 @@ REGRAS.push({
 			eq(api.ler(m, 'webhookDoProjeto').url, 'http://n8n.local:5678/webhook/projeto');
 		});
 
-		test('webhook do projeto: recusa a URL inválida ao salvar (#PAD_089, a mesma regra da URL do registro de uso); lida, vira o padrão', function () {
+		test('webhook do projeto: recusa a URL inválida ao salvar (#PAD_129, a mesma regra da URL do registro de uso); lida, vira o padrão', function () {
 			['ftp://x/y', 'workflows.jmbillard.com/webhook/projeto', 'https://a b/c', 'https://a/"b"', 'https://a/b;rm -rf', "https://a/'b'", 'https://a/$(x)'].forEach(function (url) {
-				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_089 - tipos de projeto: endereço do webhook do projeto inválido/);
+				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_129 - telemetria: endereço do webhook do projeto inválido/);
 			});
-			lancaErro(function () { api.gravar(memoria(), { webhookDoProjeto: { url: 'a b' } }); }, /^#PAD_089/);
+			lancaErro(function () { api.gravar(memoria(), { webhookDoProjeto: { url: 'a b' } }); }, /^#PAD_129/);
 			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'ftp://x' } } }), 'webhookDoProjeto'), { url: 'https://workflows.jmbillard.com/webhook/projeto' });
+		});
+
+		// os projetos recentes (aba TELEMETRIA): ligar/desligar o registro e a lista, e o endereço da leitura
+		test('projetos recentes: na tabela (PROJETOS_RECENTES da equipe); o padrão é ligado, com a leitura do workflow da equipe', function () {
+			const s = api.secao('projetosRecentes');
+
+			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' PROJETOS_RECENTES');
+			eq(api.ler(memoria(), 'projetosRecentes'), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
+			eq(api.secoesDoPainel({ projetosRecentes: { ligado: false, leitura: '' } }), { producoes: [], projetosRecentes: { ligado: false, leitura: '' } });
+		});
+
+		test('projetos recentes: só false desliga; a leitura sem espaços nas pontas, vazia aceita, ausente vira o padrão; grava só a chave dele', function () {
+			const m = memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'https://a/b' } } });
+
+			eq(api.limpar('projetosRecentes', null), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
+			eq(api.limpar('projetosRecentes', { ligado: 0, leitura: ' https://a/c ' }), { ligado: true, leitura: 'https://a/c' });
+			eq(api.limpar('projetosRecentes', { ligado: false, leitura: '' }), { ligado: false, leitura: '' });
+			api.gravar(m, { projetosRecentes: { ligado: false, leitura: 'http://n8n.local:5678/webhook/projetos-recentes' } });
+			eq(m.doc(EQUIPE), { WEBHOOK_DO_PROJETO: { url: 'https://a/b' }, PROJETOS_RECENTES: { ligado: false, leitura: 'http://n8n.local:5678/webhook/projetos-recentes' } });
+			eq(api.ler(m, 'projetosRecentes').ligado, false);
+		});
+
+		test('projetos recentes: recusa a leitura inválida ao salvar (#PAD_129); lida, vira o padrão', function () {
+			['ftp://x/y', 'https://a b/c', 'https://a/$(x)'].forEach(function (url) {
+				lancaErro(function () { api.limpar('projetosRecentes', { leitura: url }); }, /^#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido/);
+			});
+			eq(api.ler(memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'ftp://x' } } }), 'projetosRecentes'), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
 		});
 
 		// jmbillard/TEXTAO#140 e #164: o endereço do PROMeiro (aba BUSCAR, da equipe) e a chave do Padeiro (deste computador)
@@ -1437,6 +1464,19 @@ REGRAS.push({
 		test('sem a URL do webhook do projeto (vazia, o padrão): não envia', function () {
 			eq(api.envio(situacao({ url: '' })), null);
 			eq(api.envio(situacao({ url: '   ' })), null);
+		});
+
+		// os projetos recentes desligados (aba TELEMETRIA): o registro não vai; o cadastro da atração nova e o card, sim
+		test('registro: false (os projetos recentes desligados): o só registro não vai; a atração nova e o card continuam', function () {
+			const conhecida = Object.assign(situacao().atracao, { nova: false });
+			const card = { id: '6650a1b2c3d4e5f6a7b8c9d0', claquete: 'LA NA MINHA TERRA 25/11' };
+
+			eq(api.envio(situacao({ registro: false, atracao: conhecida })), null);
+			eq(api.envio(situacao({ registro: false, momento: 'aberto' })), null);
+			eq(api.envio(situacao({ registro: false })).corpo.atracao.nova, true);
+			eq(api.envio(situacao({ registro: false, atracao: conhecida, card: card })).corpo.card.id, card.id);
+			eq(api.envio(situacao({ registro: false, momento: 'alterado', card: card })).corpo.momento, 'alterado');
+			eq(api.envio(situacao({ registro: true, atracao: conhecida })).corpo.atracao.nova, false);
 		});
 
 		// jmbillard/TEXTAO#144: com a chave ligada, O PROJETISTA manda ao PROMeiro (o mesmo corpo), no lugar do n8n

@@ -18,7 +18,7 @@ mandar. Por isso, com o endereço do PROMeiro na configuração, o envio é mont
     situacao: { momento, url, modoLocal, versao, atracao, card, designer }
       momento  → 'criado' (o projeto criado), 'aberto' (o .aep aberto pelo JÁ NA PASTA) ou 'alterado' (o Alterar
                  salvou o projeto). outro (o clique num card, sem ação): nada é enviado
-      url      → o webhook do projeto (configuração da equipe, aba TIPOS DE PROJETO); vazia: nada é enviado ao n8n
+      url      → o webhook do projeto (configuração da equipe, aba TELEMETRIA); vazia: nada é enviado ao n8n
       promeiro → true: o endereço do PROMeiro está na configuração (aba BUSCAR). com a URL vazia, o envio é montado
                  assim mesmo (url: ''), para ir ao PROMeiro com a chave ligada; sem a URL e sem o PROMeiro, nada
       modoLocal→ true: nada é enviado
@@ -31,6 +31,9 @@ mandar. Por isso, com o endereço do PROMeiro na configuração, o envio é mont
       card     → o card do Trello de onde veio a atração ({ id, claquete }) ou null (sem id vale como null). o card
                  só vai no envio, nunca no projeto (ADR 0001)
       designer → { login, sigla }: o login da máquina e a sigla do designer (o n8n acha o usuário do Trello por eles)
+      registro → false: os projetos recentes desligados pela equipe (aba TELEMETRIA, regras/configuracao.js:
+                 projetosRecentes). o envio só de registro (sem a atração nova e sem card) não vai; o cadastro da
+                 atração nova e o card continuam. ausente: ligado
     criado: envia sempre (o registro do projeto; a atração nova também é cadastrada, e com o card o designer entra
     nele). aberto: envia sempre, e nunca cadastra (nova: false, mesmo a atração que não está no índice). alterado: só
     com o card (o designer no card), e nunca cadastra. o corpo leva o momento, a atração, o card, o designer e a versão.
@@ -87,6 +90,8 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 		// abrir e alterar nunca cadastram a atração; o Alterar sem card não tem o que enviar (criar e abrir: o registro)
 		if (s.momento != 'criado') nova = false;
 		if (s.momento == 'alterado' && !card) return null;
+		// os projetos recentes desligados: o que seria só o registro não vai (o cadastro e o card, sim)
+		if (s.registro === false && !nova && !card) return null;
 
 		var atracao = { nome: semAcentoDoMac(a.nome), tipo: texto(a.tipo), nova: nova, quadro: semAcentoDoMac(a.quadro), pasta: semAcentoDoMac(a.pasta), output: semAcentoDoMac(a.output), aep: semAcentoDoMac(a.aep) };
 
