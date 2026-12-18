@@ -517,12 +517,12 @@ PROJETO SUMIU**).
   claquete }`, só para o envio) e o filme (`filmeDoEnvio()`: `{ ano }`); `openPicked()` (o JÁ NA PASTA) manda o
   card, o filme e a atração escolhida; `editorSave()`
   (o editor) manda o card escolhido na lista do editor (`edCardDoEnvio()`: só enquanto a atração do campo for a do
-  card). `startEnvio()` / `webhookDoProjeto()` enviam (`postJson()`, o Node do painel) e `waitAvisos()` mostra os
+  card). `startEnvio()` / `webhookDoProjeto()` enviam (`PAD_NODE.postJson()`, o Node do painel) e `waitAvisos()` mostra os
   avisos (`showAvisos()`) antes de a janela fechar.
 - `extension/client/js/promeiro.js`: `project()`, o envio ao PROMeiro com a chave ligada (`null`: vale o n8n);
   `sendEnvio()`, n'O PROJETISTA, pergunta a ele primeiro.
 - `extension/client/js/search-index.js`: `markStale()`, a cópia marcada como velha.
-- `extension/client/productions.html` e `js/productions.js`: o campo na aba TIPOS DE PROJETO.
+- `extension/client/productions.html` e `js/configuracao/telemetria.js`: o campo na aba TELEMETRIA.
 - `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
   `mockRecentes`, os projetos recentes de mentira (a rede de mentira do `PAD_NODE`, `mockRequest`).
 - os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a

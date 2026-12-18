@@ -69,6 +69,7 @@ O-PADEIRO/
    │     ├─ mock-host.js         → host, rede e disco de mentira, para abrir os painéis no navegador (troca o PAD_BRIDGE.call e o PAD_NODE; com um PROMeiro de mentira: ?mock=janela)
    │     ├─ promeiro.js          → a conversa com o PROMeiro pelo Node do painel: a chave do Padeiro, as Produções, o aviso e a fila (PAD_PROMEIRO)
    │     ├─ promeiro-janela.js   → a janela PROMeiro · produções
+   │     ├─ configuracao/        → as abas da configuração, uma por arquivo (o productions.js lê, salva e liga; cada aba se registra com C.registrarAba), e a árvore de pastas (arvore.js)
    │     └─ <painel>.js          → lógica de cada painel
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
@@ -235,7 +236,7 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 
 ## 📍 onde mudar o quê
 
-- **ferramentas da barra** → `TOOLS` em `client/js/bar.js` (rótulo, ícone, apelido, dicas e ações dos cliques esquerdo e direito; o botão do projeto se chama sempre **Projetos**) e `GROUPS`, as gavetas **Templates**, **Projeto** e **Organização**. as ações ficam em `actions`, no mesmo arquivo. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
+- **ferramentas da barra** → `BAR_TOOLS` em `client/js/util.js` (`PAD_UTIL.barTools`: rótulo, ícone, apelido e dicas dos cliques esquerdo e direito, e os textos do tour e da configuração; o botão do projeto se chama sempre **Projetos**), lido pela barra, pelo tour e pela configuração; as gavetas **Templates**, **Projeto** e **Organização** em `BAR_GROUP_INFO`. as ações de cada clique ficam em `CLICKS` e `actions`, em `client/js/bar.js`. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
 - **links da barra** → a aba **links** da configuração (os da equipe e os deste computador).
 - **documentação de cada painel** → `docs/<painel>.md` (templates, criador, produções, acessorista, conversor); o `DOCS_URL` de cada `client/js/<painel>.js` aponta para ela (o ⋯ > ajuda abre).
 - **formatos do renomear** (prefixos e termos) → o padrão na seção `regraDoRenomear` de `regras/configuracao.js` (a tabela de seções; a aba renomear da configuração substitui); a regra do renomear em `regras/regra-do-renomear.js` (a mesma no host, na prévia da configuração e no host de teste), as chamadas do After em `host/lib/functions/rename lib.js`.
