@@ -4857,14 +4857,8 @@ projetos com o nome certo).
 		});
 	}
 
-	function init() {
-		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
-		window.addEventListener('pagehide', cancelPedido);
-		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
-		if (window.PAD_PROMEIRO) setTimeout(function () {
-			PAD_PROMEIRO.flush();
-		}, 2000);
-
+	// as setas e o Tab nas listas de sugestões (antes dos Enter dos campos)
+	function bindListas() {
 		// setas e Tab nas listas (antes dos Enter dos campos)
 		var claqComplete = function () {
 			var p = claqParts();
@@ -4908,7 +4902,10 @@ projetos com o nome certo).
 
 			return true;
 		});
+	}
 
+	// o campo da claquete: a lista das atrações e dos recentes, o × e o voltar
+	function bindClaquete() {
 		// o caminho de cada linha da lista (a atração, a pasta) aparece na linha do destino, embaixo, enquanto o
 		// mouse está nela: sem balão por cima das outras linhas. roda antes do tooltip.js (que escuta no document)
 		$('atr-list').addEventListener('mouseover', function (e) {
@@ -4977,12 +4974,6 @@ projetos com o nome certo).
 			input.focus();
 		});
 		$('claq-back').addEventListener('click', leaveManualNew);
-		$('ed-info').addEventListener('click', openDados);
-		$('pd-back').addEventListener('click', closeDados);
-		$('pd-copy').addEventListener('click', copyDados);
-		document.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
-		});
 		onEnter('claq', claqEnter);
 		// Esc com a lista aberta: recolhe, como o clique fora (o resto da tela volta)
 		$('claq').addEventListener('keydown', function (e) {
@@ -5007,7 +4998,20 @@ projetos com o nome certo).
 			state.claqClosed = false;
 			renderAttractions();
 		});
+	}
 
+	// os dados do projeto (o ⓘ do editor)
+	function bindDados() {
+		$('ed-info').addEventListener('click', openDados);
+		$('pd-back').addEventListener('click', closeDados);
+		$('pd-copy').addEventListener('click', copyDados);
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
+		});
+	}
+
+	// o arquivo: o que é, o JÁ NA PASTA, a pasta do projeto e o botão do rodapé
+	function bindArquivo() {
 		// o que é (o nome do .aep muda enquanto digita; o de nome repetido fica marcado no JÁ NA PASTA); Enter faz o
 		// que o botão do rodapé faz (criar ou abrir)
 		$('arq-what').addEventListener('input', function () {
@@ -5025,6 +5029,32 @@ projetos com o nome certo).
 			else create();
 		});
 
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
+		});
+		$('claq-path').addEventListener('click', choosePath);
+		$('claq-path-open').addEventListener('click', function () {
+			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
+				status(err.message, 'error');
+			});
+		});
+
+		$('criar-go').addEventListener('click', function () {
+			if (state.openFile) openPicked();
+			else create();
+		});
+	}
+
+	// o output: o campo, a lista das pastas e os botões
+	function bindOutput() {
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
 			outLookup(true);
@@ -5082,29 +5112,10 @@ projetos com o nome certo).
 			state.outWalk = null;
 			renderOut();
 		});
+	}
 
-		$('criar-go').addEventListener('click', function () {
-			if (state.openFile) openPicked();
-			else create();
-		});
-		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
-		$('arq-files-list').addEventListener('keydown', function (e) {
-			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-
-			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
-			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
-
-			if (!next) return;
-			e.preventDefault();
-			next.focus();
-		});
-		$('claq-path').addEventListener('click', choosePath);
-		$('claq-path-open').addEventListener('click', function () {
-			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
-				status(err.message, 'error');
-			});
-		});
-
+	// o editor do projeto aberto
+	function bindEditor() {
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);
@@ -5197,7 +5208,10 @@ projetos com o nome certo).
 		$('ed-user').addEventListener('input', function () {
 			this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 		});
+	}
 
+	// o menu "⋯" do editor
+	function bindMenu() {
 		// menu "⋯" do editor
 		var menu = $('app-menu');
 
@@ -5231,7 +5245,10 @@ projetos com o nome certo).
 				menu.removeAttribute('open');
 			}
 		});
+	}
 
+	// os vigias: o modo pedido pela barra, os projetos recentes e o pedido da janela PROMeiro
+	function startWatchers() {
 		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
 		var modo = PAD_UTIL.vigiar(watchModo, 1000);
 
@@ -5268,6 +5285,24 @@ projetos com o nome certo).
 		window.addEventListener('focus', function () {
 			pedido();
 		});
+	}
+
+	function init() {
+		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
+		window.addEventListener('pagehide', cancelPedido);
+		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
+		if (window.PAD_PROMEIRO) setTimeout(function () {
+			PAD_PROMEIRO.flush();
+		}, 2000);
+
+		bindListas();
+		bindClaquete();
+		bindDados();
+		bindArquivo();
+		bindOutput();
+		bindEditor();
+		bindMenu();
+		startWatchers();
 	}
 
 	init();
