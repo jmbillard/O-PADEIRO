@@ -141,23 +141,6 @@ function padLightName(parts, compName, lines) {
 	return out.replace(/\s+/g, ' ').replace(/^[\s\-_]+|[\s\-_]+$/g, '');
 }
 
-// os nomes de comp que o projeto já tem, em maiúsculas → quantas vezes
-function padLightTaken() {
-	var taken = {};
-
-	for (var i = 1; i <= app.project.numItems; i++) {
-		var item = app.project.item(i);
-
-		if (!(item instanceof CompItem)) continue;
-
-		var key = String(item.name).toUpperCase();
-
-		taken[key] = (taken[key] || 0) + 1;
-	}
-
-	return taken;
-}
-
 // as versões do input, conferidas: [[linha, linha], …] (só texto, sem linhas vazias)
 function padLightVersions(list) {
 	var out = [];
@@ -223,7 +206,7 @@ PADX.lightPlan = function (a) {
 	var versions = padLightVersions(a && a.versions);
 	var names = [];
 	var existing = [];
-	var taken = padLightTaken();
+	var taken = padFillTaken([]);
 	var key;
 
 	for (key in taken) {
@@ -248,17 +231,9 @@ PADX.lightPlan = function (a) {
 		}
 
 		var name = padLightName(parts, comp.name, versions[i]);
-		var upper = name.toUpperCase();
-		var was = !!taken[upper];
+		var was = !!taken[name.toUpperCase()];
 
-		if (was) {
-			taken[upper]++;
-			name += '_' + taken[upper];
-		} else {
-			taken[upper] = 1;
-		}
-
-		names.push({ name: name, taken: was });
+		names.push({ name: padUniqueName(name, taken), taken: was });
 	}
 
 	return { names: names, existing: existing };
@@ -276,6 +251,7 @@ PADX.lightFill = function (a) {
 	var wanted = a.layers instanceof Array ? a.layers : [];
 	var custom = a.names instanceof Array ? a.names : [];
 	var texts = [];
+	var editaveis = []; // os layers escolhidos, no formato do preencher ({ layerIndex, method })
 	var i;
 
 	if (!wanted.length) throw new Error('#PAD_115 - a forminha: selecione os layers de texto que mudam.');
@@ -287,10 +263,11 @@ PADX.lightFill = function (a) {
 		if (!(src instanceof TextLayer)) throw new Error('#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.');
 
 		texts.push(padLightText(src));
+		editaveis.push({ layerIndex: wanted[i], method: 'textContent' });
 	}
 
 	var parts = padLightParts(comp.name, texts);
-	var taken = padLightTaken();
+	var taken = padFillTaken([]);
 	var created = [];
 	var ids = [];
 	var errors = [];
@@ -299,38 +276,12 @@ PADX.lightFill = function (a) {
 		for (var v = 0; v < versions.length; v++) {
 			var lines = versions[v];
 			var copy = comp.duplicate();
+			var linhas = [];
 
-			for (var l = 0; l < wanted.length; l++) {
-				var layer = copy.layer(wanted[l]);
+			// o texto de várias linhas entra com a quebra do After (\r)
+			for (var l = 0; l < lines.length; l++) linhas.push(lines[l].replace(/\n/g, '\r'));
 
-				// menos linhas que layers (ou o texto vazio): o layer sem texto fica escondido
-				if (l >= lines.length || lines[l] == '') {
-					layer.enabled = false;
-					continue;
-				}
-
-				try {
-					var prop = layer.property('ADBE Text Properties').property('ADBE Text Document');
-					var doc = prop.value;
-
-					var text = lines[l].replace(/\n/g, '\r');
-
-					// com keyframes no texto, todos eles: senão a versão volta ao texto antigo no key seguinte
-					if (prop.numKeys > 0) {
-						for (var k = 1; k <= prop.numKeys; k++) {
-							var keyDoc = prop.keyValue(k);
-
-							keyDoc.text = text;
-							prop.setValueAtKey(k, keyDoc);
-						}
-					} else {
-						doc.text = text;
-						prop.setValue(doc);
-					}
-				} catch (err) {
-					errors.push({ name: layer.name, error: err.message });
-				}
-			}
+			padEscreverVersao(copy, editaveis, linhas, errors);
 
 			// o nome: o digitado na janela (absoluto), o do layer de nome ou o da regra
 			var typed = String(custom[v] == null ? '' : custom[v]).replace(/^\s+|\s+$/g, '');
@@ -338,17 +289,7 @@ PADX.lightFill = function (a) {
 			if (typed != '') {
 				copy.name = typed;
 			} else if (!overwriteCompName(copy)) {
-				var name = padLightName(parts, comp.name, lines);
-				var upper = name.toUpperCase();
-
-				if (taken[upper]) {
-					taken[upper]++;
-					name += '_' + taken[upper];
-				} else {
-					taken[upper] = 1;
-				}
-
-				copy.name = name;
+				copy.name = padUniqueName(padLightName(parts, comp.name, lines), taken);
 			}
 
 			created.push(copy.name);

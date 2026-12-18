@@ -132,7 +132,9 @@ function Prop(matchName, value, canSetExpression) {
 }
 Prop.prototype.setValue = function (v) { this.value = v; };
 Prop.prototype.clone = function () {
-	const p = new Prop(this.matchName, JSON.parse(JSON.stringify(this.value)), this.canSetExpression);
+	const copia = JSON.parse(JSON.stringify(this.value));
+	// o documento de texto guarda o protótipo (o toString dele é o texto, como no After)
+	const p = new Prop(this.matchName, this.value instanceof TextDoc ? Object.assign(new TextDoc(), copia) : copia, this.canSetExpression);
 
 	p.expression = this.expression;
 
@@ -210,9 +212,15 @@ AVLayer.prototype.replaceSource = function (src, fixExpressions) {
 	this.fixedExpressions = fixExpressions;
 };
 
+// o TextDocument do After: o texto, e o toString dele devolve o texto
+function TextDoc(text) {
+	this.text = text || '';
+}
+TextDoc.prototype.toString = function () { return this.text; };
+
 function TextLayer(name, text) {
 	AVLayer.call(this, name, null);
-	this.at('ADBE Text Properties/ADBE Text Document').value = { text: text || '' };
+	this.at('ADBE Text Properties/ADBE Text Document').value = new TextDoc(text);
 }
 TextLayer.prototype = Object.create(AVLayer.prototype);
 TextLayer.prototype.constructor = TextLayer;
@@ -932,6 +940,61 @@ test('a atração do template vem do _config.json; sem config ou sem atração, 
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM ATRACAO.aep')), '', 'config sem atração');
 	eq(ctx.padTemplateAtracao(new File('/lista/QUEBRADO.aep')), '', 'config quebrado');
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM CONFIG.aep')), '', 'sem config');
+});
+
+// duplicar (PADX.lightFill): a comp aberta, os layers de texto escolhidos e um bloco por versão
+function duplicavel(nome, textos, outrasComps) {
+	newProject();
+	(outrasComps || []).forEach(function (n) { comp(n, ''); });
+
+	const c = comp(nome, 'EDIT', textos.map(function (t, i) { return layer('TXT' + (i + 1), null, {}, t); }));
+
+	c.selectedLayers = vm.runInContext('[]', ctx);
+	c._layers.forEach(function (l, i) { l.index = i + 1; c.selectedLayers.push(l); });
+	project.activeItem = c;
+
+	return c;
+}
+
+// como o painel chama: os argumentos em JSON, pelo PADX_call (os arrays nascem no contexto do host)
+function chamar(method, args) {
+	const res = JSON.parse(ctx.PADX_call(method, JSON.stringify(args)));
+
+	if (!res.ok) throw new Error(res.error);
+
+	return res.data;
+}
+
+function textoDe(c, i) {
+	return c.layer(i).property('ADBE Text Properties').property('ADBE Text Document').value.text;
+}
+
+test('duplicar: cada versão escreve os layers, esconde o que ficou sem texto e troca o trecho do nome', function () {
+	const c = duplicavel('RDP - ANA MARIA', ['ANA MARIA', 'APRESENTADORA']);
+	const res = chamar('lightFill', { id: c.id, layers: [1, 2], versions: [['JOAO GOMES', 'DIRETOR'], ['PEDRO', '']], names: [] });
+	const feitas = res.ids.map(function (id) { return project.itemByID(id); });
+
+	eq(res.names.join(' | '), 'RDP - JOAO GOMES | RDP - PEDRO', 'os nomes');
+	eq(textoDe(feitas[0], 1) + ' / ' + textoDe(feitas[0], 2), 'JOAO GOMES / DIRETOR', 'os textos da primeira');
+	eq(feitas[1].layer(2).enabled, false, 'o layer sem texto fica escondido');
+	eq(res.errors.length, 0, 'sem erros');
+});
+
+test('duplicar: o nome repetido ganha o primeiro _N livre, como no preencher, e o plano diz o mesmo nome', function () {
+	const c = duplicavel('RDP - ANA', ['ANA'], ['RDP - JOAO', 'RDP - JOAO_2']);
+	const plano = chamar('lightPlan', { versions: [['JOAO'], ['JOAO']] });
+	const res = chamar('lightFill', { id: c.id, layers: [1], versions: [['JOAO'], ['JOAO']], names: [] });
+
+	eq(res.names.join(' | '), 'RDP - JOAO_3 | RDP - JOAO_4', 'os nomes');
+	eq(plano.names.map(function (n) { return n.name + (n.taken ? ' (já existia)' : ''); }).join(' | '), 'RDP - JOAO_3 (já existia) | RDP - JOAO_4 (já existia)', 'o plano');
+});
+
+test('duplicar: o nome digitado vale como está e o texto de várias linhas entra com a quebra do After', function () {
+	const c = duplicavel('CARTELA', ['X']);
+	const res = chamar('lightFill', { id: c.id, layers: [1], versions: [['LINHA 1\nLINHA 2']], names: ['MEU NOME'] });
+
+	eq(res.names[0], 'MEU NOME', 'o nome digitado');
+	eq(textoDe(project.itemByID(res.ids[0]), 1), 'LINHA 1\rLINHA 2', 'a quebra do After (\\r)');
 });
 
 // fora do preenchimento: o religar único (padReligar) do migrar, d'O ARQUIVISTA e d'O CATADOR

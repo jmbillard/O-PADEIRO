@@ -422,6 +422,55 @@ function padUniqueName(name, taken) {
 	return out;
 }
 
+// O texto de um layer de texto: com keyframes no texto, todos eles (cada um com o seu estilo), senão a versão volta ao
+// texto de antes no keyframe seguinte.
+function padEscreverTexto(layer, text) {
+	var prop = layer.property('ADBE Text Properties').property('ADBE Text Document');
+
+	if (prop.numKeys > 0) {
+		for (var k = 1; k <= prop.numKeys; k++) {
+			var keyDoc = prop.keyValue(k);
+
+			keyDoc.text = text;
+			prop.setValueAtKey(k, keyDoc);
+		}
+
+		return;
+	}
+
+	var doc = prop.value;
+
+	doc.text = text;
+	prop.setValue(doc);
+}
+
+// Escreve os campos de uma versão nos layers da comp (o preencher e o duplicar): campos[i] vai para o layer
+// layers[i] ({ layerIndex, method: 'textContent' | 'layerName' }). O layer sem campo, ou com o campo vazio, fica
+// escondido (nunca com o texto de exemplo). O campo escrito num layer de texto fica em 'campos' sem os espaços das
+// pontas (o nome da versão sai dele). erros: sem ele, o erro de um layer interrompe; com ele, o erro entra na lista
+// ({ name, error }) e os outros layers seguem.
+function padEscreverVersao(comp, layers, campos, erros) {
+	for (var l = 0; l < layers.length; l++) {
+		var layer = comp.layer(layers[l].layerIndex);
+
+		if (l >= campos.length || campos[l].trim() == '') {
+			layer.enabled = false;
+			continue;
+		}
+
+		try {
+			if (layers[l].method == 'layerName') layer.name = campos[l].trim();
+			else if (layer instanceof TextLayer) {
+				campos[l] = campos[l].trim();
+				padEscreverTexto(layer, campos[l]);
+			}
+		} catch (err) {
+			if (!erros) throw err;
+			erros.push({ name: layer.name, error: err.message });
+		}
+	}
+}
+
 // Passo 2: cria e preenche uma comp (item 'index' de jobs).
 PADX.fillStep = function (a) {
 	var run = PADX_run;
@@ -470,52 +519,8 @@ PADX.fillStep = function (a) {
 					.setValue(templateData.inputFx.kind == 'checkbox' ? job.f : job.f + 1); // checkbox: 0 desligado, 1 ligado; menu: 1, 2, 3…
 			}
 
-			// Preenche a informação nos layers editáveis
-			for (var l = 0; l < inputLayerList.length; l++) {
-				var inputLayer = template.layer(inputLayerList[l].layerIndex);
-
-				// Desabilita o layer se o índice dele for maior que o número de informações
-				if (l >= infoArray.length) {
-					inputLayer.enabled = false;
-					continue;
-				}
-
-				// campo vazio: o layer fica escondido (como no duplicar), não com o texto de exemplo do template
-				if (infoArray[l].trim() == '') {
-					inputLayer.enabled = false;
-					continue;
-				}
-
-				// Conteúdo do layer (apenas layers de texto)
-				if (inputLayerList[l].method == 'textContent') {
-					if (!(inputLayer instanceof TextLayer)) continue;
-
-					infoArray[l] = infoArray[l].trim();
-
-					var textProp = inputLayer.property('ADBE Text Properties').property('ADBE Text Document');
-
-					// com keyframes no texto, todos eles (cada um com o seu estilo): senão a versão volta ao texto do
-					// template no keyframe seguinte
-					if (textProp.numKeys > 0) {
-						for (var k = 1; k <= textProp.numKeys; k++) {
-							var keyDoc = textProp.keyValue(k);
-
-							keyDoc.text = infoArray[l];
-							textProp.setValueAtKey(k, keyDoc);
-						}
-					} else {
-						var textDoc = textProp.value;
-
-						textDoc.text = infoArray[l];
-						textProp.setValue(textDoc);
-					}
-				}
-
-				// Nome do layer (qualquer layer)
-				if (inputLayerList[l].method == 'layerName') {
-					inputLayer.name = infoArray[l].trim();
-				}
-			}
+			// Preenche a informação nos layers editáveis (o layer sem informação, ou com ela vazia, fica escondido)
+			padEscreverVersao(template, inputLayerList, infoArray);
 
 			var info = infoArray.join(' ').replace(/[\s\-]+/g, ' ');
 			var suffix = run.suffixArray[job.f];
