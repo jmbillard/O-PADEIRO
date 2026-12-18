@@ -13,7 +13,7 @@ Fica como está: o nome que é só pedaço de outro, o nome fora de comp(…) (t
 comentário), o nome calculado (comp(nome)) e outra função terminada em comp (mycomp("BG")).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global
-PAD_REFERENCIAS_DE_COMP, usada no preenchimento, host/api.jsx) e o teste em Node por require (module.exports):
+PAD_REFERENCIAS_DE_COMP, usada no preenchimento, host/lib/projeto-aberto.js) e o teste em Node por require (module.exports):
 node extension/scripts/test-regras.js.
 
 */

@@ -92,7 +92,8 @@ o PROMeiro fora do ar (ou respondendo outra coisa que não a lista), tudo como a
 
 ## onde está no código
 
-- `extension/host/lib/acessorista.js`: `PS_FILMS_URL`, o endereço.
+- `extension/regras/configuracao.js`: `webhooksDoProjetista.filmes`, o endereço, na configuração da equipe (o host o
+  entrega ao painel no `PADX.searchInfo`).
 - `extension/client/js/attractions.js`: `recentFilms()` baixa (do PROMeiro primeiro, com a chave) e `parseFilms()` lê
   a resposta.
 - `extension/client/js/promeiro.js`: `films()`, os filmes do PROMeiro (`null` sem a chave ou com ele fora do ar).

@@ -17,7 +17,7 @@ ondeProcurar(raizes, sub, listar) → { fontes, arquivos }
   sub: o caminho da pasta de fontes na estrutura ('02_ARQUIVOS/FONTS'); listar(pasta) → os nomes das subpastas
   (null ou [] se não existe). Cada parte do caminho vale com a grafia que existir lá (02ARQUIVOS, 02 ARQUIVOS; FONT):
   o mesmo nome sem espaços, símbolos, acentos e caixa e, sem ele, o mesmo de longe (sem o número da frente e sem o
-  plural), como o coletar (host/coletar.jsx: padFolderAlike). A primeira raiz que tem a primeira parte vale.
+  plural), como o coletar (host/estrutura.jsx: padFolderAlike). A primeira raiz que tem a primeira parte vale.
   fontes: a pasta de fontes (a parte que não existe fica com o nome da estrutura; sem nada, raizes[0] + sub);
   arquivos: a primeira parte do caminho, a que existe (02ARQUIVOS; a própria de fontes, se ela fica na raiz), onde se
   procura com subpastas; '' se não existe.
@@ -27,7 +27,7 @@ chaveDoArquivo(nome) → a chave do nome do arquivo, sem a extensão.
 ehArquivoDeFonte(nome) → .otf, .ttf, .ttc, .otc ou .dfont, e não oculto ('._x.ttf' do macOS na rede).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O painel carrega por <script> (window.PAD_FONTES_DO_PROJETO,
-usada por js/fontbank.js), o host por #include (padProjectFontsFolder, host/fontbank.jsx) e o teste em Node por require:
+usada por js/fontbank.js), o host por #include (padProjectFontsFolder, host/fontes.jsx) e o teste em Node por require:
 node extension/scripts/test-regras.js.
 
 */

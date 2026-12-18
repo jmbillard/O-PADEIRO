@@ -2173,12 +2173,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					if (mode === 'namelayer') return { name: '', taken: false };
 
 					var name = 'RDP - ' + String(lines.filter(Boolean)[0] || '').replace(/\s+/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-					var key = name.toUpperCase();
-					var was = !!taken[key];
+					var was = !!taken[name.toUpperCase()];
+					var free = name;
+					var n = 2;
 
-					taken[key] = (taken[key] || 0) + 1;
+					// o primeiro nome livre, como o padUniqueName do host (com X_2 na comp, sai X_3)
+					while (taken[free.toUpperCase()]) free = name + '_' + n++;
+					taken[free.toUpperCase()] = 1;
 
-					return { name: was ? name + '_' + taken[key] : name, taken: was };
+					return { name: free, taken: was };
 				})
 			};
 		},

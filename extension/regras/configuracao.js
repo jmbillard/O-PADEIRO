@@ -12,7 +12,7 @@ Cada seção da configuração é uma linha da tabela (TABELA, abaixo), que diz:
     serve. Na leitura, um valor que não passa na limpeza vira o padrão (lerLimpo, quando existe, é a limpeza mais
     tolerante usada só na leitura);
   - os códigos de erro (codigos) que a limpeza dela lança, para o painel achar a seção (e a aba) de um erro do host
-    (secaoDoErro); o #PAD_098 é do host (api.jsx), que confere as produções deste computador com as da equipe;
+    (secaoDoErro); o #PAD_098 é do host (host/configuracao.jsx), que confere as produções deste computador com as da equipe;
   - os nomes antigos: as chaves antigas da seção (antigos) e os campos antigos de dentro dela (camposAntigos:
     { novo: [antigos] }), lidos quando o nome novo não existe; e os arquivos antigos do arquivo da seção
     (ARQUIVOS_ANTIGOS, abaixo: os arquivos de antes de cada arquivo deste computador, com as mesmas chaves), lidos
@@ -28,7 +28,7 @@ O módulo não acessa disco: recebe um adaptador que lê e grava um documento (u
 A configuração da equipe fica num arquivo na rede (EQUIPE); a deste computador, em arquivos da pasta de dados do
 usuário (COMPUTADOR, PERSONALIZADO, LINKS_DESTE_COMPUTADOR e
 PROMEIRO_DESTE_COMPUTADOR).
-O host tem o adaptador com os arquivos (host/productions.jsx), o host de teste o do localStorage (client/js/mock-host.js)
+O host tem o adaptador com os arquivos (host/configuracao.jsx), o host de teste o do localStorage (client/js/mock-host.js)
 e o teste em Node um em memória. O JSON fica com o adaptador.
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global PAD_CONFIGURACAO), o
@@ -1232,7 +1232,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'outputLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'outputs', padrao: function () { return ''; }, limpar: limparPasta },
 		{ nome: 'presetsDeRender', onde: 'computador', arquivo: COMPUTADOR, chave: 'render', padrao: function () { return limparPresetsDeRender({}); }, limpar: limparPresetsDeRender },
 		// sem a lista (padrão null), o host monta as produções deste computador das pastas de antes ('templates'), que
-		// dependem das produções da equipe (api.jsx: padProducoesDesteComputador)
+		// dependem das produções da equipe (host/configuracao.jsx: padProducoesDesteComputador)
 		{ nome: 'producoesDesteComputador', codigos: ['#PAD_098'], onde: 'computador', arquivo: COMPUTADOR, chave: 'productions', padrao: vazio, limpar: limparProducoesDesteComputador },
 		{ nome: 'indiceLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'search', padrao: function () { return limparIndiceLocal({}); }, limpar: limparIndiceLocal },
 		{ nome: 'listaDosTemplates', onde: 'computador', arquivo: COMPUTADOR, chave: 'lists', padrao: function () { return limparListaDosTemplates({}); }, limpar: limparListaDosTemplates },

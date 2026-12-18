@@ -499,8 +499,9 @@ POST <n8n da equipe>/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PRO
 
 Os dois apagam da tabela `projetos` **todos** os registros desse `.aep`, comparando o caminho como a leitura compara (o
 mesmo arquivo no Windows e no Mac é um só, sem caixa nem acento). O servidor só confere o formato (um caminho que
-termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica em
-`PS_SUMIU_URL`, em `extension/host/lib/acessorista.js` (o workflow **PADEIRO - PROJETO SUMIU**).
+termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica na
+configuração da equipe, em `webhooksDoProjetista.sumiu` (`extension/regras/configuracao.js`; o workflow **PADEIRO -
+PROJETO SUMIU**).
 
 ## onde está no código
 

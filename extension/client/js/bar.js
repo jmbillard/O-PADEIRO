@@ -1659,11 +1659,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   ========================================================= */
 
 	// os scripts e as folhas de estilo saem da própria página (os <script src> do bar.html): o que entrar nela já é
-	// conferido. à mão, só o que a página não carrega: ela mesma, os scripts do Copiar output e o host
-	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	// conferido. à mão, só o que a página não carrega: ela mesma e os scripts do Copiar output. o host e as regras
+	// saem das pastas (hostFiles): arquivo novo lá já entra, sem lista escrita à mão
+	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1'];
 	var CODE_FILES = CODE_EXTRA.concat(PAD_UTIL.codeFilesOf(document, location.href).filter(function (f) {
 		return CODE_EXTRA.indexOf(f) < 0;
 	}));
+	var hostFiles = null; // os .jsx e .js das pastas host e regras, lidos na primeira conferência
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende
@@ -1676,6 +1678,24 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return path;
 	}
 
+	// os .jsx e .js de uma pasta da extension e das subpastas ([] se não deu para ler)
+	function listCode(root, dir) {
+		var res = window.cep.fs.readdir(root + '/' + dir);
+		var out = [];
+
+		if (!res || res.err !== 0 || !res.data) return out;
+		res.data.forEach(function (name) {
+			var rel = dir + '/' + name;
+			var st = window.cep.fs.stat(root + '/' + rel);
+
+			if (!st || st.err !== 0 || !st.data) return;
+			if (st.data.isDirectory()) out = out.concat(listCode(root, rel));
+			else if (/\.jsx?$/i.test(name)) out.push(rel);
+		});
+
+		return out;
+	}
+
 	// as datas dos arquivos do código, ou null se algum não pôde ser lido (a rede caiu: não é hora de recarregar)
 	function codeStamp() {
 		if (!window.cep || !window.cep.fs) return null;
@@ -1684,8 +1704,17 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		var out = [];
 		var last = 0;
 
-		for (var i = 0; i < CODE_FILES.length; i++) {
-			var st = window.cep.fs.stat(root + '/' + CODE_FILES[i]);
+		if (!hostFiles) hostFiles = listCode(root, 'host').concat(listCode(root, 'regras'));
+		if (!hostFiles.length) {
+			hostFiles = null;
+
+			return null;
+		}
+
+		var files = CODE_FILES.concat(hostFiles);
+
+		for (var i = 0; i < files.length; i++) {
+			var st = window.cep.fs.stat(root + '/' + files[i]);
 
 			if (!st || st.err !== 0 || !st.data) return null;
 
