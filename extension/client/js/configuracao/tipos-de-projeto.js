@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 Os tipos da atração nova d'O PROJETISTA: a pasta e o output com os tokens do caminho, o ícone e a categoria.
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 

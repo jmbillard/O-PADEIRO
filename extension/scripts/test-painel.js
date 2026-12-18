@@ -193,7 +193,7 @@ function fakeDoc(html) {
 				'app.js': ['watchProduction', 'watchPedido'],
 				'converter.js': ['watchRequest'],
 				'finder.js': ['watchRequestedTab'],
-				'productions.js': ['C.watchRequestedTab'] // a função mora em configuracao/abas.js
+				'janela-de-configuracao.js': ['C.watchRequestedTab'] // a função mora em configuracao/abas.js
 			};
 
 			Object.keys(VIGIAS).forEach((file) => {

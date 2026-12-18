@@ -84,7 +84,7 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "dados-do-padeiro.jsx"
 #include "registro-de-uso.jsx"
 #include "fontes.jsx"
-#include "productions.jsx"
+#include "janela-de-configuracao.jsx"
 #include "templates.jsx"
 #include "finder.jsx"
 #include "promeiro.jsx"

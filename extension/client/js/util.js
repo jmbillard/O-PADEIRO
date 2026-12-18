@@ -541,7 +541,7 @@
 	   hidden: as ferramentas escondidas, 'gaveta:<chave>' (a gaveta inteira) e 'links'
 	   --------------------------------------------------------------- */
 	// o catálogo das ferramentas da barra, lido pela barra (bar.js: as ações), pelo tour (tour.js) e pela configuração
-	// (productions.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
+	// (janela-de-configuracao.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
 	// apelido; win: a janela que o clique abre ('left', 'right' ou nenhuma); leftTip / rightTip: o que o clique esquerdo e o
 	// direito fazem, na dica da barra. Os textos do tour e da configuração ainda divergem dos da barra (esperam o aval
 	// para virar um só): tour { title, l, r } (null: o tour pula a ferramenta) e config [nome, texto]

@@ -239,7 +239,7 @@ test('configuração da equipe que existe e não pôde ser lida: não grava (#PA
 	vm.runInContext('var padConfigFileAntes = padConfigFile; padConfigFile = function () { return new File(' + JSON.stringify(EQUIPE) + '); };', ctx);
 
 	try {
-		const res = run('saveProductions', { productions: [{ name: 'NOVA', templatesPath: '//servidor/share/templates' }], stamp: 5000 });
+		const res = run('saveConfiguracaoDaEquipe', { productions: [{ name: 'NOVA', templatesPath: '//servidor/share/templates' }], stamp: 5000 });
 
 		ok(!res.ok && /^#PAD_143/.test(res.error), 'devia recusar: ' + JSON.stringify(res).slice(0, 200));
 		ok(disk.files[EQUIPE].data === '{ "PRODUCTIONS": [ { "name": "A"', 'o arquivo da equipe mudou');

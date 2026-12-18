@@ -6,7 +6,7 @@
 
 O pedido de aba (2 cliques numa ferramenta da barra), a faixa de onde a aba é salva (da equipe ou deste computador),
 os ícones das abas, a troca de aba e a aba de um erro de validação.
-O arquivo não registra aba: o productions.js chama a troca de aba e a faixa (C.showTab, C.renderScope).
+O arquivo não registra aba: o janela-de-configuracao.js chama a troca de aba e a faixa (C.showTab, C.renderScope).
 
 */
 
@@ -102,7 +102,7 @@ O arquivo não registra aba: o productions.js chama a troca de aba e a faixa (C.
 		box.appendChild(text);
 
 		// alterações não salvas: o aviso fica aqui no topo, à direita (o disquete também ganha o ponto)
-		if ($('btn-save') && $('btn-save').classList.contains('is-dirty')) box.appendChild(el('span', 'prods-dirty', 'alterações não salvas'));
+		if ($('btn-save') && $('btn-save').classList.contains('is-dirty')) box.appendChild(el('span', 'cfg-dirty', 'alterações não salvas'));
 
 		if (mine && team) {
 			box.appendChild(scopeButton('voltar às deste computador', function () {
@@ -128,7 +128,7 @@ O arquivo não registra aba: o productions.js chama a troca de aba e a faixa (C.
 	}
 
 	// Ícone de cada aba: o da ferramenta da barra, quando há uma (js/icons.js, com as animações de css/icons.css);
-	// as outras têm desenho próprio, com a animação em productions.css (.ti-*).
+	// as outras têm desenho próprio, com a animação em janela-de-configuracao.css (.ti-*).
 	var TAB_TOOL_ICONS = { prods: 'templates', rename: 'rename', organize: 'organize', coletar: 'coletar', search: 'search', 'tipos-de-projeto': 'project', fonts: 'fonts' };
 
 	var TAB_ICONS = {

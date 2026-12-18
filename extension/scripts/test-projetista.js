@@ -1378,9 +1378,9 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
-				const prods = await window.PAD_MOCK_HOST.call('productions', {});
+				const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-				await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' } });
+				await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' } });
 			});
 			await page.reload();
 			// a leitura terminou (com a máquina lenta, o clique antes dela mostra o "lendo…"): desligados, ela volta false

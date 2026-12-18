@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 As letras de drive e os servidores da rede, como cada computador os vê.
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 

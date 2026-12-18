@@ -16,7 +16,7 @@ todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo 
 | A FORMA | `com.jmbillard.opadeiro.panel` | `index.html` | `js/app.js` | 8088 |
 | O ACESSORISTA | `com.jmbillard.opadeiro.finder` | `finder.html` | `js/finder.js` | 8090 |
 | O ADAPTADOR | `com.jmbillard.opadeiro.converter` | `converter.html` | `js/converter.js` | 8091 |
-| O PRODUTOR | `com.jmbillard.opadeiro.productions` | `productions.html` | `js/productions.js` | 8092 |
+| O PRODUTOR | `com.jmbillard.opadeiro.productions` | `productions.html` | `js/janela-de-configuracao.js` | 8092 |
 | O CONFEITEIRO | `com.jmbillard.opadeiro.confeiteiro` | `confeiteiro.html` | `js/confeiteiro.js` | 8093 |
 | O PROJETISTA | `com.jmbillard.opadeiro.projetista` | `projetista.html` | `js/projetista.js` | 8094 |
 | O TIPÓGRAFO | `com.jmbillard.opadeiro.fonts` | `fonts.html` | `js/fonts.js` | 8095 |
@@ -69,7 +69,7 @@ O-PADEIRO/
    │     ├─ mock-host.js         → host, rede e disco de mentira, para abrir os painéis no navegador (troca o PAD_BRIDGE.call e o PAD_NODE; com um PROMeiro de mentira: ?mock=janela)
    │     ├─ promeiro.js          → a conversa com o PROMeiro pelo Node do painel: a chave do Padeiro, as Produções, o aviso e a fila (PAD_PROMEIRO)
    │     ├─ promeiro-janela.js   → a janela PROMeiro · produções
-   │     ├─ configuracao/        → as abas da configuração, uma por arquivo (o productions.js lê, salva e liga; cada aba se registra com C.registrarAba), e a árvore de pastas (arvore.js)
+   │     ├─ configuracao/        → as abas da configuração, uma por arquivo (o janela-de-configuracao.js lê, salva e liga; cada aba se registra com C.registrarAba), e a árvore de pastas (arvore.js)
    │     └─ <painel>.js          → lógica de cada painel
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
@@ -80,7 +80,7 @@ O-PADEIRO/
    │  ├─ dados-do-padeiro.jsx    → os dados do padeiro no projeto aberto (metadados XMP)
    │  ├─ registro-de-uso.jsx     → o registro de uso dos preenchimentos (CSV ou webhook)
    │  ├─ fontes.jsx              → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto) e as fontes do template
-   │  ├─ productions.jsx         → lista de produções (gravação com conferência de conflito), links, barra e aparência
+   │  ├─ janela-de-configuracao.jsx → a janela de configuração (O PRODUTOR): a gravação com conferência de conflito, as produções, links, barra e aparência
    │  ├─ templates.jsx           → a pasta de templates, o preview, a config e a importação do template
    │  ├─ finder.jsx              → O ACESSORISTA e o conversor
    │  ├─ promeiro.jsx            → o PROMeiro: a chave do Padeiro (a seção chaveDoPromeiro), a fila dos avisos e das ações e os pedidos da janela PROMeiro · produções

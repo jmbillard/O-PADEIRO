@@ -6,7 +6,7 @@
 
 A árvore (esquerda) e os tipos de item (direita), com arrastar e soltar por eventos de mouse (o CEP não entrega os
 de ponteiro nem o arrastar nativo).
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 

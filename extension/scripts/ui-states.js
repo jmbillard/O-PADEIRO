@@ -456,9 +456,9 @@ const CHECKS = [
 	// #49: o aviso do webhook do projeto depois de criar a atração nova (o n8n de mentira fora: o aviso amarelo)
 	['projeto: aviso do webhook do projeto', 'projetista.html?mock', async (p) => {
 		await p.evaluate(async () => {
-			const prods = await window.PAD_MOCK_HOST.call('productions', {});
+			const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 0, texto: '' };
 			};
@@ -471,9 +471,9 @@ const CHECKS = [
 	// #50: criado por um card, os avisos do card (o cadastro, o card ligado e o designer fora da tabela de designers)
 	['projeto: aviso do webhook do projeto por card', 'projetista.html?mock', async (p) => {
 		await p.evaluate(async () => {
-			const prods = await window.PAD_MOCK_HOST.call('productions', {});
+			const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 200, texto: JSON.stringify({ itens: [{ codigo: 'atracaoCadastrada', texto: 'RIO SUMMER BEATS cadastrada no banco das atrações' }, { codigo: 'cardLigado' }, { codigo: 'designerNaoEncontrado' }] }) };
 			};
@@ -490,9 +490,9 @@ const CHECKS = [
 	// fora: o aviso amarelo fica)
 	['projeto: aviso do webhook do projeto no Alterar', 'projetista.html?mock=created', async (p) => {
 		await p.evaluate(async () => {
-			const prods = await window.PAD_MOCK_HOST.call('productions', {});
+			const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-			await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
+			await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, webhookDoProjeto: { url: 'https://n8n.exemplo.com/webhook/projeto' } });
 			window.PAD_MOCK_N8N = function () {
 				return { status: 0, texto: '' };
 			};

@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 O tema da equipe e o deste computador, com a roda de cores; a janela mostra a prévia enquanto edita.
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 

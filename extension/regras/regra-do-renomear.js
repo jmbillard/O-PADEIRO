@@ -28,7 +28,7 @@ devolve um nome que o disco aceita (fileName).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global
 PAD_REGRA_DO_RENOMEAR, usado por rename lib.js e files.jsx), o painel por <script> (a prévia da aba renomear,
-productions.js; o etiquetador e o arquivista do host de teste, mock-host.js) e o teste em Node por require: node extension/scripts/test-regras.js.
+janela-de-configuracao.js; o etiquetador e o arquivista do host de teste, mock-host.js) e o teste em Node por require: node extension/scripts/test-regras.js.
 
 */
 

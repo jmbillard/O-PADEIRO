@@ -2,7 +2,7 @@
 /*
 
 ---------------------------------------------------------------
-> editor da lista de produções (host)
+> a janela de configuração (O PRODUTOR), no host
 ---------------------------------------------------------------
 
 A lista é o 'O_PADEIRO_GLOBAL_config.json' compartilhado pela equipe.
@@ -11,7 +11,7 @@ Como mais de uma pessoa pode editar, salvar confere se o arquivo mudou desde que
 */
 
 // As seções da configuração da equipe que o editor mostra, e as personalizadas deste computador: a mesma resposta ao
-// abrir (PADX.productions) e ao gravar (PADX.saveProductions).
+// abrir (PADX.configuracaoDaEquipe) e ao gravar (PADX.saveConfiguracaoDaEquipe).
 function padSecoesDaEquipe() {
 	return {
 		registroDeUso: padLerSecao('registroDeUso'),
@@ -33,7 +33,7 @@ function padSecoesDaEquipe() {
 }
 
 // Grava a lista compartilhada. a: { productions, stamp } — 'stamp' é a data do arquivo quando o editor o leu.
-PADX.saveProductions = function (a) {
+PADX.saveConfiguracaoDaEquipe = function (a) {
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 	if (padConfigIsCopy()) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
 
@@ -84,7 +84,7 @@ PADX.saveProductions = function (a) {
 };
 
 // Carrega a lista de produções de um arquivo (no formato do arquivo da equipe). a: { path }
-PADX.readProductionsFile = function (a) {
+PADX.readProducoesFile = function (a) {
 	var file = new File(a.path);
 
 	if (!file.exists) throw new Error('#PAD_056 - arquivo não encontrado.');
@@ -101,7 +101,7 @@ PADX.readProductionsFile = function (a) {
 };
 
 // Salva uma cópia da lista de produções em outro arquivo (no formato do arquivo da equipe). a: { path, productions }
-PADX.writeProductionsFile = function (a) {
+PADX.writeProducoesFile = function (a) {
 	PAD_CONFIGURACAO.gravar(padConfigArquivo(new File(a.path)), { producoes: a.productions });
 
 	return { path: a.path };
@@ -280,7 +280,7 @@ PADX.savePrefsPersonalizadas = function (a) {
 };
 
 // Lista de produções (nome, pasta de templates e ícone).
-PADX.productions = function () {
+PADX.configuracaoDaEquipe = function () {
 	var configFile = padConfigFile();
 	var list;
 	var error = null;

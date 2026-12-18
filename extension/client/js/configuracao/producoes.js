@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 As linhas da lista (nome do menu, ícone e pasta de templates), o filtro e a conferência das pastas.
-A lista é o centro da configuração: o productions.js a lê e grava direto (state.rows), sem C.registrarAba.
+A lista é o centro da configuração: o janela-de-configuracao.js a lê e grava direto (state.rows), sem C.registrarAba.
 
 */
 

@@ -210,9 +210,9 @@ async function urlDoWebhookDoProjeto(context, url) {
 	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(800);
 	await page.evaluate(async (u) => {
-		const prods = await window.PAD_MOCK_HOST.call('productions', {});
+		const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-		await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: u } });
+		await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, webhookDoProjeto: { url: u } });
 	}, url);
 }
 

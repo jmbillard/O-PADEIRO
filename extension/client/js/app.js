@@ -196,7 +196,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	var CONFIG_PANEL_ID = 'com.jmbillard.opadeiro.productions'; // janela de configuração (produções, registro de uso, drives)
 
 	// A produção é escolhida no rodapé deste painel: a escolha fica num arquivo compartilhado
-	// (host: PADX.setProduction / selectedProduction), que o registro de uso e os outros painéis também leem.
+	// (host: PADX.setProducao / selectedProducao), que o registro de uso e os outros painéis também leem.
 	// A lista do painel: as da equipe (menos as com caminho deste computador; no modo local, nenhuma) e as
 	// produções deste computador de cada um (configuração > templates, neste computador), com o bonequinho.
 	function productionList(res) {
@@ -272,7 +272,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		}
 
 		try {
-			await call('setProduction', { name: select.value });
+			await call('setProducao', { name: select.value });
 		} catch (err) {
 			pickerMessage('error', err.message);
 		}
@@ -281,7 +281,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	}
 	async function loadProductions() {
 		try {
-			var res = await call('productions', {});
+			var res = await call('configuracaoDaEquipe', {});
 
 			setListLimits(res);
 
@@ -298,7 +298,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name = null;
 
 		try {
-			name = (await call('selectedProduction')).name;
+			name = (await call('selectedProducao')).name;
 		} catch (err) { }
 
 		var found = state.productions.findIndex(function (prod) {
@@ -328,7 +328,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var current = state.productions[state.production];
 
 		try {
-			var res = await call('productions', {});
+			var res = await call('configuracaoDaEquipe', {});
 
 			setListLimits(res);
 
@@ -361,7 +361,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name;
 
 		try {
-			var selected = await call('selectedProduction');
+			var selected = await call('selectedProducao');
 
 			name = selected.name;
 

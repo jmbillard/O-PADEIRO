@@ -65,7 +65,7 @@ var PAD_CONFIG_ADAPTADOR = {
 		return arquivo == PAD_CONFIGURACAO.EQUIPE ? padConfigData() : padLerDesteComputador(arquivo);
 	},
 	gravar: function (arquivo, doc) {
-		if (arquivo == PAD_CONFIGURACAO.EQUIPE) throw new Error('#PAD_099 - configuração: a da equipe se grava pelo editor (saveProductions).');
+		if (arquivo == PAD_CONFIGURACAO.EQUIPE) throw new Error('#PAD_099 - configuração: a da equipe se grava pelo editor (saveConfiguracaoDaEquipe).');
 
 		var folder = new Folder(scriptPreferencesPath);
 
@@ -90,7 +90,7 @@ function padGravarSecoes(valores) {
 
 // Para gravar num arquivo (o da equipe, ou outro ao salvar uma cópia da lista): lê o arquivo de novo (não o guardado), grava o
 // documento inteiro e confere o que foi gravado. O ler lança com o arquivo ilegível: o da equipe não é gravado
-// (saveProductions); a cópia escolhida pela pessoa vira um documento novo (como sempre foi).
+// (saveConfiguracaoDaEquipe); a cópia escolhida pela pessoa vira um documento novo (como sempre foi).
 function padConfigArquivo(file) {
 	return {
 		ler: function () {
@@ -495,12 +495,12 @@ function padProducaoEscolhida() {
 	return { name: name, stamp: stamp };
 }
 
-PADX.selectedProduction = function () {
+PADX.selectedProducao = function () {
 	return padProducaoEscolhida();
 };
 
 // Grava a produção escolhida (o painel de templates escolhe; os outros painéis e o registro de uso leem).
-PADX.setProduction = function (a) {
+PADX.setProducao = function (a) {
 	saveTextFile(JSON.stringify({ name: a.name }), scriptPreferencesPath + '/selected_production.json');
 
 	return { name: a.name };

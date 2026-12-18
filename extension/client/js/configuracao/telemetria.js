@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 O registro de uso, o webhook do projeto e os projetos recentes.
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 

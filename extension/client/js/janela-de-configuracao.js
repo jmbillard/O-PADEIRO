@@ -1,11 +1,12 @@
 /*
 
 ---------------------------------------------------------------
-> LISTA DE PRODUÇÕES — editor
+> a janela de configuração (O PRODUTOR)
 ---------------------------------------------------------------
 
-Edita o 'O_PADEIRO_GLOBAL_config.json' compartilhado pela equipe:
-nome do menu, ícone (24 x 24 px, opcional) e pasta de templates de cada produção.
+Edita o 'O_PADEIRO_GLOBAL_config.json' compartilhado pela equipe (as produções: nome do menu, ícone de 24 x 24 px,
+opcional, e pasta de templates; e as outras seções) e a configuração deste computador. A página continua a
+productions.html: cada computador instalado abre a página por esse nome.
 Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado).
 
 Este arquivo é o centro da janela: o estado, as utilidades, ler, salvar e começar. Cada aba fica num arquivo de
@@ -369,7 +370,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		$('list').classList.remove('is-settled'); // ao ler a lista, as linhas entram animadas de novo
 
 		try {
-			var res = await call('productions', {});
+			var res = await call('configuracaoDaEquipe', {});
 
 			C.showFileInfo(res);
 
@@ -482,7 +483,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		$('btn-save').classList.add('is-busy');
 
 		try {
-			var res = await call('saveProductions', Object.assign({ productions: C.listForSave() }, secoesForSave(), { stamp: state.stamp }));
+			var res = await call('saveConfiguracaoDaEquipe', Object.assign({ productions: C.listForSave() }, secoesForSave(), { stamp: state.stamp }));
 
 			state.stamp = res.stamp;
 			// o que o host devolveu, como ficou gravado (as fontes ficam como estão; a aparência volta à da equipe)
@@ -538,7 +539,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		if (!file) return;
 
 		try {
-			var res = await call('readProductionsFile', { path: file });
+			var res = await call('readProducoesFile', { path: file });
 
 			state.rows = res.productions.map(C.newRow);
 			C.render();
@@ -561,7 +562,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		if (!file) return;
 
 		try {
-			await call('writeProductionsFile', { path: file, productions: C.listForSave() });
+			await call('writeProducoesFile', { path: file, productions: C.listForSave() });
 			toast('success', 'cópia da lista salva: ' + file);
 		} catch (err) {
 			toast('error', err.message);
@@ -605,8 +606,9 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		// a janela não tem mais layout compacto (manifest: 940 × 880, o tamanho padrão; mínimo 940 × 700): quem já
 		// tinha a janela menor ganha o tamanho padrão uma vez
 		try {
-			if (PAD_BRIDGE.inCep() && !localStorage.getItem('pad.productions.size940')) {
-				localStorage.setItem('pad.productions.size940', '1');
+			// pad.productions.size940: a chave antiga
+			if (PAD_BRIDGE.inCep() && !localStorage.getItem('pad.configuracao.size940') && !localStorage.getItem('pad.productions.size940')) {
+				localStorage.setItem('pad.configuracao.size940', '1');
 				if (window.innerWidth < 940 || window.innerHeight < 880) PAD_BRIDGE.resizeWindow(Math.max(window.innerWidth, 940), Math.max(window.innerHeight, 880));
 			}
 		} catch (err) { }

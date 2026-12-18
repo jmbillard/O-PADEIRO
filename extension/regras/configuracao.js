@@ -1179,7 +1179,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// a configuração da equipe vinda do painel (saveProductions): o campo do painel → a seção da tabela
+	// a configuração da equipe vinda do painel (saveConfiguracaoDaEquipe): o campo do painel → a seção da tabela
 	// ---------------------------------------------------------------------------------------------------------
 
 	var CAMPOS_DO_PAINEL = {

@@ -625,7 +625,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { app: 'After Effects (mock)', build: '24.0x1', os: 'Mac', version: '2.1.0', network: mode !== 'nonet' };
 		},
 
-		productions: function (a) {
+		configuracaoDaEquipe: function (a) {
 			// a data de mentira da configuração da equipe (o resto está na tabela de seções)
 			if (!window.PAD_MOCK_LIST) window.PAD_MOCK_LIST = { stamp: 1000 };
 
@@ -867,7 +867,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return req;
 		},
 
-		saveProductions: async function (a) {
+		saveConfiguracaoDaEquipe: async function (a) {
 			await wait(delay);
 
 			if (mode === 'conflict') throw new Error('#PAD_065 - a lista foi alterada por outra pessoa depois que você abriu o editor. use "recarregar" e refaça as alterações.');
@@ -924,11 +924,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { ok: true };
 		},
 
-		readProductionsFile: function () {
+		readProducoesFile: function () {
 			return { productions: [{ name: 'IMPORTADA 1', icon: '', templatesPath: '//servidor/IMP1' }, { name: 'IMPORTADA 2', icon: '', templatesPath: '//servidor/IMP2' }] };
 		},
 
-		writeProductionsFile: function (a) {
+		writeProducoesFile: function (a) {
 			return { path: a.path };
 		},
 
@@ -946,7 +946,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			};
 		},
 
-		setProduction: function (a) {
+		setProducao: function (a) {
 			window.PAD_MOCK_PRODUCTION = a.name;
 
 			return { name: a.name };
@@ -1403,7 +1403,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { ok: true };
 		},
 
-		selectedProduction: function () {
+		selectedProducao: function () {
 			return { name: window.PAD_MOCK_PRODUCTION || 'DIA-A-DIA', stamp: mode === 'local' && !window.PAD_MOCK_NETBACK ? 0 : window.PAD_MOCK_LIST ? window.PAD_MOCK_LIST.stamp : 1000 };
 		},
 

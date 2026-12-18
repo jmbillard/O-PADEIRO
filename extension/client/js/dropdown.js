@@ -391,7 +391,7 @@ Com a lista aberta, digitar filtra os itens (o termo aparece no lugar do rótulo
 	}
 
 	// a lista aberta junto de rect (o botão ou o campo): abaixo, ou acima se não couber, sem sair do painel (o CEP
-	// corta o que sai). também a lista da CATEGORIA (productions.js)
+	// corta o que sai). também a lista da CATEGORIA (janela-de-configuracao.js)
 	function place(popover, rect) {
 		popover.style.maxWidth = window.innerWidth - 16 + 'px'; // nada fora do painel: o CEP corta
 		popover.style.minWidth = Math.min(rect.width, window.innerWidth - 16) + 'px';

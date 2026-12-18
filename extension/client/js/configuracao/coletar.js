@@ -5,7 +5,7 @@
 ---------------------------------------------------------------
 
 A árvore dentro da pasta do projeto (a mesma do organizar); tipo na raiz = não é coletado.
-O arquivo registra a aba no productions.js (C.registrarAba): as seções da equipe que ela edita e o bind.
+O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seções da equipe que ela edita e o bind.
 
 */
 
