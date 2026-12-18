@@ -2144,7 +2144,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// O ARQUIVISTA: uma pasta de exemplo (o prefixo vem do próprio nome; dois que dariam o mesmo nome)
 		// A FORMINHA (?mock=nolayers: comp aberta sem layer de texto selecionado; ?mock=namelayer: com o layer de nome)
-		lightRead: function () {
+		duplicarRead: function () {
 			var layers = mode === 'nolayers' ? [] : [{ index: 2, name: 'nome', text: 'ANA MARIA' }, { index: 3, name: 'info', text: 'APRESENTADORA' }];
 
 			if (mode === 'onelayer') layers = layers.slice(0, 1); // ?mock=onelayer: um layer só
@@ -2159,9 +2159,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			};
 		},
 
-		lightPlan: function (a) {
+		duplicarPlan: function (a) {
 			var taken = {};
-			var existing = ['RDP - ANA MARIA', 'RDP - XUXA'].concat(window.PAD_MOCK_LIGHT || []);
+			var existing = ['RDP - ANA MARIA', 'RDP - XUXA'].concat(window.PAD_MOCK_DUPLICAR || []);
 
 			existing.forEach(function (n) {
 				taken[n.toUpperCase()] = 1;
@@ -2186,20 +2186,20 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			};
 		},
 
-		lightFill: function (a) {
-			var plan = this.lightPlan(a);
+		duplicar: function (a) {
+			var plan = this.duplicarPlan(a);
 			var names = (a.versions || []).map(function (lines, i) {
 				return a.names[i] || plan.names[i].name || 'RDP - ' + lines.join(' ').toUpperCase();
 			});
 
-			window.PAD_MOCK_LIGHT = (window.PAD_MOCK_LIGHT || []).concat(names);
+			window.PAD_MOCK_DUPLICAR = (window.PAD_MOCK_DUPLICAR || []).concat(names);
 
 			return { count: names.length, names: names, ids: names.map(function (n, i) {
-				return 100 + window.PAD_MOCK_LIGHT.length + i;
+				return 100 + window.PAD_MOCK_DUPLICAR.length + i;
 			}), errors: [] };
 		},
 
-		lightOpen: function () {
+		duplicarOpen: function () {
 			return true;
 		},
 

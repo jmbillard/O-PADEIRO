@@ -96,7 +96,7 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "preencher.jsx"
 #include "render.jsx"
 #include "files.jsx"
-#include "light.jsx"
+#include "duplicar.jsx"
 #include "confeiteiro.jsx"
 #include "barra.jsx"
 #include "brand.jsx"

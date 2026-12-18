@@ -942,7 +942,7 @@ test('a atração do template vem do _config.json; sem config ou sem atração, 
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM CONFIG.aep')), '', 'sem config');
 });
 
-// duplicar (PADX.lightFill): a comp aberta, os layers de texto escolhidos e um bloco por versão
+// duplicar (PADX.duplicar): a comp aberta, os layers de texto escolhidos e um bloco por versão
 function duplicavel(nome, textos, outrasComps) {
 	newProject();
 	(outrasComps || []).forEach(function (n) { comp(n, ''); });
@@ -971,7 +971,7 @@ function textoDe(c, i) {
 
 test('duplicar: cada versão escreve os layers, esconde o que ficou sem texto e troca o trecho do nome', function () {
 	const c = duplicavel('RDP - ANA MARIA', ['ANA MARIA', 'APRESENTADORA']);
-	const res = chamar('lightFill', { id: c.id, layers: [1, 2], versions: [['JOAO GOMES', 'DIRETOR'], ['PEDRO', '']], names: [] });
+	const res = chamar('duplicar', { id: c.id, layers: [1, 2], versions: [['JOAO GOMES', 'DIRETOR'], ['PEDRO', '']], names: [] });
 	const feitas = res.ids.map(function (id) { return project.itemByID(id); });
 
 	eq(res.names.join(' | '), 'RDP - JOAO GOMES | RDP - PEDRO', 'os nomes');
@@ -982,8 +982,8 @@ test('duplicar: cada versão escreve os layers, esconde o que ficou sem texto e 
 
 test('duplicar: o nome repetido ganha o primeiro _N livre, como no preencher, e o plano diz o mesmo nome', function () {
 	const c = duplicavel('RDP - ANA', ['ANA'], ['RDP - JOAO', 'RDP - JOAO_2']);
-	const plano = chamar('lightPlan', { versions: [['JOAO'], ['JOAO']] });
-	const res = chamar('lightFill', { id: c.id, layers: [1], versions: [['JOAO'], ['JOAO']], names: [] });
+	const plano = chamar('duplicarPlan', { versions: [['JOAO'], ['JOAO']] });
+	const res = chamar('duplicar', { id: c.id, layers: [1], versions: [['JOAO'], ['JOAO']], names: [] });
 
 	eq(res.names.join(' | '), 'RDP - JOAO_3 | RDP - JOAO_4', 'os nomes');
 	eq(plano.names.map(function (n) { return n.name + (n.taken ? ' (já existia)' : ''); }).join(' | '), 'RDP - JOAO_3 (já existia) | RDP - JOAO_4 (já existia)', 'o plano');
@@ -991,7 +991,7 @@ test('duplicar: o nome repetido ganha o primeiro _N livre, como no preencher, e 
 
 test('duplicar: o nome digitado vale como está e o texto de várias linhas entra com a quebra do After', function () {
 	const c = duplicavel('CARTELA', ['X']);
-	const res = chamar('lightFill', { id: c.id, layers: [1], versions: [['LINHA 1\nLINHA 2']], names: ['MEU NOME'] });
+	const res = chamar('duplicar', { id: c.id, layers: [1], versions: [['LINHA 1\nLINHA 2']], names: ['MEU NOME'] });
 
 	eq(res.names[0], 'MEU NOME', 'o nome digitado');
 	eq(textoDe(project.itemByID(res.ids[0]), 1), 'LINHA 1\rLINHA 2', 'a quebra do After (\\r)');

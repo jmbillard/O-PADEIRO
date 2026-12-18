@@ -24,7 +24,7 @@ todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo 
 | O VERSIONADOR | `com.jmbillard.opadeiro.versioner` | `versioner.html` | `js/versioner.js` | 8097 |
 | O CONTRARREGRA | `com.jmbillard.opadeiro.labels` | `labels.html` | `js/labels.js` | 8098 |
 | O ARQUIVISTA | `com.jmbillard.opadeiro.files` | `files.html` | `js/files.js` | 8099 |
-| A FORMINHA | `com.jmbillard.opadeiro.light` | `light.html` | `js/light.js` | 8100 |
+| A FORMINHA | `com.jmbillard.opadeiro.light` | `light.html` | `js/duplicar.js` | 8100 |
 | PROMeiro · produções | `com.jmbillard.opadeiro.promeiro` | `promeiro.html` | `js/promeiro-janela.js` | 8101 |
 
 os ids seguem o glossário: a janela de projeto é `projetista`, o criador de templates é `confeiteiro` e a janela do coletar é `catador`. id que muda de nome é outra janela para o After: o instalador tira as antigas (a lista `OLD_IDS` em `INSTALAR O PADEIRO.jsx`) e o que o After guardava delas (tamanho e posição) volta ao padrão. o `<Size>` de cada janela no manifest é o tamanho recomendado, o mesmo da tabela de tamanhos do [README principal](../README.md#-a-turma); as checagens de interface (`scripts/check-*.js`) abrem cada tela nele (`windowSize` em `scripts/ui-states.js`).
@@ -92,7 +92,7 @@ O-PADEIRO/
    │  ├─ preencher.jsx           → preencher: fillBegin / fillStep / fillFinish, voltar e desfazer, o _script.js do template
    │  ├─ render.jsx              → a fila de render (O FORNO e a do preencher)
    │  ├─ files.jsx               → O ARQUIVISTA
-   │  ├─ light.jsx               → duplicar a comp aberta
+   │  ├─ duplicar.jsx            → duplicar a comp aberta
    │  ├─ confeiteiro.jsx         → criador de templates
    │  ├─ barra.jsx               → as ações da barra sem tela própria (outputs, último render, renomear, etiquetas, organizar, versões)
    │  ├─ brand.jsx               → o logo

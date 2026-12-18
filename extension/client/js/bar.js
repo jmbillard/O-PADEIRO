@@ -36,7 +36,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	var VERSIONER_PANEL_ID = 'com.jmbillard.opadeiro.versioner';
 	var LABELS_PANEL_ID = 'com.jmbillard.opadeiro.labels';
 	var FILES_PANEL_ID = 'com.jmbillard.opadeiro.files';
-	var LIGHT_PANEL_ID = 'com.jmbillard.opadeiro.light';
+	var DUPLICAR_PANEL_ID = 'com.jmbillard.opadeiro.light';
 	var COLETAR_BATCH = 1; // O CATADOR copia um arquivo por chamada: a barra conta cada um
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md';
 
@@ -442,9 +442,9 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			PAD_BRIDGE.openPanel(FILES_PANEL_ID);
 		},
 
-		// A FORMINHA: o preenchimento leve (duplica a comp aberta e preenche os layers de texto selecionados)
-		openLight: function () {
-			PAD_BRIDGE.openPanel(LIGHT_PANEL_ID);
+		// A FORMINHA: duplica a comp aberta e preenche os layers de texto selecionados
+		openDuplicar: function () {
+			PAD_BRIDGE.openPanel(DUPLICAR_PANEL_ID);
 		},
 
 		// O CONFEITEIRO, o criador de templates: precisa da comp principal aberta (a comp ativa)
@@ -576,7 +576,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 	// as que só abrem uma janela (sem falar com o After Effects) rodam mesmo com o botão ocupado: o clique direito
 	// do coletar abre O CATADOR enquanto uma coleta (do clique esquerdo) ainda está andando ou travou no meio
-	['openColetar', 'openFonts', 'openVersioner', 'openLabels', 'project', 'openLight'].forEach(function (key) {
+	['openColetar', 'openFonts', 'openVersioner', 'openLabels', 'project', 'openDuplicar'].forEach(function (key) {
 		actions[key].opensWindow = true;
 	});
 
@@ -587,7 +587,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// o que cada clique faz (o nome, o ícone, o apelido e as dicas: o catálogo, PAD_UTIL.barTools)
 	var CLICKS = {
 		preencher: { left: actions.templates },
-		duplicar: { left: actions.openLight },
+		duplicar: { left: actions.openDuplicar },
 		'criar-template': { left: actions.createTemplate },
 		fontes: { left: actions.resolveFonts, right: actions.openFonts },
 		projeto: { left: actions.project, right: actions.alterProject }, // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)

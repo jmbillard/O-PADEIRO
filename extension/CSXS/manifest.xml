@@ -453,7 +453,7 @@
 				</UI>
 			</DispatchInfo>
 		</Extension>
-		<!-- A FORMINHA: o preenchimento leve (duplicar a comp aberta e preencher os layers de texto selecionados) -->
+		<!-- A FORMINHA: duplicar a comp aberta e preencher os layers de texto selecionados -->
 		<Extension Id="com.jmbillard.opadeiro.light">
 			<DispatchInfo>
 				<Resources>

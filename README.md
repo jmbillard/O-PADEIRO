@@ -561,8 +561,8 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
 | `#PAD_144` | logo Globo: nenhuma comp aberta |
-| `#PAD_115` | a forminha: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
-| `#PAD_116` | a forminha: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
+| `#PAD_115` | duplicar: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
+| `#PAD_116` | duplicar: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
 | `#PAD_117` | arquivos: a lista (.csv) não pôde ser gravada no lugar escolhido |
 | `#PAD_118` | arquivos: a pasta escolhida no ARQUIVISTA não foi encontrada |
 | `#PAD_121` | PROMeiro · produções: o PROMeiro não respondeu (sem rede, fora do ar, ou o caminho do Padeiro sem o Bypass do Access); a janela tenta de novo sozinha |

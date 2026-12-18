@@ -1,11 +1,11 @@
 /*
 
 ---------------------------------------------------------------
-> A FORMINHA — o preenchimento leve
+> A FORMINHA — duplicar a comp aberta
 ---------------------------------------------------------------
 
 Duplica a comp aberta e preenche os layers de texto selecionados, só na memória (sem template, sem arquivo). O host
-(light.jsx) lê a comp e a seleção, diz o nome de cada versão e faz o trabalho; aqui a pessoa digita o input (o
+(duplicar.jsx) lê a comp e a seleção, diz o nome de cada versão e faz o trabalho; aqui a pessoa digita o input (o
 mesmo do preenchimento completo: uma linha por layer, linha vazia separa as versões), confere os nomes e duplica.
 
   - o nome de cada versão segue o da comp de hoje: o trecho que é o texto de um layer selecionado muda; a regra
@@ -357,8 +357,8 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		var pct = total ? Math.round(run.done / total * 100) : 100;
 		var rows = $('lt-rows');
 
-		$('light').classList.toggle('is-running', !run.finished);
-		$('light').classList.toggle('is-done', run.finished);
+		$('duplicar').classList.toggle('is-running', !run.finished);
+		$('duplicar').classList.toggle('is-done', run.finished);
 		$('lt-head').hidden = true;
 		$('lt-input-box').hidden = true;
 		$('lt-progress').hidden = false;
@@ -392,7 +392,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 				side.setAttribute('aria-label', side.title);
 				side.innerHTML = ICON_OPEN;
 				side.addEventListener('click', function () {
-					call('lightOpen', { id: item.id }).catch(function (err) {
+					call('duplicarOpen', { id: item.id }).catch(function (err) {
 						status(err.message, 'error');
 					});
 				});
@@ -432,7 +432,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	function render(keepFocus) {
 		if (state.run) return renderRun();
 
-		$('light').classList.remove('is-running', 'is-done');
+		$('duplicar').classList.remove('is-running', 'is-done');
 		$('lt-head').hidden = false;
 		$('lt-input-box').hidden = false;
 		$('lt-progress').hidden = true;
@@ -460,7 +460,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		}
 
 		try {
-			var res = await call('lightPlan', { versions: list });
+			var res = await call('duplicarPlan', { versions: list });
 
 			if (seq !== planSeq) return; // já pediram outro: este ficou velho
 			state.plan = { names: res.names || [], existing: res.existing || [] };
@@ -483,7 +483,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		if (state.busy) return;
 
 		try {
-			var info = await call('lightRead');
+			var info = await call('duplicarRead');
 			var key = JSON.stringify(info);
 
 			if (!force && key === state.infoKey) return;
@@ -534,7 +534,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			render();
 
 			try {
-				var res = await call('lightFill', { id: state.info.id, layers: layers, versions: [item.lines], names: [item.typed] });
+				var res = await call('duplicar', { id: state.info.id, layers: layers, versions: [item.lines], names: [item.typed] });
 
 				item.name = (res.names && res.names[0]) || item.name;
 				item.id = (res.ids && res.ids[0]) || 0;
@@ -595,7 +595,9 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 
 		// o separador: o último usado neste computador (vazio vale: uma linha por layer)
 		try {
-			var saved = localStorage.getItem('pad.light.sep');
+			var saved = localStorage.getItem('pad.duplicar.sep');
+
+			if (saved == null) saved = localStorage.getItem('pad.light.sep'); // a chave antiga
 
 			$('lt-sep').value = saved == null ? SEP_DEFAULT : saved;
 		} catch (err) {
@@ -603,7 +605,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		}
 		$('lt-sep').addEventListener('input', function () {
 			try {
-				localStorage.setItem('pad.light.sep', $('lt-sep').value);
+				localStorage.setItem('pad.duplicar.sep', $('lt-sep').value);
 			} catch (err) { }
 			state.note = '';
 			render(true);
