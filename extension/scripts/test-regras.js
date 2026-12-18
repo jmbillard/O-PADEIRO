@@ -3069,7 +3069,6 @@ REGRAS.push({
 	global: 'PAD_BUSCA_DA_ATRACAO',
 	titulo: 'a busca da atração pela claquete',
 	antes: ['tokens-do-caminho.js'],
-	semHost: 'o PADX.projectLookup (host/project.jsx) tem a mesma conta do pelaClaquete; a leva do host passa a incluir',
 	casos: function (api) {
 		function pts(nome, claquete) {
 			return api.pontos(api.chave(nome), global.PAD_TOKENS_DO_CAMINHO.nomeDoAep(claquete).split(' ').filter(Boolean));

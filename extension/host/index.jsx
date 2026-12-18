@@ -27,6 +27,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/config-do-template.js"
 // os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos de projeto
 #include "../regras/tokens-do-caminho.js"
+// a busca da atração pela claquete (PADX.projectLookup, project.jsx): depois dos tokens, que ela usa
+#include "../regras/busca-da-atracao.js"
 // a tabela de seções da configuração: antes das libs, que tiram dela os padrões
 #include "../regras/configuracao.js"
 // a linha de comando do curl: o padCurl de lib/functions/web lib.js monta por ela

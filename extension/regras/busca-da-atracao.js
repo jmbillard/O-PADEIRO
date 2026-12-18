@@ -31,8 +31,8 @@ regras/tokens-do-caminho.js, nomeDoAep).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. Usa a PAD_TOKENS_DO_CAMINHO (carregada antes). O painel
 carrega por <script> (js/attractions.js; o modo de teste, js/mock-host.js, no lugar do PADX.projectLookup) e o teste em
-Node por require: node extension/scripts/test-regras.js. O host ainda não inclui: o PADX.projectLookup tem a mesma
-conta do pelaClaquete.
+Node por require: node extension/scripts/test-regras.js. O host inclui por #include (PADX.projectLookup, pelo
+pelaClaquete).
 
 */
 

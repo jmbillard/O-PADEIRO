@@ -88,13 +88,6 @@ function padFillDateTokens(path, atracao) {
 	return PAD_CONFIGURACAO.semEspacosAMais(TOK.preencher(path, TOK.valores(new Date(), { atracao: atracao ? TOK.nomeDoAep(atracao) : null })));
 }
 
-// Palavras da claquete, para comparar com os padrões (S.TARDE 3/11 → S TARDE 3 11).
-function padClaqueteWords(text) {
-	var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(text);
-
-	return key ? key.split(' ') : [];
-}
-
 function padCompact(text) {
 	return PAD_TOKENS_DO_CAMINHO.nomeDoAep(text).replace(/\s+/g, '');
 }
@@ -235,17 +228,7 @@ PADX.projectFilmsDone = function (a) {
 // Atrações cuja claquete começa com um dos padrões (ou com o nome), a mais específica primeiro.
 // a: { claquete } → { claquete, matches: [{ name, tipo, path, display }] }
 PADX.projectLookup = function (a) {
-	var words = padClaqueteWords(a.claquete);
-	var prefixes = {};
-	var acc = '';
-	var i;
-
-	for (i = 0; i < words.length; i++) {
-		acc += words[i];
-		prefixes[acc] = true;
-	}
-
-	if (!words.length) return { claquete: '', matches: [] };
+	if (!padCompact(a.claquete)) return { claquete: '', matches: [] };
 
 	var index = padIndexGroups();
 	var found = [];
@@ -258,14 +241,7 @@ PADX.projectLookup = function (a) {
 
 			if (!path) continue;
 
-			var tries = group.patterns.concat([group.name]);
-			var score = 0;
-
-			for (var t = 0; t < tries.length; t++) {
-				var key = padCompact(tries[t]);
-
-				if (key && prefixes[key] && key.length > score) score = key.length;
-			}
+			var score = PAD_BUSCA_DA_ATRACAO.pelaClaquete(a.claquete, group.patterns.concat([group.name]));
 
 			if (!score || seen[padCompact(group.name)]) continue;
 
@@ -286,17 +262,10 @@ PADX.projectLookup = function (a) {
 function padNewProjectPlan(a, mount) {
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'projeto') || '01_PROJETOS';
+	// o último nível do quadro + o que é, ou o nome do tipo, ou a atração (regras/tokens-do-caminho.js)
+	var fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoProjeto(a);
 	var root;
-	var fileBase;
 
-	// com pastas abaixo da atração (quadro: DANÇA DOS FAMOSOS/FINAL): o último nível + o que é
-	var levels = padTrim(a.quadro).split('/');
-
-	// o nome do tipo (aba TIPOS DE PROJETO > ARQUIVO) com {o_que_e}: o o que é entra no lugar do token, não no fim
-	var custom = padTrim(a.fileName);
-
-	if (!padTrim(levels[levels.length - 1]) && custom.indexOf('{o_que_e}') >= 0) fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoAepComAno(custom.split('{o_que_e}').join(' ' + (a.what || '') + ' '));
-	else fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoAepComAno((padTrim(levels[levels.length - 1]) || custom.split('{o_que_e}').join(' ') || a.atracao) + ' ' + (a.what || ''));
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
 	root = mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path));
 
