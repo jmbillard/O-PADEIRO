@@ -196,7 +196,7 @@ if (es3.length) {
 }
 
 if (es5.length) {
-	console.log((found.length || es3.length ? '\n' : '') + 'funções do ES5 em diante que o ExtendScript não tem (use um laço for, padIndexOf…, ou defina o polyfill no host):\n');
+	console.log((found.length || es3.length ? '\n' : '') + 'funções do ES5 em diante que o ExtendScript não tem (use um laço for, o indexOf do PROT lib.js…, ou defina o polyfill no host):\n');
 	es5.forEach((f) => console.log('  ' + f));
 }
 

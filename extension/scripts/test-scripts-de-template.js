@@ -6,7 +6,7 @@
 ---------------------------------------------------------------
 
 O script de um template (o _script.js ao lado do template, na rede) roda no host por $.evalFile, em PADX.runEnd
-(host/api.jsx), depois do template processado. Esses scripts foram escritos para o padeiro antigo (ScriptUI) e
+(host/preencher.jsx), depois do template processado. Esses scripts foram escritos para o padeiro antigo (ScriptUI) e
 chamam as funções globais das libs dele (openWebSite, createPath, rgb, nameInc…). Elas são a interface dos scripts
 que estão na rede e moram em host/lib/scripts-de-template.js.
 

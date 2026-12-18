@@ -25,7 +25,7 @@ var PAD_FONT_BANK_NAME = 'BANCO DE FONTES';
 
 function padDefaultFontBank() {
 	try {
-		return padProjectPath(new Folder(PADX_HOST_PATH).parent.parent.fsName + '/' + PAD_FONT_BANK_NAME);
+		return PAD_CONFIGURACAO.caminho(new Folder(PADX_HOST_PATH).parent.parent.fsName + '/' + PAD_FONT_BANK_NAME);
 	} catch (err) {
 		return '';
 	}
@@ -276,4 +276,194 @@ PADX.fontsReplace = function (a) {
 	}
 
 	return { done: done, failed: failed };
+};
+
+/*
+
+---------------------------------------------------------------
+> fontes do template
+---------------------------------------------------------------
+
+O criador de templates copia as fontes do projeto para '<pasta do template>/FONTS'. Antes de importar,
+o painel confere quais desses arquivos não estão instalados: sem isso o After Effects abre a janela
+"Resolve Fonts" e troca as fontes pela padrão.
+
+*/
+
+// Pastas onde o sistema guarda as fontes instaladas.
+function padSystemFontFolders() {
+	if (appOs == 'Win') {
+		var folders = [Folder.decode($.getenv('WINDIR') || 'C:/Windows') + '/Fonts'];
+		var local = $.getenv('LOCALAPPDATA');
+
+		if (local) folders.push(Folder.decode(local) + '/Microsoft/Windows/Fonts');
+
+		return folders;
+	}
+
+	return ['~/Library/Fonts', '/Library/Fonts', '/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Network/Library/Fonts'];
+}
+
+// Nomes (em minúsculas) dos arquivos de fonte instalados: pastas do sistema e, no After Effects 24+,
+// o arquivo de cada fonte que o próprio After Effects conhece (inclui gerenciadores de fontes).
+function padInstalledFontFiles() {
+	var names = {};
+	var folders = padSystemFontFolders();
+
+	for (var f = 0; f < folders.length; f++) {
+		var folder = new Folder(folders[f]);
+
+		if (!folder.exists) continue;
+
+		var files = folder.getFiles();
+
+		for (var i = 0; i < files.length; i++) {
+			if (files[i] instanceof File) names[File.decode(files[i].name).toLowerCase()] = true;
+		}
+	}
+
+	try {
+		var groups = app.fonts.allFonts;
+
+		for (var g = 0; g < groups.length; g++) {
+			for (var k = 0; k < groups[g].length; k++) {
+				var font = groups[g][k];
+				var location = '';
+
+				try {
+					if (font.isSubstitute) continue;
+					location = font.location;
+				} catch (err) { }
+
+				if (location) names[File.decode(new File(location).name).toLowerCase()] = true;
+
+				// o Adobe Fonts guarda os arquivos com nomes embaralhados, numa pasta escondida: vale o nome da fonte
+				// (PostScript, e a família + o estilo), que é como o arquivo do template costuma se chamar
+				try {
+					names['#' + padFontKey(font.postScriptName)] = true;
+					names['#' + padFontKey(font.familyName + font.styleName)] = true;
+				} catch (err) { }
+			}
+		}
+	} catch (err) { } // After Effects antes da versão 24 não tem app.fonts
+
+	return names;
+}
+
+// O nome de uma fonte para comparar: só letras e números, em minúsculas (MyriadPro-Regular → myriadproregular)
+function padFontKey(name) {
+	return String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+// A fonte do arquivo está instalada? pelo nome do arquivo (pastas do sistema) ou, sem ele, pelo nome da fonte:
+// o arquivo do template (MyriadPro-Regular.otf) com a fonte do Adobe Fonts ativa (MyriadPro-Regular)
+function padFontFileInstalled(installed, fileName) {
+	if (installed[fileName.toLowerCase()]) return true;
+
+	var base = padFontKey(fileName.replace(/\.[^.]+$/, ''));
+
+	return !!base && !!installed['#' + base];
+}
+
+function padTemplateFontsFolder(uri) {
+	return new Folder(new File(uri).parent.fsName + '/FONTS');
+}
+
+// Fontes da pasta FONTS do template que não estão instaladas. a: { uri }
+PADX.templateFonts = function (a) {
+	var projectFile = new File(a.uri);
+
+	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
+
+	var folder = padTemplateFontsFolder(a.uri);
+
+	if (!folder.exists) return { hasFolder: false, total: 0, missing: [] };
+
+	var files = getFontFiles(folder, []);
+	var installed = padInstalledFontFiles();
+	var missing = [];
+
+	for (var i = 0; i < files.length; i++) {
+		var name = File.decode(files[i].name);
+
+		if (!padFontFileInstalled(installed, name)) missing.push(name);
+	}
+
+	return { hasFolder: true, total: files.length, missing: missing };
+};
+
+// Instala as fontes da pasta FONTS do template e confere de novo. a: { uri }
+PADX.installTemplateFonts = function (a) {
+	var folder = padTemplateFontsFolder(a.uri);
+
+	if (!folder.exists) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
+
+	var res = installFonts(folder.fsName); // Windows ou macOS, sem janelas
+
+	return { messages: res.errors.length ? ['não foi possível instalar: ' + res.errors.join(', ')] : [], data: PADX.templateFonts(a) };
+};
+
+// Instala as fontes do projeto: as da pasta de fontes dele (o coletar junta lá) ou, sem ela, as da pasta FONTS
+// de cada template que preencheu o projeto (padeiro:templates).
+PADX.installFonts = function () {
+	padRequireNetwork('PAD_004');
+
+	var m = padMetaRead();
+	var settings = padLerSecao('coletar');
+	var file = app.project.file;
+	var folders = [];
+	// sem ternário encadeado (o ExtendScript agrupa errado: com a pasta gravada, caía na conta pelo arquivo)
+	var root = '';
+
+	if (m.pasta) root = padMountedPath(padPath(m.pasta));
+	else if (file) root = padColetarRoot(file, settings);
+	var sub = padColetarFolderPath(settings, 'fontes');
+	var list = padTemplatesList(m.templates);
+
+	if (root && sub) {
+		var collected = new Folder(root + '/' + sub);
+
+		if (collected.exists && getFontFiles(collected, []).length) folders.push(collected.fsName);
+	}
+
+	var own = folders.length > 0;
+
+	for (var i = 0; !own && i < list.length; i++) {
+		var tpl = new Folder(padPath(list[i].path) + '/FONTS');
+
+		if (tpl.exists) folders.push(tpl.fsName);
+	}
+
+	if (!folders.length && !list.length) throw new Error('#PAD_005 - esse projeto não tem fontes coletadas nem foi preenchido pelo padeiro...');
+	if (!folders.length) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
+
+	var messages = [];
+
+	var failed = null;
+
+	// uma pasta sem fontes não impede as outras
+	for (var f = 0; f < folders.length; f++) {
+		try {
+			messages.push(installFontsMessage(installFonts(folders[f])));
+		} catch (err) {
+			failed = failed || err;
+		}
+	}
+
+	if (!messages.length && failed) throw failed;
+
+	return { messages: messages, data: null }; // Windows ou macOS, sem janelas
+};
+
+// Copia as fontes usadas no projeto para '<pasta>/FONTS' e abre a pasta. a: { path }
+PADX.copyFonts = function (a) {
+	if (app.project.numItems == 0) throw new Error('#PAD_050 - o projeto está vazio.');
+
+	return padGatherAlerts(function () {
+		var fontsPath = fontCopyTo(padPath(decodeURI(a.path)) + '/FONTS');
+
+		if (fontsPath != '') openFolder(fontsPath);
+
+		return { path: fontsPath };
+	});
 };

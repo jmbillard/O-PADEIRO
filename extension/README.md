@@ -70,17 +70,30 @@ O-PADEIRO/
    │     └─ <painel>.js          → lógica de cada painel
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
-   │  ├─ index.jsx               → entrada: includes
-   │  ├─ env.jsx                 → nome, versão, sistema e pastas de dados
-   │  ├─ api.jsx                 → PADX_call e os métodos da barra e dos templates
+   │  ├─ index.jsx               → entrada: os includes, na ordem das dependências (regras, libs, módulos e o api.jsx por último)
+   │  ├─ env.jsx                 → nome, versão, sistema, pastas de dados e o objeto PADX
+   │  ├─ configuracao.jsx        → a configuração da equipe e a deste computador (o adaptador da tabela de seções, o modo local, a primeira vez)
+   │  ├─ estrutura.jsx           → a estrutura padrão: as pastas dentro da pasta do projeto, as grafias e a raiz
+   │  ├─ dados-do-padeiro.jsx    → os dados do padeiro no projeto aberto (metadados XMP)
+   │  ├─ registro-de-uso.jsx     → o registro de uso dos preenchimentos (CSV ou webhook)
+   │  ├─ fontes.jsx              → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto) e as fontes do template
+   │  ├─ productions.jsx         → lista de produções (gravação com conferência de conflito), links, barra e aparência
+   │  ├─ templates.jsx           → a pasta de templates, o preview, a config e a importação do template
    │  ├─ finder.jsx              → O ACESSORISTA e o conversor
-   │  ├─ productions.jsx         → lista de produções (gravação com conferência de conflito)
    │  ├─ promeiro.jsx            → o PROMeiro: a chave do Padeiro (a seção chaveDoPromeiro), a fila dos avisos e das ações e os pedidos da janela PROMeiro · produções
-   │  ├─ confeiteiro.jsx         → criador de templates
-   │  ├─ fontbank.jsx            → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto)
-   │  ├─ project.jsx             → janela de projeto (dados no XMP, retranca, salvar na pasta da retranca)
+   │  ├─ webhook-do-projeto.jsx  → o envio ao webhook do projeto e o registro dos projetos recentes
+   │  ├─ project.jsx             → janela de projeto (retranca, salvar na pasta da retranca)
    │  ├─ coletar.jsx             → botão COLETAR (cópia dos arquivos e das sequências para a pasta do projeto)
-   │  └─ lib/                    → funções de apoio (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template.js, as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
+   │  ├─ migrate.jsx             → migrar a pasta do projeto para a estrutura padrão (O CATADOR)
+   │  ├─ preencher.jsx           → preencher: fillBegin / fillStep / fillFinish, voltar e desfazer, o _script.js do template
+   │  ├─ render.jsx              → a fila de render (O FORNO e a do preencher)
+   │  ├─ files.jsx               → O ARQUIVISTA
+   │  ├─ light.jsx               → duplicar a comp aberta
+   │  ├─ confeiteiro.jsx         → criador de templates
+   │  ├─ barra.jsx               → as ações da barra sem tela própria (outputs, último render, renomear, etiquetas, organizar, versões)
+   │  ├─ brand.jsx               → o logo
+   │  ├─ api.jsx                 → PADX_call (a porta de entrada do painel) e os métodos do ambiente
+   │  └─ lib/                    → funções de apoio, que não chamam nenhum módulo: disco.js (o caminho deste sistema, pastas na rede, mover e comparar arquivos), projeto-aberto.js (as comps, as sequências, as expressões e o desfazer), acessorista.js (montagem SMB e servidores), as libs antigas em functions/ (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template.js, as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
    └─ scripts/                   → instaladores de desenvolvimento (install-mac.sh, install-win.ps1), as checagens de UI (check-corners.js, check-footers.js, check-focus-crop.js e check-scroll-corners.js, com as telas em ui-states.js), a do glossário (check-glossario.js), o teste das regras (test-regras.js), o dos scripts de template (test-scripts-de-template.js: as funções globais do padeiro antigo que os _script.js chamam), o do preenchimento (test-preenchimento.js: o fillBegin, o fillStep e o fillFinish num modelo do projeto do After) e a do ternário (check-ternary.js), os de ponta a ponta com um PROMeiro de teste (e2e-promeiro.js e e2e-janela.js, com PROMEIRO=/caminho/do/TEXTAO), o retrato da pasta de ícones para o modo de teste (build-icons.js) e as imagens da documentação (doc-media.js)
 ```
 
@@ -117,7 +130,7 @@ o client chama `PAD_BRIDGE.call('método', { ...argumentos })`, que vira `PADX_c
 var info = await PAD_BRIDGE.call('templateInfo', { uri: node.uri });
 ```
 
-- **métodos** → cada um é uma função `PADX.<nome>` no host (`api.jsx`, `finder.jsx`, `productions.jsx`, `confeiteiro.jsx`, `project.jsx`, `coletar.jsx`).
+- **métodos** → cada um é uma função `PADX.<nome>` no host, no arquivo do módulo dela (`templates.jsx`, `preencher.jsx`, `configuracao.jsx`, `project.jsx`, `coletar.jsx`…). Um módulo não chama o `PADX.*` de outro: chama a função `pad…` de lá.
 - **avisos das libs** → as libs avisam com `alert()`. dentro de `padGatherAlerts(fn)` esses avisos são recolhidos e voltam como `{ messages, data }`, para o painel mostrar no próprio estilo.
 - **desfazer** → `padGroup('nome', fn)` agrupa as alterações num único passo de *undo*.
 - **operações longas em passos** → o After Effects ocupado congela o painel. por isso o trabalho é dividido em chamadas curtas, e o painel anima entre elas:

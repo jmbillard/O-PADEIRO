@@ -424,7 +424,7 @@ index.split('\n').forEach(function (line) {
 });
 
 // a produção escolhida (o preenchimento anota a do template)
-ctx.PADX.selectedProduction = function () { return { name: 'PRODUCAO' }; };
+ctx.padProducaoEscolhida = function () { return { name: 'PRODUCAO' }; };
 
 // ---------------------------------------------------------------
 // os templates

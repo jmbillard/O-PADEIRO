@@ -14,6 +14,9 @@ var scriptName = 'O PADEIRO';
 var scriptVersion = 'v' + PADX_VERSION;
 var repoURL = 'https://github.com/jmbillard/O-PADEIRO';
 
+// Os métodos que o painel chama (PADX_call, api.jsx): cada módulo do host põe os dele aqui
+var PADX = {};
+
 // Sistema operacional e versão do After Effects
 var appOs = $.os.indexOf('Win') >= 0 ? 'Win' : 'Mac';
 var appV = parseInt(app.buildName.substring(0, 2), 10);

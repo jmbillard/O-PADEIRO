@@ -102,8 +102,8 @@ PADX.searchCopy = function () {
 };
 
 // Plano B: baixa o índice da busca pelo curl (quando o painel não conseguir sozinho) e devolve o texto.
-// a: { force }  →  { text, downloaded }
-PADX.searchDownload = function (a) {
+// →  { text, downloaded }
+function padSearchDownload() {
 	var copy = psCopyFile();
 	var part = new File(copy.fsName + '.part');
 	var downloaded = false;
@@ -133,6 +133,11 @@ PADX.searchDownload = function (a) {
 	if (!read.exists) throw new Error('#PAD_058 - não foi possível carregar o índice. verifique a conexão e o workflow.');
 
 	return { text: readFileContent(read), downloaded: downloaded };
+}
+
+// a: { force }
+PADX.searchDownload = function () {
+	return padSearchDownload();
 };
 
 // Abre a pasta de um caminho (no macOS, monta o volume SMB se for preciso).

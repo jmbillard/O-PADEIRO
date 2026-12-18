@@ -42,12 +42,10 @@ Arquivo movido no disco não volta com o Ctrl+Z do After Effects: por isso o reg
 
 */
 
-var PAD_MIGRATION_LOG = '_migracao_padeiro.json';
 var PAD_MIGRATION_MS = 15000; // o tempo máximo da leitura da pasta
 var PAD_MIGRATION_FILES = 30000; // e o máximo de arquivos
 var PAD_MIGRATION_DEPTH = 3; // até quantas pastas para dentro a leitura vai (as de saída e as que o designer manda mover, inteiras)
 var PAD_MIGRATION_BULK = 100; // mais arquivos sem uso do que isto numa pasta: é um banco, fica como está
-var PAD_MIGRATION_FALLBACK = { projeto: '01_PROJETOS', saidas: '03_SAIDA', externos: '05_EXTERNOS' };
 var PAD_FONT_EXT = /\.(otf|ttf|ttc|otc|woff2?|pfb|pfm|dfont)$/i;
 var PAD_PROJECT_EXT = /\.(aep|aet|aepx)$/i;
 // os projetos de outros programas: com um deles entre os arquivos que seriam movidos, a pasta não é migrada (o padeiro
@@ -64,10 +62,6 @@ var PAD_MIGRATION_JOURNAL = '_migracao_padeiro.andamento';
 var padMigration = null; // o plano da migração em andamento: { root, ops, done, failed, ... }
 var padMigrationRead = null; // a leitura dos outros projetos: { root, origin, list, at, used, failed }
 var padMigrationRest = null; // o que falta depois de mover, com todos os projetos: { plan, log, res, map, ... }
-
-function padSlash(path) {
-	return String(path).replace(/\\/g, '/');
-}
 
 // Acrescenta linhas ao diário (cada uma, um array em JSON: ['m', de, para] movido, ['c', de, para] copiado de
 // fora, ['p', de, para] o .aep aberto, ['q', de, para] output da fila, ['b', cópia, projeto] original guardado,
@@ -167,16 +161,6 @@ function padMigrateBlocked(rootPath) {
 	return '';
 }
 
-// A pasta (relativa à raiz) que recebe o tipo; sem pasta na árvore, o padrão do tipo (ou a dos externos).
-function padMigrateDest(settings, type) {
-	var path = padColetarFolderPath(settings, type);
-
-	if (path != null) return path;
-	if (PAD_MIGRATION_FALLBACK[type]) return PAD_MIGRATION_FALLBACK[type];
-
-	return padMigrateDest(settings, 'externos');
-}
-
 // Os arquivos usados pelo projeto: { chave do caminho: { id, kind, seq (o nome da subpasta da sequência), first, path } }.
 function padMigrateUsed() {
 	var mapa = padMapaDeDrives();
@@ -246,13 +230,6 @@ function padMigrateScan(folder, rel, depth, state) {
 	}
 }
 
-// A pasta é de saída (render)? pelo nome, sem números e símbolos: SAIDA, SAIDAS, OUTPUT, RENDER(S), EXPORT…
-function padIsOutputFolder(name, destKey) {
-	var key = padFolderKey(name);
-
-	return key == destKey || /^\d*(SAIDAS?|OUTPUTS?|RENDERS?|EXPORTS?|EXPORTADOS?)$/.test(key);
-}
-
 // O arquivo está dentro de uma pasta que não interessa (autosave, OLD, NÃO VALE…)?
 function padMigrateInJunk(rel) {
 	var parts = rel.split('/');
@@ -262,10 +239,6 @@ function padMigrateInJunk(rel) {
 	}
 
 	return false;
-}
-
-function padIsFontsFolder(name) {
-	return /^\d*(FONTS?|FONTES?)$/.test(padFolderKey(name));
 }
 
 // O plano: o que vai para onde. → { root, name, project, ops, stay, conflicts, others, outside, partial, sources, ... }
@@ -568,80 +541,6 @@ PADX.migratePlan = function (a) {
 
 	return res;
 };
-
-// Move um arquivo: pelo sistema (na mesma unidade é só trocar o nome: instantâneo, mesmo com vídeo grande); se não
-// der, copia, confere o tamanho e apaga o original. → true se o arquivo está no lugar novo e saiu do antigo
-function padMoveFile(from, to) {
-	var src = new File(from);
-	var dst = new File(to);
-
-	if (!src.exists || dst.exists) return false;
-
-	padEnsureFolder(dst.parent.fsName);
-
-	try {
-		system.callSystem(appOs == 'Win'
-			? 'cmd.exe /c move /Y "' + src.fsName.replace(/"/g, '') + '" "' + dst.fsName.replace(/"/g, '') + '" 2>&1'
-			: 'mv -n ' + psShellQuote(src.fsName) + ' ' + psShellQuote(dst.fsName) + ' 2>&1');
-	} catch (err) { }
-
-	src = new File(from);
-	dst = new File(to);
-
-	if (dst.exists && !src.exists) return true;
-	if (dst.exists) return false; // os dois existem: algo no meio do caminho; não apaga nada
-
-	var size = src.length;
-
-	if (!src.copy(dst.fsName)) return false;
-
-	dst = new File(to);
-	if (!dst.exists || dst.length != size) return false;
-
-	return src.remove();
-}
-
-// Apaga a pasta se ela ficou vazia (e as de dentro, antes); o lixo do sistema (.DS_Store, Thumbs.db) não conta.
-// → quantas pastas saíram
-function padRemoveEmpty(folder) {
-	var list = [];
-	var removed = 0;
-	var left = 0;
-	var i;
-
-	if (!folder.exists) return 0;
-
-	try {
-		list = folder.getFiles() || [];
-	} catch (err) {
-		return 0;
-	}
-
-	for (i = 0; i < list.length; i++) {
-		var name = decodeURI(list[i].name);
-
-		if (list[i] instanceof Folder) {
-			removed += padRemoveEmpty(list[i]);
-			if (new Folder(list[i].fsName).exists) left++;
-		} else if (!/^(\.DS_Store|\._.*|Thumbs\.db|desktop\.ini)$/i.test(name)) left++;
-	}
-
-	if (left > 0) return removed;
-
-	for (i = 0; i < list.length; i++) {
-		if (list[i] instanceof File) {
-			try {
-				list[i].remove();
-			} catch (err) { }
-		}
-	}
-
-	try {
-		if (folder.remove()) removed++;
-	} catch (err) { }
-
-	return removed;
-}
 
 // Religa os itens do After que apontavam para 'fromKey → to' (o mapa { chave do caminho antigo: caminho novo }).
 // → quantos itens

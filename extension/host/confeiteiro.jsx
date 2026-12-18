@@ -330,7 +330,7 @@ function padConfeiteiroSaveTarget(cfg) {
 
 	if (!folder) {
 		try {
-			var prod = padProductionFolder(PADX.selectedProduction().name);
+			var prod = padProductionFolder(padProducaoEscolhida().name);
 
 			if (prod) prod = new Folder(padResolvedPath(prod.fsName)); // VFX-1 … sem montar
 			if (prod && prod.exists) folder = prod;
@@ -385,7 +385,7 @@ PADX.confeiteiroSave = function (a) {
 	}
 
 	if (!(cfg.outputPath instanceof Array) || cfg.outputPath.length == 0) cfg.outputPath = defaultTemplateConfigObj.outputPath.slice();
-	for (var cp = 0; cp < cfg.outputPath.length; cp++) cfg.outputPath[cp] = padCleanSpaces(cfg.outputPath[cp]); // sem espaços a mais
+	for (var cp = 0; cp < cfg.outputPath.length; cp++) cfg.outputPath[cp] = PAD_CONFIGURACAO.semEspacosAMais(cfg.outputPath[cp]); // sem espaços a mais
 	if (!cfg.importPath) cfg.importPath = defaultTemplateConfigObj.importPath;
 
 	var previousComment = comp.comment;
@@ -435,12 +435,6 @@ PADX.confeiteiroSave = function (a) {
 	});
 };
 
-// O preset de render H.264 preferido (o de 15 Mbps, o padrão do After): a regra compartilhada
-// (regras/preset-de-render.js), também usada pelo painel. '' se não houver nenhum.
-function padPreferredH264(templates) {
-	return PAD_PRESET_DE_RENDER.preferredH264(templates);
-}
-
 // Gera o preview em vídeo do template salvo ('<template>_preview.mp4', o que a janela de templates mostra):
 // renderiza a comp principal pela fila de render com um preset de render H.264, em meia resolução.
 // Os outputs que já estavam na fila ficam de fora durante a renderização e voltam depois.
@@ -477,7 +471,7 @@ PADX.confeiteiroRenderPreview = function (a) {
 		} catch (err) { }
 
 		var om = item.outputModule(1);
-		var h264 = padPreferredH264(om.templates);
+		var h264 = PAD_PRESET_DE_RENDER.preferredH264(om.templates);
 
 		if (!h264) throw new Error('#PAD_076 - nenhum preset de render H.264 no After Effects para gerar o preview em .mp4.');
 

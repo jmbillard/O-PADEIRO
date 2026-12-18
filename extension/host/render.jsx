@@ -18,7 +18,7 @@ computador): cada pessoa tem a sua lista. Sem preset escolhido, a comp entra na 
 Se a pasta não puder ser acessada (rede fora, modo local, projeto sem output ou ainda não salvo), o render vai para
 o output local deste computador (configuração > produções > neste computador; vazia: a Área de Trabalho).
 
-  PADX.renderPresets()            → { renderTemplates: [nome], preferredTemplate, final, preview } (api.jsx: a lista
+  PADX.renderPresets()            → { renderTemplates: [nome], preferredTemplate, final, preview } (preencher.jsx: a lista
                                     do After e os dois escolhidos)
   PADX.renderQueue({ preview })   → { count, folder, local, names, warnings }
 
@@ -75,7 +75,7 @@ function padRenderNextVersion(folder, base) {
 	return max + 1;
 }
 
-// PADX.renderPresets (a lista dos presets deste After) fica em api.jsx: o painel de templates também usa.
+// PADX.renderPresets (a lista dos presets deste After) fica em preencher.jsx: o painel de templates também usa.
 
 // a: { preview }
 PADX.renderQueue = function (a) {
@@ -149,7 +149,7 @@ PADX.renderQueue = function (a) {
 
 			if (auto && !preset) {
 				try {
-					preset = padPreferredH264(om.templates);
+					preset = PAD_PRESET_DE_RENDER.preferredH264(om.templates);
 				} catch (err) { }
 			}
 
@@ -189,4 +189,108 @@ PADX.renderQueue = function (a) {
 	if (auto) warnings.push(preset ? 'preset: ' + preset + ' (escolha o seu em configuração > tipos de projeto > deste computador)' : 'sem preset escolhido nem H.264 no After: a fila usa o padrão do After.');
 
 	return { count: comps.length, folder: padDisplayPath(folder), local: local, preview: preview, names: names, warnings: warnings, preset: preset };
+};
+
+/*
+
+---------------------------------------------------------------
+> fila de render
+---------------------------------------------------------------
+
+*/
+
+// Verifica as pastas de output. a: { outputTemplate }
+PADX.queueBegin = function (a) {
+	var run = PADX_run;
+
+	if (!run) throw new Error('#PAD_047 - nenhum preenchimento em andamento');
+	if (!a.outputTemplate) throw new Error('#PAD_048 - selecione um preset de render');
+
+	var warnings = [];
+	var outputs = [];
+	var configured = run.templateData.outputPath;
+
+	var localMode = padLocalMode();
+	var localOutput = padLerSecao('outputLocal') || defaultTemplateConfigObj.outputPath[0];
+
+	for (var o = 0; o < configured.length; o++) {
+		// modo local: tudo no output local (sem tocar na rede)
+		if (localMode) {
+			outputs.push(padPath(localOutput));
+			continue;
+		}
+
+		// no volume realmente montado (VFX, VFX-1 … VFX-5; sem nenhum, monta o share); a pasta que ainda não
+		// existe é criada no servidor. não deu (rede fora, sem permissão): vai para a pasta deste computador
+		var outputPath = padMountedPath(padPath(configured[o]));
+
+		// só cria dentro de um volume montado de verdade (com a primeira pasta do caminho lá): nunca uma pasta
+		// solta em /Volumes, que esconderia o volume da próxima vez que ele montar
+		if (!new Folder(outputPath).exists && padShareReachable(outputPath)) {
+			try {
+				padEnsureFolder(outputPath);
+			} catch (err) { }
+		}
+
+		if (!new Folder(outputPath).exists) {
+			warnings.push('#PAD_019 - output não pode ser acessado (vai para o output local): ' + padDisplayPath(outputPath));
+			outputPath = padPath(localOutput);
+		}
+
+		outputs.push(outputPath);
+	}
+
+	run.outputTemplate = a.outputTemplate;
+	run.outputs = outputs;
+
+	// como no padeiro antigo: o script do template ('_script.js') recebe em templateData.outputPath os
+	// caminhos já convertidos para este sistema (e a pasta padrão no lugar das inacessíveis)
+	run.templateData.outputPath = outputs.slice(0);
+
+	return { total: run.newComps.length, outputs: padDisplayPaths(outputs), warnings: warnings };
+};
+
+// Adiciona a comp 'index' à fila de render.
+PADX.queueStep = function (a) {
+	var run = PADX_run;
+
+	if (!run || !run.outputs) throw new Error('#PAD_049 - fila de render não iniciada');
+
+	return padGroup('O PADEIRO: fila de render', function () {
+		// O After Effects confere a última pasta de render que ele lembra ao criar o item e ao aplicar os
+		// templates; se ela não existe mais, mostra "The directory originally specified in the selected
+		// output module no longer exists", mesmo que a pasta do padeiro exista. O padeiro define a pasta
+		// de cada saída, então esses avisos ficam desligados durante a montagem.
+		app.beginSuppressDialogs();
+
+		try {
+			var comp = run.newComps[a.index];
+			var item = app.project.renderQueue.items.add(comp);
+
+			// o 'Best Settings' tem esse nome no After em inglês: em outro idioma (ou apagado), o item fica com as
+			// configurações de render padrão do After, e o painel avisa uma vez por fila
+			try {
+				item.applyTemplate('Best Settings');
+			} catch (err) {
+				if (!run.warnedRenderSettings) padAviso('#PAD_141 - o template de configurações de render "Best Settings" não existe neste After Effects: a fila usa as configurações padrão.');
+				run.warnedRenderSettings = true;
+			}
+
+			for (var o = 0; o < run.outputs.length; o++) {
+				if (o > 0) item.outputModules.add();
+
+				var outputModule = item.outputModule(o + 1);
+				var file = new File(run.outputs[o] + '/[compName].[fileextension]');
+
+				outputModule.file = file;
+				outputModule.applyTemplate(run.outputTemplate);
+				outputModule.file = file; // o template não pode trocar a pasta
+				run.newOutputs.push(outputModule);
+			}
+
+			return { name: comp.name, outputs: padDisplayPaths(run.outputs) };
+		} finally {
+			app.endSuppressDialogs(false);
+		}
+	});
 };

@@ -45,7 +45,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **Scripts de template:** o `_script.js` de um template, na rede, roda no host (`PADX.runEnd`) e chama as funções
   globais do padeiro antigo, que ficam em `extension/host/lib/scripts-de-template.js`: não renomear nem apagar. Antes
   de enviar uma mudança no host, rodar `node extension/scripts/test-scripts-de-template.js`.
-- **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/api.jsx`) têm um teste com um modelo do
+- **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/preencher.jsx`) têm um teste com um modelo do
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.
 - **Projeto novo e volumes:** o plano do projeto novo (`projectPlan`, `padNewProjectPlan`) e a montagem dos volumes
   têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.

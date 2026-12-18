@@ -17,6 +17,11 @@ com nomes diferentes). Esta checagem lê a cadeia do host/index.jsx (os arquivos
 - toda função global definida mais de uma vez no host (function nome no nível de fora do arquivo, ou var nome =
   function no nível de fora): a última da cadeia dos #include vale para todo mundo, e a outra fica sem efeito sem
   erro nenhum. Se as duas forem diferentes, quem chama a primeira roda a segunda.
+- a ordem dos #include (as dependências numa direção só: as regras, as libs, os módulos e o api.jsx por último): toda
+  função ou variável global do nível de fora usada num arquivo que vem ANTES do arquivo que a define. No After a
+  cadeia é um texto só e a chamada funciona, mas a lib que chama um módulo de cima (ou um módulo que chama um de
+  depois) é a dependência que a quebra do api.jsx e do coletar.jsx tirou;
+- todo PADX.nome usado fora do arquivo que o define: um módulo chama a função pad… do outro, nunca o método do painel.
 
 As exceções conhecidas (FUNCOES_REPETIDAS_CONHECIDAS, abaixo) aparecem na saída, mas não falham; cada uma entra
 com o motivo aqui. Hoje não há nenhuma.
@@ -77,6 +82,53 @@ function isAssignmentTarget(node) {
 	return p && p.kind === K.BinaryExpression && p.left === node && p.operatorToken.kind === K.EqualsToken;
 }
 
+// o identificador é o nome de alguma coisa usada (não o nome de uma propriedade, de uma chave ou de uma declaração)?
+function isReference(node) {
+	const p = node.parent;
+
+	if (!p) return false;
+	if (p.kind === K.PropertyAccessExpression && p.name === node) return false;
+	if ((p.kind === K.PropertyAssignment || p.kind === K.FunctionDeclaration || p.kind === K.FunctionExpression || p.kind === K.VariableDeclaration || p.kind === K.Parameter || p.kind === K.LabeledStatement || p.kind === K.BreakStatement || p.kind === K.ContinueStatement) && p.name === node) return false;
+	if ((p.kind === K.LabeledStatement || p.kind === K.BreakStatement || p.kind === K.ContinueStatement) && p.label === node) return false;
+
+	return true;
+}
+
+// os nomes declarados dentro de uma função (os parâmetros, os var e as funções de dentro), sem descer nas funções de dentro
+function localNames(fn) {
+	if (fn._locais) return fn._locais;
+
+	const names = Object.create(null);
+
+	fn.parameters.forEach(function (prm) {
+		if (prm.name.kind === K.Identifier) names[prm.name.text] = true;
+	});
+	if (fn.kind === K.FunctionExpression && fn.name) names[fn.name.text] = true;
+
+	(function walk(node) {
+		if (node !== fn.body && (node.kind === K.FunctionDeclaration || node.kind === K.FunctionExpression)) {
+			if (node.kind === K.FunctionDeclaration && node.name) names[node.name.text] = true;
+			return;
+		}
+		if (node.kind === K.VariableDeclaration && node.name.kind === K.Identifier) names[node.name.text] = true;
+		if (node.kind === K.CatchClause && node.variableDeclaration) names[node.variableDeclaration.name.text] = true;
+		ts.forEachChild(node, walk);
+	})(fn.body || fn);
+
+	fn._locais = names;
+
+	return names;
+}
+
+// o nome é declarado numa função em volta do nó (e não é o de fora do arquivo)?
+function isLocal(node, name) {
+	for (let p = node.parent; p; p = p.parent) {
+		if ((p.kind === K.FunctionDeclaration || p.kind === K.FunctionExpression) && localNames(p)[name]) return true;
+	}
+
+	return false;
+}
+
 // ---------------------------------------------------------------
 // o host: o que é definido e o que é usado
 // ---------------------------------------------------------------
@@ -89,11 +141,19 @@ const globalFns = {}; // nome → [where]
 
 // as funções repetidas conhecidas (veja o começo): não falham
 const FUNCOES_REPETIDAS_CONHECIDAS = [];
+// a ordem dos #include e o PADX.* de outro arquivo: as exceções (veja o começo). Hoje não há nenhuma.
+const FORA_DE_ORDEM_CONHECIDAS = [];
 const files = hostFiles();
 
 GLOBAIS.forEach(function (n) { defined[n] = true; });
 
-files.forEach(function (file) {
+// a ordem: em que arquivo da cadeia cada nome do nível de fora é definido, e cada uso dele fora das funções que o declaram
+const definedIn = Object.create(null); // nome → índice do arquivo
+const padxIn = Object.create(null); // nome → índice do arquivo
+const globalUses = []; // { name, file, where }
+const padxUses = []; // { name, file, where }
+
+files.forEach(function (file, fileIndex) {
 	const src = ts.createSourceFile(file, readSource(file), ts.ScriptTarget.ES5, true, ts.ScriptKind.JS);
 
 	function where(node) {
@@ -102,6 +162,13 @@ files.forEach(function (file) {
 
 	// function nome() {} e var nome = function () {} no nível de fora do arquivo
 	src.statements.forEach(function (st) {
+		if (st.kind === K.FunctionDeclaration && st.name && !(st.name.text in definedIn)) definedIn[st.name.text] = fileIndex;
+		if (st.kind === K.VariableStatement) {
+			st.declarationList.declarations.forEach(function (d) {
+				if (d.name.kind === K.Identifier && !(d.name.text in definedIn)) definedIn[d.name.text] = fileIndex;
+			});
+		}
+		if (st.kind === K.ExpressionStatement && st.expression.kind === K.BinaryExpression && padxMember(st.expression.left) && !(padxMember(st.expression.left) in padxIn)) padxIn[padxMember(st.expression.left)] = fileIndex;
 		if (st.kind === K.FunctionDeclaration && st.name) (globalFns[st.name.text] = globalFns[st.name.text] || []).push(where(st));
 		if (st.kind === K.VariableStatement) {
 			st.declarationList.declarations.forEach(function (d) {
@@ -134,7 +201,13 @@ files.forEach(function (file) {
 				break;
 			case K.PropertyAccessExpression:
 			case K.ElementAccessExpression:
-				if (padxMember(node) && !isAssignmentTarget(node)) usedPadx.push({ name: padxMember(node), where: where(node) });
+				if (padxMember(node) && !isAssignmentTarget(node)) {
+					usedPadx.push({ name: padxMember(node), where: where(node) });
+					padxUses.push({ name: padxMember(node), file: fileIndex, where: where(node) });
+				}
+				break;
+			case K.Identifier:
+				if (isReference(node) && !isLocal(node, node.text)) globalUses.push({ name: node.text, file: fileIndex, where: where(node) });
 				break;
 		}
 		ts.forEachChild(node, walk);
@@ -149,6 +222,31 @@ usedFns.forEach(function (u) {
 
 usedPadx.forEach(function (u) {
 	if (!padxDefined.hasOwnProperty(u.name)) problems.push(u.where + '  PADX.' + u.name + ' usado e não definido no host');
+});
+
+// a ordem dos #include: o que é usado num arquivo antes do arquivo que define; o PADX.* de outro arquivo
+const foraDeOrdemConhecidas = [];
+
+function foraDeOrdem(line, name) {
+	if (FORA_DE_ORDEM_CONHECIDAS.indexOf(name) >= 0) foraDeOrdemConhecidas.push(line);
+	else problems.push(line);
+}
+
+const vistos = {};
+
+globalUses.forEach(function (u) {
+	const def = definedIn[u.name];
+
+	if (def === undefined || def <= u.file || vistos[u.where + u.name]) return;
+	vistos[u.where + u.name] = true;
+	foraDeOrdem(u.where + '  ' + u.name + ' vem de ' + relative(files[def]) + ', que entra depois na ordem dos #include (index.jsx)', u.name);
+});
+
+padxUses.forEach(function (u) {
+	const def = padxIn[u.name];
+
+	if (def === undefined || def === u.file) return;
+	foraDeOrdem(u.where + '  PADX.' + u.name + ' é de ' + relative(files[def]) + ': chame a função pad… de lá, não o método do painel', 'PADX.' + u.name);
 });
 
 const repetidasConhecidas = [];
@@ -193,16 +291,16 @@ fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').fo
 	})(src);
 });
 
-if (repetidasConhecidas.length) {
+if (repetidasConhecidas.length || foraDeOrdemConhecidas.length) {
 	console.log('exceções conhecidas (não falham; o motivo está no começo do script):\n');
-	repetidasConhecidas.forEach((p) => console.log('  ' + p));
+	repetidasConhecidas.concat(foraDeOrdemConhecidas).forEach((p) => console.log('  ' + p));
 	console.log('');
 }
 
 if (problems.length) {
-	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda) ou funções globais definidas duas vezes:\n');
+	console.log('nomes chamados e não definidos (no After, "Function … is undefined" na hora em que a linha roda), funções globais definidas duas vezes, nomes usados antes do arquivo que os define ou PADX.* de outro arquivo:\n');
 	problems.forEach((p) => console.log('  ' + p));
 	process.exit(1);
 }
 
-console.log('toda função e todo PADX.* chamados existem no host, sem função global repetida (' + files.length + ' arquivos, ' + usedFns.length + ' chamadas, ' + usedPadx.length + ' usos de PADX, ' + panelCalls + " call('…') dos painéis).");
+console.log('toda função e todo PADX.* chamados existem no host, sem função global repetida, na ordem dos #include (' + files.length + ' arquivos, ' + usedFns.length + ' chamadas, ' + usedPadx.length + ' usos de PADX, ' + panelCalls + " call('…') dos painéis).");

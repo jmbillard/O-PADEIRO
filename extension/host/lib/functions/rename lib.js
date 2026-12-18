@@ -9,7 +9,7 @@
 A regra do renomear mora em regras/regra-do-renomear.js (PAD_REGRA_DO_RENOMEAR, compartilhada com a prévia da
 configuração e o host de teste, ADR 0005). Aqui ficam só as chamadas: a regra da equipe que o host já tem
 (PAD_RENAME_FORMATS, PAD_RENAME_FIXED, PAD_RENAME_OPTIONS e PAD_RENAME_SEPARATOR, de globals.js ou da aba RENOMEAR
-da configuração, padApplyConfig em productions.jsx) vai como parâmetro para o módulo, e o que depende do After (as
+da configuração, padApplyConfig em configuracao.jsx) vai como parâmetro para o módulo, e o que depende do After (as
 pastas da comp, a etiqueta, a fila de render) fica aqui.
 
 */

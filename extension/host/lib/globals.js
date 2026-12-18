@@ -1,7 +1,7 @@
 ﻿// Variáveis globais: mapa das letras de drive da rede, termos de renomeação e config padrão dos templates.
 
 // O mapa de drives, os volumes sem letra e o servidor padrão: os padrões da tabela de seções (regras/configuracao.js,
-// a seção mapaDeDrives); a configuração da equipe troca (padApplyConfig, productions.jsx).
+// a seção mapaDeDrives); a configuração da equipe troca (padApplyConfig, configuracao.jsx).
 //   DRIVE_MAP          → letra do Windows → caminho de rede
 //   UNC_TO_DRIVE       → caminho de rede → letra ('L:')
 //   PAD_SHARE_SERVERS  → volumes (shares) sem letra: share → servidor, para converter /Volumes/SHARE em //servidor/SHARE
@@ -62,7 +62,7 @@ var lol = '';
 var relax = '';
 
 // Um aviso para o painel, no lugar do alert() do padeiro antigo: o host nunca abre a caixa do After (alert, confirm,
-// prompt). o texto entra na lista da chamada em andamento (PADX_alerts, api.jsx: res.notes, ou as messages de
+// prompt). o texto entra na lista da chamada em andamento (PADX_alerts: o res.notes do PADX_call, ou as messages de
 // padGatherAlerts) e o painel mostra na linha de status ou no aviso da barra. fora de uma chamada, fica de fora
 function padAviso(text) {
 	if (typeof PADX_alerts == 'undefined' || !PADX_alerts) return;
@@ -77,3 +77,56 @@ function padListaCurta(names, max) {
 
 	return names.length > n ? shown + ' e mais ' + (names.length - n) : shown;
 }
+
+// O mapa de drives em uso (configuração > rede; padApplyConfig, configuracao.jsx), no formato da seção mapaDeDrives.
+function padMapaDeDrives() {
+	var mapa = { drives: [], shares: [], defaultServer: PAD_DEFAULT_SERVER };
+	var key;
+
+	for (key in DRIVE_MAP) {
+		if (DRIVE_MAP.hasOwnProperty(key)) mapa.drives.push({ letter: key, path: DRIVE_MAP[key] });
+	}
+
+	for (key in PAD_SHARE_SERVERS) {
+		if (PAD_SHARE_SERVERS.hasOwnProperty(key)) mapa.shares.push({ share: key, server: PAD_SHARE_SERVERS[key] });
+	}
+
+	return mapa;
+}
+
+// Os avisos das libs (padAviso, globals.js; era o alert() do padeiro antigo) ficam recolhidos aqui e voltam ao
+// painel, que mostra no próprio visual. o host nunca abre a caixa do After (check-alertas.js confere).
+var PADX_alerts = null;
+
+// a rede de segurança para os scripts de template (_script.js, na rede) que ainda chamam alert(): durante uma
+// chamada do painel (PADX_call), o alert vira um aviso ao painel; fora dela, cada script do After tem o seu. no After,
+// o alert nativo pode não ceder a este desvio: por isso o código do padeiro chama padAviso, nunca alert
+function padAlertToPanel(msg) {
+	padAviso(msg);
+}
+
+// Executa 'fn' recolhendo os alerts. Retorna { messages, data }.
+function padGatherAlerts(fn) {
+	var data;
+	var messages;
+	var outer = PADX_alerts; // a chamada (PADX_call) já recolhe: volta para ela no fim
+
+	PADX_alerts = [];
+
+	try {
+		data = fn();
+	} finally {
+		messages = PADX_alerts;
+		PADX_alerts = outer;
+	}
+
+	return { messages: messages, data: data };
+}
+
+// O índice da busca (workflow PROMO - BUSCAR): pronto, num GET. O painel do acessorista baixa sozinho (sem travar o
+// After Effects); o curl daqui é só o plano B.
+var PS_INDEX_DEFAULT_URL = PAD_CONFIGURACAO.padrao('buscaDeCaminhos').url; // o padrão da tabela de seções (regras/configuracao.js)
+
+var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApplyConfig)
+
+var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)

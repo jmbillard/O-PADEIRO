@@ -10,89 +10,25 @@ Como mais de uma pessoa pode editar, salvar confere se o arquivo mudou desde que
 
 */
 
-// A tabela de seções da configuração (regras/configuracao.js) lê e grava as seções por um adaptador: um documento
-// (objeto) pelo nome do arquivo. Este é o dos arquivos do disco; o JSON fica aqui.
-
-// Os arquivos deste computador (na pasta de dados do usuário), já lidos: relidos só quando a data muda. Ilegível: null
-// (a tabela devolve o padrão da seção).
-var PAD_DESTE_COMPUTADOR_CACHE = {};
-
-function padArquivoDesteComputador(arquivo) {
-	return new File(scriptPreferencesPath + '/' + arquivo);
-}
-
-function padDataDoArquivo(file) {
-	try {
-		return file.exists ? file.modified.getTime() : 0;
-	} catch (err) {
-		return 0;
-	}
-}
-
-function padLerDesteComputador(arquivo) {
-	var file = padArquivoDesteComputador(arquivo);
-	var stamp = padDataDoArquivo(file);
-	var c = PAD_DESTE_COMPUTADOR_CACHE[arquivo];
-
-	if (!c || c.stamp != stamp) {
-		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null };
-
-		if (stamp) {
-			try {
-				c.data = JSON.parse(readFileContent(file));
-			} catch (err) { }
-		}
-	}
-
-	return c.data;
-}
-
-// Para ler: a configuração da equipe já lida (padConfigData, relida só quando o arquivo muda; sem o arquivo ou com um
-// JSON inválido, lança, e a tabela devolve o padrão da seção) e os arquivos deste computador. Grava só os deste
-// computador: a da equipe se grava pelo padConfigArquivo, que confere o arquivo da rede.
-var PAD_CONFIG_ADAPTADOR = {
-	ler: function (arquivo) {
-		return arquivo == PAD_CONFIGURACAO.EQUIPE ? padConfigData() : padLerDesteComputador(arquivo);
-	},
-	gravar: function (arquivo, doc) {
-		if (arquivo == PAD_CONFIGURACAO.EQUIPE) throw new Error('#PAD_099 - configuração: a da equipe se grava pelo editor (saveProductions).');
-
-		var folder = new Folder(scriptPreferencesPath);
-
-		if (!folder.exists) folder.create();
-
-		saveTextFile(JSON.stringify(doc, null, '\t'), padArquivoDesteComputador(arquivo).fsName);
-		delete PAD_DESTE_COMPUTADOR_CACHE[arquivo];
-	}
-	// sem apagar: os arquivos antigos deste computador ficam no lugar no beta (regras/configuracao.js: gravar)
-};
-
-// Uma seção da configuração (da equipe ou deste computador), limpa e completa (pela tabela).
-function padLerSecao(nome) {
-	return PAD_CONFIGURACAO.ler(PAD_CONFIG_ADAPTADOR, nome);
-}
-
-// Grava seções deste computador ({ nome: valor }): o arquivo de cada uma é regravado inteiro, com as enviadas e as
-// outras como estão (null tira a seção). Lança a mensagem da limpeza sem gravar nada.
-function padGravarSecoes(valores) {
-	return PAD_CONFIGURACAO.gravar(PAD_CONFIG_ADAPTADOR, valores);
-}
-
-// Para gravar num arquivo (o da equipe, ou outro ao salvar uma cópia da lista): lê o arquivo de novo (não o guardado), grava o
-// documento inteiro e confere o que foi gravado. O ler lança com o arquivo ilegível: o da equipe não é gravado
-// (saveProductions); a cópia escolhida pela pessoa vira um documento novo (como sempre foi).
-function padConfigArquivo(file) {
+// As seções da configuração da equipe que o editor mostra, e as personalizadas deste computador: a mesma resposta ao
+// abrir (PADX.productions) e ao gravar (PADX.saveProductions).
+function padSecoesDaEquipe() {
 	return {
-		ler: function () {
-			return file.exists ? JSON.parse(readFileContent(file)) : null;
-		},
-		gravar: function (arquivo, doc) {
-			saveTextFile(JSON.stringify(doc, null, '\t'), file.fsName);
-			padConfigInvalidate();
-
-			// confere o que foi gravado
-			JSON.parse(readFileContent(new File(file.fsName)));
-		}
+		log: padLerSecao('registroDeUso'),
+		drives: padLerSecao('mapaDeDrives'),
+		rename: padLerSecao('regraDoRenomear'),
+		organize: padLerSecao('organizar'),
+		search: padLerSecao('buscaDeCaminhos'),
+		links: padLerSecao('links'),
+		appearance: padLerSecao('aparencia'), // a da equipe (cada computador pode personalizar: personalizadas)
+		tiposDeProjeto: padLerSecao('tiposDeProjeto'),
+		webhookDoProjeto: padLerSecao('webhookDoProjeto'), // aba TELEMETRIA: o webhook do projeto (vazio: nada é enviado)
+		projetosRecentes: padLerSecao('projetosRecentes'), // aba TELEMETRIA: { ligado, leitura } dos projetos recentes
+		promeiro: padLerSecao('promeiro'), // aba BUSCAR: o endereço do PROMeiro (vazio: nada fala com ele)
+		coletar: padLerSecao('coletar'),
+		bar: padLerSecao('barra'),
+		fonts: padReadFonts(),
+		personalizadas: padPersonalizadas()
 	};
 }
 
@@ -139,7 +75,13 @@ PADX.saveProductions = function (a) {
 	padDrivesCache.stamp = -1; // relê o que foi salvo
 	padDrivesCache.checked = 0;
 
-	return { stamp: new File(file.fsName).modified.getTime(), productions: data.PRODUCTIONS, log: padLerSecao('registroDeUso'), drives: padLerSecao('mapaDeDrives'), rename: padLerSecao('regraDoRenomear'), organize: padLerSecao('organizar'), search: padLerSecao('buscaDeCaminhos'), links: padLerSecao('links'), appearance: padLerSecao('aparencia'), tiposDeProjeto: padLerSecao('tiposDeProjeto'), webhookDoProjeto: padLerSecao('webhookDoProjeto'), projetosRecentes: padLerSecao('projetosRecentes'), promeiro: padLerSecao('promeiro'), coletar: padLerSecao('coletar'), bar: padLerSecao('barra'), fonts: padReadFonts(), personalizadas: PADX.prefsPersonalizadas(), configPath: file.fsName };
+	var res = padSecoesDaEquipe();
+
+	res.stamp = new File(file.fsName).modified.getTime();
+	res.productions = data.PRODUCTIONS;
+	res.configPath = file.fsName;
+
+	return res;
 };
 
 // Carrega a lista de produções de um arquivo (no formato do arquivo da equipe). a: { path }
@@ -198,66 +140,6 @@ nomes antigos. Aqui, o que o host faz com elas: as variáveis globais do host (p
 
 */
 
-var padDrivesCache = { stamp: -1, checked: 0 };
-
-function padTrim(value) {
-	return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-}
-
-// Aplica a configuração compartilhada nas variáveis globais do host (drives e renomear). Confere o arquivo no
-// máximo a cada 5 s, e só relê quando ele mudou.
-function padApplyConfig() {
-	var now = new Date().getTime();
-
-	if (now - padDrivesCache.checked < 5000) return;
-
-	padDrivesCache.checked = now;
-
-	var file = padConfigFile();
-	var stamp = 0;
-
-	try {
-		stamp = file && file.exists ? file.modified.getTime() : 0;
-	} catch (err) { }
-
-	if (stamp == padDrivesCache.stamp) return;
-
-	padDrivesCache.stamp = stamp;
-
-	var d = padLerSecao('mapaDeDrives');
-	var map = {};
-	var reverse = {};
-	var shares = {};
-
-	for (var i = 0; i < d.drives.length; i++) {
-		map[d.drives[i].letter] = d.drives[i].path;
-		reverse[d.drives[i].path] = d.drives[i].letter + ':';
-	}
-
-	for (var j = 0; j < d.shares.length; j++) shares[d.shares[j].share] = d.shares[j].server;
-
-	DRIVE_MAP = map;
-	UNC_TO_DRIVE = reverse;
-	PAD_SHARE_SERVERS = shares;
-	PAD_DEFAULT_SERVER = d.defaultServer;
-
-	var r = padLerSecao('regraDoRenomear');
-
-	PAD_RENAME_FORMATS = r.formatos;
-	PAD_RENAME_FIXED = r.fixed;
-	PAD_RENAME_OPTIONS = { removeSpecial: r.removeSpecial !== false, textCase: r.textCase || 'upperCase' };
-	PAD_RENAME_SEPARATOR = r.separator || ' - '; // também o dos nomes criados pelos templates
-	renameRefArray = padRenameRefs(r.formatos);
-
-	PAD_ORGANIZE = padLerSecao('organizar');
-
-	// busca de caminhos: o endereço do webhook da busca e os caminhos fixos
-	var search = padLerSecao('buscaDeCaminhos');
-
-	PS_INDEX_URL = search.url;
-	PS_CAMINHOS_FIXOS = search.caminhosFixos;
-}
-
 // Links deste computador: os do designer (a seção linksDesteComputador: 'computador_links.json' na pasta de dados
 // do usuário), mesma forma e mesma limpeza dos da equipe.
 PADX.linksDesteComputador = function () {
@@ -285,16 +167,6 @@ PADX.saveLinksDesteComputador = function (a) {
 tabela de seções (regras/configuracao.js), { items: [...], hidden: [...] }, a mesma limpeza.
 
 */
-
-// A posição de 'value' em 'list' (pelo ==), ou -1: o indexOf que o ExtendScript (ES3) não tem (também no coletar e
-// no organizar).
-function padIndexOf(list, value) {
-	for (var i = 0; i < list.length; i++) {
-		if (list[i] == value) return i;
-	}
-
-	return -1;
-}
 
 // A barra deste computador: a personalizada ou, sem ela, a da equipe.
 function padReadBar() {
@@ -392,8 +264,12 @@ function padPersonalizadasStamp() {
 }
 
 // { appearance, bar }: as personalizadas (null = usa a da equipe)
-PADX.prefsPersonalizadas = function () {
+function padPersonalizadas() {
 	return { appearance: padLerSecao('aparenciaDesteComputador'), bar: padLerSecao('barraDesteComputador') };
+}
+
+PADX.prefsPersonalizadas = function () {
+	return padPersonalizadas();
 };
 
 // a: { appearance, bar } (null = voltar à da equipe; sem o campo, fica como está). O arquivo guarda só as
@@ -401,5 +277,55 @@ PADX.prefsPersonalizadas = function () {
 PADX.savePrefsPersonalizadas = function (a) {
 	padGravarSecoes({ aparenciaDesteComputador: a.appearance, barraDesteComputador: a.bar });
 
-	return PADX.prefsPersonalizadas();
+	return padPersonalizadas();
+};
+
+// Lista de produções (nome, pasta de templates e ícone).
+PADX.productions = function () {
+	var configFile = padConfigFile();
+	var list;
+	var error = null;
+
+	if (!configFile) return { configPath: padDisplayPath(padSharedConfigPath()), shared: false, stamp: 0, productions: [], error: padNoSharedListError() };
+
+	try {
+		padConfigData();
+	} catch (err) {
+		error = configFile.exists ? err.message : 'arquivo de produções não encontrado';
+	}
+
+	list = padLerSecao('producoes'); // na ordem do arquivo (o editor arrasta para reordenar)
+
+	var productions = [];
+	var mapa = padMapaDeDrives();
+
+	for (var i = 0; i < list.length; i++) {
+		productions.push({
+			name: list[i].name,
+			templatesPath: list[i].templatesPath, // o da equipe (o editor da configuração edita este)
+			path: list[i].templatesPath,
+			ignored: PAD_CAMINHOS.desteComputador(list[i].templatesPath, mapa), // caminho deste computador: fora do painel (cada um cria a sua)
+			icon: list[i].icon || null // literal de string binária (PNG); decodificado no painel
+		});
+	}
+
+	var res = {
+		configPath: configFile.fsName,
+		shared: true,
+		stamp: configFile.exists ? configFile.modified.getTime() : 0,
+		productions: productions,
+		localProductions: padProducoesDesteComputador(), // as produções deste computador (configuração > templates)
+		localMode: padLocalMode(), // no modo local, o painel mostra só as deste computador
+		lists: padLerSecao('listaDosTemplates'), // quantos recentes e quantos dias de novos (neste computador)
+		localForced: padLocalForced(),
+		fromCopy: padConfigIsCopy(),
+		error: error
+	};
+	var secoes = padSecoesDaEquipe();
+
+	for (var k in secoes) {
+		if (secoes.hasOwnProperty(k)) res[k] = secoes[k];
+	}
+
+	return res;
 };

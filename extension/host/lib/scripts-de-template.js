@@ -8,7 +8,7 @@
 
 Funções globais que os scripts de template (_script.js) do padeiro antigo chamam; não renomear.
 
-O script de um template roda no host por $.evalFile, em PADX.runEnd (api.jsx), e enxerga as variáveis globais e as
+O script de um template roda no host por $.evalFile, em PADX.runEnd (preencher.jsx), e enxerga as variáveis globais e as
 funções globais do host. Os scripts que estão na rede foram escritos para o padeiro antigo (ScriptUI, O_PADEIRO.js e
 source/libraries) e chamam as funções das libs dele pelo nome: estas são a interface deles. Os nomes ficam IGUAIS aos
 antigos, mesmo com termos em inglês ou termos que o glossário evita. O código é o de antes (só o const virou var, ES3,

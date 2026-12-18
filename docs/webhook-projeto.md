@@ -508,7 +508,7 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
   (`avisos`, os avisos e a cópia velha). Os casos ficam em `extension/scripts/test-regras.js`.
 - `extension/regras/configuracao.js`: a seção `webhookDoProjeto` (`WEBHOOK_DO_PROJETO`), o endereço e a validação; a
   `categoria` de cada tipo de projeto (`limparTiposDeProjeto`) e `categoriaDoTipo`, que o host usa no envio.
-- `extension/host/project.jsx`: o host monta o envio (`padEnvioDoProjeto`), porque é ele que sabe o `.aep` salvo ou
+- `extension/host/webhook-do-projeto.jsx`: o host monta o envio (`padEnvioDoProjeto`), porque é ele que sabe o `.aep` salvo ou
   aberto e os dados gravados no projeto, e o devolve junto: `PADX.projectCreate` (criado), `PADX.projectOpenFile`
   (aberto, com ou sem card, se o After abriu o `.aep`) e `PADX.projectSave` (alterado, só com o card). O card entra só
   no envio, não nos metadados. `PADX.projectWebhook` é o plano B pelo `curl`.
@@ -525,7 +525,7 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
 - `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
   `projectRecentes`, os projetos recentes de mentira.
 - os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a
-  hora); `PADX.projectRegistro` em `extension/host/project.jsx` (o envio da barra); `syncRegistro()` em
+  hora); `PADX.projectRegistro` em `extension/host/webhook-do-projeto.jsx` (o envio da barra); `syncRegistro()` em
   `extension/client/js/bar.js` (o envio em segundo plano); `recentProjects()` em `extension/client/js/attractions.js`
   e `recentProjects()` em `extension/client/js/promeiro.js` (a leitura).
 

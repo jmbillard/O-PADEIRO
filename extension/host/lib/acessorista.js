@@ -1,11 +1,6 @@
 ﻿// O ACESSORISTA: os endereços da busca de caminhos (o índice da equipe e os filmes recentes), os caminhos fixos,
 // a abertura de pastas (montagem SMB no macOS) e a conversão de caminhos Windows / macOS.
 
-// O índice da busca (workflow PROMO - BUSCAR): pronto, num GET. O painel do acessorista baixa sozinho (sem travar o
-// After Effects); o curl daqui é só o plano B.
-var PS_INDEX_DEFAULT_URL = PAD_CONFIGURACAO.padrao('buscaDeCaminhos').url; // o padrão da tabela de seções (regras/configuracao.js)
-var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApplyConfig)
-
 // Os filmes criados na base nos últimos dias (O PROJETISTA mostra com o campo vazio e marca os que ainda não têm
 // pasta). O workflow (PROMO: FILMES PARA O PADEIRO) responde { filmes: [{ titulo, ano, exibicao, sessao, poster, … }] }.
 // O endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.filmes; PADX.searchInfo).
@@ -17,8 +12,6 @@ var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApp
 // PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md). O
 // endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.sumiu; PADX.searchInfo).
 
-var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)
-
 var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice antes de a janela de projeto baixar de novo
 
 // A cópia do índice da busca neste computador, a mesma para o acessorista e a janela de projeto: o nome dela e os de
@@ -28,10 +21,6 @@ var PS_COPY = PAD_CONFIGURACAO.COPIA_DA_BUSCA;
 
 function psSlashes(path) {
 	return String(path || '').replace(/\\/g, '/');
-}
-
-function psShellQuote(text) {
-	return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
 
 // A cópia do índice com o nome de agora (onde o download grava).
@@ -267,4 +256,41 @@ function psOpenFolder(path, fixedServer, fixedShare) {
 	} catch (err) {
 		padAviso('#PAD_PATH_002 - não foi possível abrir a pasta: ' + folderPath + ' (' + err.message + ')');
 	}
+}
+
+// Onde fica cada coisa: a raiz da estrutura, a pasta dos .aep e o nome do arquivo.
+// a: { atracao, path, what } → { root, projects, fileBase }
+// No macOS, o caminho no volume certo: o mesmo share montado de novo vira VFX-1 … VFX-5 (e a pasta /Volumes/VFX
+// pode sobrar vazia), então vale o volume onde existe o maior trecho do caminho (resolveMacVolumePath). se nenhum
+// volume tem nem a primeira pasta, monta o share como o acessorista faz ao abrir uma pasta (lib/acessorista.js).
+// Montar só depois de um clique: o que roda sozinho (as bolinhas da barra, a janela de fontes) usa
+// padResolvedPath, que nunca monta. sem a rede (VPN fora), cada tentativa de montar abre um aviso do macOS: depois
+// de uma que falhou, o mesmo share só é tentado de novo passado PAD_MOUNT_RETRY.
+var PAD_MOUNT_RETRY = 60000;
+
+var PAD_MOUNT_FAILED = {};
+
+function padMountedPath(path) {
+	if (appOs != 'Mac' || !path) return path;
+
+	var match = String(path).match(/^\/Volumes\/([^\/]+?)(?:-[1-5])?\/([^\/]+)/);
+
+	if (!match) return path;
+
+	var resolved = resolveMacVolumePath(path);
+
+	if (padVolumeHas(resolved, match[2])) return resolved;
+
+	var share = match[1].toLowerCase();
+	var now = new Date().getTime();
+
+	if (PAD_MOUNT_FAILED[share] && now - PAD_MOUNT_FAILED[share] < PAD_MOUNT_RETRY) return resolved;
+
+	psResolveOnMac(path, '', '');
+	resolved = resolveMacVolumePath(path);
+
+	if (padVolumeHas(resolved, match[2])) delete PAD_MOUNT_FAILED[share];
+	else PAD_MOUNT_FAILED[share] = now;
+
+	return resolved;
 }

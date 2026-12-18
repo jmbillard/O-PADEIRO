@@ -94,7 +94,7 @@ function finais(api, list, others) {
 	});
 }
 
-// a regra do renomear da equipe, como vem de fábrica (padDefaultRename, host/productions.jsx ← host/lib/globals.js)
+// a regra do renomear da equipe, como vem de fábrica (padDefaultRename, host/configuracao.jsx ← host/lib/globals.js)
 const RENOMEAR_PADRAO = {
 	formatos: [
 		{ prefix: 'RDP', etiqueta: 'RODAPE', terms: ['RODAPE', 'RDP'] },
@@ -1371,7 +1371,7 @@ REGRAS.push({
 	}
 });
 
-// as referências de comp nas expressões: comp("NOME") reescrito para o nome novo (o preenchimento, host/api.jsx)
+// as referências de comp nas expressões: comp("NOME") reescrito para o nome novo (o preenchimento, host/preencher.jsx)
 REGRAS.push({
 	arquivo: 'referencias-de-comp.js',
 	global: 'PAD_REFERENCIAS_DE_COMP',
