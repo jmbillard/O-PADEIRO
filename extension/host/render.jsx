@@ -77,6 +77,24 @@ function padRenderNextVersion(folder, base) {
 
 // PADX.renderPresets (a lista dos presets deste After) fica em preencher.jsx: o painel de templates também usa.
 
+// O output local (configuração > DESTE COMPUTADOR), no formato deste sistema; sem ele, o padrão de quem chama
+function padOutputLocal(padrao) {
+	return padPath(padLerSecao('outputLocal') || padrao);
+}
+
+// A pasta do output existe ou foi criada agora? a que ainda não existe é criada: na rede, só dentro de um volume
+// montado de verdade (com a primeira pasta do caminho lá), nunca uma pasta solta em /Volumes, que esconderia o volume
+// da próxima vez que ele montar. anywhere: cria em qualquer lugar (o preview, na pasta do projeto)
+function padReachOutputFolder(path, anywhere) {
+	if (!new Folder(path).exists && (anywhere || padShareReachable(path))) {
+		try {
+			padEnsureFolder(path);
+		} catch (err) { }
+	}
+
+	return new Folder(path).exists;
+}
+
 // a: { preview }
 PADX.renderQueue = function (a) {
 	var preview = !!(a && a.preview);
@@ -110,23 +128,14 @@ PADX.renderQueue = function (a) {
 		else warnings.push('o projeto não tem pasta de output (O PROJETISTA grava): o render vai para o output local.');
 	}
 
-	// a pasta que ainda não existe é criada (na rede, só dentro de um volume montado de verdade)
-	if (folder && !new Folder(folder).exists) {
-		if (preview || padShareReachable(folder)) {
-			try {
-				padEnsureFolder(folder);
-			} catch (err) { }
-		}
-
-		if (!new Folder(folder).exists) {
-			warnings.push('#PAD_019 - a pasta não pode ser acessada (vai para o output local): ' + padDisplayPath(folder));
-			folder = '';
-		}
+	if (folder && !padReachOutputFolder(folder, preview)) {
+		warnings.push('#PAD_019 - a pasta não pode ser acessada (vai para o output local): ' + padDisplayPath(folder));
+		folder = '';
 	}
 
 	if (!folder) {
 		local = true;
-		folder = padPath(padLerSecao('outputLocal') || '~/Desktop');
+		folder = padOutputLocal('~/Desktop');
 		padEnsureFolder(folder);
 	}
 
@@ -211,30 +220,22 @@ PADX.queueBegin = function (a) {
 	var configured = run.templateData.outputPath;
 
 	var localMode = padLocalMode();
-	var localOutput = padLerSecao('outputLocal') || defaultTemplateConfigObj.outputPath[0];
+	var localOutput = padOutputLocal(defaultTemplateConfigObj.outputPath[0]);
 
 	for (var o = 0; o < configured.length; o++) {
 		// modo local: tudo no output local (sem tocar na rede)
 		if (localMode) {
-			outputs.push(padPath(localOutput));
+			outputs.push(localOutput);
 			continue;
 		}
 
-		// no volume realmente montado (VFX, VFX-1 … VFX-5; sem nenhum, monta o share); a pasta que ainda não
-		// existe é criada no servidor. não deu (rede fora, sem permissão): vai para a pasta deste computador
+		// no volume realmente montado (VFX, VFX-1 … VFX-5; sem nenhum, monta o share). não deu (rede fora, sem
+		// permissão): vai para a pasta deste computador
 		var outputPath = padMountedPath(padPath(configured[o]));
 
-		// só cria dentro de um volume montado de verdade (com a primeira pasta do caminho lá): nunca uma pasta
-		// solta em /Volumes, que esconderia o volume da próxima vez que ele montar
-		if (!new Folder(outputPath).exists && padShareReachable(outputPath)) {
-			try {
-				padEnsureFolder(outputPath);
-			} catch (err) { }
-		}
-
-		if (!new Folder(outputPath).exists) {
+		if (!padReachOutputFolder(outputPath, false)) {
 			warnings.push('#PAD_019 - output não pode ser acessado (vai para o output local): ' + padDisplayPath(outputPath));
-			outputPath = padPath(localOutput);
+			outputPath = localOutput;
 		}
 
 		outputs.push(outputPath);
