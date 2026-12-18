@@ -893,11 +893,21 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { hasFolder: true, total: 3, missing: missing };
 		},
 
-		installTemplateFonts: async function (a) {
-			await wait(delay * 2);
-			window.PAD_MOCK_FONTS = true;
+		// as quatro origens (from: files, projectFolder, template, project), como no host
+		fontsInstall: async function (a) {
+			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [] };
+			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], none: true };
 
-			return { messages: [], data: { hasFolder: true, total: 3, missing: [] } };
+			if (a.from == 'template') {
+				await wait(delay * 2);
+				window.PAD_MOCK_FONTS = true;
+
+				return { messages: [], data: { hasFolder: true, total: 3, missing: [] } };
+			}
+
+			await wait(delay);
+
+			return { messages: ['3 fonte(s) enviadas para instalação.'] };
 		},
 
 		templateLists: function (a) {
@@ -1059,12 +1069,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		// depois de instalar: o After Effects enxerga as novas e as camadas passam para elas (no teste: nada faltando)
 		fontsSync: function () {
 			return { supported: true, replaced: 0, missing: [] };
-		},
-
-		installFonts: async function () {
-			await wait(delay);
-
-			return { messages: ['3 fonte(s) enviadas para instalação.'] };
 		},
 
 		copyFonts: async function () {
@@ -1311,14 +1315,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			if (mode === 'nocoletar') return { state: '', total: 0, local: 0, names: [], kinds: {}, ready: false }; // sem para onde coletar
 
 			return mode === 'localfiles' ? { state: 'out', total: 12, local: 2, names: ['logo.png', 'trilha.wav'], kinds: { imagens: 1, audio: 1 } } : { state: 'ok', total: 12, local: 0, names: [], kinds: {} };
-		},
-
-		fontsInstallProject: function () {
-			return { installed: 0, already: 0, errors: [], none: true };
-		},
-
-		fontsInstall: function (a) {
-			return { installed: a.files.length, already: 0, errors: [] };
 		},
 
 		fontsReplace: function (a) {

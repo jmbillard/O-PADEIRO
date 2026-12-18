@@ -255,7 +255,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// After Effects anterior ao 2024: sem a lista das fontes, o jeito de antes
 			if (!info.supported) {
 				await requireNetwork('PAD_004');
-				report(await call('installFonts'), 'fontes enviadas para instalação.');
+				report(await call('fontsInstall', { from: 'project' }), 'fontes enviadas para instalação.');
 				return;
 			}
 
@@ -276,7 +276,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progress('fontes', 'projeto', 0.15);
 
 			try {
-				var local = await call('fontsInstallProject');
+				var local = await call('fontsInstall', { from: 'projectFolder' });
 
 				installed += local.installed;
 			} catch (err) { }
@@ -303,7 +303,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 				if (files.length) {
 					try {
-						var res = await call('fontsInstall', { files: files });
+						var res = await call('fontsInstall', { from: 'files', files: files });
 
 						installed += res.installed + res.already;
 					} catch (err) { }

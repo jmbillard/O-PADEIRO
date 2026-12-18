@@ -401,7 +401,7 @@ test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o
 
 // O TIPÓGRAFO: a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT no lugar de 02_ARQUIVOS/FONTS), como na
 // pasta de PABLO E LUISÃO. de tempos em tempos (fontsProject) o host não lê pastas: manda a raiz e o caminho, e o Node
-// do painel acha a grafia (test-fontes-do-projeto.js); no clique (fontsInstallProject) o host acha a pasta que existe
+// do painel acha a grafia (test-fontes-do-projeto.js); no clique (fontsInstall, from: 'projectFolder') o host acha a pasta que existe
 test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique acha; de tempos em tempos, nada é lido', function () {
 	reset();
 
