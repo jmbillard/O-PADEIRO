@@ -64,6 +64,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/nome-de-pasta.js"
 // a pasta que não entra nas listas (autosave, logs, OLD…): as listas de pastas, o coletar e a migração
 #include "../regras/pasta-lixo.js"
+// o destino de cada arquivo na migração da pasta (a escada do padMigrateBuild): migrate.jsx
+#include "../regras/destino-na-migracao.js"
 
 // as libs: não chamam nenhum módulo
 #include "lib/globals.js"

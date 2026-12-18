@@ -2288,6 +2288,104 @@ REGRAS.push({
 	}
 });
 
+// a escada da migração da pasta (host/migrate.jsx, padMigrateBuild): o tipo e o caminho novo de cada arquivo
+const DESTINOS_DA_MIGRACAO = { projeto: '01_PROJETOS', saidas: '04_SAIDAS', fontes: '02_ARQUIVOS/FONTES', externos: '03_EXTERNOS' };
+const PASTAS_DA_MIGRACAO = { imagens: '02_ARQUIVOS/IMAGENS', audio: null };
+
+function contextoDaMigracao(c) {
+	return Object.assign({
+		eOProjeto: false,
+		usado: null,
+		naPastaDosExternos: false,
+		pastaDeRender: false,
+		pastaDeFontes: false,
+		pastaDoTipo: function (kind) {
+			return PASTAS_DA_MIGRACAO.hasOwnProperty(kind) ? PASTAS_DA_MIGRACAO[kind] : null;
+		},
+		destinos: DESTINOS_DA_MIGRACAO
+	}, c || {});
+}
+
+REGRAS.push({
+	arquivo: 'destino-na-migracao.js',
+	global: 'PAD_DESTINO_NA_MIGRACAO',
+	titulo: 'o destino de cada arquivo na migração da pasta (a escada do padMigrateBuild)',
+	antes: ['pasta-lixo.js'],
+	casos: function (api) {
+		const d = function (rel, top, c) {
+			return api.destino({ rel: rel, top: top }, contextoDaMigracao(c));
+		};
+
+		test('o .aep aberto vai à pasta dos projetos, na mesma subpasta', function () {
+			eq(d('01 PROJETOS/versoes/x.aep', '01 PROJETOS', { eOProjeto: true }), { from: '01 PROJETOS/versoes/x.aep', to: '01_PROJETOS/versoes/x.aep', type: 'projeto', top: '01 PROJETOS', id: 0, first: false, project: true });
+			eq(d('x.aep', '', { eOProjeto: true }).to, '01_PROJETOS/x.aep');
+		});
+
+		test('o .aep aberto ganha até de uma pasta lixo', function () {
+			eq(d('OLD/x.aep', 'OLD', { eOProjeto: true }).to, '01_PROJETOS/x.aep');
+		});
+
+		test('dentro de uma pasta lixo: os externos com o caminho de antes, mesmo usado ou sendo projeto', function () {
+			const op = d('BKP/OLD/foto.png', 'BKP', { usado: { kind: 'imagens', id: 7, first: true } });
+
+			eq([op.type, op.to, op.id], ['externos', '03_EXTERNOS/BKP/OLD/foto.png', 0]);
+			eq(d('Adobe After Effects Auto-Save/x.aep', 'Adobe After Effects Auto-Save').type, 'externos');
+			eq(d('NÃO VALE/a.png', 'NÃO VALE', { naPastaDosExternos: true }).to, 'NÃO VALE/a.png');
+		});
+
+		test('o arquivo chamado OLD (não a pasta) não é lixo', function () {
+			eq(api.naPastaLixo('A/OLD'), false);
+			eq(api.naPastaLixo('OLD/a'), true);
+		});
+
+		test('outro projeto do After: a pasta dos projetos, marcado como outro', function () {
+			const op = d('VERSOES/y.aepx', 'VERSOES');
+
+			eq([op.type, op.to, op.other, op.project], ['projeto', '01_PROJETOS/y.aepx', true, false]);
+		});
+
+		test('usado pelo projeto: a pasta do tipo, com a sequência e o item do After', function () {
+			const op = d('IMG/foto.png', 'IMG', { usado: { kind: 'imagens', id: 7, first: true, seq: 'seq_01' } });
+
+			eq([op.type, op.to, op.id, op.first], ['imagens', '02_ARQUIVOS/IMAGENS/seq_01/foto.png', 7, true]);
+			eq(d('foto.png', '', { usado: { kind: 'imagens', id: 3, first: false } }).to, '02_ARQUIVOS/IMAGENS/foto.png');
+		});
+
+		test('usado, mas o tipo sem pasta: segue a escada e leva o item do After', function () {
+			const op = d('SOM/trilha.wav', 'SOM', { usado: { kind: 'audio', id: 4, first: true } });
+
+			eq([op.type, op.to, op.id, op.first], ['externos', '03_EXTERNOS/SOM/trilha.wav', 4, true]);
+			eq(d('RENDER/trilha.wav', 'RENDER', { usado: { kind: 'audio', id: 4, first: true }, pastaDeRender: true }).type, 'saidas');
+		});
+
+		test('na pasta de render: as saídas, sem a pasta de cima; na raiz não conta', function () {
+			eq(d('RENDER/v1/a.mov', 'RENDER', { pastaDeRender: true }).to, '04_SAIDAS/v1/a.mov');
+			eq(d('a.mov', '', { pastaDeRender: true }).type, 'externos');
+		});
+
+		test('a fonte numa pasta de fontes: as fontes, só o nome; fora dela ou solta na raiz, os externos', function () {
+			eq(d('ARQ/FONTS/Bold.otf', 'ARQ', { pastaDeFontes: true }), { from: 'ARQ/FONTS/Bold.otf', to: '02_ARQUIVOS/FONTES/Bold.otf', type: 'fontes', top: 'ARQ', id: 0, first: false, project: false });
+			eq(d('ARQ/Bold.otf', 'ARQ').type, 'externos');
+			eq(d('Bold.otf', '', { pastaDeFontes: true }).type, 'externos');
+			eq(d('ARQ/FONTS/leia.txt', 'ARQ', { pastaDeFontes: true }).type, 'externos');
+		});
+
+		test('o resto: os externos com o caminho de antes; o que já está nos externos fica', function () {
+			eq(d('DOCS/roteiro.pdf', 'DOCS').to, '03_EXTERNOS/DOCS/roteiro.pdf');
+			eq(d('03_EXTERNOS/roteiro.pdf', '03_EXTERNOS', { naPastaDosExternos: true }).to, '03_EXTERNOS/roteiro.pdf');
+		});
+
+		test('a regra não carrega sem a da pasta lixo (o #PAD_099 ao carregar)', function () {
+			assert.throws(function () {
+				vm.runInContext(fs.readFileSync(path.join(DIR, 'destino-na-migracao.js'), 'utf8'), vm.createContext({}));
+			}, /#PAD_099/);
+		});
+	},
+	es3: function (g) {
+		eq(g.destino({ rel: 'OLD/a.png', top: 'OLD' }, contextoDaMigracao()).to, '03_EXTERNOS/OLD/a.png');
+	}
+});
+
 REGRAS.push({
 	arquivo: 'nome-de-pasta.js',
 	global: 'PAD_NOME_DE_PASTA',

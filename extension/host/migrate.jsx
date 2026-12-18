@@ -46,8 +46,6 @@ var PAD_MIGRATION_MS = 15000; // o tempo máximo da leitura da pasta
 var PAD_MIGRATION_FILES = 30000; // e o máximo de arquivos
 var PAD_MIGRATION_DEPTH = 3; // até quantas pastas para dentro a leitura vai (as de saída e as que o designer manda mover, inteiras)
 var PAD_MIGRATION_BULK = 100; // mais arquivos sem uso do que isto numa pasta: é um banco, fica como está
-var PAD_FONT_EXT = /\.(otf|ttf|ttc|otc|woff2?|pfb|pfm|dfont)$/i;
-var PAD_PROJECT_EXT = /\.(aep|aet|aepx)$/i;
 // os projetos de outros programas: com um deles entre os arquivos que seriam movidos, a pasta não é migrada (o padeiro
 // só religa os projetos do After; o Cinema 4D, o Max, o Premiere… perderiam os arquivos). o caminho é o Coletar, que copia
 var PAD_FOREIGN_EXT = /\.(c4d|max|blend|ma|mb|hip|hiplc|hipnc|prproj|nk|drp|spp|sbs|ztl|zpr|uproject|indd)$/i;
@@ -231,16 +229,6 @@ function padMigrateScan(folder, rel, depth, state) {
 }
 
 // O arquivo está dentro de uma pasta que não interessa (autosave, OLD, NÃO VALE…)?
-function padMigrateInJunk(rel) {
-	var parts = rel.split('/');
-
-	for (var i = 0; i < parts.length - 1; i++) {
-		if (PAD_PASTA_LIXO.ehLixo(parts[i])) return true;
-	}
-
-	return false;
-}
-
 // O plano: o que vai para onde. → { root, name, project, ops, stay, conflicts, others, outside, partial, sources, ... }
 // ops: [{ from, to (relativo à raiz), type, top, id (o item do After, se usado), first, project (o .aep aberto) }]
 // all: soma o que os outros projetos da pasta usam (lido pelo migrateRead*)
@@ -335,48 +323,28 @@ function padMigrateBuild(all, move) {
 		plan.outside++;
 	}
 
+	// a escada de cada arquivo (regras/destino-na-migracao.js)
+	var aepKey = PAD_CAMINHOS.chave(file.fsName, mapa);
+	var destinos = { projeto: padMigrateDest(settings, 'projeto'), saidas: destSaidas, fontes: padMigrateDest(settings, 'fontes'), externos: destExt };
+	var pastaDoTipo = function (kind) {
+		return padColetarFolderPath(settings, kind);
+	};
+
 	for (var i = 0; i < state.files.length; i++) {
 		var f = state.files[i];
-		var name = f.rel.replace(/^.*\//, '');
 		var key = PAD_CAMINHOS.chave(f.path, mapa);
 		var u = used[key];
-		var op = { from: f.rel, to: '', type: 'externos', top: f.top, id: 0, first: false, project: false };
+		var op = PAD_DESTINO_NA_MIGRACAO.destino(f, {
+			eOProjeto: key == aepKey,
+			usado: u,
+			naPastaDosExternos: key.indexOf(extKey) == 0,
+			pastaDeRender: f.top != '' && padIsOutputFolder(f.top, saidasKey),
+			pastaDeFontes: f.rel.indexOf('/') >= 0 && padIsFontsFolder(f.rel.split('/').slice(-2)[0]),
+			pastaDoTipo: pastaDoTipo,
+			destinos: destinos
+		});
 
-		// os projetos mantêm a subpasta em que estavam (01 PROJETOS/versoes/x.aep → 01_PROJETOS/versoes/x.aep): só a
-		// pasta de cima muda
-		var below = f.top == '' ? name : f.rel.split('/').slice(1).join('/');
-
-		if (key == PAD_CAMINHOS.chave(file.fsName, mapa)) {
-			op.type = 'projeto';
-			op.project = true;
-			op.to = padMigrateDest(settings, 'projeto') + '/' + below;
-		} else if (padMigrateInJunk(f.rel)) {
-			// autosave, OLD, NÃO VALE…: não é do projeto de hoje; vai inteiro para os externos, com o caminho de antes
-			op.to = key.indexOf(extKey) == 0 ? f.rel : destExt + '/' + f.rel;
-		} else if (PAD_PROJECT_EXT.test(name)) {
-			op.type = 'projeto';
-			op.other = true;
-			op.to = padMigrateDest(settings, 'projeto') + '/' + below;
-			plan.others++;
-		} else if (u && padColetarFolderPath(settings, u.kind) != null) {
-			op.type = u.kind;
-			op.id = u.id;
-			op.first = u.first;
-			op.to = padColetarFolderPath(settings, u.kind) + (u.seq ? '/' + u.seq : '') + '/' + name;
-		} else if (f.top != '' && padIsOutputFolder(f.top, saidasKey)) {
-			op.type = 'saidas';
-			op.to = destSaidas + '/' + f.rel.split('/').slice(1).join('/');
-		} else if (PAD_FONT_EXT.test(name) && f.rel.indexOf('/') >= 0 && padIsFontsFolder(f.rel.split('/').slice(-2)[0])) {
-			op.type = 'fontes';
-			op.to = padMigrateDest(settings, 'fontes') + '/' + name;
-		} else {
-			if (u) {
-				op.id = u.id;
-				op.first = u.first;
-			}
-			// o que já está na pasta dos externos fica onde está; o resto entra nela com o caminho de antes
-			op.to = key.indexOf(extKey) == 0 ? f.rel : destExt + '/' + f.rel;
-		}
+		if (op.other) plan.others++;
 
 		// já está no lugar
 		if (PAD_CAMINHOS.chave(root.fsName + '/' + op.to, mapa) == key) {
