@@ -76,21 +76,17 @@ function padRegistroDeUsoPendenteFile(antigo) {
 function padRegistroDeUsoPendenteLer(file) {
 	if (!file.exists) return [];
 
-	try {
-		var data = JSON.parse(readFileContent(file));
-		var out = [];
+	var data = padLerJson(file, null);
+	var out = [];
 
-		if (!(data instanceof Array)) return null;
+	if (!(data instanceof Array)) return null;
 
-		// a linha sem pasta ou sem texto não se grava em lugar nenhum: fica de fora
-		for (var i = 0; i < data.length; i++) {
-			if (data[i] && typeof data[i].folder == 'string' && typeof data[i].line == 'string') out.push(data[i]);
-		}
-
-		return out;
-	} catch (err) {
-		return null;
+	// a linha sem pasta ou sem texto não se grava em lugar nenhum: fica de fora
+	for (var i = 0; i < data.length; i++) {
+		if (data[i] && typeof data[i].folder == 'string' && typeof data[i].line == 'string') out.push(data[i]);
 	}
+
+	return out;
 }
 
 // guarda de lado o arquivo das pendentes que não se lê (registro-de-uso-pendente-ilegivel-<data>.json), com o aviso.
@@ -145,7 +141,7 @@ function padWriteRegistroDeUso(record) {
 
 	// modo local: nada na rede; as linhas esperam a volta (gravadas no próximo preenchimento fora dele)
 	if (local) {
-		if (pending.length) saveTextFile(JSON.stringify(pending), pendingFile.fsName);
+		if (pending.length) padGravarJson(pendingFile, pending);
 		if (pending.length && oldFile.exists) oldFile.remove();
 
 		return;
@@ -171,7 +167,7 @@ function padWriteRegistroDeUso(record) {
 		for (var l = 0; l < lines[folders[f]].length; l++) left.push({ folder: folders[f], line: lines[folders[f]][l] });
 	}
 
-	if (left.length) saveTextFile(JSON.stringify(left), pendingFile.fsName);
+	if (left.length) padGravarJson(pendingFile, left);
 	else if (pendingFile.exists) pendingFile.remove();
 	if (oldFile.exists) oldFile.remove();
 }

@@ -57,17 +57,9 @@ function padRegistroFile() {
 }
 
 function padRegistroMarcas() {
-	var file = padRegistroFile();
+	var data = padLerJson(padRegistroFile(), {});
 
-	if (!file.exists) return {};
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return data && typeof data == 'object' && !(data instanceof Array) ? data : {};
-	} catch (err) {
-		return {};
-	}
+	return typeof data == 'object' && !(data instanceof Array) ? data : {};
 }
 
 // marca o .aep como registrado agora (se ainda não estava), e tira as marcas vencidas
@@ -79,7 +71,7 @@ function padRegistroMarcar(aep) {
 	var folder = new Folder(scriptPreferencesPath);
 
 	if (!folder.exists) folder.create();
-	saveTextFile(JSON.stringify(r.marcas), padRegistroFile().fsName);
+	padGravarJson(padRegistroFile(), r.marcas);
 }
 
 // Barra (em segundo plano): o registro do .aep aberto agora → { envio } (o webhook do projeto, sem card e sem cadastro),

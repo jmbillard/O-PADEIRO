@@ -1127,19 +1127,10 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 	ARQUIVOS_ANTIGOS[PERSONALIZADO] = ['personal_config.json'];
 	ARQUIVOS_ANTIGOS[LINKS_DESTE_COMPUTADOR] = ['personal_links.json'];
 
-	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login). os
-	// acentos saem letra a letra: o semEspeciais na sigla inteira troca o ponto e o sublinhado por espaço (ANA.T → ANAT)
+	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login). só os
+	// acentos saem (regras/texto.js: semAcento); o semEspeciais trocaria o ponto e o sublinhado por espaço (ANA.T → ANAT)
 	function limparSigla(value) {
-		var s = String(value == null ? '' : value);
-		var out = '';
-
-		for (var i = 0; i < s.length; i++) {
-			var c = s.charAt(i);
-
-			out += /[._-]/.test(c) ? c : semEspeciais(c);
-		}
-
-		return out.replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
+		return TEXTO.semAcento(value).replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
 	}
 
 	// uma pasta deste computador: barras normais, sem barra no fim e sem o -1 a -5 de um volume montado de novo

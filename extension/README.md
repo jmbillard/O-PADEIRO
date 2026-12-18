@@ -135,7 +135,7 @@ var info = await PAD_BRIDGE.call('templateInfo', { uri: node.uri });
 ```
 
 - **métodos** → cada um é uma função `PADX.<nome>` no host, no arquivo do módulo dela (`templates.jsx`, `preencher.jsx`, `configuracao.jsx`, `project.jsx`, `coletar.jsx`…). Um módulo não chama o `PADX.*` de outro: chama a função `pad…` de lá.
-- **avisos das libs** → as libs avisam com `alert()`. dentro de `padGatherAlerts(fn)` esses avisos são recolhidos e voltam como `{ messages, data }`, para o painel mostrar no próprio estilo.
+- **avisos do host** → um canal só: o `padAviso(texto)` (e o `alert()` de um `_script.js`) entra nas notas da chamada em andamento (`res.notes` do `PADX_call`). O `PAD_BRIDGE.call` mostra as notas na linha de status ou no aviso da barra; o `PAD_BRIDGE.callComAvisos` devolve `{ messages, data }`, para a ação que mostra os avisos no próprio resultado.
 - **desfazer** → `padGroup('nome', fn)` agrupa as alterações num único passo de *undo*.
 - **operações longas em passos** → o After Effects ocupado congela o painel. por isso o trabalho é dividido em chamadas curtas, e o painel anima entre elas:
   - pasta de templates → `listDir` (uma pasta por chamada);

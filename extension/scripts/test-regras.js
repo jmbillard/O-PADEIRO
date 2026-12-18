@@ -941,6 +941,7 @@ REGRAS.push({
 			eq(api.limpar('sigla', 'ANA.T'), 'ANA.T');
 			eq(api.limpar('sigla', 'ana_t-2'), 'ANA_T-2');
 			eq(api.limpar('sigla', 'José.Ü'), 'JOSE.U');
+			eq(api.limpar('sigla', 'Ñ.Å'), 'N.A'); // o semAcento de regras/texto.js: o Ñ e o Å viram letra, não somem
 			eq(api.limpar('sigla', null), '');
 		});
 
