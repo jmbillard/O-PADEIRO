@@ -223,22 +223,22 @@ const SHOTS = {
 	barra: { w: 1100, h: 110, url: 'bar.html?mock=localfiles', marks: [
 		{ sel: '#net-status' }, { sel: '#links', pad: 3 }, { sel: '#tools', pad: 2 }, { sel: '#drawer-projeto .bar-dot', pad: 6, round: true, at: 'right' }, { sel: '#logo' }
 	] },
-	'barra-vertical': { w: 170, h: 640, url: 'bar.html' },
+	'barra-vertical': { w: 170, h: 640, url: 'bar.html?mock' },
 	// as gavetas abertas: Projeto (Projetos, Fontes, Coletar, Render), Organização (Renomear, Organizar,
 	// Arquivos) e Templates (Preencher, Duplicar, Criar)
 	'barra-gaveta-projeto': { w: 1100, h: 110, url: 'bar.html?mock=localfiles', async run(p) {
 		await p.click('#drawer-projeto');
 		await p.waitForTimeout(700);
 	} },
-	'barra-gaveta-organizar': { w: 1100, h: 110, url: 'bar.html', async run(p) {
+	'barra-gaveta-organizar': { w: 1100, h: 110, url: 'bar.html?mock', async run(p) {
 		await p.click('#drawer-organizar');
 		await p.waitForTimeout(700);
 	} },
-	'barra-gaveta-templates': { w: 1100, h: 110, url: 'bar.html', async run(p) {
+	'barra-gaveta-templates': { w: 1100, h: 110, url: 'bar.html?mock', async run(p) {
 		await p.click('#drawer-templates');
 		await p.waitForTimeout(700);
 	} },
-	'forninho-lista': { w: 560, h: 800, url: 'index.html', init: DOC_PREVIEWS, async run(p) {
+	'forninho-lista': { w: 560, h: 800, url: 'index.html?mock', init: DOC_PREVIEWS, async run(p) {
 		await p.locator('.tree-row', { hasText: 'RECENTES' }).first().click(); // recolhe os recentes: cabem os fixados e a pasta aberta
 		await p.waitForTimeout(400);
 		await p.locator('.tree-folder > .tree-row', { hasText: 'TARJAS' }).first().click();
@@ -248,43 +248,43 @@ const SHOTS = {
 	}, keepMouse: true, marks: [
 		{ sel: '#search' }, { sel: '.tree-item:not([data-section=""])', pad: 2 }, { sel: '.tree-item[data-section=""]:hover .tree-thumb', pad: 2 }, { sel: '#btn-refresh', round: true }, { sel: '#btn-open-templates', round: true }, { sel: '.picker-prod .dropdown-trigger, .picker-prod' }, { sel: '#app-menu summary', round: true }
 	] },
-	'forninho-preencher': { w: 1080, h: 860, url: 'index.html', init: DOC_PREVIEWS, run: selectTemplate, marks: [
+	'forninho-preencher': { w: 1080, h: 860, url: 'index.html?mock', init: DOC_PREVIEWS, run: selectTemplate, marks: [
 		{ sel: '.tree-item.is-selected .tree-row' }, { sel: '#preview-card' }, { sel: '#input' }, { sel: '#tip' }, { sel: '#btn-import', round: true }, { sel: '#btn-output', round: true }, { sel: '#btn-fill' }
 	] },
-	forma: { w: 1180, h: 780, url: 'confeiteiro.html', marks: [
+	forma: { w: 1180, h: 780, url: 'confeiteiro.html?mock', marks: [
 		{ sel: '#checklist' }, { sel: '#atr-picker' }, { sel: '#f-example' }, { sel: '#name-preview' }, { sel: '#preview-card' }, { sel: '#fonts' }, { sel: '#layers' }, { sel: '#fx-card' }, { sel: '#btn-test' }, { sel: '#btn-save' }
 	] },
-	'claquete-atracao': { w: 480, h: 640, url: 'projetista.html', async run(p) {
+	'claquete-atracao': { w: 480, h: 640, url: 'projetista.html?mock', async run(p) {
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);
 	}, marks: [{ sel: '#claq-combo .combo-field' }, { sel: '#atr-list .combo-item', text: 'HUCK', pad: 2 }, { sel: '#atr-list .tipo-chips', pad: 4 }, { sel: '#atr-list .combo-item', text: 'projeto sem tipo', pad: 2 }, { sel: '#criar-go' }] },
 	'claquete-editor': { w: 480, h: 520, url: 'projetista.html?mock=created', marks: [
 		{ sel: '#ed-combo .combo-field' }, { sel: '.ed-user' }, { sel: '#ed-what' }, { sel: '#ed-file', pad: 3 }, { sel: '#ed-move', round: true }, { sel: '#ed-output-pick', round: true }, { sel: '#ed-save' }
 	] },
-	tipografo: { w: 480, h: 760, url: 'fonts.html', init: DOC_FONTS, async run(p) {
+	tipografo: { w: 480, h: 760, url: 'fonts.html?mock', init: DOC_FONTS, async run(p) {
 		await p.waitForTimeout(300);
 		await p.evaluate(() => { const l = document.getElementById('fw-list'); if (l) l.scrollTop = 0; window.scrollTo(0, 0); });
 		await p.waitForTimeout(300);
 	}, marks: [{ sel: '#fw-file', pad: 3 }, { sel: '.fw-row:nth-child(1) .fw-sample' }, { sel: '.fw-row:nth-child(1) .fw-state', round: true }, { sel: '.fw-row:nth-child(2) .fw-state', round: true }, { sel: '.fw-row:nth-child(3) .fw-state', round: true }, { sel: '.fw-row:nth-child(4) .fw-swap' }, { sel: '#fw-copy', round: true }, { sel: '#fw-go' }] },
-	catador: { w: 540, h: 760, url: 'catador.html', marks: [
+	catador: { w: 540, h: 760, url: 'catador.html?mock', marks: [
 		{ sel: '#fw-file', pad: 3 }, { sel: '#cw-filter', pad: 3 }, { sel: '.cw-row[data-state="missing"] .fw-state', round: true }, { sel: '.cw-row[data-state="local"] .fw-state', round: true }, { sel: '.cw-row[data-state="net"] .fw-state', round: true }, { sel: '#cw-religar', round: true }, { sel: '#cw-go' }
 	] },
 	// O ARQUIVISTA: a pasta, as chaves, os filtros, o novo nome (editável), a situação e o rodapé
 	// A FORMINHA: a comp, os layers, o input, a caixa, o nome (editável), a situação e o rodapé
-	forminha: { w: 460, h: 600, url: 'light.html', async run(p) {
+	forminha: { w: 460, h: 600, url: 'light.html?mock', async run(p) {
 		await p.fill('#lt-input', 'João Gomes\nCantor\n\nIvete Sangalo\nCantora\nSalvador\n\nXuxa');
 		await p.waitForTimeout(700);
 	}, marks: [
 		{ sel: '#lt-comp' }, { sel: '#lt-layers', pad: 3 }, { sel: '.lt-cases', pad: 3 }, { sel: '#lt-input' }, { sel: '.fl-row:nth-of-type(2) .fl-new', pad: 2 }, { sel: '.fl-row:nth-of-type(2) .fl-st', round: true }, { sel: '#lt-go' }
 	] },
-	arquivista: { w: 720, h: 680, url: 'files.html', async run(p) {
+	arquivista: { w: 720, h: 680, url: 'files.html?mock', async run(p) {
 		await p.fill('#fl-path', '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO MULTISHOW/2026/_serviço');
 		await p.press('#fl-path', 'Enter');
 		await p.waitForTimeout(600);
 	}, marks: [
 		{ sel: '.fl-path' }, { sel: '.fl-opts', pad: 3 }, { sel: '.fl-tools', pad: 3 }, { sel: '.fl-row:nth-of-type(3) .fl-new-wrap', pad: 2 }, { sel: '.fl-row.is-bad .fl-st', round: true }, { sel: '#fl-undo', round: true }, { sel: '#fl-go' }
 	] },
-	'catador-migracao': { w: 780, h: 660, url: 'catador.html', async run(p) {
+	'catador-migracao': { w: 780, h: 660, url: 'catador.html?mock', async run(p) {
 		await p.click('#app-menu summary');
 		await p.waitForTimeout(300);
 		await p.click('[data-action="migrate"]');
@@ -292,20 +292,20 @@ const SHOTS = {
 		await p.hover('.mg-col.is-old .mg-item:nth-of-type(4)'); // 03 EXTERNOS: as faixas dela acesas
 		await p.waitForTimeout(400);
 	}, keepMouse: true },
-	versionador: { w: 560, h: 540, url: 'versioner.html', async run(p) {
+	versionador: { w: 560, h: 540, url: 'versioner.html?mock', async run(p) {
 		await p.locator('.vs-row').nth(1).locator('.fw-head').click();
 		await p.waitForTimeout(400);
 	}, marks: [{ sel: '#vs-file', pad: 3 }, { sel: '#vs-list' }, { sel: '.cfg-path' }, { sel: '.vs-switch' }, { sel: '#vs-go' }] },
-	'acessorista-caminhos': { w: 720, h: 620, url: 'finder.html', async run(p) {
+	'acessorista-caminhos': { w: 720, h: 620, url: 'finder.html?mock', async run(p) {
 		await p.fill('#q-paths', 'reporter');
 		await p.waitForTimeout(1600);
 	}, marks: [{ sel: '#tabs' }, { sel: '#q-paths' }, { sel: '#opts-paths' }, { sel: '#results-paths > *:first-child' }] },
-	adaptador: { w: 560, h: 182, url: 'converter.html', async run(p) {
+	adaptador: { w: 560, h: 182, url: 'converter.html?mock', async run(p) {
 		await p.fill('#cv-mac', '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026');
 		await p.locator('#cv-mac').dispatchEvent('input');
 		await p.waitForTimeout(800);
 	}, marks: [{ sel: '#cv-mac' }, { sel: '#cv-win' }, { sel: '#cv-copy-win', round: true }] },
-	produtor: { w: 1100, h: 720, url: 'productions.html', marks: [
+	produtor: { w: 1100, h: 720, url: 'productions.html?mock', marks: [
 		{ sel: '.tab[data-tab="links"]' }, { sel: '.tab[data-tab="prods"]' }, { sel: '.tab[data-tab="network"]' }, { sel: '.tab[data-tab="deste-computador"]' }, { sel: '#btn-reload', round: true }, { sel: '#btn-save', round: true }, { sel: '#scope-note', pad: 0 }
 	] }
 };
@@ -344,7 +344,7 @@ const SCENES = {
 	} },
 
 	// O CATADOR trabalhando na barra: conta arquivo por arquivo e fica verde
-	progresso: { w: 760, h: 110, url: 'bar.html', fps: 20, async run(p) {
+	progresso: { w: 760, h: 110, url: 'bar.html?mock', fps: 20, async run(p) {
 		mouse = [740, 100];
 		await p.waitForTimeout(600);
 		await tap(p, '#drawer-projeto', { wait: 700 }); // a gaveta Projeto abre
@@ -354,7 +354,7 @@ const SCENES = {
 	} },
 
 	// A FORMA: os fixados em cartões, a miniatura que cresce na lista, a busca, o template escolhido e o preenchimento
-	forninho: { w: 1000, h: 700, url: 'index.html', init: DOC_PREVIEWS, async run(p) {
+	forninho: { w: 1000, h: 700, url: 'index.html?mock', init: DOC_PREVIEWS, async run(p) {
 		mouse = [960, 660];
 		await p.waitForTimeout(600);
 		await hover(p, '.tree-item:not([data-section=""]) .tree-row', 700);
@@ -373,7 +373,7 @@ const SCENES = {
 	} },
 
 	// O PROJETISTA: a atração pela busca, o que é e o nome do .aep
-	claquete: { w: 480, h: 680, url: 'projetista.html', async run(p) {
+	claquete: { w: 480, h: 680, url: 'projetista.html?mock', async run(p) {
 		mouse = [450, 640];
 		await p.waitForTimeout(500);
 		await tap(p, '#claq', { wait: 200 });
@@ -390,7 +390,7 @@ const SCENES = {
 	} },
 
 	// O PROJETISTA, atração nova: o tipo no começo do texto marca o chip; Enter cria nela
-	'claquete-nova': { w: 480, h: 680, url: 'projetista.html', async run(p) {
+	'claquete-nova': { w: 480, h: 680, url: 'projetista.html?mock', async run(p) {
 		mouse = [450, 640];
 		await p.waitForTimeout(500);
 		await tap(p, '#claq', { wait: 200 });
@@ -406,7 +406,7 @@ const SCENES = {
 	} },
 
 	// O CONFEITEIRO, o criador de templates: captura a comp, puxa os layers, dá o nome e salva
-	criador: { w: 1000, h: 700, url: 'confeiteiro.html', fps: 12, quality: 45, async run(p) {
+	criador: { w: 1000, h: 700, url: 'confeiteiro.html?mock', fps: 12, quality: 45, async run(p) {
 		mouse = [960, 660];
 		await p.waitForTimeout(700);
 		await tap(p, '#btn-capture', { wait: 1200 });
@@ -433,7 +433,7 @@ const SCENES = {
 	} },
 
 	// O TIPÓGRAFO: troca a fonte que falta pela busca, com a prévia
-	tipografo: { w: 480, h: 600, url: 'fonts.html', init: DOC_FONTS, async run(p) {
+	tipografo: { w: 480, h: 600, url: 'fonts.html?mock', init: DOC_FONTS, async run(p) {
 		mouse = [450, 560];
 		await p.waitForTimeout(900);
 		await hover(p, p.locator('.fw-row').nth(2).locator('.fw-head'), 700); // a que falta sem arquivo já abre com a troca
@@ -453,7 +453,7 @@ const SCENES = {
 	} },
 
 	// O CATADOR (janela): resolve os faltando e coleta (as setas sobem)
-	catador: { w: 540, h: 640, url: 'catador.html', async run(p) {
+	catador: { w: 540, h: 640, url: 'catador.html?mock', async run(p) {
 		mouse = [500, 600];
 		await p.waitForTimeout(900);
 		await hover(p, '.cw-row .fw-head', 500);
@@ -463,7 +463,7 @@ const SCENES = {
 	} },
 
 	// O ACESSORISTA: busca de caminhos
-	acessorista: { w: 720, h: 560, url: 'finder.html', async run(p) {
+	acessorista: { w: 720, h: 560, url: 'finder.html?mock', async run(p) {
 		mouse = [520, 520];
 		await p.waitForTimeout(700);
 		await tap(p, '#q-paths', { wait: 200 });
@@ -474,7 +474,7 @@ const SCENES = {
 	} },
 
 	// O ACESSORISTA, só os caminhos: digita e os resultados aparecem (atrações, Teams, Trello)
-	busca: { w: 720, h: 560, url: 'finder.html', async run(p) {
+	busca: { w: 720, h: 560, url: 'finder.html?mock', async run(p) {
 		mouse = [520, 520];
 		await p.waitForTimeout(700);
 		await tap(p, '#q-paths', { wait: 200 });
@@ -485,7 +485,7 @@ const SCENES = {
 	} },
 
 	// O ADAPTADOR: cola o caminho do Mac e sai o do Windows (a altura do conteúdo, como a janela)
-	adaptador: { w: 560, h: 182, url: 'converter.html', async run(p) {
+	adaptador: { w: 560, h: 182, url: 'converter.html?mock', async run(p) {
 		mouse = [520, 160];
 		await p.waitForTimeout(500);
 		await tap(p, '#cv-mac', { wait: 200 });
@@ -496,7 +496,7 @@ const SCENES = {
 	} },
 
 	// O PRODUTOR: as abas (cada ícone anima ao passar)
-	produtor: { w: 1000, h: 640, url: 'productions.html', async run(p) {
+	produtor: { w: 1000, h: 640, url: 'productions.html?mock', async run(p) {
 		mouse = [600, 600];
 		await p.waitForTimeout(700);
 		for (const tab of ['fonts', 'tipos-de-projeto', 'coletar', 'tools', 'appearance', 'deste-computador']) await tap(p, '.tab[data-tab="' + tab + '"]', { wait: 900, ms: 380 });
@@ -517,7 +517,7 @@ async function icons(b) {
 	const ctx = await b.newContext({ viewport: { width: 400, height: 200 }, deviceScaleFactor: +process.env.PAD_DOC_ICON_SCALE || 2 }); // PAD_DOC_ICON_SCALE: ícones maiores (apresentação)
 	const p = await ctx.newPage();
 
-	await p.goto(CLIENT + 'bar.html');
+	await p.goto(CLIENT + 'bar.html?mock');
 	await p.waitForTimeout(1200);
 
 	for (const name of ICONS) {

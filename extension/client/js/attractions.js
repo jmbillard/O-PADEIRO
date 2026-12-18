@@ -37,13 +37,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	var CARD_DAYS = 7; // os cards do Trello que viram sugestão n'O PROJETISTA: os que entraram nos últimos 7 dias
 	var INDEX_MAX_AGE = 10 * 60 * 1000; // a cópia do índice do webhook: baixada de novo se tiver mais de 10 min
 
-	function nodeFs() {
-		try {
-			return typeof require === 'function' ? require('fs') : null;
-		} catch (err) {
-			return null;
-		}
-	}
 
 	// baixa o índice pelo Node do painel (sem travar o After Effects) e troca a cópia: do PROMeiro, com a chave ligada
 	// (#143), ou do webhook (js/search-index.js decide). um download por vez.
@@ -61,18 +54,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return source.refreshing;
 	}
 
-	// a pasta da atração no caminho do projeto, como mais um nome de busca: …/PROGRAMAS/BBB/BBB 2026/01 PROJETOS →
-	// BBB 2026 (sem a pasta de projetos; só ano, a de cima). BBB acha o BIG BROTHER BRASIL
-	function folderKeys(path) {
-		var parts = String(path || '').replace(/\\/g, '/').split('/').filter(Boolean);
-
-		while (parts.length && /^\d*[\s_-]*PROJETOS?$/i.test(aepName(parts[parts.length - 1]).replace(/^(\d+)\s*/, '$1'))) parts.pop();
-		while (parts.length && /^[\d\s_-]+$/.test(parts[parts.length - 1])) parts.pop();
-
-		var last = parts[parts.length - 1] || '';
-
-		return last && !/^(FILESERVER|PROGRAMAS|NOVELAS|SHOWS|ESPORTES|JORNALISMO|INSTITUCIONAL|FILMES|TITULOS)/i.test(aepName(last)) ? [wordKey(last)] : [];
-	}
+	// a busca da atração pela claquete: a chave de cada nome e os pontos (regras/busca-da-atracao.js)
+	var BUSCA = window.PAD_BUSCA_DA_ATRACAO;
+	var wordKey = BUSCA.chave;
+	var scoreKey = BUSCA.pontos;
+	var scoreAny = BUSCA.pontosNoMeio;
+	var folderKeys = BUSCA.chavesDaPasta;
 
 	function keyOf(text) {
 		return aepName(text).replace(/\s+/g, '');
@@ -86,76 +73,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		if (source.info && source.info.platform !== 'Mac') return p.replace(/\//g, '\\');
 
 		return p;
-	}
-
-	// o texto em palavras (sem acentos, maiúsculas): 'f' tudo junto e 's' marcando onde começa cada palavra
-	function wordKey(text) {
-		var f = '';
-		var st = '';
-
-		aepName(text).split(' ').filter(Boolean).forEach(function (w) {
-			f += w;
-			st += '1' + new Array(w.length).join('0');
-		});
-
-		return { f: f, s: st };
-	}
-
-	// A claquete (palavras) começa com este nome? → pontos (0: não)
-	//   completa (o nome inteiro abre a claquete): 1000 + tamanho ('MAIS VOCE 30 10' → MAIS VOCE)
-	//   parcial (o começo do nome), palavra a palavra: cada palavra digitada é uma palavra do nome, na ordem;
-	//   só a última pode estar pela metade (ainda digitando) ou a que vem antes de um número ('GREP 6 11' →
-	//   G REPORTER). 'a nobre dama' não acha 'A NOBREZA DO AMOR'. uma letra sozinha no nome (o G de G REPORTER)
-	//   pode emendar com a palavra seguinte.
-	function scoreKey(key, words) {
-		var isNum = function (w) {
-			return /^[0-9]/.test(w || '');
-		};
-
-		for (var kk = words.length; kk >= 1; kk--) {
-			var seg = words.slice(0, kk);
-			var q = seg.join('');
-
-			if (key.f.indexOf(q) !== 0) continue;
-
-			var bounds = {};
-			var off = 0;
-			var ok = true;
-
-			for (var j = 0; j < kk - 1; j++) {
-				off += seg[j].length;
-				bounds[off] = true;
-				if (key.s.charAt(off) !== '1') ok = false;
-			}
-
-			for (var p = 1; ok && p < q.length; p++) {
-				if (key.s.charAt(p) === '1' && !bounds[p] && key.s.charAt(p - 1) !== '1') ok = false;
-			}
-
-			if (!ok) continue;
-			if (q.length === key.f.length) return 1000 + q.length;
-			if (q.length >= 3 && (kk === words.length || isNum(words[kk]))) return q.length;
-		}
-
-		return 0;
-	}
-
-	// Pelo começo do nome (scoreKey) ou, sem ele, a partir de uma palavra do meio ('brasileiro' acha CAMPEONATO
-	// BRASILEIRO MASCULINO): esses vêm depois dos que começam com o digitado e nunca contam como a claquete inteira
-	function scoreAny(key, words) {
-		var score = scoreKey(key, words);
-
-		if (score || !words.length || words.join('').length < 3) return score;
-
-		for (var i = 1; i < key.s.length; i++) {
-			if (key.s.charAt(i) !== '1') continue;
-
-			var mid = scoreKey({ f: key.f.slice(i), s: key.s.slice(i) }, words);
-
-			if (mid) return 1 + (mid % 1000) / 100;
-		}
-
-		return 0;
 	}
 
 	// as pastas do índice local
@@ -282,8 +199,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	/* ---------------------------------------------------------------
 	   os filmes recentes: os criados na base nos últimos dias. com a chave do Padeiro, do PROMeiro (js/promeiro.js,
 	   jmbillard/TEXTAO#142, no mesmo formato); sem ela, do webhook dos filmes (searchInfo.films). O PROJETISTA mostra
-	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (sem travar o
-	   After); sem o Node (navegador de teste), o host responde.
+	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (PAD_NODE, sem
+	   travar o After).
 	   → [{ name, year, exib, sessao, poster }]
 	   --------------------------------------------------------------- */
 
@@ -320,38 +237,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		});
 	}
 
-	function fetchJson(url) {
-		return new Promise(function (resolve, reject) {
-			var https = require(/^https:/i.test(url) ? 'https' : 'http');
-			var req = https.get(url, { headers: { 'User-Agent': 'O PADEIRO', Accept: 'application/json' }, timeout: 15000 }, function (res) {
-				if (res.statusCode !== 200) {
-					res.resume();
-					reject(new Error('HTTP ' + res.statusCode));
-					return;
-				}
-
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					try {
-						resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-					} catch (err) {
-						reject(err);
-					}
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-		});
-	}
-
 	// o pôster de um filme como data: (o <img> mostra). o servidor dos pôsteres (o Teable)
 	// responde com Cross-Origin-Resource-Policy: same-origin, e o Chromium do CEP (o painel é file://) recusa a
 	// imagem num <img src="https://…">: o Node do painel baixa (ele não confere esse cabeçalho). segue até 3
@@ -362,41 +247,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function posterData(url) {
 		if (posters[url]) return posters[url];
 
-		posters[url] = new Promise(function (resolve, reject) {
-			function get(u, hops) {
-				var https = require(/^https:/i.test(u) ? 'https' : 'http');
-				var req = https.get(u, { headers: { 'User-Agent': 'O PADEIRO', Accept: 'image/*' }, timeout: 15000 }, function (res) {
-					var type = String(res.headers['content-type'] || '').split(';')[0].trim();
+		posters[url] = PAD_NODE.request(url, { headers: { Accept: 'image/*' }, redirects: 3 }).then(function (res) {
+			var type = String(res.headers['content-type'] || '').split(';')[0].trim();
 
-					if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) {
-						res.resume();
-						get(require('url').resolve(u, res.headers.location), hops + 1);
-						return;
-					}
-					if (res.statusCode !== 200 || !/^image\//i.test(type)) {
-						res.resume();
-						reject(new Error('HTTP ' + res.statusCode + ' ' + type));
-						return;
-					}
+			if (res.status !== 200 || !/^image\//i.test(type)) throw new Error('HTTP ' + res.status + ' ' + type);
 
-					var chunks = [];
-
-					res.on('data', function (c) {
-						chunks.push(c);
-					});
-					res.on('error', reject);
-					res.on('end', function () {
-						resolve('data:' + type + ';base64,' + Buffer.concat(chunks).toString('base64'));
-					});
-				});
-
-				req.on('timeout', function () {
-					req.destroy(new Error('tempo esgotado'));
-				});
-				req.on('error', reject);
-			}
-
-			get(url, 0);
+			return 'data:' + type + ';base64,' + res.base64();
 		});
 		// a falha não fica guardada: na próxima vez que a linha aparecer, tenta de novo
 		posters[url].catch(function () {
@@ -409,7 +265,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// o endereço para o <img> do pôster: com o Node, o data: baixado; sem ele (o navegador de teste), o próprio endereço
 	function posterSrc(url) {
 		if (!url) return Promise.reject(new Error('sem pôster'));
-		if (!nodeFs() || /^data:/i.test(url)) return Promise.resolve(url);
+		if (!PAD_NODE.fs || /^data:/i.test(url)) return Promise.resolve(url);
 
 		return posterData(url);
 	}
@@ -433,9 +289,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			}
 
-			if (!data && nodeFs() && source.info.films) data = await fetchJson(source.info.films);
-			// sem o Node ou sem o endereço: só o modo de teste tem filmes (o host não tem projectFilmsRecent)
-			else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectFilmsRecent', {})).data;
+			if (!data && source.info.films) data = await PAD_NODE.fetchJson(source.info.films);
 
 			films.list = parseFilms(data);
 			films.at = Date.now();
@@ -478,10 +332,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		if (!aeps.length) return out;
 
-		var fs = nodeFs();
+		var fs = PAD_NODE.fs;
 
 		if (fs && fs.promises) {
-			var path = require('path');
+			var path = PAD_NODE.path;
 			var conv = await call('projectAepsExistem', { paths: aeps, list: false });
 			var late = {};
 			var reads = aeps.map(function (aep, i) {
@@ -552,30 +406,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			if (!source.info) source.info = await call('searchInfo');
 			if (source.info.local) return;
 
-			if (nodeFs() && source.info.sumiu) await postJson(source.info.sumiu, { aep: aep });
-			else if (!nodeFs() && window.PAD_MOCK_HOST) await window.PAD_MOCK_HOST.call('projectRecentesSumiu', { aep: aep });
+			if (source.info.sumiu) await PAD_NODE.postJson(source.info.sumiu, { aep: aep });
 		})().catch(function () {
 			aepsAvisados[aep] = false;
-		});
-	}
-
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: 15000, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				res.resume();
-				res.on('error', reject);
-				res.on('end', function () {
-					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
-					resolve();
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
 		});
 	}
 
@@ -629,11 +462,11 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			}
 
-			if (!data && nodeFs() && source.info.recentes) {
-				data = await fetchJson(source.info.recentes).catch(function () {
+			if (!data && source.info.recentes) {
+				data = await PAD_NODE.fetchJson(source.info.recentes).catch(function () {
 					return null;
 				});
-			} else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data;
+			}
 
 			// os nomes dos designers vêm da mesma leitura (só para mostrar); sem resposta, ficam os da última
 			if (data) recentes.nomes = PAD_PROJETOS_RECENTES.nomes(data);
@@ -823,7 +656,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	async function candidates() {
 		if (!source.info) source.info = await call('searchInfo');
 
-		var fs = nodeFs();
+		var fs = PAD_NODE.fs;
 		var local = SEARCH_INDEX.choice(source.info) === 'indiceLocal';
 		var canLocal = local && window.PAD_LOCAL_INDEX && PAD_LOCAL_INDEX.available();
 
@@ -1392,28 +1225,36 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		input.addEventListener('focus', function () {
 			if (aepName(input.value) && !st.picked && st.matches.length) render();
 		});
-		input.addEventListener('keydown', function (e) {
-			// Enter escolhe a primeira atração da lista
-			var count = Math.min(st.matches.length, LIST_MAX);
-			var at = /^m\d+$/.test(st.hover || '') ? +st.hover.slice(1) : -1;
+		// setas: andam pela lista (a nova atração é a última); Enter escolhe a marcada (ou a primeira)
+		var count = function () {
+			return Math.min(st.matches.length, LIST_MAX);
+		};
 
-			if (list.hidden) return;
+		PAD_COMBO.keys(input, {
+			isOpen: function () {
+				return !list.hidden;
+			},
+			first: 0,
+			count: function () {
+				return count() + 1;
+			},
+			current: function () {
+				if (st.hover === 'new') return count();
 
-			// setas: andam pela lista (a nova atração é a última); Enter escolhe a marcada (ou a primeira)
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				e.preventDefault();
-				at = st.hover === 'new' ? count : at;
-				at = Math.max(0, Math.min(count, at + (e.key === 'ArrowDown' ? 1 : -1)));
-				st.hover = at === count ? 'new' : 'm' + at;
+				return /^m\d+$/.test(st.hover || '') ? +st.hover.slice(1) : -1;
+			},
+			mark: function (at) {
+				st.hover = at === count() ? 'new' : 'm' + at;
 				Array.prototype.forEach.call(list.querySelectorAll('.combo-item'), function (it, i) {
 					it.classList.toggle('is-hover', i === at);
 				});
-			}
-			if (e.key === 'Enter' && st.choice !== 'new') {
+			},
+			enter: function (at, e) {
+				if (st.choice === 'new') return;
 				e.preventDefault();
-				choose(st.hover || (count ? 'm0' : 'new'));
-			}
-			if (e.key === 'Escape') {
+				choose(st.hover || (count() ? 'm0' : 'new'));
+			},
+			escape: function () {
 				list.hidden = true;
 				root.classList.remove('is-open');
 			}
@@ -1480,7 +1321,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepsEstado: aepsEstado,
 		filmProduction: filmProduction,
 		posterSrc: posterSrc,
-		nodeFs: nodeFs,
 		displayPath: displayPath,
 		find: findAttractions,
 		candidates: candidates,

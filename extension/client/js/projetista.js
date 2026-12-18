@@ -215,7 +215,7 @@ projetos com o nome certo).
 	var NODE_READ_MS = 5000; // a rede lenta: passou disso, a pasta fica sem as de dentro (o After nunca espera)
 
 	function nodeFsOk() {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		return fs && fs.promises ? fs : null;
 	}
@@ -1047,7 +1047,7 @@ projetos com o nome certo).
 
 	// quais filmes já têm pasta: { done: [bool], paths: [a pasta ou ''] }, ou null se não deu para conferir
 	async function filmsDone(list, parents) {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (fs && fs.promises) {
 			try {
@@ -1056,7 +1056,7 @@ projetos com o nome certo).
 					return p && parents.indexOf(p) === i;
 				});
 				var mounted = (await call('projectFilmsParents', { parents: unique })).paths || [];
-				var pathMod = require('path');
+				var pathMod = PAD_NODE.path;
 				var names = {};
 
 				await Promise.all(unique.map(async function (p, i) {
@@ -1195,7 +1195,7 @@ projetos com o nome certo).
 		var login = '';
 
 		try {
-			login = typeof require === 'function' ? require('os').userInfo().username : '';
+			login = PAD_NODE.os ? PAD_NODE.os.userInfo().username : '';
 		} catch (err) { }
 
 		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
@@ -1571,7 +1571,7 @@ projetos com o nome certo).
 	// delas (menos a do ano de agora), as que têm a pasta de projetos da estrutura. no máximo 120 leituras e
 	// NODE_READ_MS no total: os exemplos são um atalho, não uma lista completa
 	async function nodeQuadros(fs, conv) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var until = Date.now() + NODE_READ_MS;
 		var reads = 0;
 		var key = function (p) {
@@ -2816,7 +2816,7 @@ projetos com o nome certo).
 	}
 
 	async function listAeps(fs, dir) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var out = [];
 		var read = async function (folder, sub, depth) {
 			var items;
@@ -2874,7 +2874,7 @@ projetos com o nome certo).
 			if (stale()) return;
 			try {
 				// com o Node do painel, os .aep da pasta são lidos aqui (sem travar o After: ADR 0003); sem ele, pelo host
-				var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+				var fs = PAD_NODE.fs;
 				var node = !!(fs && fs.promises);
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
@@ -3675,31 +3675,6 @@ projetos com o nome certo).
 	var WEBHOOK_TIMEOUT = 8000; // ms: o n8n que não responde nisso vira o aviso amarelo
 	var WEBHOOK_READ = { success: 2200, warn: 6000 }; // ms: o aviso à vista antes de a janela fechar
 
-	// o POST do envio pelo Node do painel → o texto da resposta (rejeita no HTTP de erro, sem rede ou no tempo esgotado)
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: WEBHOOK_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
-					resolve(Buffer.concat(chunks).toString('utf8'));
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
-		});
-	}
-
 	// o envio sem para onde ir: sem a chave ligada e sem a URL do n8n (nenhum aviso)
 	var NADA_ENVIADO = {};
 
@@ -3723,7 +3698,7 @@ projetos com o nome certo).
 		if (!envio.url) return doPromeiro ? null : NADA_ENVIADO;
 
 		try {
-			if (ATR.nodeFs && ATR.nodeFs()) return await postJson(envio.url, envio.corpo);
+			if (PAD_NODE.available()) return await PAD_NODE.postJson(envio.url, envio.corpo, { timeout: WEBHOOK_TIMEOUT });
 
 			var res = await call('projectWebhook', { envio: envio });
 
@@ -3741,7 +3716,7 @@ projetos com o nome certo).
 		if (resposta === NADA_ENVIADO) return { avisos: [], copiaVelha: false };
 
 		var lido = WEBHOOK.avisos(resposta, envio);
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (lido.copiaVelha && fs) {
 			try {
@@ -4808,39 +4783,51 @@ projetos com o nome certo).
 	// campo: com uma marcada, o Enter do campo não roda
 	// pending() → true enquanto a busca do campo ainda não respondeu (a lista nem abriu): o Tab espera por ela
 	function comboKeys(id, listId, complete, pending) {
-		$(id).addEventListener('keydown', function (e) {
-			var list = $(listId);
-
-			if (list.hidden && !(e.key === 'Tab' && !e.shiftKey && pending && pending())) return;
-
-			// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
-			// dos tipos da atração nova também)
-			var items = Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
+		var list = $(listId);
+		// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
+		// dos tipos da atração nova também)
+		var items = function () {
+			return Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
 				return it.offsetParent !== null && !(it.classList.contains('combo-item') && it.classList.contains('is-on'));
 			});
-			var at = items.findIndex(function (it) {
-				return it.classList.contains('is-hover');
-			});
+		};
 
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				if (!items.length) return;
-				e.preventDefault();
-				at = e.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(-1, at - 1);
-				items.forEach(function (it, i) {
+		PAD_COMBO.keys($(id), {
+			isOpen: function () {
+				return !list.hidden;
+			},
+			closedKey: function (e) {
+				return e.key === 'Tab' && !e.shiftKey && !!pending && pending();
+			},
+			count: function () {
+				return items().length;
+			},
+			current: function () {
+				return items().findIndex(function (it) {
+					return it.classList.contains('is-hover');
+				});
+			},
+			mark: function (at) {
+				var all = items();
+
+				all.forEach(function (it, i) {
 					it.classList.toggle('is-hover', i === at);
 				});
 				if (at >= 0) {
-					items[at].scrollIntoView({ block: 'nearest' });
-					clearFooter(items[at]);
+					all[at].scrollIntoView({ block: 'nearest' });
+					clearFooter(all[at]);
 				}
-			} else if (e.key === 'Enter' && at >= 0) {
+			},
+			enter: function (at, e) {
+				if (at < 0) return;
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				items[at].click();
-			} else if (e.key === 'Tab' && !e.shiftKey) {
+				items()[at].click();
+			},
+			tab: function (at, e) {
 				if (at >= 0) {
 					e.preventDefault();
-					items[at].click();
+					items()[at].click();
 				} else if (complete && complete()) e.preventDefault();
 			}
 		});

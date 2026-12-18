@@ -451,12 +451,23 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			}
 			fill();
 		});
-		input.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape') close();
-			if (e.key === 'Enter' && marked) {
+		// a fonte é marcada pelo mouse (a prévia): as setas não andam pela lista
+		PAD_COMBO.keys(input, {
+			isOpen: function () {
+				return true;
+			},
+			count: function () {
+				return 0;
+			},
+			current: function () {
+				return -1;
+			},
+			enter: function (at, e) {
+				if (!marked) return;
 				e.preventDefault();
 				pick(marked);
-			}
+			},
+			escape: close
 		});
 		combo.addEventListener('focusout', function () {
 			setTimeout(function () {

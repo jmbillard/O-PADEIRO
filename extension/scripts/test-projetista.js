@@ -108,7 +108,7 @@ async function open(browser, url, init) {
 // existing: a lista da pasta de projetos no mock (window.PAD_MOCK_EXISTING)
 async function festaAnual(browser, ano, existing) {
 	const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
-	const page = await open(browser, 'projetista.html', {
+	const page = await open(browser, 'projetista.html?mock', {
 		fn: (a) => {
 			localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 			if (a.existing) window.PAD_MOCK_EXISTING = a.existing;
@@ -161,7 +161,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P1: a atração do card fora da busca: o nome dela, só o tipo, sem cadastrar outra', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.waitForTimeout(800);
 			await page.evaluate(async () => {
@@ -193,7 +193,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P7: o Tab completa com a atração, não com o card de outra pessoa (projeto novo e editor)', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.type('#claq', 'domingao', { delay: 15 });
@@ -226,7 +226,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P5: o pedido de filme pelo nome: o filme dos recentes, parado no o que é', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recFilme', claq: 'TELA QUENTE ENCANTO 29-11', atr: '', card: '', filme: 'Encanto' } });
@@ -244,7 +244,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('P9: o chip do ano só no tipo com {ano} no caminho', async () => {
 			const tipos = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'NOVELAS', path: '/Volumes/VFX/NOVELAS/{atracao}', output: '/Volumes/OUT/NOVELAS/{atracao}', icon: 'mascaras' }] };
 			const chip = async (tipo) => {
-				const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+				const page = await open(browser, 'projetista.html?mock', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
 
 				await page.click('#claq');
 				await page.type('#claq', 'atracao teste', { delay: 15 });
@@ -266,7 +266,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('P10: a atração do índice primeiro, na pasta do ano do projeto', async () => {
 			const ano = new Date().getFullYear();
 			const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
-			const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+			const page = await open(browser, 'projetista.html?mock', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
 
 			await page.click('#claq');
 			await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
@@ -316,7 +316,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '', pasta: pasta } });
 			}, pasta);
 			const caminho = (p) => p.$eval('#claq-path', (e) => e.title);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await pedir(page, 'L:\\PREMIO\\PROJETOS');
 			await page.waitForTimeout(5000);
@@ -328,7 +328,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(/\/drive_l\/PREMIO\/PROJETOS\/[^/]+\.aep$/.test(await page.evaluate(() => (window.PAD_MOCK_CUR || {}).file || '')), 'não criou na pasta do PROMeiro');
 			await page.context().close();
 
-			const fora = await open(browser, 'projetista.html');
+			const fora = await open(browser, 'projetista.html?mock');
 
 			await pedir(fora, 'Q:\\PREMIO\\PROJETOS');
 			await fora.waitForTimeout(5000);
@@ -341,7 +341,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP13', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
 			});
 			const resposta = (p) => p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await pedir(page);
 			await page.waitForTimeout(5000);
@@ -368,7 +368,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P16: dois pedidos da janela PROMeiro em seguida: o de antes nunca fica sem resposta', async () => {
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				// a pasta do pedido demora a converter (a rede lenta): o segundo pedido chega com o primeiro no meio
 				fn: () => {
 					let host;
@@ -426,7 +426,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '' };
 			});
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await enter(page, 'domingao com huck/dança dos famosos/fin');
 
@@ -448,7 +448,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '', tags: box.querySelectorAll('.dest-new-tag').length };
 			});
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(() => {
 				window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
@@ -480,7 +480,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P15: outra pasta… no output: escolhida a pasta, a lista fecha', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(() => {
 				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
@@ -532,7 +532,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('R3: o Enter logo depois de digitar no output espera a lista do texto de agora', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
 			await page.waitForTimeout(1600);
@@ -589,7 +589,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			{ name: 'MOOD MENSAL', path: RAIZ + '/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', file: '{proximo_mes} NA GLOBO', icon: 'calendario' }
 		] };
 		const ANO = String(new Date().getFullYear());
-		const abrirTipos = (url, tipos) => open(browser, url || 'projetista.html', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos || TIPOS_REAIS });
+		const abrirTipos = (url, tipos) => open(browser, url || 'projetista.html?mock', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos || TIPOS_REAIS });
 		const comChip = async (texto, chip, url, tipos) => {
 			const page = await abrirTipos(url, tipos);
 
@@ -810,7 +810,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre', async () => {
 			const existing = [{ name: 'RETROSPECTIVA 2026' }, { name: 'RETROSPECTIVA 2026 (converted)' }];
 			const abrir = async () => {
-				const page = await open(browser, 'projetista.html', {
+				const page = await open(browser, 'projetista.html?mock', {
 					fn: (a) => {
 						localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 						window.PAD_MOCK_EXISTING = a.existing;
@@ -868,7 +868,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				};
 			});
 			const cria = (p) => p.evaluate(() => window.PAD_CALLS.filter((m) => /^(projectCreate|projectSave)$/.test(m)));
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await gravar(page);
 			await page.evaluate(() => {
@@ -948,7 +948,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			// antes, sem os dados do padeiro (bolinha laranja) ou nunca salvo (sem bolinha), o direito pedia o fluxo
 			for (const m of ['saved', 'items', '']) {
-				const semDados = await open(browser, 'bar.html' + (m ? '?mock=' + m : ''));
+				const semDados = await open(browser, 'bar.html?mock' + (m ? '?mock=' + m : ''));
 
 				await clique(semDados, 'contextmenu');
 				assert.strictEqual(await modo(semDados), 'alterar', 'mock=' + m + ': o clique direito não pediu o Alterar');
@@ -992,7 +992,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			});
 
 			// nunca salvo, sem os dados: a janela abre no editor vazio, com o aviso, e fica nele (antes, o projeto novo)
-			const nunca = await open(browser, 'projetista.html', comPedido('alterar'));
+			const nunca = await open(browser, 'projetista.html?mock', comPedido('alterar'));
 
 			assert.strictEqual(await tela2(nunca), 'editor', 'nunca salvo: o Alterar não abriu o editor');
 			assert.ok(/ainda não foi salvo/.test(await nunca.$eval('#ed-hint', (e) => (e.hidden ? '' : e.textContent))), 'nunca salvo: sem o aviso');
@@ -1027,7 +1027,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			// a janela já aberta no projeto novo (o clique esquerdo de antes): o direito leva ao editor, salvo ou não
 			for (const m of ['', 'saved', 'created', 'outside']) {
-				const page = await open(browser, 'projetista.html' + (m ? '?mock=' + m : ''), comPedido('fluxo'));
+				const page = await open(browser, 'projetista.html?mock' + (m ? '?mock=' + m : ''), comPedido('fluxo'));
 
 				assert.strictEqual(await tela2(page), 'claquete', 'mock=' + m + ': o fluxo ao abrir não abriu o projeto novo');
 				await pedir(page, 'alterar');
@@ -1083,7 +1083,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 		await check('RC: os projetos recentes abrem no clique do campo vazio (e sozinhos ao abrir, RC9); somem ao digitar e no Esc', async () => {
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.press('#claq', 'Escape'); // a lista que abriu sozinha ao abrir a janela (RC9)
 			await page.waitForTimeout(300);
@@ -1111,7 +1111,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}, arg: null };
 
 			// a resposta demora: o foco já está no campo e a lista fechada; quando a leitura termina, ela abre
-			let page = await open(browser, 'projetista.html', lenta);
+			let page = await open(browser, 'projetista.html?mock', lenta);
 
 			assert.strictEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'claq', 'o foco não está no campo');
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu antes da leitura terminar');
@@ -1128,14 +1128,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o Esc durante a leitura: a lista não abre sozinha depois
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.press('#claq', 'Escape');
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu depois do Esc');
 			await page.context().close();
 
 			// o digitado durante a leitura: a busca fica, sem a lista dos recentes por cima
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.type('#claq', 'zx', { delay: 15 });
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista dos recentes abriu com o campo digitado');
@@ -1145,7 +1145,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o foco fora do campo quando a leitura termina: nada abre
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.evaluate(() => document.activeElement.blur());
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu com o foco fora do campo');
@@ -1155,7 +1155,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('RF: ao abrir, o foco já está no campo da busca (a lista abre quando os recentes chegam, RC9); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
 			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			assert.strictEqual(await foco(page), 'claq', 'sem projeto: o foco não está no campo da busca');
 			assert.ok((await linhas(page)) > 0, 'os recentes chegaram e a lista não abriu');
@@ -1375,7 +1375,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC10: os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre a lista nem a nota', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
 				const prods = await window.PAD_MOCK_HOST.call('productions', {});
@@ -1394,7 +1394,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('N10: o clique no título do grupo dos recentes não fecha a lista', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.waitForTimeout(800);
@@ -1410,7 +1410,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const nota = (p) => p.$$eval('#sc-claquete .recentes-nota', (ns) => ns.filter((n) => n.offsetParent !== null).map((n) => n.textContent).join('|'));
 
 			// lendo (a resposta demora)
-			let page = await open(browser, 'projetista.html', { fn: () => {
+			let page = await open(browser, 'projetista.html?mock', { fn: () => {
 				window.PAD_MOCK_RECENTES_ESPERA = 6000;
 			}, arg: null });
 
@@ -1427,7 +1427,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// a falha passageira: a rede volta e o clique seguinte lista (sem esperar 1 min)
-			page = await open(browser, 'projetista.html', { fn: () => {
+			page = await open(browser, 'projetista.html?mock', { fn: () => {
 				window.PAD_MOCK_RECENTES_FALHA = true;
 			}, arg: null });
 			await page.click('#claq');
@@ -1447,7 +1447,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
 			const itens = [{ aep: base + 'APAGADO.aep', horas: 0.05 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/NAO MONTADO.aep', horas: 0.06 }]
 				.concat(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) })));
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: (a) => {
 					window.PAD_MOCK_RECENTES_ITENS = a.itens;
 					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'APAGADO.aep'];
@@ -1503,7 +1503,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const fechou = (p) => p.evaluate(() => !!window.PAD_MOCK_CLOSED);
 
 			// o clique no campo vazio: o .aep abre e a janela fecha
-			let page = await open(browser, 'projetista.html', preparo);
+			let page = await open(browser, 'projetista.html?mock', preparo);
 
 			await page.click('#claq');
 			await page.waitForTimeout(700);
@@ -1514,7 +1514,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o grupo "recentes" no topo da busca
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.click('#claq');
 			await page.type('#claq', 'meu b', { delay: 15 });
 			await page.waitForTimeout(1400);
@@ -1525,7 +1525,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// a abertura que falha (opened: false): a janela fica aberta
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.evaluate(() => {
 				const chamar = window.PAD_MOCK_HOST.call;
 
@@ -1539,7 +1539,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o .aep que sumiu entre a leitura e o clique: nada abre e a janela fica aberta
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.click('#claq');
 			await page.waitForTimeout(700);
 			await page.evaluate((b) => {
@@ -1553,7 +1553,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC3: ao digitar, os recentes que batem (nome ou pasta) ficam no topo da lista, sem o apagado; sem batida, o grupo some', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 			const linhas = (p) => p.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent));
 
 			await page.click('#claq');
@@ -1573,7 +1573,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC6: o campo vazio: todos os abertos hoje e nos 3 dias anteriores, os seus em cima, numa caixa que rola até o rodapé; os mais antigos na busca', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.waitForTimeout(900);
@@ -1608,7 +1608,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// só um projeto de 5 dias atrás (fora dos 4 dias): a nota manda buscar
-			const ontem = await open(browser, 'projetista.html', {
+			const ontem = await open(browser, 'projetista.html?mock', {
 				fn: () => {
 					const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
@@ -1628,7 +1628,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC7: a busca: todos os recentes que batem, os seus antes, numa caixa que rola; as atrações logo abaixo, à vista', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.type('#claq', 'chef', { delay: 15 });
@@ -1670,7 +1670,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 100 + i * 0.3 });
 			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 110 + i }));
 
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: (a) => {
 					window.PAD_MOCK_RECENTES_ITENS = a.itens;
 					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'ESPECIAL B.aep'];
@@ -1700,7 +1700,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC4: com o Node do painel, só a pasta que lê e o arquivo que falta provam que sumiu; o resto só esconde', async () => {
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: () => {
 					const erro = (code) => Object.assign(new Error(code), { code: code });
 					const fs = { promises: {
@@ -1723,7 +1723,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recR12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });

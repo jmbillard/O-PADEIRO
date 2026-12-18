@@ -55,16 +55,18 @@ O-PADEIRO/
    │  ├─ lib/                    → bibliotecas de terceiros (lottie_light.min.js, licença MIT)
    │  ├─ fonts/promeiro/         → as fontes do PROMeiro (Inter, Newsreader, IBM Plex Mono, Caveat; licença OFL), só da janela PROMeiro · produções
    │  └─ js/
-   │     ├─ bridge.js            → ponte com o host (PAD_BRIDGE.call), diálogos de arquivo, abrir / fechar painéis
+   │     ├─ bridge.js            → ponte com o host (PAD_BRIDGE.call), diálogos de arquivo, abrir / fechar painéis; o Node do painel (PAD_NODE: fs, exec, a rede)
    │     ├─ keys.js              → teclado comum (setas, Esc, Ctrl/Cmd+F / S) e registerKeyEventsInterest
    │     ├─ dropdown.js          → lista suspensa arredondada (com filtro digitado)
+   │     ├─ combo.js             → o teclado do campo com lista de sugestões (setas, Enter, Tab, Esc)
    │     ├─ config-editor.js     → formulário do _config.json (painel de templates)
    │     ├─ fontbank.js          → banco de fontes pelo Node (conferir e copiar para o banco e a pasta do projeto)
    │     ├─ attractions.js       → a busca das atrações (índice do webhook ou local), os tipos e o seletor (PAD_ATTRACTIONS)
    │     ├─ search-index.js      → o índice da busca no painel, dividido pelo acessorista e pela janela de projeto: qual índice usar, a cópia e o download (PAD_SEARCH_INDEX)
    │     ├─ util.js              → biblioteca de ícones (lê a pasta icons/), lixeira, forninho, URLs de arquivo
    │     ├─ icons.js             → os ícones das ferramentas da barra (barra e configuração), lidos da pasta icons/ (barra-<nome>.svg)
-   │     ├─ mock-host.js         → host de mentira, para abrir os painéis no navegador (com um PROMeiro de mentira: ?mock=janela)
+   │     ├─ modo-de-teste.js     → carrega o mock-host.js quando a página abre no navegador com ?mock (no After, nunca)
+   │     ├─ mock-host.js         → host, rede e disco de mentira, para abrir os painéis no navegador (troca o PAD_BRIDGE.call e o PAD_NODE; com um PROMeiro de mentira: ?mock=janela)
    │     ├─ promeiro.js          → a conversa com o PROMeiro pelo Node do painel: a chave do Padeiro, as Produções, o aviso e a fila (PAD_PROMEIRO)
    │     ├─ promeiro-janela.js   → a janela PROMeiro · produções
    │     └─ <painel>.js          → lógica de cada painel
@@ -168,17 +170,18 @@ no Windows o instalador sempre copia (`-Uninstall` remove).
 
 ### abrir os painéis no navegador
 
-sem o After Effects, os painéis usam o `mock-host.js` (templates, produções e respostas de mentira). abra qualquer página de `extension/client/` no Chrome:
+sem o After Effects, os painéis usam o `mock-host.js` (templates, produções e respostas de mentira). abra qualquer página de `extension/client/` no Chrome com `?mock` no endereço (`index.html?mock`): sem ele, o modo de teste não carrega.
 
 | parâmetro | efeito |
 | --- | --- |
+| `?mock` | o modo de teste, com as respostas de exemplo |
 | `?mock=slow` | respostas lentas (para ver os loaders) |
 | `?mock=fail` | erros nas chamadas |
 | `?mock=conflict` | conflito ao salvar a lista de produções |
 | `?mock=local` | lista compartilhada inacessível (até `window.PAD_MOCK_NETBACK = true`) |
 | `?mock=nonet` | sem acesso à rede nas preferências |
-| `?nocomp` | criador de templates sem comp aberta |
-| `?path=...` | conversor aberto com um caminho |
+| `?mock&nocomp` | criador de templates sem comp aberta |
+| `?mock&path=...` | conversor aberto com um caminho |
 
 no mock, o template **TARJA DUPLA** tem fontes faltando (para testar a pergunta das fontes).
 

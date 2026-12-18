@@ -15,7 +15,8 @@ Cada regra é carregada de dois jeitos (e o host tem de incluí-la em host/index
     responder a um caso simples.
 
 Para acrescentar uma regra: uma entrada em REGRAS (o arquivo, a variável global, os casos e, se ela usa outra regra,
-antes: os arquivos dela). Para acrescentar casos: mais
+antes: os arquivos dela). A regra que o host ainda não inclui leva semHost, com o motivo (a conferência do
+#include fica de fora até o host passar a usá-la). Para acrescentar casos: mais
 uma chamada a test() dentro dos casos da regra.
 
 uso: node extension/scripts/test-regras.js   (sai com 1 se algum caso falhar)
@@ -3037,6 +3038,16 @@ REGRAS.push({
 			eq(api.nomeDoAepComAno('A (20) B'), 'A 20 B');
 		});
 
+		test('nomeDoProjeto: o quadro, o nome do tipo ({o_que_e}) ou a atração, + o que é', function () {
+			eq(api.nomeDoProjeto({ atracao: 'Dança dos Famosos', quadro: 'DANÇA DOS FAMOSOS/Final', what: 'chamada' }), 'FINAL CHAMADA');
+			eq(api.nomeDoProjeto({ atracao: 'Mood Mensal', fileName: '{proximo_mes} NA GLOBO {o_que_e}', what: 'tarja' }), 'PROXIMO MES NA GLOBO TARJA');
+			eq(api.nomeDoProjeto({ atracao: 'Mood Mensal', fileName: 'JANEIRO NA GLOBO', what: 'tarja' }), 'JANEIRO NA GLOBO TARJA');
+			eq(api.nomeDoProjeto({ atracao: 'X', quadro: 'X/Y', fileName: 'Z {o_que_e}', what: 'w' }), 'Y W'); // o quadro vale mais que o nome do tipo
+			eq(api.nomeDoProjeto({ atracao: 'Não Olhe (2022)', what: 'chamada' }), 'NAO OLHE (2022) CHAMADA');
+			eq(api.nomeDoProjeto({ atracao: 'Mais Você', what: '' }), 'MAIS VOCE');
+			eq(api.nomeDoProjeto({}), '');
+		});
+
 		test('letra: a primeira do título sem o artigo; # para números', function () {
 			eq(api.letra('O Poderoso Chefão'), 'P');
 			eq(api.letra('The Batman'), 'B');
@@ -3049,6 +3060,65 @@ REGRAS.push({
 		eq(api.preencher('{atracao} {mes_extenso}', api.valores(new Date(2026, 2, 1), { atracao: api.nomeDoAep('Ação') })), 'ACAO MARCO');
 		eq(api.letra('Um Lugar'), 'L');
 		eq(api.nomeDoAepComAno('X (2022)'), 'X (2022)');
+		eq(api.nomeDoProjeto({ atracao: 'Ação', quadro: '', what: 'x' }), 'ACAO X');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'busca-da-atracao.js',
+	global: 'PAD_BUSCA_DA_ATRACAO',
+	titulo: 'a busca da atração pela claquete',
+	antes: ['tokens-do-caminho.js'],
+	semHost: 'o PADX.projectLookup (host/project.jsx) tem a mesma conta do pelaClaquete; a leva do host passa a incluir',
+	casos: function (api) {
+		function pts(nome, claquete) {
+			return api.pontos(api.chave(nome), global.PAD_TOKENS_DO_CAMINHO.nomeDoAep(claquete).split(' ').filter(Boolean));
+		}
+
+		test('chave: as palavras juntas e onde cada uma começa', function () {
+			eq(api.chave('Mais Você'), { f: 'MAISVOCE', s: '10001000' });
+			eq(api.chave('G. Repórter'), { f: 'GREPORTER', s: '110000000' });
+			eq(api.chave(''), { f: '', s: '' });
+		});
+
+		test('pontos: o nome inteiro abrindo a claquete vale 1000 + o tamanho', function () {
+			eq(pts('Mais Você', 'mais voce 30 10'), 1008);
+			eq(pts('Mais Você', 'maisvoce'), 0); // tudo junto não marca onde começa cada palavra
+		});
+
+		test('pontos: o começo do nome, palavra a palavra (a última pela metade, ou antes de um número)', function () {
+			eq(pts('Lá na Minha Terra', 'la na minha'), 9);
+			eq(pts('G Repórter', 'GREP 6 11'), 4);
+			eq(pts('A Nobreza do Amor', 'a nobre dama'), 0);
+			eq(pts('Mais Você', 'ma'), 0); // menos de 3 letras
+		});
+
+		test('pontosNoMeio: a partir de uma palavra do meio, entre 1 e 2', function () {
+			const words = ['BRASILEIRO'];
+
+			eq(api.pontosNoMeio(api.chave('Campeonato Brasileiro Masculino'), words), 1.1);
+			eq(api.pontosNoMeio(api.chave('Mais Você'), ['MAIS']), 4);
+			eq(api.pontosNoMeio(api.chave('Mais Você'), ['XY']), 0);
+		});
+
+		test('chavesDaPasta: a pasta da atração, sem a de projetos e as de ano', function () {
+			eq(api.chavesDaPasta('/Volumes/VFX/PROGRAMAS/BBB/BBB 2026/01 PROJETOS'), [api.chave('BBB 2026')]);
+			eq(api.chavesDaPasta('//srv/VFX/NOVELAS/QUEM AMA CUIDA/01PROJETOS'), [api.chave('QUEM AMA CUIDA')]);
+			eq(api.chavesDaPasta('/Volumes/VFX/PROGRAMAS/2026'), []);
+			eq(api.chavesDaPasta(''), []);
+		});
+
+		test('pelaClaquete: o maior nome que abre a claquete, tudo junto', function () {
+			eq(api.pelaClaquete('mais voce 30 10', ['MAIS VOCE', 'Mais']), 8);
+			eq(api.pelaClaquete('S.Tarde hoje', ['S TARDE', 'STARDE']), 6);
+			eq(api.pelaClaquete('domingão', ['DOMINGAO COM HUCK']), 0);
+			eq(api.pelaClaquete('constructor', ['constructor']), 11);
+			eq(api.pelaClaquete('', ['X']), 0);
+		});
+	},
+	es3: function (api) {
+		eq(api.pelaClaquete('Mais Você hoje', ['mais voce']), 8);
+		eq(JSON.stringify(api.chavesDaPasta('/a/PROGRAMAS/X/2026')), '[{"f":"X","s":"1"}]');
 	}
 });
 
@@ -3216,6 +3286,8 @@ REGRAS.forEach(function (r) {
 		vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 		assert.ok(ctx.window[r.global], 'window.' + r.global + ' não existe');
 	});
+
+	if (r.semHost) return console.log('- o host ainda não inclui ../regras/' + r.arquivo + ': ' + r.semHost);
 
 	test('o host inclui a regra (host/index.jsx: #include "../regras/' + r.arquivo + '")', function () {
 		const index = path.resolve(__dirname, '..', 'host', 'index.jsx');

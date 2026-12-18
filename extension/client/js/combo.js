@@ -1,0 +1,65 @@
+/*
+
+---------------------------------------------------------------
+> o campo com lista de sugestões: o teclado
+---------------------------------------------------------------
+
+O campo em que se digita e a lista de sugestões abre embaixo (a atração d'O PROJETISTA e do criador, a pasta do
+output, a categoria do tipo na configuração, a fonte que substitui outra). As setas andam pela lista, Enter escolhe,
+Tab completa e Esc fecha; cada campo diz o que é a lista dele e o que cada tecla faz. A lista do <select> é a do
+dropdown.js.
+
+  PAD_COMBO.keys(input, o)
+    o.isOpen() → a lista está aberta. fechada, as teclas passam, menos a que o.closedKey(e) aceitar (→ true)
+    o.count() → quantas opções as setas percorrem; o.current() → a marcada (-1: nenhuma); o.mark(i) → marca a i
+    o.first → a primeira que a seta para cima alcança (-1, o padrão: sai da lista; 0: fica na primeira)
+    o.wrap → as setas dão a volta (da última para a primeira); sem ele, param na ponta
+    o.openOnArrow() → a seta com a lista fechada abre a lista (e a seta anda nela)
+    o.enter(i, e), o.tab(i, e), o.escape(e) → o que Enter, Tab (sem Shift) e Esc fazem, com a marcada (i); cada um
+      chama o e.preventDefault() quando trata a tecla
+
+*/
+
+(function () {
+	'use strict';
+
+	function keys(input, o) {
+		input.addEventListener('keydown', function (e) {
+			if (!o.isOpen() && !(o.closedKey && o.closedKey(e)) && !(o.openOnArrow && isArrow(e))) return;
+
+			if (isArrow(e)) return arrow(e, o);
+			if (e.key === 'Enter' && o.enter) o.enter(o.current(), e);
+			else if (e.key === 'Tab' && !e.shiftKey && o.tab) o.tab(o.current(), e);
+			else if (e.key === 'Escape' && o.escape) o.escape(e);
+		});
+	}
+
+	function isArrow(e) {
+		return e.key === 'ArrowDown' || e.key === 'ArrowUp';
+	}
+
+	function arrow(e, o) {
+		if (!o.isOpen() && o.openOnArrow) o.openOnArrow();
+
+		var n = o.count();
+
+		if (!n && !o.openOnArrow) return;
+		e.preventDefault();
+		if (!n) return;
+
+		var down = e.key === 'ArrowDown';
+		var at = o.current();
+		var first = o.first == null ? -1 : o.first;
+
+		if (o.wrap) {
+			if (down) at = at < n - 1 ? at + 1 : 0;
+			else at = at > 0 ? at - 1 : n - 1;
+		} else {
+			at = Math.max(first, Math.min(n - 1, at + (down ? 1 : -1)));
+		}
+
+		o.mark(at);
+	}
+
+	window.PAD_COMBO = { keys: keys };
+})();

@@ -523,7 +523,7 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
 - `extension/client/js/search-index.js`: `markStale()`, a cópia marcada como velha.
 - `extension/client/productions.html` e `js/productions.js`: o campo na aba TIPOS DE PROJETO.
 - `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
-  `projectRecentes`, os projetos recentes de mentira.
+  `mockRecentes`, os projetos recentes de mentira (a rede de mentira do `PAD_NODE`, `mockRequest`).
 - os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a
   hora); `PADX.projectRegistro` em `extension/host/project.jsx` (o envio da barra); `syncRegistro()` em
   `extension/client/js/bar.js` (o envio em segundo plano); `recentProjects()` em `extension/client/js/attractions.js`

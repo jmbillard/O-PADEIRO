@@ -24,17 +24,9 @@ arquivo fica igual, então efeitos ou recursos que só existem na versão nova p
 (function () {
 	'use strict';
 
-	var fs = null;
-	var nodePath = null;
-	var os = null;
-
-	try {
-		if (typeof require === 'function') {
-			fs = require('fs');
-			nodePath = require('path');
-			os = require('os');
-		}
-	} catch (err) { }
+	var fs = PAD_NODE.fs;
+	var nodePath = PAD_NODE.path;
+	var os = PAD_NODE.os;
 
 	var OFFSET = 33;
 	var BASE = 0x5b; // AE 20

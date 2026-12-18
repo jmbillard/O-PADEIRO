@@ -2117,27 +2117,19 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 	var DEFAULT_BAR = PAD_UTIL.barDefault;
 
-	// nome, o que os cliques fazem e o ícone (o desenho da barra, em js/icons.js)
-	var TOOL_INFO = {
-		preencher: ['Preencher', 'A FORMA: preencher um template e criar a fila de render', 'fill'],
-		duplicar: ['Duplicar', 'A FORMINHA: duplicar a comp aberta e preencher os layers de texto selecionados', 'duplicate'],
-		'criar-template': ['Criar template', 'O CONFEITEIRO: criar um template a partir da comp aberta', 'template-new'],
-		projeto: ['Projetos', 'O PROJETISTA: projeto novo pela atração ou um recente (clique direito: alterar os dados do projeto aberto) · salvar o projeto', 'form'],
-		fontes: ['Fontes', 'instalar as fontes do template · coletar as fontes', 'fonts'],
-		coletar: ['Coletar', 'coletar na pasta do projeto · ver os arquivos e os que faltam', 'coletar'],
-		render: ['Render', 'O FORNO: o render final na fila, na pasta de output · um preview na pasta de previews', 'render'],
-		renomear: ['Renomear', 'renomear comps · renomear os outputs da fila', 'rename'],
-		organizar: ['Organizar', 'organizar o projeto · aplicar as etiquetas', 'organize'],
-		arquivos: ['Arquivos', 'O ARQUIVISTA: renomear os arquivos e as pastas de uma pasta', 'files'],
-		importar: ['Importar AEP', 'O VERSIONADOR: importar um projeto de qualquer versão · salvar em versões mais velhas', 'import'],
-		pastas: ['Pastas', 'pasta do output · pasta do projeto (clique direito)', 'folders'],
-		'copiar-output': ['Copiar output', 'O CONTINUÍSTA: o texto dos renders dos últimos 5 minutos da fila, com os caminhos · a imagem', 'clipboard'],
-		buscar: ['Buscar', 'busca de caminhos · busca em textos', 'search'],
-		'logo-globo': ['Logo Globo', 'logo animado · logo parado', 'logo-globo']
-	};
+	// nome, o que os cliques fazem e o ícone (o catálogo da barra, PAD_UTIL.barTools; o desenho em js/icons.js)
+	var TOOL_INFO = {};
+
+	PAD_UTIL.barTools.forEach(function (t) {
+		TOOL_INFO[t.key] = [t.config[0], t.config[1], t.icon];
+	});
 
 	// as gavetas: o nome e o ícone (as de dentro: PAD_UTIL.barGroups)
-	var GROUP_INFO = { templates: ['Templates', 'templates'], projeto: ['Projeto', 'project'], organizar: ['Organização', 'organization'] };
+	var GROUP_INFO = {};
+
+	Object.keys(PAD_UTIL.barGroupInfo).forEach(function (key) {
+		GROUP_INFO[key] = [PAD_UTIL.barGroupInfo[key].label, PAD_UTIL.barGroupInfo[key].icon];
+	});
 
 	// o da equipe (rede)
 	function setBar(b) {
@@ -3591,11 +3583,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 	// quantas fontes já estão no banco (os .json, um por fonte): lido pelo Node, sem o After Effects
 	function countBank() {
 		var box = $('fonts-count');
-		var fs = null;
-
-		try {
-			fs = typeof require === 'function' ? require('fs') : null;
-		} catch (err) { }
+		var fs = PAD_NODE.fs;
 
 		var bank = state.fonts.bank.trim() || state.defaultBank;
 
@@ -3603,7 +3591,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 		if (!fs || !bank) return;
 
 		// no volume realmente montado (o caminho é guardado sem o sufixo -1 … -5)
-		fs.readdir(PAD_BRIDGE.mountedPath(bank.replace(/^~(?=\/)/, require('os').homedir())), function (err, names) {
+		fs.readdir(PAD_BRIDGE.mountedPath(bank.replace(/^~(?=\/)/, PAD_NODE.os.homedir())), function (err, names) {
 			if (err) {
 				box.textContent = 'a pasta do banco não está acessível agora.';
 				return;
@@ -3614,7 +3602,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 			});
 
 			// os registros ficam na subpasta _registro (os de antes, ao lado das fontes, ainda contam)
-			fs.readdir(require('path').join(PAD_BRIDGE.mountedPath(bank.replace(/^~(?=\/)/, require('os').homedir())), '_registro'), function (err2, reg) {
+			fs.readdir(PAD_NODE.path.join(PAD_BRIDGE.mountedPath(bank.replace(/^~(?=\/)/, PAD_NODE.os.homedir())), '_registro'), function (err2, reg) {
 				var inReg = (err2 ? [] : reg).filter(function (n) {
 					return /\.json$/i.test(n) && n.charAt(0) !== '_';
 				});
@@ -3858,11 +3846,7 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 
 		categorias.carregando = (async function () {
 			var info = await call('searchInfo');
-			var fs = null;
-
-			try {
-				fs = typeof require === 'function' ? require('fs') : null;
-			} catch (err) { }
+			var fs = PAD_NODE.fs;
 
 			var copy = fs ? PAD_SEARCH_INDEX.readCopy(fs, info) : await call('searchCopy');
 			var vistas = {};
@@ -4066,17 +4050,25 @@ Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado
 				atualizarPrevia();
 			});
 		});
-		input.addEventListener('keydown', function (e) {
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		PAD_COMBO.keys(input, {
+			isOpen: function () {
+				return !!popover;
+			},
+			openOnArrow: abrir,
+			wrap: true,
+			count: function () {
+				return itens.length;
+			},
+			current: function () {
+				return ativo;
+			},
+			mark: marcar,
+			enter: function (at, e) {
+				if (at < 0) return;
 				e.preventDefault();
-				if (!popover) abrir();
-				if (!itens.length) return;
-				if (e.key === 'ArrowDown') marcar(ativo < itens.length - 1 ? ativo + 1 : 0);
-				else marcar(ativo > 0 ? ativo - 1 : itens.length - 1);
-			} else if (e.key === 'Enter' && popover && ativo >= 0) {
-				e.preventDefault();
-				escolher(itens[ativo].textContent);
-			} else if (e.key === 'Escape' && popover) {
+				escolher(itens[at].textContent);
+			},
+			escape: function (e) {
 				e.preventDefault();
 				e.stopPropagation(); // fecha só a lista, não a janela
 				fechar();

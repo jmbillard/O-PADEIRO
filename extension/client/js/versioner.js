@@ -219,7 +219,7 @@ para trás", e valem em qualquer versão do After.
 				status('salvando no AE ' + major + '…');
 
 				if (PAD_AEPVERSION.available()) {
-					var fs = require('fs');
+					var fs = PAD_NODE.fs;
 
 					if (!fs.existsSync(folder)) throw new Error('#PAD_102 - versionador: a pasta não existe: ' + folder);
 					await PAD_AEPVERSION.convert(source, major, folder);

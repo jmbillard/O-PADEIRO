@@ -28,11 +28,7 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 	var LOCK_AGE = 10 * 60 * 1000; // um .part mais velho que isso é de uma indexação que não terminou
 
 	function node() {
-		try {
-			return typeof require === 'function' ? { fs: require('fs'), path: require('path') } : null;
-		} catch (err) {
-			return null;
-		}
+		return PAD_NODE.fs ? { fs: PAD_NODE.fs, path: PAD_NODE.path } : null;
 	}
 
 	// pastas do sistema e escondidas ficam de fora

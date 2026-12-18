@@ -37,7 +37,7 @@ async function open(browser, init) {
 
 	const page = await context.newPage();
 
-	await page.goto(CLIENT + 'productions.html');
+	await page.goto(CLIENT + 'productions.html?mock');
 	await page.waitForTimeout(1500);
 	await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
 	await page.waitForTimeout(500);

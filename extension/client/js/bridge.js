@@ -5,8 +5,15 @@
 ---------------------------------------------------------------
 
 Fala com o After Effects pela API nativa do CEP (window.__adobe_cep__), sem depender
-da CSInterface.js da Adobe. Fora do After Effects (navegador), js/mock-host.js
-define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
+da CSInterface.js da Adobe. → window.PAD_BRIDGE
+
+E o Node do painel (o CEP abre o painel com o Node ligado): os módulos, o disco, os
+programas e a rede. → window.PAD_NODE
+
+As duas são a fronteira do painel com o mundo de fora: no modo de teste (o navegador,
+com ?mock na página: js/modo-de-teste.js), o js/mock-host.js troca o call da ponte
+pelo host de mentira e a rede e o disco do PAD_NODE pelos de mentira. O resto do
+painel não sabe se está no teste.
 
 */
 
@@ -61,8 +68,6 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error.
 	async function call(method, args) {
-		if (window.PAD_MOCK_HOST) return window.PAD_MOCK_HOST.call(method, args || {});
-
 		await ensureHost();
 
 		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + ')');
@@ -99,14 +104,6 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 	var SERVIDOR_OK_MS = 60 * 1000;
 	var servidores = {};
 
-	function nodeNet() {
-		try {
-			return typeof require === 'function' ? require('net') : null;
-		} catch (err) {
-			return null;
-		}
-	}
-
 	function servidorResponde(net, host) {
 		return new Promise(function (resolve) {
 			var done = false;
@@ -141,9 +138,9 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 	// paths: os caminhos que a ação vai usar. → [{ servidor, share }] os que não responderam ([] sem o Node, no
 	// navegador de teste ou se algo falhou: o host testa, plano B)
 	async function prepararMontagem(paths) {
-		var net = nodeNet();
+		var net = PAD_NODE.net;
 
-		if (!net || window.PAD_MOCK_HOST) return [];
+		if (!net) return [];
 
 		try {
 			var res = await call('servidoresParaMontar', { paths: (paths || []).filter(Boolean) });
@@ -186,15 +183,10 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 	// A pasta onde a janela de escolher abre: o caminho guardado (sem o sufixo do volume) no volume realmente
 	// montado (VFX, VFX-1 … VFX-5) e, se a pasta ainda não existe, a mais perto que existir
 	function startFolder(path) {
-		var fs = null;
+		var fs = PAD_NODE.fs;
 
 		path = String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
 		if (!path) return '';
-
-		try {
-			fs = typeof require === 'function' ? require('fs') : null;
-		} catch (err) { }
-
 		if (!fs) return path;
 
 		var isDir = function (p) {
@@ -365,7 +357,6 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 			cep.closeExtension();
 		} else {
 			console.log('[mock] fechar painel');
-			window.PAD_MOCK_CLOSED = true;
 		}
 	}
 
@@ -378,4 +369,212 @@ define window.PAD_MOCK_HOST e a ponte usa esse host de mentira.
 	}
 
 	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
+})();
+
+(function () {
+	'use strict';
+
+	/* ---------- o Node do painel: PAD_NODE ---------- */
+
+	// o módulo do Node, ou null (o navegador não tem)
+	function nodeModule(name) {
+		try {
+			return typeof require === 'function' ? require(name) : null;
+		} catch (err) {
+			return null;
+		}
+	}
+
+	var nodeFs = nodeModule('fs');
+
+	// a resposta de um pedido: o status, os cabeçalhos (em minúsculas) e o corpo, como texto ou base64
+	function response(status, headers, bytes) {
+		return {
+			status: status,
+			headers: headers,
+			text: function () {
+				return bytes.toString('utf8');
+			},
+			base64: function () {
+				return bytes.toString('base64');
+			}
+		};
+	}
+
+	// um pedido HTTP pelo Node (sem travar o After Effects) → { status, headers, text(), base64() }. rejeita sem rede ou
+	// sem resposta no tempo. opts: method, headers, body (texto), timeout (ms, 15 s), redirects (os redirecionamentos a
+	// seguir, 0) e gzip (pede comprimido e descomprime). no redirecionamento para outro endereço, seguem só o
+	// User-Agent, o Accept e o Accept-Encoding (a chave do Padeiro fica). sem o Node (o navegador), pelo fetch
+	var SAFE_HEADERS = ['User-Agent', 'Accept', 'Accept-Encoding'];
+
+	function request(url, opts) {
+		var o = opts || {};
+		var mod = nodeModule(/^https:/i.test(url) ? 'https' : 'http');
+
+		if (!mod) return browserRequest(url, o);
+
+		var body = o.body == null ? null : Buffer.from(String(o.body), 'utf8');
+		var headers = Object.assign({ 'User-Agent': 'O PADEIRO' }, o.gzip ? { 'Accept-Encoding': 'gzip' } : {}, o.headers || {});
+
+		if (body) headers['Content-Length'] = body.length;
+
+		return new Promise(function (resolve, reject) {
+			var req = mod.request(url, { method: o.method || 'GET', headers: headers, timeout: o.timeout || 15000 }, function (res) {
+				var hops = o.redirects || 0;
+
+				if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops > 0) {
+					var next = new URL(res.headers.location, url);
+					var kept = {};
+
+					res.resume();
+					Object.keys(o.headers || {}).forEach(function (h) {
+						if (next.origin === new URL(url).origin || SAFE_HEADERS.indexOf(h) >= 0) kept[h] = o.headers[h];
+					});
+					resolve(request(next.href, Object.assign({}, o, { headers: kept, redirects: hops - 1 })));
+					return;
+				}
+
+				var stream = o.gzip && /gzip/i.test(res.headers['content-encoding'] || '') ? res.pipe(nodeModule('zlib').createGunzip()) : res;
+				var chunks = [];
+
+				stream.on('data', function (c) {
+					chunks.push(c);
+				});
+				stream.on('error', reject);
+				stream.on('end', function () {
+					resolve(response(res.statusCode, res.headers, Buffer.concat(chunks)));
+				});
+			});
+
+			req.on('timeout', function () {
+				req.destroy(new Error('tempo esgotado'));
+			});
+			req.on('error', reject);
+			req.end(body || undefined);
+		});
+	}
+
+	// no navegador (sem o Node): o fetch, que segue os redirecionamentos e descomprime sozinho
+	function browserRequest(url, o) {
+		var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+		var timer = ctrl ? setTimeout(function () {
+			ctrl.abort();
+		}, o.timeout || 15000) : null;
+
+		return fetch(url, { method: o.method || 'GET', headers: o.headers || {}, body: o.body == null ? undefined : String(o.body), signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
+			var headers = {};
+
+			res.headers.forEach(function (v, k) {
+				headers[k] = v;
+			});
+
+			return res.arrayBuffer().then(function (buf) {
+				var bytes = new Uint8Array(buf);
+
+				return {
+					status: res.status,
+					headers: headers,
+					text: function () {
+						return new TextDecoder('utf-8').decode(bytes);
+					},
+					base64: function () {
+						var bin = '';
+
+						for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+
+						return btoa(bin);
+					}
+				};
+			});
+		}).finally(function () {
+			clearTimeout(timer);
+		});
+	}
+
+	function httpError(status) {
+		var err = new Error('HTTP ' + status);
+
+		err.status = status;
+
+		return err;
+	}
+
+	// o GET de um JSON → o objeto (rejeita fora do 200)
+	function fetchJson(url, opts) {
+		return PAD_NODE.request(url, Object.assign({ headers: { Accept: 'application/json' } }, opts)).then(function (res) {
+			if (res.status !== 200) throw httpError(res.status);
+
+			return JSON.parse(res.text());
+		});
+	}
+
+	// o POST de um JSON → o texto da resposta (rejeita fora do 2xx)
+	function postJson(url, corpo, opts) {
+		var o = Object.assign({}, opts, { method: 'POST', body: JSON.stringify(corpo), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
+
+		return PAD_NODE.request(url, o).then(function (res) {
+			if (res.status < 200 || res.status >= 300) throw httpError(res.status);
+
+			return res.text();
+		});
+	}
+
+	// roda um programa (os argumentos à parte, nunca numa linha de comando montada em texto) → { stdout, stderr };
+	// rejeita com o erro (err.stdout e err.stderr junto). opts: timeout (ms)
+	function exec(program, args, opts) {
+		var cp = nodeModule('child_process');
+
+		if (!cp) return Promise.reject(new Error('sem o Node do painel'));
+
+		return new Promise(function (resolve, reject) {
+			cp.execFile(program, args || [], Object.assign({ windowsHide: true }, opts), function (err, stdout, stderr) {
+				if (err) {
+					err.stdout = String(stdout || '');
+					err.stderr = String(stderr || '');
+					reject(err);
+				} else {
+					resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
+				}
+			});
+		});
+	}
+
+	// o arquivo no disco → { size, birthtimeMs, mtimeMs, isFile } ou null (não existe, não lê, ou sem o Node)
+	function stat(path) {
+		return new Promise(function (resolve) {
+			if (!nodeFs) return resolve(null);
+			nodeFs.stat(path, function (err, st) {
+				resolve(err ? null : { size: st.size, birthtimeMs: st.birthtimeMs, mtimeMs: st.mtimeMs, isFile: st.isFile() });
+			});
+		});
+	}
+
+	// os nomes na pasta, ou null (não lê, ou sem o Node)
+	function readdir(path) {
+		return new Promise(function (resolve) {
+			if (!nodeFs) return resolve(null);
+			nodeFs.readdir(path, function (err, names) {
+				resolve(err ? null : names);
+			});
+		});
+	}
+
+	// os módulos (null sem o Node) e as operações. o modo de teste troca o request (a rede: o que não é de mentira passa
+	// para este), o stat e o readdir (mock-host.js)
+	window.PAD_NODE = {
+		fs: nodeFs,
+		path: nodeModule('path'),
+		os: nodeModule('os'),
+		net: nodeModule('net'),
+		crypto: nodeModule('crypto'),
+		available: function () {
+			return !!nodeFs;
+		},
+		request: request,
+		fetchJson: fetchJson,
+		postJson: postJson,
+		exec: exec,
+		stat: stat,
+		readdir: readdir
+	};
 })();

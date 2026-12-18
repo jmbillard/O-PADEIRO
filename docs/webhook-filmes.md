@@ -100,4 +100,5 @@ o PROMeiro fora do ar (ou respondendo outra coisa que não a lista), tudo como a
   filme, pelo `cardFilm()`) e `filmRow()` desenha cada linha.
 - `extension/host/project.jsx`: `PADX.projectFilmsParents` converte as pastas das letras; `PADX.projectFilmsDone`
   confere quais filmes já têm pasta (o plano B, sem o Node).
-- `extension/client/js/mock-host.js`: `projectFilmsRecent`, os filmes de exemplo do modo de teste.
+- `extension/client/js/mock-host.js`: `mockFilmes`, os filmes de exemplo do modo de teste (a rede de mentira do
+  `PAD_NODE`, `mockRequest`).

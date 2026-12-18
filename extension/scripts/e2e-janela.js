@@ -318,7 +318,7 @@ async function abrirJanela(context) {
 		if (process.env.DEBUG) page.on('console', (m) => console.log('  [janela] ' + m.text()));
 	}
 
-	await page.goto(CLIENT + 'promeiro.html');
+	await page.goto(CLIENT + 'promeiro.html?mock');
 	await page.waitForFunction(() => document.body.getAttribute('data-estado') && document.body.getAttribute('data-estado') !== 'lendo', null, { timeout: 15000 });
 	await page.waitForTimeout(400);
 
@@ -561,7 +561,7 @@ async function capturar(page, nome) {
 		let proj = await largo.newPage();
 		proj.errors = [];
 		proj.on('pageerror', (err) => proj.errors.push(err.message));
-		await proj.goto(CLIENT + 'projetista.html');
+		await proj.goto(CLIENT + 'projetista.html?mock');
 		// sem o .aep do card, O PROJETISTA para no o que é (#64) e a caixinha diz para terminar lá
 		await page.waitForFunction(() => /Termine/.test((document.querySelector('.pr-caixa-in') || {}).textContent || ''), null, { timeout: 20000 });
 		assert.equal(await caixinha(page), 'Termine n\'O PROJETISTA: escreva o o que é e aperte Enter. Você pegou a Produção. Desfazer ×');
@@ -603,7 +603,7 @@ async function capturar(page, nome) {
 		const proj2 = await largo.newPage();
 		proj2.errors = [];
 		proj2.on('pageerror', (err) => proj2.errors.push(err.message));
-		await proj2.goto(CLIENT + 'projetista.html');
+		await proj2.goto(CLIENT + 'projetista.html?mock');
 		await proj2.waitForTimeout(3000);
 		assert.equal(await proj2.evaluate(() => window.PAD_MOCK_CUR || null), null, 'a segunda janela não criou nem abriu nada');
 		assert.equal(host.pedidos['projeto-feito'], resposta, 'a segunda janela não respondeu de novo');
@@ -694,7 +694,7 @@ async function capturar(page, nome) {
 		const forma = await largo.newPage();
 		forma.errors = [];
 		forma.on('pageerror', (err) => forma.errors.push(err.message));
-		await forma.goto(CLIENT + 'index.html');
+		await forma.goto(CLIENT + 'index.html?mock');
 		// a lista abre pela atração do config (#65): nenhum template do mock tem Show da Noite, e ela abre inteira
 		await forma.waitForSelector('.picker-pedido', { timeout: 10000 });
 		assert.equal(await texto(forma.locator('.picker-pedido')), 'nenhum template de Show da Noite: a lista mostra todos');
