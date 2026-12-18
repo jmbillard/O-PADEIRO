@@ -3865,7 +3865,8 @@ projetos com o nome certo).
 			state.edOutput = cur.output || '';
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
-			state.edSaved = { atracao: aepName(cur.atracao || ''), output: cur.output || '' }; // o gravado no projeto
+			// o gravado no projeto (quadro: o último nível, o começo do nome do .aep)
+			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '' };
 			$('ed-designer').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
@@ -3925,7 +3926,14 @@ projetos com o nome certo).
 		}).filter(Boolean) };
 	}
 
-	// o nome do .aep: o último nível (ou a atração) + o que é (e o de hoje, quando muda)
+	// o começo do nome do .aep, quando é o último nível do quadro gravado: enquanto a atração do campo for a gravada.
+	// as pastas escolhidas no editor não entram no nome (só mudam onde o .aep fica)
+	function edNameLevel() {
+		var saved = state.edSaved;
+
+		return saved.quadro && aepName(edParts().first) === saved.atracao ? saved.quadro : '';
+	}
+
 	/* ---------- os dados do projeto (só para ver): o que o padeiro gravou no .aep ---------- */
 
 	var PD_FILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
@@ -4214,20 +4222,20 @@ projetos com o nome certo).
 	function edYearBase() {
 		var p = edParts();
 
-		if (!state.edYear || p.rest.length || aepName(p.first) !== state.edYearFor) return '';
+		if (!state.edYear || edNameLevel() || aepName(p.first) !== state.edYearFor) return '';
 
 		return ATR.aepFileName(p.first + ' (' + state.edYear + ') ' + $('ed-what').value);
 	}
 
 	// o nome do .aep pelo tipo (aba TIPOS DE PROJETO > ARQUIVO), como no projeto novo: a atração escolhida que é de um tipo com
 	// ARQUIVO próprio (a nova dos chips, o tipo fixo) ou o projeto aberto de um tipo fixo (MOOD MENSAL: o mês vem do
-	// nome de hoje do .aep, JANEIRO NA GLOBO, não da data de hoje). sem pastas abaixo; '' quando não vale
+	// nome de hoje do .aep, JANEIRO NA GLOBO, não da data de hoje). sem o quadro gravado no nome; '' quando não vale
 	function edTypeName() {
 		var p = edParts();
 		var what = $('ed-what').value;
 		var custom = '';
 
-		if (p.rest.length) return '';
+		if (edNameLevel()) return '';
 		if (state.edAttr && aepName(state.edAttr.name) === aepName(p.first)) custom = attrFileName(state.edAttr);
 		else if (!state.edAttr) {
 			var cur = state.current || {};
@@ -4243,9 +4251,14 @@ projetos com o nome certo).
 		return custom.indexOf(WHAT_TOKEN) >= 0 ? ATR.aepFileName(custom.split(WHAT_TOKEN).join(' ' + what + ' ')) : ATR.aepFileName(custom + ' ' + what);
 	}
 
+	// o nome do .aep: o de hoje fora do padrão, o filme com o ano, o do tipo ou o começo (o quadro gravado, ou a
+	// atração) + o que é
+	function edName() {
+		return state.edKeep || edYearBase() || edTypeName() || aepName((edNameLevel() || edParts().first) + ' ' + $('ed-what').value);
+	}
+
 	function edFile() {
-		var p = edParts();
-		var name = state.edKeep || edYearBase() || edTypeName() || aepName((p.rest.length ? p.rest[p.rest.length - 1] : p.first) + ' ' + $('ed-what').value);
+		var name = edName();
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
@@ -4350,7 +4363,10 @@ projetos com o nome certo).
 					return;
 				}
 
-				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () { }, state.edAttr.display));
+				// clicar na atração escolhida fica só com ela (sem pasta abaixo), como no projeto novo
+				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () {
+					edPick(state.edAttr);
+				}, state.edAttr.display));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
 				levelRows(list, state.edWalk, p.last, edEnterLevel, edEnterLevel);
@@ -4360,9 +4376,7 @@ projetos com o nome certo).
 			// a mesma lista do projeto novo; no fim, o projeto novo com o que foi digitado (nova atração, tipo e
 			// pasta, como num projeto do zero)
 			state.edFirst = pickGroups(list, p.first, res, {
-				attr: function (match) {
-					edPick(match);
-				},
+				attr: edEnterAttraction,
 				card: edPickCard,
 				nova: function (nova, base) {
 					edEnterType(entradaNoTipo(base, nova.name, res.matches));
@@ -4418,7 +4432,7 @@ projetos com o nome certo).
 		attr = atYear(attr);
 		ATR.setYear(keep === new Date().getFullYear() ? 0 : keep);
 		picked.name = attr.name;
-		edPick(attr);
+		edEnterAttraction(attr);
 	}
 
 	// o card do envio do Alterar: o escolhido na lista, se a atração do campo ainda é a dele; senão, null
@@ -4445,6 +4459,19 @@ projetos com o nome certo).
 		edFile();
 	}
 
+	// a atração da lista (clique ou Tab), como no projeto novo (enterAttraction): o campo ganha a barra e a lista mostra
+	// as pastas dela; sem pastas dentro, a barra sai e fica só a atração. Tab (keepOpen): fica aberta
+	function edEnterAttraction(match, keepOpen) {
+		edPick(match);
+		if (!match.path) return;
+		$('ed-atracao').value = match.name.toUpperCase() + '/';
+		$('ed-atracao').focus();
+		state.edPicked = '';
+		state.edLevelsDone = false;
+		state.edAutoSettle = !keepOpen;
+		edLookup($('ed-atracao').value, false);
+	}
+
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, a
 	// barra sai e a lista recolhe. Tab (keepOpen): completa com a barra e fica aberto
 	function edEnterLevel(name, keepOpen) {
@@ -4459,7 +4486,7 @@ projetos com o nome certo).
 	}
 
 	// fica o caminho digitado (o que existe é usado, o resto é novo): o .aep vai para a estrutura dentro do último
-	// nível ao salvar
+	// nível ao salvar, com o mesmo nome
 	function edAcceptLevels() {
 		var attr = state.edAttr;
 		var walk = state.edWalk;
@@ -4469,14 +4496,13 @@ projetos com o nome certo).
 		var segs = walk.segs;
 
 		state.edLevelsDone = true;
-		state.edKeep = '';
 		state.edRoot = segs.length ? walk.path : attr.path;
 		pathValue($('ed-root'), displayPath(state.edRoot));
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
+		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name), segs.length > 0);
 		edRenderList();
 		edFile();
 
@@ -4493,7 +4519,7 @@ projetos com o nome certo).
 
 		state.edPicked = match.path || match.name;
 		state.edAttr = match; // digitando a barra depois, as pastas são desta
-		state.edKeep = '';
+		if (atr !== state.edSaved.atracao) state.edKeep = ''; // a mesma atração não troca o nome
 		edSetYear(match.isFilm ? match.year : '', match.name);
 		$('ed-atracao').value = match.name.toUpperCase();
 		if (typed && !$('ed-what').value && rest.indexOf(atr + ' ') === 0) $('ed-what').value = rest.slice(atr.length + 1);
@@ -4506,14 +4532,15 @@ projetos com o nome certo).
 		edFile();
 	}
 
-	// a atração trocada no editor: o output vira o dela (o gravado no projeto também), a não ser que tenha sido escolhido
-	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica sem output
-	function edOutputOf(out, atr) {
+	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, como no projeto novo),
+	// a não ser que tenha sido escolhido à mão aqui. de volta à atração gravada sem pasta abaixo (ou sem output nela),
+	// volta o output gravado. sem output na atração, fica sem output
+	function edOutputOf(out, atr, deeper) {
 		if (state.edOutputHand) return;
 
 		var saved = state.edSaved || { atracao: '', output: '' };
 
-		if (saved.atracao && atr === saved.atracao && saved.output) {
+		if (saved.atracao && atr === saved.atracao && saved.output && !(deeper && out)) {
 			state.edOutput = saved.output;
 			state.edOutputAuto = false;
 		} else {
@@ -4582,12 +4609,13 @@ projetos com o nome certo).
 
 		try {
 			// o nome do .aep: o de hoje fora do padrão (edKeep), o filme com o ano ou o do tipo (MOOD MENSAL: o tipo fixo
-			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz o último nível + o que é.
+			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz a atração + o que é. com pastas
+			// abaixo, o nome vai pronto (edName): o host faria o último nível + o que é, e no editor a pasta não troca o nome.
 			// tipo e card: só para o envio ao webhook do projeto (o card escolhido na lista: o designer no card); o host
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: quadro || edNameLevel() ? edName() : state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
@@ -5148,7 +5176,7 @@ projetos com o nome certo).
 			state.edTyped = false;
 			state.edLevelsDone = false;
 			state.edPicked = '';
-			state.edKeep = '';
+			if (aepName(edParts().first) !== state.edSaved.atracao) state.edKeep = ''; // as pastas não trocam o nome
 			edLookup(this.value, false);
 			edFile();
 		});
