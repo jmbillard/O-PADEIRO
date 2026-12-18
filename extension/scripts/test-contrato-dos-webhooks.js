@@ -158,7 +158,7 @@ function painel(respostas) {
 
 	const ctx = vm.createContext(win);
 
-	['regras/tokens-do-caminho.js', 'regras/busca-da-atracao.js', 'regras/projetos-recentes.js', 'regras/configuracao.js', 'client/js/search-index.js', 'client/js/attractions.js'].forEach(function (f) {
+	['regras/texto.js', 'regras/tokens-do-caminho.js', 'regras/busca-da-atracao.js', 'regras/projetos-recentes.js', 'regras/configuracao.js', 'client/js/search-index.js', 'client/js/attractions.js'].forEach(function (f) {
 		vm.runInContext(readSource(path.join(RAIZ, f)), ctx, { filename: f });
 	});
 
