@@ -64,17 +64,6 @@ if (!Array.prototype.indexOf) {
 	};
 }
 
-if (!Array.prototype.pop) {
-	Array.prototype.pop = function () {
-		if (this.length == 0) {
-			return undefined;
-		}
-		var lastElement = this[this.length - 1];
-		this.length--; // Reduz o tamanho do array
-		return lastElement;
-	};
-}
-
 // Polyfill para Array.prototype.filter (compatível com ExtendScript)
 if (!Array.prototype.filter) {
     Array.prototype.filter = function(callback, thisArg) {

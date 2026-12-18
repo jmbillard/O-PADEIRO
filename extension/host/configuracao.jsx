@@ -262,6 +262,7 @@ function padConfigData() {
 function padConfigInvalidate() {
 	PAD_CONFIG_CACHE.stamp = -1;
 	PAD_CONFIG_CACHE.checked = 0;
+	PAD_CONFIG_APLICADA = null; // e reaplica, mesmo com a mesma data
 }
 
 function padNoSharedListError() {
@@ -270,31 +271,25 @@ function padNoSharedListError() {
 	return '#PAD_064 - lista de produções compartilhada não encontrada: ' + padDisplayPath(padSharedConfigPath()) + '. verifique a conexão com a rede (o arquivo fica junto do padeiro).';
 }
 
-var padDrivesCache = { stamp: -1, checked: 0 };
+// O arquivo (e a data) da configuração da equipe que padApplyConfig aplicou por último.
+var PAD_CONFIG_APLICADA = null;
 
 function padTrim(value) {
 	return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
 }
 
-// Aplica a configuração compartilhada nas variáveis globais do host (drives e renomear). Confere o arquivo no
-// máximo a cada 5 s, e só relê quando ele mudou.
+// Aplica a configuração compartilhada nas variáveis globais do host (drives e renomear). Segue o relógio da leitura
+// (padConfigData): só reaplica quando ela releu o arquivo, e o padConfigInvalidate de quem grava vale para as duas.
 function padApplyConfig() {
-	var now = new Date().getTime();
-
-	if (now - padDrivesCache.checked < 5000) return;
-
-	padDrivesCache.checked = now;
-
-	var file = padConfigFile();
-	var stamp = 0;
-
 	try {
-		stamp = file && file.exists ? file.modified.getTime() : 0;
-	} catch (err) { }
+		padConfigData();
+	} catch (err) { } // sem o arquivo: a tabela devolve o padrão das seções
 
-	if (stamp == padDrivesCache.stamp) return;
+	var aplicada = PAD_CONFIG_CACHE.path + '|' + PAD_CONFIG_CACHE.stamp;
 
-	padDrivesCache.stamp = stamp;
+	if (aplicada == PAD_CONFIG_APLICADA) return;
+
+	PAD_CONFIG_APLICADA = aplicada;
 
 	var d = padLerSecao('mapaDeDrives');
 	var map = {};

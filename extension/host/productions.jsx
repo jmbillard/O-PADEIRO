@@ -72,8 +72,7 @@ PADX.saveProductions = function (a) {
 		throw new Error('#PAD_055 - não foi possível gravar a lista: ' + err.message);
 	}
 
-	padDrivesCache.stamp = -1; // relê o que foi salvo
-	padDrivesCache.checked = 0;
+	padConfigInvalidate(); // relê o que foi salvo
 
 	var res = padSecoesDaEquipe();
 

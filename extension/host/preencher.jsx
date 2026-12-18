@@ -15,14 +15,6 @@ projeto a como estava antes de preencher (pelo retrato, padProjectSnapshot). O f
 // Estado da execução em andamento (entre as chamadas dos passos)
 var PADX_run = null;
 
-// A letra e o acento num caractere só (E + ´ → É): o texto que chega com o acento separado (NFD) é desenhado com o
-// acento na fonte padrão (Myriad) quando a fonte do template não tem o acento solto. o painel já manda junto
-// (normalize); aqui vale para o que vem de outros lugares (scripts). só as letras do português e do espanhol. a tabela
-// mora na regra do renomear (regras/regra-do-renomear.js), que o arquivista também usa
-function padComposeAccents(text) {
-	return PAD_REGRA_DO_RENOMEAR.composeAccents(text);
-}
-
 // Os presets de render de um item da fila (os templates de output module do After), sem os _HIDDEN (os internos do
 // After): a mesma lista no fillBegin e no renderPresets (regras/preset-de-render.js).
 function padRenderTemplates(rqItem) {
@@ -77,7 +69,9 @@ PADX.fillBegin = function (a) {
 	if (!files.config.exists) throw new Error('#PAD_017 - esse template não tem arquivo de configuração');
 
 	var templateData = padReadTemplateConfig(files.config);
-	var text = padComposeAccents(String(a.text));
+	// a letra e o acento num caractere só (E + ´ → É): com o acento separado (NFD), o After desenha o acento na fonte
+	// padrão quando a do template não o tem. o painel já manda junto; aqui vale para o que vem de outros lugares
+	var text = PAD_REGRA_DO_RENOMEAR.composeAccents(String(a.text));
 
 	// os tokens das pastas de output ({ano}, {mes}…): trocados aqui, valem para a fila, o abrir pasta e o _script.js
 	if (templateData.outputPath instanceof Array) {
@@ -446,9 +440,8 @@ function padEscreverTexto(layer, text) {
 
 // Escreve os campos de uma versão nos layers da comp (o preencher e o duplicar): campos[i] vai para o layer
 // layers[i] ({ layerIndex, method: 'textContent' | 'layerName' }). O layer sem campo, ou com o campo vazio, fica
-// escondido (nunca com o texto de exemplo). O campo escrito num layer de texto fica em 'campos' sem os espaços das
-// pontas (o nome da versão sai dele). erros: sem ele, o erro de um layer interrompe; com ele, o erro entra na lista
-// ({ name, error }) e os outros layers seguem.
+// escondido (nunca com o texto de exemplo). O texto entra como veio (quem chama tira os espaços das pontas). erros: sem
+// ele, o erro de um layer interrompe; com ele, o erro entra na lista ({ name, error }) e os outros layers seguem.
 function padEscreverVersao(comp, layers, campos, erros) {
 	for (var l = 0; l < layers.length; l++) {
 		var layer = comp.layer(layers[l].layerIndex);
@@ -460,10 +453,7 @@ function padEscreverVersao(comp, layers, campos, erros) {
 
 		try {
 			if (layers[l].method == 'layerName') layer.name = campos[l].trim();
-			else if (layer instanceof TextLayer) {
-				campos[l] = campos[l].trim();
-				padEscreverTexto(layer, campos[l]);
-			}
+			else if (layer instanceof TextLayer) padEscreverTexto(layer, campos[l]);
 		} catch (err) {
 			if (!erros) throw err;
 			erros.push({ name: layer.name, error: err.message });
@@ -517,6 +507,11 @@ PADX.fillStep = function (a) {
 					.property(templateData.inputFx.fxName)
 					.property(templateData.inputFx.optionIndex)
 					.setValue(templateData.inputFx.kind == 'checkbox' ? job.f : job.f + 1); // checkbox: 0 desligado, 1 ligado; menu: 1, 2, 3…
+			}
+
+			// o texto de cada layer de texto entra sem os espaços das pontas (o nome da versão sai dele)
+			for (var t = 0; t < inputLayerList.length && t < infoArray.length; t++) {
+				if (inputLayerList[t].method == 'textContent' && template.layer(inputLayerList[t].layerIndex) instanceof TextLayer) infoArray[t] = infoArray[t].trim();
 			}
 
 			// Preenche a informação nos layers editáveis (o layer sem informação, ou com ela vazia, fica escondido)
