@@ -56,6 +56,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
     local, o clique no título do grupo, as notas e a falha fora do cache;
+  - BA1: a busca com o índice do webhook no formato real (nomes inventados): a atração com card seu aparece em NO
+    TRELLO e continua em ATRAÇÕES; o HORIZONTAL casa com "doming" pela key dele (DOMINGO NA TV);
   - RC2: o .aep que não existe (apagado, ou de um volume que não está montado aqui) não aparece na lista dos recentes,
     e o que some entre a leitura e o clique sai da lista
     sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
@@ -1846,6 +1848,76 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
 			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }, { sigla: 'TMOTA', day: '2026-11-15' }, { sigla: 'ZECA', day: '2026-11-16' }] };
 		};
+
+		await check('BA1: a atração com card seu continua em ATRAÇÕES (o índice do webhook no formato real, nomes inventados)', async () => {
+			const hoje = new Date().toISOString().slice(0, 10);
+			// a mesma forma do JSON da equipe (v 2: atracoes, filmes, trello), com nomes e caminhos inventados
+			const indice = {
+				v: 2,
+				generated: new Date().toISOString(),
+				atracoes: [
+					{ cat: 'PROGRAMAS', name: 'Domingueira do Zeca', proj: '/Volumes/EXEMPLO/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/01 PROJETOS', out: '/Volumes/EXEMPLO_OUT/PROGRAMAS/DOMINGUEIRA DO ZECA/2026', pattern: ['DOMINGUEIRA', 'DOM'] },
+					{ cat: 'PROGRAMAS', name: 'Quadro da Domingueira', proj: '/Volumes/EXEMPLO/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/QUADRO/01 PROJETOS', out: '/Volumes/EXEMPLO_OUT/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/QUADRO', pattern: ['QUADRO'] },
+					{ cat: 'ON-AIR', name: 'Horizontal', proj: '/Volumes/EXEMPLO/INSTITUCIONAL/ON AIR/01PROJETOS', out: '/Volumes/EXEMPLO_OUT/INSTITUCIONAL/HORIZONTAIS/2026', pattern: ['HORIZ', 'DOMINGO NA TV', 'SABADO NA TV'] }
+				],
+				filmes: [{ name: 'Efeito Dominante', year: '2019', out: '/Volumes/EXEMPLO_OUT/FILMES/TITULOS/E/EFEITO DOMINANTE' }],
+				trello: [
+					{ at: hoje, st: 'PRODUZINDO', atr: 'Domingueira do Zeca', des: 'Joana Moura Billard', red: 'Rita Exemplo', card: 'c0000000000000000000000a', claq: 'Domingueira(Quiz)3/1' },
+					{ at: hoje, st: 'PRODUZINDO', atr: 'Domingueira do Zeca', des: 'Joana Moura Billard', red: 'Rita Exemplo', card: 'c0000000000000000000000b', claq: 'QQZ - FILME UNICO' },
+					{ at: hoje, st: 'FINALIZADO', fim: true, atr: 'Domingueira do Zeca', des: 'Outra Pessoa', red: 'Rita Exemplo', card: 'c0000000000000000000000c', claq: 'DOMINGUEIRA 20/12' }
+				]
+			};
+			// o Node do painel de mentira: o fs só lê a cópia do índice (o caminho do webhook, como no After)
+			const comIndice = (texto) => {
+				const fs = {
+					existsSync: () => true,
+					statSync: () => ({ mtimeMs: Date.now(), isFile: () => true, size: texto.length }),
+					readFileSync: () => texto,
+					writeFileSync: () => {},
+					renameSync: () => {},
+					mkdirSync: () => {},
+					stat: (p, cb) => cb(new Error('sem disco')),
+					readdir: (p, cb) => cb(new Error('sem disco')),
+					promises: { stat: () => Promise.reject(new Error('sem disco')), access: () => Promise.reject(new Error('sem disco')) }
+				};
+
+				window.require = (nome) => {
+					if (nome === 'fs') return fs;
+					if (nome === 'path') return { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, ''), basename: (p) => p.split('/').pop(), sep: '/' };
+					if (nome === 'os') return { homedir: () => '/Users/teste', tmpdir: () => '/tmp', hostname: () => 'MAC-TESTE', platform: () => 'darwin' };
+					throw new Error('sem ' + nome);
+				};
+			};
+			// os grupos da lista: { 'no trello': [...], 'atrações': [...], ... } com o nome de cada linha
+			const grupos = (page) => page.evaluate(() => {
+				const out = {};
+				let atual = null;
+
+				[...document.getElementById('atr-list').children].forEach((e) => {
+					if (e.classList.contains('combo-group')) out[(atual = e.textContent.trim().toLowerCase())] = [];
+					else if (atual && e.classList.contains('combo-item')) out[atual].push(e.innerText.split('\n')[0].replace(/seu$/, '').trim());
+				});
+
+				return out;
+			});
+
+			for (const termo of ['domin', 'doming', 'Domingueira', 'DOMINGUEIRA', 'zeca']) {
+				const page = await open(browser, 'projetista.html?mock', { fn: comIndice, arg: JSON.stringify(indice) });
+
+				await page.click('#claq');
+				await page.type('#claq', termo, { delay: 15 });
+				await page.waitForTimeout(1600);
+
+				const g = await grupos(page);
+
+				assert.deepStrictEqual(g['no trello'], ['DOMINGUEIRA DO ZECA', 'DOMINGUEIRA DO ZECA'], termo + ': os dois cards seus em NO TRELLO');
+				assert.ok((g['atrações'] || []).includes('DOMINGUEIRA DO ZECA'), termo + ': a atração com card seu sumiu de ATRAÇÕES: ' + JSON.stringify(g));
+				// a key DOMINGO NA TV do HORIZONTAL casa com o começo de "domingo"
+				if (/^doming?$/.test(termo)) assert.ok(g['atrações'].includes('HORIZONTAL'), termo + ': o HORIZONTAL (pela key) sumiu');
+				else assert.ok(!(g['atrações'] || []).includes('HORIZONTAL'), termo + ': o HORIZONTAL não casa');
+				await page.context().close();
+			}
+		});
 
 		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {
 			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: {} });
