@@ -21,6 +21,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#organizar';
 	var POLL_MS = 1500; // a seleção do painel Project
 	var L_CLICK = '◖  →  ';
@@ -226,7 +227,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		return run(async function () {
 			btn.disabled = true;
 			try {
-				var res = await call('organizeProject');
+				var res = await callComAvisos('organizeProject');
 				var messages = res && res.messages ? res.messages : [];
 
 				if (messages.length) status(messages.join(' · '), /^#PAD/.test(messages[0]) ? 'error' : '');

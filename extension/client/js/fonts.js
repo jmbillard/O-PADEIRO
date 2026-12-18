@@ -16,6 +16,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var FB = window.PAD_FONTBANK;
 	var ATR = window.PAD_ATTRACTIONS;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/fontes.md';
@@ -667,7 +668,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			if (!path) return;
 
 			try {
-				var res = await call('copyFonts', { path: path });
+				var res = await callComAvisos('copyFonts', { path: path });
 
 				status(res.data && res.data.path ? 'fontes copiadas para ' + res.data.path : 'nenhuma fonte pôde ser copiada.', '');
 			} catch (err) {

@@ -62,8 +62,9 @@ var lol = '';
 var relax = '';
 
 // Um aviso para o painel, no lugar do alert() do padeiro antigo: o host nunca abre a caixa do After (alert, confirm,
-// prompt). o texto entra na lista da chamada em andamento (PADX_alerts: o res.notes do PADX_call, ou as messages de
-// padGatherAlerts) e o painel mostra na linha de status ou no aviso da barra. fora de uma chamada, fica de fora
+// prompt). o texto entra na lista da chamada em andamento (PADX_alerts: o res.notes do PADX_call, o único canal) e o painel
+// mostra na linha de status ou no aviso da barra, ou a janela lê pelo callComAvisos (bridge.js). fora de uma chamada,
+// fica de fora
 function padAviso(text) {
 	if (typeof PADX_alerts == 'undefined' || !PADX_alerts) return;
 
@@ -95,24 +96,6 @@ var PADX_alerts = null;
 // o alert nativo pode não ceder a este desvio: por isso o código do padeiro chama padAviso, nunca alert
 function padAlertToPanel(msg) {
 	padAviso(msg);
-}
-
-// Executa 'fn' recolhendo os alerts. Retorna { messages, data }.
-function padGatherAlerts(fn) {
-	var data;
-	var messages;
-	var outer = PADX_alerts; // a chamada (PADX_call) já recolhe: volta para ela no fim
-
-	PADX_alerts = [];
-
-	try {
-		data = fn();
-	} finally {
-		messages = PADX_alerts;
-		PADX_alerts = outer;
-	}
-
-	return { messages: messages, data: data };
 }
 
 // O índice da busca (workflow PROMO - BUSCAR): pronto, num GET. O painel do acessorista baixa sozinho (sem travar o

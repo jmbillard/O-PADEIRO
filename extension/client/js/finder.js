@@ -14,6 +14,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/acessorista.md';
 
@@ -653,7 +654,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (btn) btn.classList.add('is-busy');
 
 		try {
-			var res = await call('openPath', { path: path, server: group.server, share: group.share });
+			var res = await callComAvisos('openPath', { path: path, server: group.server, share: group.share });
 
 			if (res.messages && res.messages.length) toast('error', res.messages.join('\n'));
 		} catch (err) {

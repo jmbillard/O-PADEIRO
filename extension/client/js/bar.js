@@ -24,6 +24,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var TEMPLATES_PANEL_ID = 'com.jmbillard.opadeiro.panel';
 	var FINDER_PANEL_ID = 'com.jmbillard.opadeiro.finder';
@@ -255,7 +256,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// After Effects anterior ao 2024: sem a lista das fontes, o jeito de antes
 			if (!info.supported) {
 				await requireNetwork('PAD_004');
-				report(await call('fontsInstall', { from: 'project' }), 'fontes enviadas para instalação.');
+				report(await callComAvisos('fontsInstall', { from: 'project' }), 'fontes enviadas para instalação.');
 				return;
 			}
 
@@ -364,7 +365,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 			var res = await call('openLastOutput');
 
-			if (res && res.data && res.data.note) toast('warn', res.data.note);
+			if (res && res.note) toast('warn', res.note);
 		},
 
 		// Pastas (clique direito): a pasta do projeto aberto, a do .aep
@@ -387,7 +388,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameComps: async function () {
-			var res = await call('renameComps');
+			var res = await callComAvisos('renameComps');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum nome mudou: as comps selecionadas já estavam no padrão.');
@@ -395,7 +396,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameOutputs: async function () {
-			var res = await call('renameOutputs');
+			var res = await callComAvisos('renameOutputs');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum output mudou: a fila de render já estava no padrão.');
@@ -426,7 +427,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 			}
 
-			var res = await call('organizeProject');
+			var res = await callComAvisos('organizeProject');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'projeto já organizado: nada mudou de lugar.');
@@ -491,7 +492,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 
 				progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
-				res = await call('coletarEnd', sum);
+				res = await callComAvisos('coletarEnd', sum);
 				d = res.data || {};
 			} catch (err) {
 				progressEnd('coletar', false);

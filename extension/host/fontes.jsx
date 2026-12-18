@@ -227,9 +227,10 @@ function padEachInstalledFont(fn) {
 //   'projectFolder' → a pasta de fontes do projeto (02_ARQUIVOS/FONTS, ou a grafia que existir) e as subpastas: poucas
 //                     e perto, a primeira tentativa do resolver → { installed, already, errors, none } (none: sem a
 //                     pasta ou sem fontes nela; não é erro)
-//   'template'      → a pasta FONTS do template a.uri, e confere de novo → { messages, data } (data: o do templateFonts)
+//   'template'      → a pasta FONTS do template a.uri, e confere de novo → o do templateFonts (o que não instalou vai nas notas
+//                     da chamada)
 //   'project'       → as fontes coletadas do projeto ou, sem elas, as da pasta FONTS de cada template que o preencheu
-//                     (padeiro:templates) → { messages, data: null }
+//                     (padeiro:templates) → null (o resumo de cada pasta vai nas notas da chamada)
 PADX.fontsInstall = function (a) {
 	var from = a && a.from;
 
@@ -438,7 +439,9 @@ function padInstallTemplateFonts(uri) {
 
 	var res = installFonts(folder.fsName); // Windows ou macOS, sem janelas
 
-	return { messages: res.errors.length ? ['não foi possível instalar: ' + res.errors.join(', ')] : [], data: PADX.templateFonts({ uri: uri }) };
+	if (res.errors.length) padAviso('não foi possível instalar: ' + res.errors.join(', '));
+
+	return PADX.templateFonts({ uri: uri });
 }
 
 function padInstallProjectFonts() {
@@ -473,33 +476,31 @@ function padInstallProjectFonts() {
 	if (!folders.length && !list.length) throw new Error('#PAD_005 - esse projeto não tem fontes coletadas nem foi preenchido pelo padeiro...');
 	if (!folders.length) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
 
-	var messages = [];
-
+	var installedSome = false;
 	var failed = null;
 
 	// uma pasta sem fontes não impede as outras
 	for (var f = 0; f < folders.length; f++) {
 		try {
-			messages.push(installFontsMessage(installFonts(folders[f])));
+			padAviso(installFontsMessage(installFonts(folders[f])));
+			installedSome = true;
 		} catch (err) {
 			failed = failed || err;
 		}
 	}
 
-	if (!messages.length && failed) throw failed;
+	if (!installedSome && failed) throw failed;
 
-	return { messages: messages, data: null }; // Windows ou macOS, sem janelas
+	return null; // Windows ou macOS, sem janelas
 }
 
 // Copia as fontes usadas no projeto para '<pasta>/FONTS' e abre a pasta. a: { path }
 PADX.copyFonts = function (a) {
 	if (app.project.numItems == 0) throw new Error('#PAD_050 - o projeto está vazio.');
 
-	return padGatherAlerts(function () {
-		var fontsPath = fontCopyTo(padPath(decodeURI(a.path)) + '/FONTS');
+	var fontsPath = fontCopyTo(padPath(decodeURI(a.path)) + '/FONTS');
 
-		if (fontsPath != '') openFolder(fontsPath);
+	if (fontsPath != '') openFolder(fontsPath);
 
-		return { path: fontsPath };
-	});
+	return { path: fontsPath };
 };

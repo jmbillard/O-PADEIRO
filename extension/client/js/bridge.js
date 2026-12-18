@@ -68,6 +68,28 @@ painel não sabe se está no teste.
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error.
 	async function call(method, args) {
+		var res = await callHost(method, args);
+
+		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
+		// mostra (o aviso da barra, a linha do rodapé das outras janelas: util.js)
+		if (res.notes && res.notes.length) {
+			try {
+				window.dispatchEvent(new CustomEvent('pad-notes', { cancelable: true, detail: { method: method, notes: res.notes } }));
+			} catch (err) { }
+		}
+
+		return res.data;
+	}
+
+	// Como o call, mas os avisos da chamada voltam para quem chamou, no lugar do evento: { messages, data }. Para a ação
+	// que mostra os avisos no próprio resultado (o renomear, o organizar, o coletar…)
+	async function callComAvisos(method, args) {
+		var res = await callHost(method, args);
+
+		return { messages: res.notes || [], data: res.data };
+	}
+
+	async function callHost(method, args) {
 		await ensureHost();
 
 		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + ')');
@@ -79,16 +101,10 @@ painel não sabe se está no teste.
 			throw new Error('#PAD_068 - o host do After Effects não respondeu (' + String(raw).slice(0, 80) + ')');
 		}
 
-		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): junto do erro, ou num
-		// evento que a janela mostra (o aviso da barra, a linha do rodapé das outras janelas: util.js)
+		// os avisos das libs vão junto do erro
 		if (!res.ok) throw new Error(res.error + (res.notes && res.notes.length ? '\n' + res.notes.join('\n') : ''));
-		if (res.notes && res.notes.length) {
-			try {
-				window.dispatchEvent(new CustomEvent('pad-notes', { cancelable: true, detail: { method: method, notes: res.notes } }));
-			} catch (err) { }
-		}
 
-		return res.data;
+		return res;
 	}
 
 	/* ---------- antes de montar: o servidor responde? (macOS) ---------- */
@@ -368,7 +384,7 @@ painel não sabe se está no teste.
 		}
 	}
 
-	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
+	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
 })();
 
 (function () {

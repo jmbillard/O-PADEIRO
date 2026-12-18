@@ -355,7 +355,7 @@ test('O TIPÓGRAFO copia as fontes do projeto (PADX.copyFonts → fontCopyTo)', 
 	withFontProject(function () {
 		const res = ctx.PADX.copyFonts({ path: encodeURI('/rede/PROJ') });
 
-		if (res.data.path != '/rede/PROJ/FONTS' || !disk.files['/rede/PROJ/FONTS/GloboTexto-Bold.otf']) throw new Error(JSON.stringify(res));
+		if (res.path != '/rede/PROJ/FONTS' || !disk.files['/rede/PROJ/FONTS/GloboTexto-Bold.otf']) throw new Error(JSON.stringify(res));
 	});
 });
 
@@ -366,7 +366,7 @@ test('o fim do coletar copia as fontes (PADX.coletarEnd → fontCopyTo)', functi
 		const res = ctx.PADX.coletarEnd({ target: '/rede/COLETA' });
 		const copied = Object.keys(disk.files).filter((f) => f.indexOf('/rede/COLETA/') === 0 && /GloboTexto-Bold\.otf$/.test(f));
 
-		if (!res.data || !res.data.fonts || copied.length != 1) throw new Error(JSON.stringify(res) + ' ' + copied.join());
+		if (!res || !res.fonts || copied.length != 1) throw new Error(JSON.stringify(res) + ' ' + copied.join());
 	});
 });
 

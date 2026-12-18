@@ -411,7 +411,7 @@ PADX.confeiteiroSave = function (a) {
 
 		if (!saved) {
 			comp.comment = previousComment; // salvamento cancelado: nada mudou
-			return { messages: [], data: { saved: false } };
+			return { saved: false };
 		}
 	} finally {
 		padUndoEnd();
@@ -421,18 +421,16 @@ PADX.confeiteiroSave = function (a) {
 	var folder = decodeURI(project.parent.fsName);
 	var base = decodeURI(project.fsName).replace(/\.ae[pt]$/i, '');
 
-	return padGatherAlerts(function () {
-		padGravarJson(base + '_config.json', cfg, '\t');
+	padGravarJson(base + '_config.json', cfg, '\t');
 
-		if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
-			new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));
-		}
+	if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
+		new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));
+	}
 
-		fontCopyTo(folder + '/FONTS');
-		// a pasta abre pelo painel, depois de gerar (ou não) o preview em vídeo
+	fontCopyTo(folder + '/FONTS');
+	// a pasta abre pelo painel, depois de gerar (ou não) o preview em vídeo
 
-		return { saved: true, path: base + '_config.json', base: base, folder: folder };
-	});
+	return { saved: true, path: base + '_config.json', base: base, folder: folder };
 };
 
 // Gera o preview em vídeo do template salvo ('<template>_preview.mp4', o que a janela de templates mostra):
