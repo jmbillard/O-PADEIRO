@@ -3056,53 +3056,53 @@ REGRAS.push({
 		const DIFICIL = 'ação 100% "certa" & C:\\pasta\\';
 
 		test('o POST: o corpo num arquivo (--data-binary @), -s, os dois tempos e o TLS da empresa, nos dois sistemas', function () {
-			eq(api.comando({ sistema: 'Mac', url: URL, corpo: '/tmp/corpo.json', conectar: 3, maximo: 5, tlsDaEmpresa: true }),
+			eq(api.command({ os: 'Mac', url: URL, bodyFile: '/tmp/corpo.json', connectTimeout: 3, maxTime: 5, companyTls: true }),
 				"curl -s -k --tlsv1.2 --connect-timeout 3 --max-time 5 -X POST -H \"Content-Type: application/json\" --data-binary @'/tmp/corpo.json' '" + URL + "'");
-			eq(api.comando({ sistema: 'Win', url: URL, corpo: 'C:\\temp\\corpo.json', conectar: 3, maximo: 5, tlsDaEmpresa: true }),
+			eq(api.command({ os: 'Win', url: URL, bodyFile: 'C:\\temp\\corpo.json', connectTimeout: 3, maxTime: 5, companyTls: true }),
 				'cmd.exe /c curl.exe -s -k --tlsv1.2 --connect-timeout 3 --max-time 5 -X POST -H "Content-Type: application/json" --data-binary @"C:\\temp\\corpo.json" "' + URL + '"');
 		});
 
 		test('sem tempo dado: 5 s para conectar e 10 s no total (nunca sem --max-time)', function () {
-			const cmd = api.comando({ sistema: 'Win', url: URL, corpo: 'C:\\c.json' });
+			const cmd = api.command({ os: 'Win', url: URL, bodyFile: 'C:\\c.json' });
 
 			assert.ok(/--connect-timeout 5 --max-time 10 /.test(cmd), cmd);
 		});
 
-		test('o -k mora num lugar só: sem tlsDaEmpresa, sem -k', function () {
-			eq(api.TLS_DA_EMPRESA, '-k --tlsv1.2');
-			assert.ok(api.comando({ sistema: 'Mac', url: URL }).indexOf('-k') < 0);
+		test('o -k mora num lugar só: sem companyTls, sem -k', function () {
+			eq(api.COMPANY_TLS, '-k --tlsv1.2');
+			assert.ok(api.command({ os: 'Mac', url: URL }).indexOf('-k') < 0);
 		});
 
 		test('no Mac, aspas simples: a aspa simples de dentro vira \'\\\'\', o resto (%, &, ", acento, \\) passa inteiro', function () {
-			const cmd = api.comando({ sistema: 'Mac', url: URL, saida: "/Users/x/d'água/" + DIFICIL });
+			const cmd = api.command({ os: 'Mac', url: URL, outputFile: "/Users/x/d'água/" + DIFICIL });
 
 			assert.ok(cmd.indexOf("-o '/Users/x/d'\\''água/" + DIFICIL + "' ") > 0, cmd);
 		});
 
 		test('no Windows, aspas duplas: a aspa de dentro sai e a barra invertida no fim dobra (não escapa a aspa que fecha)', function () {
-			const cmd = api.comando({ sistema: 'Win', url: URL, saida: 'C:\\saída\\' + DIFICIL });
+			const cmd = api.command({ os: 'Win', url: URL, outputFile: 'C:\\saída\\' + DIFICIL });
 
 			assert.ok(cmd.indexOf('-o "C:\\saída\\ação 100% certa & C:\\pasta\\\\" ') > 0, cmd);
-			eq(api.comando({ sistema: 'Win', url: URL, corpo: 'C:\\a"b.json' }).indexOf('@"C:\\ab.json"') > 0, true);
+			eq(api.command({ os: 'Win', url: URL, bodyFile: 'C:\\a"b.json' }).indexOf('@"C:\\ab.json"') > 0, true);
 		});
 
 		test('o download do índice: -L --compressed e -o, sem POST', function () {
-			eq(api.comando({ sistema: 'Mac', url: URL, saida: '/tmp/i.part', conectar: 5, maximo: 25, redirecionar: true }),
+			eq(api.command({ os: 'Mac', url: URL, outputFile: '/tmp/i.part', connectTimeout: 5, maxTime: 25, followRedirects: true }),
 				"curl -s -L --compressed --connect-timeout 5 --max-time 25 -o '/tmp/i.part' '" + URL + "'");
 		});
 
 		test('com status: o -w do código HTTP; a resposta separa o texto do código da última linha', function () {
-			assert.ok(api.comando({ sistema: 'Win', url: URL, corpo: 'c', status: true }).indexOf(' -w "\\n%{http_code}" "') > 0);
-			eq(api.resposta('{"ok":true}\n200\n'), { status: 200, texto: '{"ok":true}' });
-			eq(api.resposta('linha 1\r\nlinha 2\r\n404'), { status: 404, texto: 'linha 1\nlinha 2' });
-			eq(api.resposta(''), { status: 0, texto: '' });
-			eq(api.resposta(null), { status: 0, texto: '' });
+			assert.ok(api.command({ os: 'Win', url: URL, bodyFile: 'c', withStatus: true }).indexOf(' -w "\\n%{http_code}" "') > 0);
+			eq(api.parseResponse('{"ok":true}\n200\n'), { status: 200, text: '{"ok":true}' });
+			eq(api.parseResponse('linha 1\r\nlinha 2\r\n404'), { status: 404, text: 'linha 1\nlinha 2' });
+			eq(api.parseResponse(''), { status: 0, text: '' });
+			eq(api.parseResponse(null), { status: 0, text: '' });
 		});
 	},
 	es3: function (api) {
-		eq(api.comando({ sistema: 'Mac', url: 'https://a/b', corpo: "/tmp/it's.json", conectar: 3, maximo: 8 }),
+		eq(api.command({ os: 'Mac', url: 'https://a/b', bodyFile: "/tmp/it's.json", connectTimeout: 3, maxTime: 8 }),
 			"curl -s --connect-timeout 3 --max-time 8 -X POST -H \"Content-Type: application/json\" --data-binary @'/tmp/it'\\''s.json' 'https://a/b'");
-		eq(api.resposta('x\n201').status, 201);
+		eq(api.parseResponse('x\n201').status, 201);
 	}
 });
 
