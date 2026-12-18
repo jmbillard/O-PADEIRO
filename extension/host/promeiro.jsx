@@ -95,7 +95,7 @@ function padPromeiroSystem() {
 	if (!os) os = appOs == 'Win' ? 'Windows' : 'macOS';
 	if (/mac/i.test(os)) os = 'macOS';
 
-	return padTrim(os + ' ' + version).substring(0, 120);
+	return PAD_TEXTO.trim(os + ' ' + version).substring(0, 120);
 }
 
 // o nome do computador (o mesmo que aparece na rede)
@@ -108,7 +108,7 @@ function padPromeiroMachine() {
 
 	if (!name) name = String($.getenv('COMPUTERNAME') || $.getenv('HOSTNAME') || '');
 
-	return padTrim(name).substring(0, 120);
+	return PAD_TEXTO.trim(name).substring(0, 120);
 }
 
 // O que o painel precisa para falar com o PROMeiro (o campo do modo local valendo, no fim). A chave pedida em outro
@@ -121,7 +121,7 @@ PADX.promeiroInfo = function () {
 
 	return {
 		url: url,
-		usuario: padTrim(String(system.userName || '')).substring(0, 80),
+		usuario: PAD_TEXTO.trim(String(system.userName || '')).substring(0, 80),
 		computador: padPromeiroMachine(),
 		sistema: padPromeiroSystem(),
 		sigla: padSigla(),
@@ -136,7 +136,7 @@ PADX.promeiroInfo = function () {
 // Guarda a chave (a do cadastro) ou o estado lido do PROMeiro. a: { url, chave, estado, designer } (a chave vazia
 // apaga o que estava guardado). → o mesmo que promeiroInfo
 PADX.promeiroSave = function (a) {
-	var chave = padTrim(String(a.chave == null ? '' : a.chave));
+	var chave = PAD_TEXTO.trim(a.chave);
 
 	// null tira a seção do arquivo (o antigo promeiro.json, se houver, também sai: senão voltaria a valer)
 	if (!chave) {
@@ -201,7 +201,7 @@ function padPromeiroQueueWrite(list) {
 }
 
 function padPromeiroText(v, max) {
-	return padTrim(String(v == null ? '' : v)).substring(0, max);
+	return PAD_TEXTO.trim(v).substring(0, max);
 }
 
 // A fila dos avisos ainda não entregues. → { itens: [{ aviso, abertoEm, producao, card, filme, url }] }

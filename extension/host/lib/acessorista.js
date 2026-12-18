@@ -190,7 +190,7 @@ function psMountShare(server, share) {
 	var user = '';
 
 	try {
-		user = String(system.callSystem('id -un')).replace(/^\s+|\s+$/g, '');
+		user = PAD_TEXTO.trim(system.callSystem('id -un'));
 	} catch (err) {}
 
 	var address = user

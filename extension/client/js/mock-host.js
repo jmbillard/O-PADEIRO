@@ -20,7 +20,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// a tabela de seções da configuração (regras/configuracao.js, ADR 0005): o host de teste lê e grava as seções da
 	// equipe por ela, como o host. Nas páginas que não carregam a regra (as que o painel não precisa dela no After), o
 	// host de teste a põe logo depois de si, antes dos scripts do painel
-	if (!window.PAD_CONFIGURACAO) document.write('<script src="../regras/configuracao.js"><\/script>');
+	if (!window.PAD_CONFIGURACAO) {
+		if (!window.PAD_TEXTO) document.write('<script src="../regras/texto.js"><\/script>');
+		if (!window.PAD_TOKENS_DO_CAMINHO) document.write('<script src="../regras/tokens-do-caminho.js"><\/script>');
+		document.write('<script src="../regras/configuracao.js"><\/script>');
+	}
 
 	// índice local de mentira (o de verdade lê as pastas pelo Node): guardado no localStorage
 	{

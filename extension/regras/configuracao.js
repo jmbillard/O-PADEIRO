@@ -50,15 +50,19 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 */
 
 (function (root) {
+	// as regras que esta usa, pedidas ao carregar (o host e as páginas carregam as duas antes desta)
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+	var TOKENS = root.PAD_TOKENS_DO_CAMINHO || (typeof module === 'object' && module && module.require ? module.require('./tokens-do-caminho.js') : null);
+
+	if (!TEXTO || !TOKENS) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto ou a dos tokens do caminho (regras/texto.js, regras/tokens-do-caminho.js).');
+
 	var EQUIPE = 'O_PADEIRO_GLOBAL_config.json';
 
 	// ---------------------------------------------------------------------------------------------------------
 	// ajudantes (ES3: sem trim, indexOf de array, Object.keys, Array.isArray…)
 	// ---------------------------------------------------------------------------------------------------------
 
-	function trim(value) {
-		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-	}
+	var trim = TEXTO.trim;
 
 	// o endereço de um webhook (a busca, o registro de uso, o webhook do projeto): http(s), sem espaços, aspas nem os
 	// símbolos do terminal (o endereço também vai para a linha de comando do curl, o plano B do host)
@@ -113,26 +117,8 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		return out;
 	}
 
-	// tira os acentos e os símbolos (o mesmo resultado de String.prototype.replaceSpecialCharacters, lib/PROT lib.js)
-	function semEspeciais(value) {
-		return String(value)
-			.replace(/[\u00C0-\u00C4]/g, 'A')
-			.replace(/[\u00E0-\u00E4]/g, 'a')
-			.replace(/[\u00C8-\u00CB]/g, 'E')
-			.replace(/[\u00E8-\u00EB]/g, 'e')
-			.replace(/[\u00CC-\u00CF\u00EE\u00EF]/g, 'I')
-			.replace(/[\u00EC-\u00EF]/g, 'i')
-			.replace(/[\u00D2-\u00D6]/g, 'O')
-			.replace(/[\u00F2-\u00F6]/g, 'o')
-			.replace(/[\u00D9-\u00DC]/g, 'U')
-			.replace(/[\u00F9-\u00FC]/g, 'u')
-			.replace(/\u00C7/g, 'C')
-			.replace(/\u00E7/g, 'c')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.replace(/^\W+|\W+$/, '')
-			.replace(/^\s+|\s+$/g, '');
-	}
+	// tira os acentos e os símbolos (regras/texto.js)
+	var semEspeciais = TEXTO.semEspeciais;
 
 	// um termo em maiúsculas, sem acentos e com espaços simples
 	function termo(value) {
@@ -829,19 +815,9 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 	// sem a seção (ou no formato antigo, com raiz e retrancas): sem tipos
 	// ---------------------------------------------------------------------------------------------------------
 
-	// os tokens do caminho e o nome do .aep (regras/tokens-do-caminho.js): o host, as páginas e os testes carregam
-	// aquela regra antes desta (a variável global PAD_TOKENS_DO_CAMINHO)
-	function tokensDoCaminho() {
-		var t = typeof PAD_TOKENS_DO_CAMINHO != 'undefined' ? PAD_TOKENS_DO_CAMINHO : root.PAD_TOKENS_DO_CAMINHO;
-
-		if (!t) throw new Error('#PAD_099 - erro inesperado: falta a regra dos tokens do caminho (regras/tokens-do-caminho.js).');
-
-		return t;
-	}
-
 	// o token do caminho, também com o nome antigo
 	function ehToken(nome) {
-		var t = tokensDoCaminho();
+		var t = TOKENS;
 
 		return indexOf(t.TOKENS, nome) >= 0 || t.ANTIGOS.hasOwnProperty(nome);
 	}
@@ -856,7 +832,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 
 	// o nome comparável de um tipo: o nome do .aep (sem acentos nem símbolos)
 	function chaveDoTipo(name) {
-		return tokensDoCaminho().nomeDoAep(name);
+		return TOKENS.nomeDoAep(name);
 	}
 
 	function limparTiposDeProjeto(o) {

@@ -227,7 +227,7 @@ function padStageFolder(path) {
 		said = err.message;
 	}
 
-	if (said.replace(/^\s+|\s+$/g, '')) padLastMkdir = said.replace(/^\s+|\s+$/g, '');
+	if (PAD_TEXTO.trim(said)) padLastMkdir = PAD_TEXTO.trim(said);
 
 	// a pasta de passagem sai (o que sobrou dela, se foi copiada em vez de movida)
 	try {

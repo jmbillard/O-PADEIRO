@@ -33,21 +33,13 @@ node extension/scripts/test-regras.js.
 */
 
 (function (root) {
-	var ACENTOS = [
-		[/[\u00C0-\u00C5]/g, 'A'], [/[\u00E0-\u00E5]/g, 'a'], [/[\u00C8-\u00CB]/g, 'E'], [/[\u00E8-\u00EB]/g, 'e'],
-		[/[\u00CC-\u00CF]/g, 'I'], [/[\u00EC-\u00EF]/g, 'i'], [/[\u00D2-\u00D6]/g, 'O'], [/[\u00F2-\u00F6]/g, 'o'],
-		[/[\u00D9-\u00DC]/g, 'U'], [/[\u00F9-\u00FC]/g, 'u'], [/\u00C7/g, 'C'], [/\u00E7/g, 'c'], [/\u00D1/g, 'N'], [/\u00F1/g, 'n'],
-		[/[\u0300-\u036F]/g, ''] // o acento separado (NFD, como o macOS grava o nome)
-	];
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	var EXTENSOES = /\.(otf|ttf|ttc|otc|dfont)$/i;
 
-	function semAcento(texto) {
-		var s = String(texto == null ? '' : texto);
-
-		for (var i = 0; i < ACENTOS.length; i++) s = s.replace(ACENTOS[i][0], ACENTOS[i][1]);
-
-		return s;
-	}
+	var semAcento = TEXTO.semAcento;
 
 	function chaveDaFonte(nome) {
 		return semAcento(nome).toLowerCase().replace(/[^a-z0-9]/g, '');

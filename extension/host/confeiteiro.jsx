@@ -308,10 +308,10 @@ PADX.confeiteiroTest = function (a) {
 			if (i >= a.inputs.length) continue;
 
 			if (a.layers[i].method == 'textContent' && layer instanceof TextLayer) {
-				layer.property('ADBE Text Properties').property('ADBE Text Document').setValue(String(a.inputs[i]).replace(/^\s+|\s+$/g, ''));
+				layer.property('ADBE Text Properties').property('ADBE Text Document').setValue(PAD_TEXTO.trim(a.inputs[i]));
 			}
 
-			if (a.layers[i].method == 'layerName') layer.name = String(a.inputs[i]).replace(/^\s+|\s+$/g, '');
+			if (a.layers[i].method == 'layerName') layer.name = PAD_TEXTO.trim(a.inputs[i]);
 		}
 	});
 
@@ -351,14 +351,14 @@ PADX.confeiteiroSave = function (a) {
 	var comp = padConfeiteiroComp(a.compId);
 	var cfg = a.config;
 
-	if (!cfg || String(cfg.configName).replace(/^\s+|\s+$/g, '') == '' || cfg.configName == defaultTemplateConfigObj.configName) {
+	if (!cfg || PAD_TEXTO.trim(cfg.configName) == '' || cfg.configName == defaultTemplateConfigObj.configName) {
 		throw new Error('#PAD_029 - preencha o que é.');
 	}
 
 	// a atração do template (o seletor do criador: a do índice ou uma nova): { name, path, out }
-	if (!cfg.atracao || String(cfg.atracao.name || '').replace(/^\s+|\s+$/g, '') == '') throw new Error('#PAD_029 - escolha a atração do template.');
+	if (!cfg.atracao || PAD_TEXTO.trim(cfg.atracao.name || '') == '') throw new Error('#PAD_029 - escolha a atração do template.');
 
-	cfg.configName = String(cfg.configName).replace(/^\s+|\s+$/g, '');
+	cfg.configName = PAD_TEXTO.trim(cfg.configName);
 	cfg.compName = comp.name;
 	cfg.inputLayers = [];
 

@@ -529,7 +529,7 @@ PADX.fillStep = function (a) {
 			// Define o nome da versão
 			if (!overwriteCompName(template)) {
 				// sem prefixo, o nome é só a informação (ex: 'JOAO BOSCO D')
-				var prefix = String(templateData.prefix || '').replace(/^\s+|\s+$/g, '');
+				var prefix = PAD_TEXTO.trim(templateData.prefix || '');
 
 				template.name = ((prefix ? prefix + PAD_RENAME_SEPARATOR : '') + [info, suffix].join(' ')).toUpperCase().replaceSpecialCharacters(); // --> 'RDP - JOAO BOSCO D'
 			}

@@ -57,9 +57,11 @@ n'O PROJETISTA) e o teste em Node por require: node extension/scripts/test-regra
 */
 
 (function (root) {
-	function texto(value) {
-		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-	}
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
+	var texto = TEXTO.trim;
 
 	// o nome e os caminhos do envio com o acento do Mac consertado (regras/acento-do-mac.js): a pasta lida como
 	// LUISAÃÉO vai ao banco das atrações como LUISÃO. sem a regra carregada, o texto como está

@@ -131,6 +131,7 @@ const REGRAS = [
 		arquivo: 'regra-do-renomear.js',
 		global: 'PAD_REGRA_DO_RENOMEAR',
 		titulo: 'a regra do renomear (o etiquetador, os outputs da fila, a prévia da configuração)',
+		antes: ['texto.js'],
 		casos: function (api) {
 			test('o termo de formato no nome vira o prefixo do formato, com o separador', function () {
 				eq(renomeia(api, 'rodapé_joão silva'), 'RDP - JOAO SILVA · RODAPE');
@@ -484,8 +485,8 @@ function lancaErro(fn, re) {
 REGRAS.push({
 	arquivo: 'configuracao.js',
 	global: 'PAD_CONFIGURACAO',
-	antes: ['tokens-do-caminho.js'], // os tokens dos tipos de projeto e o nome do .aep
 	titulo: 'a tabela de seções da configuração',
+	antes: ['texto.js', 'tokens-do-caminho.js'], // o texto, os tokens dos tipos de projeto e o nome do .aep
 	casos: function (api) {
 		test('as seções da equipe moram no arquivo da equipe, cada uma na sua chave', function () {
 			const onde = {};
@@ -1534,6 +1535,7 @@ REGRAS.push({
 	arquivo: 'webhook-do-projeto.js',
 	global: 'PAD_WEBHOOK_DO_PROJETO',
 	titulo: 'o webhook do projeto (o envio ao n8n e os avisos da resposta)',
+	antes: ['texto.js'],
 	casos: function (api) {
 		test('atração nova sem card: envia o momento, a atração, o designer e a versão para a URL do webhook do projeto', function () {
 			eq(api.envio(situacao()), {
@@ -2444,6 +2446,7 @@ REGRAS.push({
 	arquivo: 'projetos-recentes.js',
 	global: 'PAD_PROJETOS_RECENTES',
 	titulo: "os projetos recentes (o registro de cada .aep aberto e a lista d'O PROJETISTA)",
+	antes: ['texto.js'],
 	casos: function (api) {
 		const AGORA = new Date(2026, 11, 15, 14, 30).getTime();
 		const MIN = 60000;
@@ -2994,6 +2997,7 @@ REGRAS.push({
 	arquivo: 'fontes-do-projeto.js',
 	global: 'PAD_FONTES_DO_PROJETO',
 	titulo: 'as fontes que faltam, achadas na pasta de arquivos do projeto (O TIPÓGRAFO)',
+	antes: ['texto.js'],
 	casos: function (api) {
 		const ATR = '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u0303O';
 		const ROOTS = [ATR, '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais', '/Volumes/VFX/imagem/drive_l/Fileserver_1'];
@@ -3141,11 +3145,103 @@ REGRAS.push({
 	}
 });
 
+// o texto (regras/texto.js): as três cópias de antes, tal e qual, para provar que cada uso dá o mesmo resultado
+const TEXTO_ANTES = {
+	// regras/regra-do-renomear.js (specials)
+	specials: function (text) {
+		const t = String(text).replace(/À|Á|Â|Ã|Ä/g, 'A').replace(/à|á|â|ã|ä/g, 'a').replace(/È|É|Ê|Ë/g, 'E').replace(/è|é|ê|ë/g, 'e')
+			.replace(/Ì|Í|Î|Ï/g, 'I').replace(/ì|í|î|ï/g, 'i').replace(/Ò|Ó|Ô|Õ|Ö/g, 'O').replace(/ò|ó|ô|õ|ö/g, 'o')
+			.replace(/Ù|Ú|Û|Ü/g, 'U').replace(/ù|ú|û|ü/g, 'u').replace(/Ç/g, 'C').replace(/ç/g, 'c')
+			.replace(/[^\w\s-]/g, ' ').replace(/[\s_]+/g, ' ').replace(/^\W+|\W+$/, '');
+
+		return t.replace(/^\s+|\s+$/g, '');
+	},
+	// regras/configuracao.js (semEspeciais: o î e o ï viravam I maiúsculo; quem chama põe em maiúsculas antes ou depois)
+	semEspeciais: function (value) {
+		return String(value).replace(/[\u00C0-\u00C4]/g, 'A').replace(/[\u00E0-\u00E4]/g, 'a').replace(/[\u00C8-\u00CB]/g, 'E')
+			.replace(/[\u00E8-\u00EB]/g, 'e').replace(/[\u00CC-\u00CF\u00EE\u00EF]/g, 'I').replace(/[\u00EC-\u00EF]/g, 'i')
+			.replace(/[\u00D2-\u00D6]/g, 'O').replace(/[\u00F2-\u00F6]/g, 'o').replace(/[\u00D9-\u00DC]/g, 'U')
+			.replace(/[\u00F9-\u00FC]/g, 'u').replace(/\u00C7/g, 'C').replace(/\u00E7/g, 'c').replace(/[^\w\s-]/g, ' ')
+			.replace(/[\s_]+/g, ' ').replace(/^\W+|\W+$/, '').replace(/^\s+|\s+$/g, '');
+	},
+	// regras/fontes-do-projeto.js (semAcento)
+	semAcento: function (texto) {
+		const ACENTOS = [
+			[/[\u00C0-\u00C5]/g, 'A'], [/[\u00E0-\u00E5]/g, 'a'], [/[\u00C8-\u00CB]/g, 'E'], [/[\u00E8-\u00EB]/g, 'e'],
+			[/[\u00CC-\u00CF]/g, 'I'], [/[\u00EC-\u00EF]/g, 'i'], [/[\u00D2-\u00D6]/g, 'O'], [/[\u00F2-\u00F6]/g, 'o'],
+			[/[\u00D9-\u00DC]/g, 'U'], [/[\u00F9-\u00FC]/g, 'u'], [/\u00C7/g, 'C'], [/\u00E7/g, 'c'], [/\u00D1/g, 'N'], [/\u00F1/g, 'n'],
+			[/[\u0300-\u036F]/g, '']
+		];
+		let s = String(texto == null ? '' : texto);
+
+		ACENTOS.forEach(function (a) {
+			s = s.replace(a[0], a[1]);
+		});
+
+		return s;
+	}
+};
+
+// os textos que as três recebem: o Latin-1 e o Latin Extended-A inteiros, os símbolos, as pontas e o NFD
+const NOMES_DO_TEXTO = (function () {
+	let todos = '';
+
+	for (let c = 0xc0; c <= 0x17f; c++) todos += String.fromCharCode(c);
+
+	return [todos, todos.toUpperCase(), todos.toLowerCase(), 'Café_+ Já!', '  _a_ ', '!x!', 'Ação Ñ Å', 'a\u0301b', 'são joão / 2026', '', 'RODAPÉ_JOÃO silva', 'SupraW03-BoldRoundedItalic'];
+})();
+
+REGRAS.push({
+	arquivo: 'texto.js',
+	global: 'PAD_TEXTO',
+	titulo: 'o texto: as pontas, os acentos e os símbolos (as três cópias de antes numa regra só)',
+	casos: function (api) {
+		test('semEspeciais dá o mesmo que o specials da regra do renomear', function () {
+			NOMES_DO_TEXTO.forEach(function (n) {
+				eq(api.semEspeciais(n), TEXTO_ANTES.specials(n), n);
+			});
+		});
+
+		test('semEspeciais dá o mesmo que o da configuração, em cada uso (em maiúsculas antes, ou depois)', function () {
+			NOMES_DO_TEXTO.forEach(function (n) {
+				eq(api.semEspeciais(n.toUpperCase()), TEXTO_ANTES.semEspeciais(n.toUpperCase()), n);
+				eq(api.semEspeciais(n).toUpperCase(), TEXTO_ANTES.semEspeciais(n).toUpperCase(), n);
+			});
+		});
+
+		test('semAcento dá o mesmo que o das fontes do projeto', function () {
+			NOMES_DO_TEXTO.concat([null, undefined]).forEach(function (n) {
+				eq(api.semAcento(n), TEXTO_ANTES.semAcento(n), String(n));
+			});
+		});
+
+		test('trim: as pontas, e null ou undefined viram vazio', function () {
+			eq(api.trim('  a b \n'), 'a b');
+			eq(api.trim(null), '');
+			eq(api.trim(undefined), '');
+			eq(api.trim(12), '12');
+		});
+
+		test('a regra que usa o texto não carrega sem ele (o #PAD_099 ao carregar, não na hora do uso)', function () {
+			const ctx = vm.createContext({});
+
+			assert.throws(function () {
+				vm.runInContext(fs.readFileSync(path.join(DIR, 'configuracao.js'), 'utf8'), ctx);
+			}, /#PAD_099/);
+		});
+	},
+	es3: function (g) {
+		eq(g.semEspeciais('São João!'), 'Sao Joao');
+		eq(g.trim('  x '), 'x');
+	}
+});
+
 // os tokens do caminho e o nome do .aep: O PROJETISTA, a prévia da configuração e as pastas de output do template
 REGRAS.push({
 	arquivo: 'tokens-do-caminho.js',
 	global: 'PAD_TOKENS_DO_CAMINHO',
 	titulo: 'os tokens do caminho e o nome do .aep',
+	antes: ['texto.js'],
 	casos: function (api) {
 		const NOV = new Date(2026, 10, 12); // novembro
 		const DEZ = new Date(2026, 11, 3);
@@ -3245,7 +3341,7 @@ REGRAS.push({
 	arquivo: 'busca-da-atracao.js',
 	global: 'PAD_BUSCA_DA_ATRACAO',
 	titulo: 'a busca da atração pela claquete',
-	antes: ['tokens-do-caminho.js'],
+	antes: ['texto.js', 'tokens-do-caminho.js'],
 	casos: function (api) {
 		function pts(nome, claquete) {
 			return api.pontos(api.chave(nome), global.PAD_TOKENS_DO_CAMINHO.nomeDoAep(claquete).split(' ').filter(Boolean));
@@ -3468,6 +3564,11 @@ REGRAS.forEach(function (r) {
 		const ctx = vm.createContext({ module: { exports: {} } });
 
 		vm.runInContext('var window = this;', ctx);
+		(r.antes || []).forEach(function (dep) {
+			const depFile = path.join(DIR, dep);
+
+			vm.runInContext(fs.readFileSync(depFile, 'utf8'), ctx, { filename: depFile });
+		});
 		vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 		assert.ok(ctx.window[r.global], 'window.' + r.global + ' não existe');
 	});

@@ -176,7 +176,7 @@ function padSharedConfigCandidates() {
 
 	if (pointer.exists) {
 		try {
-			var path = readFileContent(pointer).replace(/^\s+|\s+$/g, '');
+			var path = PAD_TEXTO.trim(readFileContent(pointer));
 
 			if (path != '') out.push(new File(path).parent.fsName + '/' + PAD_CONFIG_NAME);
 		} catch (err) { }
@@ -309,10 +309,6 @@ function padNoSharedListError() {
 
 // O arquivo (e a data) da configuração da equipe que padApplyConfig aplicou por último.
 var PAD_CONFIG_APLICADA = null;
-
-function padTrim(value) {
-	return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-}
 
 // Aplica a configuração compartilhada nas variáveis globais do host (drives e renomear). Segue o relógio da leitura
 // (padConfigData): só reaplica quando ela releu o arquivo, e o padConfigInvalidate de quem grava vale para as duas.
@@ -452,8 +448,8 @@ PADX.savePrefsDesteComputador = function (a) {
 		for (p = 0; p < team.length; p++) if (!PAD_CAMINHOS.desteComputador(team[p].templatesPath, mapa)) names[team[p].name.toUpperCase()] = true;
 
 		for (p = 0; p < a.productions.length; p++) {
-			var pname = String(a.productions[p].name || '').replace(/^\s+|\s+$/g, '');
-			var ppath = String(a.productions[p].path || '').replace(/^\s+|\s+$/g, '');
+			var pname = PAD_TEXTO.trim(a.productions[p].name || '');
+			var ppath = PAD_TEXTO.trim(a.productions[p].path || '');
 
 			if (!pname && !ppath) continue;
 			if (!pname || !ppath) throw new Error('#PAD_098 - produção deste computador ' + (p + 1) + ': precisa de um nome e de uma pasta.');

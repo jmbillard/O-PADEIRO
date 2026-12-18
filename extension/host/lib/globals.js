@@ -67,7 +67,7 @@ var relax = '';
 function padAviso(text) {
 	if (typeof PADX_alerts == 'undefined' || !PADX_alerts) return;
 
-	PADX_alerts.push(String(text).replace(/^\s+|\s+$/g, ''));
+	PADX_alerts.push(PAD_TEXTO.trim(text));
 }
 
 // Uma lista de nomes curta, para um aviso: 'a, b, c, d, e e mais 7' (max: quantos nomes mostrar; 5 sem ele)

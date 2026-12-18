@@ -23,6 +23,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/PROT lib.js"
 
 // as regras compartilhadas com o painel e o teste em Node (ADR 0005): puras, antes de tudo
+// o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar
+#include "../regras/texto.js"
 // a config do template: o String.replaceSpecialCharacters e o toTitleCase (lib/PROT lib.js) chamam esta regra
 #include "../regras/config-do-template.js"
 // os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos de projeto

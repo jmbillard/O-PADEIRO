@@ -413,12 +413,12 @@ subpasta). A janela aplica no que está selecionado no painel Project; as pastas
 
 // O comentário do After como etiqueta: o texto antes de ':' (a subpasta), em maiúsculas.
 function padTagOf(comment) {
-	return padTrim(String(comment).split(':')[0]).toUpperCase();
+	return PAD_TEXTO.trim(String(comment).split(':')[0]).toUpperCase();
 }
 
 function padTagList(list, out, seen) {
 	for (var i = 0; i < list.length; i++) {
-		var name = padTrim(list[i]).toUpperCase();
+		var name = PAD_TEXTO.trim(list[i]).toUpperCase();
 
 		if (name == '' || seen[name]) continue;
 
@@ -486,7 +486,7 @@ PADX.tagsInfo = function () {
 
 // A etiqueta em cada item selecionado (sem as pastas). '' limpa.
 PADX.tagsApply = function (a) {
-	var text = padTrim(a && a.text).replace(/\s+/g, ' ').toUpperCase();
+	var text = PAD_TEXTO.trim(a && a.text).replace(/\s+/g, ' ').toUpperCase();
 	var sel = app.project.selection;
 	var count = 0;
 
