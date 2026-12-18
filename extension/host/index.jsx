@@ -74,8 +74,13 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/functions/web lib.js"
 #include "lib/functions/fonts lib.js"
 // as funções globais que os scripts de template (_script.js) do padeiro antigo chamam: depois das libs, que elas usam
-#include "lib/scripts-de-template.js"
-#include "lib/scripts-de-template-2.js"
+#include "lib/scripts-de-template/arquivos-e-pastas.js"
+#include "lib/scripts-de-template/camadas.js"
+#include "lib/scripts-de-template/texto-e-busca.js"
+#include "lib/scripts-de-template/numeros-e-cores.js"
+#include "lib/scripts-de-template/animacao.js"
+#include "lib/scripts-de-template/gerais.js"
+#include "lib/scripts-de-template/fontes-e-renomear.js"
 
 // os módulos: cada um chama as libs e os módulos de antes
 #include "configuracao.jsx"

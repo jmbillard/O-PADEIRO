@@ -43,11 +43,6 @@ function padRenameFormat(text) {
 	return PAD_REGRA_DO_RENOMEAR.styleText(padRenameRule(), text);
 }
 
-// Nome normalizado para comparação: maiúsculas, sem acentos (a forminha).
-function renameNormalize(str) {
-	return PAD_REGRA_DO_RENOMEAR.normalize(str);
-}
-
 // Os formatos da regra ('renameRefArray', globals.js): { prefix, etiqueta }, para a lista das etiquetas.
 function padRenameRefs(formats) {
 	var refs = [];
@@ -144,11 +139,6 @@ function renamePromoComps(items) {
 	}
 }
 
-// Caracteres que não podem existir em nomes de arquivo (Windows / macOS) viram _ (regras/regra-do-renomear.js)
-function sanitizeFileName(name) {
-	return PAD_REGRA_DO_RENOMEAR.fileName(name);
-}
-
 // Renomeia os outputs de toda a fila de render com o nome padronizado da comp.
 // Itens já renderizados ou em render não são alterados. Nomes repetidos na mesma pasta
 // recebem um sufixo (_2, _3...) para um render não sobrescrever o outro.
@@ -167,7 +157,7 @@ function renameOutputs() {
 
 		var comp = outputItem.comp;
 		var nameLayer = getTemplateNameLayer(comp);
-		var baseName = sanitizeFileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comp).name);
+		var baseName = PAD_REGRA_DO_RENOMEAR.fileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comp).name);
 
 		for (var j = 1; j <= outputItem.numOutputModules; j++) {
 			try {

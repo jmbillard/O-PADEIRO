@@ -354,7 +354,7 @@ PADX.filesRename = function (a) {
 
 	for (i = 0; i < list.length; i++) {
 		var it = list[i];
-		var to = sanitizeFileName(String(it.to == null ? '' : it.to));
+		var to = PAD_REGRA_DO_RENOMEAR.fileName(String(it.to == null ? '' : it.to));
 		var parent = base + (it.dir ? '/' + it.dir : '');
 		var why = '';
 

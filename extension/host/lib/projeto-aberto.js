@@ -180,7 +180,7 @@ function padSequenceFrames(item) {
 	// nome da subpasta: o começo do nome, sem separadores no fim (render_0001.png → render)
 	var base = m[1].replace(/[\s._\-]+$/, '') || decodeURI(item.file.parent.name);
 
-	return { base: sanitizeFileName(base), files: frames, first: item.file };
+	return { base: PAD_REGRA_DO_RENOMEAR.fileName(base), files: frames, first: item.file };
 }
 
 // Troca pela sequência no lugar novo; a nova importação volta com a interpretação padrão: guarda e devolve a do item.

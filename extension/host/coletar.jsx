@@ -468,13 +468,6 @@ PADX.coletarList = function () {
 	return { project: file ? decodeURI(file.name) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && new File(new Folder(root).fsName + '/' + PAD_MIGRATION_LOG).exists };
 };
 
-// O caminho guardado no projeto, como o After do macOS mostra um caminho que veio do Windows: \\servidor\share\…
-// vira /servidor/share/… (com uma barra só) e L:\… vira /L/…. de volta para o formato que o conversor entende
-// (regras/caminhos.js).
-function padReligarNormalize(path) {
-	return PAD_CAMINHOS.normalizar(path);
-}
-
 // Os lugares onde o arquivo que falta pode estar hoje, do mais provável para o menos (regras/caminhos.js: a letra
 // pelo mapa de drives, o compartilhamento do Windows que virou o volume no Mac — /Volumes/imagem/drive_k/… é
 // /Volumes/VFX/imagem/drive_k/… —, os compartilhamentos do mapa e os volumes montados), no formato deste sistema.

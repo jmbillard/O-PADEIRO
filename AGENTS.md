@@ -43,8 +43,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   sem DOM (o host inclui por `#include`, o painel por `<script>`). Antes de enviar, rodar
   `node extension/scripts/test-regras.js`; regra nova ganha uma entrada em `REGRAS` nesse teste.
 - **Scripts de template:** o `_script.js` de um template, na rede, roda no host (`PADX.runEnd`) e chama as funções
-  globais do padeiro antigo, que ficam em `extension/host/lib/scripts-de-template.js` e `scripts-de-template-2.js`:
-  não renomear nem apagar. Antes de enviar uma mudança no host, rodar
+  globais do padeiro antigo, que ficam em `extension/host/lib/scripts-de-template/` (um arquivo por assunto; a lista
+  em `docs/scripts-de-template.md`): não renomear nem apagar. Antes de enviar uma mudança no host, rodar
   `node extension/scripts/test-scripts-de-template.js`.
 - **Preenchimento:** `fillBegin`/`fillStep`/`fillFinish` (`extension/host/preencher.jsx`) têm um teste com um modelo do
   projeto do After na memória: antes de enviar uma mudança nesse fluxo, rodar `node extension/scripts/test-preenchimento.js`.

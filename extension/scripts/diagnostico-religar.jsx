@@ -73,7 +73,7 @@ não muda nada no projeto. O resultado aparece num campo de texto para copiar.
 			var clean = '';
 
 			line('  normalizado', function () {
-				norm = padReligarNormalize(raw);
+				norm = PAD_CAMINHOS.normalizar(raw);
 
 				return norm;
 			});

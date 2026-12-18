@@ -144,7 +144,7 @@ PADX.renderQueue = function (a) {
 			// o nome padronizado da saída (a mesma regra do Renomear > outputs da fila): o layer de nome (script_template_name) ou o
 			// nome da comp no padrão da promo
 			var nameLayer = getTemplateNameLayer(comps[i]);
-			var base = sanitizeFileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comps[i]).name) || sanitizeFileName(comps[i].name);
+			var base = PAD_REGRA_DO_RENOMEAR.fileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comps[i]).name) || PAD_REGRA_DO_RENOMEAR.fileName(comps[i].name);
 			var name = base;
 
 			if (auto && !preset) {

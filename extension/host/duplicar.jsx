@@ -59,7 +59,7 @@ function padDuplicarText(layer) {
 // O nome da comp em partes: [{ text }] fixas e [{ text, layer }] as que são o texto de um layer selecionado (layer:
 // a posição dele na seleção). a comparação ignora a caixa e os acentos
 function padDuplicarParts(name, texts) {
-	var norm = renameNormalize(name);
+	var norm = PAD_REGRA_DO_RENOMEAR.normalize(name);
 	var found = [];
 	var i, j;
 
@@ -67,7 +67,7 @@ function padDuplicarParts(name, texts) {
 	if (norm.length != name.length) return [{ text: name }];
 
 	for (i = 0; i < texts.length; i++) {
-		var key = renameNormalize(texts[i]);
+		var key = PAD_REGRA_DO_RENOMEAR.normalize(texts[i]);
 
 		if (key.length != texts[i].length || key == '') continue;
 
