@@ -13,6 +13,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md';
 
@@ -1716,7 +1717,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		renderFontsWarning();
 
 		try {
-			var res = await call('installTemplateFonts', { uri: uri });
+			var res = await callComAvisos('fontsInstall', { from: 'template', uri: uri });
 			var missing = res.data.missing;
 
 			// o After Effects pode levar uns segundos para enxergar as novas: confere de novo até aparecerem (até ~15 s)

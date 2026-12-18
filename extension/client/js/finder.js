@@ -14,6 +14,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/acessorista.md';
 
@@ -426,7 +427,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			} catch (err) { }
 		} catch (err) {
 			try {
-				var res = await call('searchDownload', { force: !!force });
+				var res = await call('searchDownload', {});
 
 				text = res.downloaded || !shown ? res.text : '';
 			} catch (err2) {
@@ -653,7 +654,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (btn) btn.classList.add('is-busy');
 
 		try {
-			var res = await call('openPath', { path: path, server: group.server, share: group.share });
+			var res = await callComAvisos('openPath', { path: path, server: group.server, share: group.share });
 
 			if (res.messages && res.messages.length) toast('error', res.messages.join('\n'));
 		} catch (err) {
@@ -1207,13 +1208,13 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (document.hidden) return;
 
 		try {
-			var req = await call('requestedTab');
+			var req = await call('promeiroPedido', { para: 'buscar' });
 
 			if (!req.stamp || req.stamp <= state.lastTabStamp) return;
 
 			state.lastTabStamp = req.stamp;
 
-			if (req.tab && req.tab !== state.tab) switchTab(req.tab);
+			if (req.dados.aba && req.dados.aba !== state.tab) switchTab(req.dados.aba);
 		} catch (err) { }
 	}
 
@@ -1479,11 +1480,11 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			await call('ping');
 
 			// a barra pode ter pedido uma aba há pouco (o painel estava fechado)
-			var req = await call('requestedTab');
+			var req = await call('promeiroPedido', { para: 'buscar' });
 
 			state.lastTabStamp = req.stamp || 0;
 
-			if (req.stamp && req.now - req.stamp < TAB_REQUEST_TTL && req.tab) tab = req.tab;
+			if (req.stamp && req.now - req.stamp < TAB_REQUEST_TTL && req.dados.aba) tab = req.dados.aba;
 		} catch (err) {
 			showState($('results-paths'), 'sem conexão com o After Effects', err.message);
 		}

@@ -62,7 +62,7 @@ function padPromeiroSaved() {
 	if (!file.exists) return {};
 
 	try {
-		return PAD_CONFIGURACAO.limpar('chaveDoPromeiro', JSON.parse(readFileContent(file))) || {};
+		return PAD_CONFIGURACAO.limpar('chaveDoPromeiro', padLerJson(file)) || {};
 	} catch (err) {
 		return {};
 	}
@@ -95,7 +95,7 @@ function padPromeiroSystem() {
 	if (!os) os = appOs == 'Win' ? 'Windows' : 'macOS';
 	if (/mac/i.test(os)) os = 'macOS';
 
-	return padTrim(os + ' ' + version).substring(0, 120);
+	return PAD_TEXTO.trim(os + ' ' + version).substring(0, 120);
 }
 
 // o nome do computador (o mesmo que aparece na rede)
@@ -108,7 +108,7 @@ function padPromeiroMachine() {
 
 	if (!name) name = String($.getenv('COMPUTERNAME') || $.getenv('HOSTNAME') || '');
 
-	return padTrim(name).substring(0, 120);
+	return PAD_TEXTO.trim(name).substring(0, 120);
 }
 
 // O que o painel precisa para falar com o PROMeiro (o campo do modo local valendo, no fim). A chave pedida em outro
@@ -121,7 +121,7 @@ PADX.promeiroInfo = function () {
 
 	return {
 		url: url,
-		usuario: padTrim(String(system.userName || '')).substring(0, 80),
+		usuario: PAD_TEXTO.trim(String(system.userName || '')).substring(0, 80),
 		computador: padPromeiroMachine(),
 		sistema: padPromeiroSystem(),
 		sigla: padSigla(),
@@ -136,7 +136,7 @@ PADX.promeiroInfo = function () {
 // Guarda a chave (a do cadastro) ou o estado lido do PROMeiro. a: { url, chave, estado, designer } (a chave vazia
 // apaga o que estava guardado). → o mesmo que promeiroInfo
 PADX.promeiroSave = function (a) {
-	var chave = padTrim(String(a.chave == null ? '' : a.chave));
+	var chave = PAD_TEXTO.trim(a.chave);
 
 	// null tira a seção do arquivo (o antigo promeiro.json, se houver, também sai: senão voltaria a valer)
 	if (!chave) {
@@ -168,7 +168,7 @@ function padPromeiroQueueRead() {
 	if (!file.exists) return [];
 
 	try {
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 		var list = [];
 
 		if (!(data instanceof Array)) return [];
@@ -197,11 +197,11 @@ function padPromeiroQueueWrite(list) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify(list, null, '\t'), file.fsName);
+	padGravarJson(file, list, '\t');
 }
 
 function padPromeiroText(v, max) {
-	return padTrim(String(v == null ? '' : v)).substring(0, max);
+	return PAD_TEXTO.trim(v).substring(0, max);
 }
 
 // A fila dos avisos ainda não entregues. → { itens: [{ aviso, abertoEm, producao, card, filme, url }] }
@@ -295,15 +295,9 @@ function padPromeiroRefusedFile() {
 function padPromeiroRefusedRead() {
 	var file = padPromeiroRefusedFile();
 
-	if (!file.exists) return [];
+	var data = padLerJson(file, []);
 
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return data instanceof Array ? data : [];
-	} catch (err) {
-		return [];
-	}
+	return data instanceof Array ? data : [];
 }
 
 function padPromeiroRefusedAdd(items) {
@@ -332,7 +326,7 @@ function padPromeiroRefusedAdd(items) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify(list, null, '\t'), padPromeiroRefusedFile().fsName);
+	padGravarJson(padPromeiroRefusedFile(), list, '\t');
 }
 
 // As ações da janela recusadas de vez, a mais velha primeiro. a: { limpar } (true: a janela já mostrou, o arquivo
@@ -353,12 +347,16 @@ PADX.promeiroRecusadas = function (a) {
    os pedidos da janela PROMeiro · produções às outras janelas (jmbillard/TEXTAO#149)
    --------------------------------------------------------------- */
 
-// 'promeiro-pedido-<para>.json', na mesma pasta: o pedido de uma janela a outra, como o do conversor e o da aba da
-// configuração (a janela que recebe confere de tempos em tempos e ao voltar à frente):
+// 'promeiro-pedido-<para>.json', na mesma pasta: o pedido de uma janela a outra, o canal único entre elas (a janela
+// que recebe confere de tempos em tempos e ao voltar à frente):
 //   projeto       → O PROJETISTA abre (ou cria) o projeto da Produção, como pelo card: { producao, claq, atr, card }
 //   templates     → A FORMA abre nos templates da atração: { atr, claq }
 //   projeto-feito → a resposta d'O PROJETISTA à janela PROMeiro: { pedido, producao, arquivo, criado, erro, pendente }
 //   projetista    → da barra (Projetos): O PROJETISTA abre no fluxo ou no Alterar: { modo: 'fluxo' | 'alterar' }
+//   buscar        → da barra (Buscar): O ACESSORISTA abre na aba pedida: { aba: 'paths' | 'texts' }
+//   conversor     → da barra (Pastas, clique direito): o conversor começa no caminho: { path } (a pasta do último
+//                   output da fila, PADX.lastOutputFolder)
+//   configuracao  → da barra e das janelas (o menu, o botão da rede): a configuração abre na aba: { aba }
 // Cada pedido novo toma o lugar do anterior. { stamp, dados, atendido }
 // A resposta marca o pedido que ela atende (atendido: true), e nenhuma janela age duas vezes no mesmo pedido: O
 // PROJETISTA reaberto logo depois de criar não repete o pedido (jmbillard/o-padeiro#61).
@@ -379,7 +377,7 @@ function padPromeiroReadRequest(file) {
 	if (!file.exists) return null;
 
 	try {
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 
 		return data && typeof data == 'object' ? data : null;
 	} catch (err) {
@@ -397,7 +395,7 @@ PADX.promeiroPedir = function (a) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify({ stamp: stamp, dados: dados }), padPromeiroRequestFile(kind).fsName);
+	padGravarJson(padPromeiroRequestFile(kind), { stamp: stamp, dados: dados });
 
 	if (a.atende != null && dados.pedido) {
 		var file = padPromeiroRequestFile(padPromeiroRequestKind(a.atende));
@@ -405,7 +403,7 @@ PADX.promeiroPedir = function (a) {
 
 		if (data && Number(data.stamp) === Number(dados.pedido) && !data.atendido) {
 			data.atendido = true;
-			saveTextFile(JSON.stringify(data), file.fsName);
+			padGravarJson(file, data);
 		}
 	}
 

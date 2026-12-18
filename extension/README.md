@@ -97,7 +97,7 @@ O-PADEIRO/
    │  ├─ barra.jsx               → as ações da barra sem tela própria (outputs, último render, renomear, etiquetas, organizar, versões)
    │  ├─ brand.jsx               → o logo
    │  ├─ api.jsx                 → PADX_call (a porta de entrada do painel) e os métodos do ambiente
-   │  └─ lib/                    → funções de apoio, que não chamam nenhum módulo: disco.js (o caminho deste sistema, pastas na rede, mover e comparar arquivos), projeto-aberto.js (as comps, as sequências, as expressões e o desfazer), acessorista.js (montagem SMB e servidores), as libs antigas em functions/ (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template.js e scripts-de-template-2.js, as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
+   │  └─ lib/                    → funções de apoio, que não chamam nenhum módulo: disco.js (o caminho deste sistema, pastas na rede, mover e comparar arquivos), projeto-aberto.js (as comps, as sequências, as expressões e o desfazer), acessorista.js (montagem SMB e servidores), as libs antigas em functions/ (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template/ (um arquivo por assunto; a lista em docs/scripts-de-template.md), as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
    └─ scripts/                   → instaladores de desenvolvimento (install-mac.sh, install-win.ps1), as checagens de UI (check-corners.js, check-footers.js, check-focus-crop.js e check-scroll-corners.js, com as telas em ui-states.js), a do glossário (check-glossario.js), o teste das regras (test-regras.js), o dos scripts de template (test-scripts-de-template.js: as funções globais do padeiro antigo que os _script.js chamam), o do preenchimento (test-preenchimento.js: o fillBegin, o fillStep e o fillFinish num modelo do projeto do After) e a do ternário (check-ternary.js), os de ponta a ponta com um PROMeiro de teste (e2e-promeiro.js e e2e-janela.js, com PROMEIRO=/caminho/do/TEXTAO), o retrato da pasta de ícones para o modo de teste (build-icons.js) e as imagens da documentação (doc-media.js)
 ```
 
@@ -150,8 +150,7 @@ cada painel é uma página separada. eles combinam o que fazer por arquivos pequ
 | arquivo | quem grava | quem lê |
 | --- | --- | --- |
 | `selected_production.json` | templates (produção escolhida, no rodapé) | host (o preenchimento e o registro de uso) |
-| `finder_tab.json` | barra (Buscar) | O ACESSORISTA (aba a abrir) |
-| `converter_request.json` | barra (Pastas, clique direito) | conversor (caminho a mostrar) |
+| `promeiro-pedido-<para>.json` | a barra, as janelas e a PROMeiro (`promeiroPedir`) | a janela do destino: `buscar` (a aba d'O ACESSORISTA), `conversor` (o caminho a mostrar), `configuracao` (a aba a abrir), `projetista`, `projeto`, `templates` (`promeiroPedido`) |
 | `shared_config.txt` | instaladores | host (onde está a lista compartilhada) |
 | `temp/template_lists.json` | templates | templates (fixados e recentes, por produção) |
 

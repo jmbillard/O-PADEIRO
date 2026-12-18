@@ -23,6 +23,8 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/PROT lib.js"
 
 // as regras compartilhadas com o painel e o teste em Node (ADR 0005): puras, antes de tudo
+// o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar
+#include "../regras/texto.js"
 // a config do template: o String.replaceSpecialCharacters e o toTitleCase (lib/PROT lib.js) chamam esta regra
 #include "../regras/config-do-template.js"
 // os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos de projeto
@@ -60,6 +62,10 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/fontes-do-projeto.js"
 // o nome da pasta nova d'O PROJETISTA (sem . nem .., sem \ : * ? " < > |): o painel limpa antes de mandar o caminho
 #include "../regras/nome-de-pasta.js"
+// a pasta que não entra nas listas (autosave, logs, OLD…): as listas de pastas, o coletar e a migração
+#include "../regras/pasta-lixo.js"
+// o destino de cada arquivo na migração da pasta (a escada do padMigrateBuild): migrate.jsx
+#include "../regras/destino-na-migracao.js"
 
 // as libs: não chamam nenhum módulo
 #include "lib/globals.js"
@@ -74,8 +80,13 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "lib/functions/web lib.js"
 #include "lib/functions/fonts lib.js"
 // as funções globais que os scripts de template (_script.js) do padeiro antigo chamam: depois das libs, que elas usam
-#include "lib/scripts-de-template.js"
-#include "lib/scripts-de-template-2.js"
+#include "lib/scripts-de-template/arquivos-e-pastas.js"
+#include "lib/scripts-de-template/camadas.js"
+#include "lib/scripts-de-template/texto-e-busca.js"
+#include "lib/scripts-de-template/numeros-e-cores.js"
+#include "lib/scripts-de-template/animacao.js"
+#include "lib/scripts-de-template/gerais.js"
+#include "lib/scripts-de-template/fontes-e-renomear.js"
 
 // os módulos: cada um chama as libs e os módulos de antes
 #include "configuracao.jsx"

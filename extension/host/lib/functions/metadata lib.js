@@ -14,6 +14,7 @@ if (ExternalObject.AdobeXMPScript == undefined) {
 }
 
 // Obtém um valor de metadado XMP do projeto atual.
+// nome antigo sem chamada no host: fica até a leitura dos _script.js da rede (docs/scripts-de-template.md)
 function getXMPData(XMPfield) {
 	var metaData = new XMPMeta(app.project.xmpPacket); // Cria um objeto XMPMeta a partir dos metadados do projeto
 	var XMPSet = XMPConst.NS_DC; // Define o namespace XMP a ser usado (Dublin Core, neste caso)

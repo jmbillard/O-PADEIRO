@@ -308,10 +308,10 @@ PADX.confeiteiroTest = function (a) {
 			if (i >= a.inputs.length) continue;
 
 			if (a.layers[i].method == 'textContent' && layer instanceof TextLayer) {
-				layer.property('ADBE Text Properties').property('ADBE Text Document').setValue(String(a.inputs[i]).replace(/^\s+|\s+$/g, ''));
+				layer.property('ADBE Text Properties').property('ADBE Text Document').setValue(PAD_TEXTO.trim(a.inputs[i]));
 			}
 
-			if (a.layers[i].method == 'layerName') layer.name = String(a.inputs[i]).replace(/^\s+|\s+$/g, '');
+			if (a.layers[i].method == 'layerName') layer.name = PAD_TEXTO.trim(a.inputs[i]);
 		}
 	});
 
@@ -351,14 +351,14 @@ PADX.confeiteiroSave = function (a) {
 	var comp = padConfeiteiroComp(a.compId);
 	var cfg = a.config;
 
-	if (!cfg || String(cfg.configName).replace(/^\s+|\s+$/g, '') == '' || cfg.configName == defaultTemplateConfigObj.configName) {
+	if (!cfg || PAD_TEXTO.trim(cfg.configName) == '' || cfg.configName == defaultTemplateConfigObj.configName) {
 		throw new Error('#PAD_029 - preencha o que é.');
 	}
 
 	// a atração do template (o seletor do criador: a do índice ou uma nova): { name, path, out }
-	if (!cfg.atracao || String(cfg.atracao.name || '').replace(/^\s+|\s+$/g, '') == '') throw new Error('#PAD_029 - escolha a atração do template.');
+	if (!cfg.atracao || PAD_TEXTO.trim(cfg.atracao.name || '') == '') throw new Error('#PAD_029 - escolha a atração do template.');
 
-	cfg.configName = String(cfg.configName).replace(/^\s+|\s+$/g, '');
+	cfg.configName = PAD_TEXTO.trim(cfg.configName);
 	cfg.compName = comp.name;
 	cfg.inputLayers = [];
 
@@ -411,7 +411,7 @@ PADX.confeiteiroSave = function (a) {
 
 		if (!saved) {
 			comp.comment = previousComment; // salvamento cancelado: nada mudou
-			return { messages: [], data: { saved: false } };
+			return { saved: false };
 		}
 	} finally {
 		padUndoEnd();
@@ -421,18 +421,16 @@ PADX.confeiteiroSave = function (a) {
 	var folder = decodeURI(project.parent.fsName);
 	var base = decodeURI(project.fsName).replace(/\.ae[pt]$/i, '');
 
-	return padGatherAlerts(function () {
-		saveTextFile(JSON.stringify(cfg, null, '\t'), base + '_config.json');
+	padGravarJson(base + '_config.json', cfg, '\t');
 
-		if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
-			new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));
-		}
+	if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
+		new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));
+	}
 
-		fontCopyTo(folder + '/FONTS');
-		// a pasta abre pelo painel, depois de gerar (ou não) o preview em vídeo
+	fontCopyTo(folder + '/FONTS');
+	// a pasta abre pelo painel, depois de gerar (ou não) o preview em vídeo
 
-		return { saved: true, path: base + '_config.json', base: base, folder: folder };
-	});
+	return { saved: true, path: base + '_config.json', base: base, folder: folder };
 };
 
 // Gera o preview em vídeo do template salvo ('<template>_preview.mp4', o que a janela de templates mostra):

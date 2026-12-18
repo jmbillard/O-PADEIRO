@@ -62,14 +62,16 @@ node extension/scripts/test-regras.js.
 */
 
 (function (root) {
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	var ESPERA = 10 * 60 * 1000;
 	var PRAZO_DA_CONFERENCIA = 60 * 1000;
 	var DIAS_DO_CAMPO_VAZIO = 3;
 	var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-	function texto(value) {
-		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-	}
+	var texto = TEXTO.trim;
 
 	// o .aep com a barra normal e sem caixa: o mesmo arquivo dito pelo Windows ou pelo Mac na mesma máquina
 	function chaveDoAep(aep) {

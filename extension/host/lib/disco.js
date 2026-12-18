@@ -128,6 +128,28 @@ function padMountedVolumes() {
 // o que o mkdir do sistema respondeu na última vez que o plano B rodou (para a mensagem de erro)
 var padLastMkdir = '';
 
+// O JSON de um arquivo. sem padrão: lê e deixa o erro subir (arquivo que falta ou JSON quebrado). com padrão: o
+// arquivo que falta, o JSON quebrado ou um null valem o padrão
+function padLerJson(file, padrao) {
+	if (padrao === undefined) return JSON.parse(readFileContent(file));
+	if (!file.exists) return padrao;
+
+	try {
+		var data = JSON.parse(readFileContent(file));
+
+		return data == null ? padrao : data;
+	} catch (err) {
+		return padrao;
+	}
+}
+
+// Grava o valor como JSON (UTF-8). file: um File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
+function padGravarJson(file, valor, recuo) {
+	var path = file instanceof File ? file.fsName : file;
+
+	return saveTextFile(recuo ? JSON.stringify(valor, null, recuo) : JSON.stringify(valor), path);
+}
+
 function padEnsureFolder(path) {
 	var folder = new Folder(path);
 
@@ -205,7 +227,7 @@ function padStageFolder(path) {
 		said = err.message;
 	}
 
-	if (said.replace(/^\s+|\s+$/g, '')) padLastMkdir = said.replace(/^\s+|\s+$/g, '');
+	if (PAD_TEXTO.trim(said)) padLastMkdir = PAD_TEXTO.trim(said);
 
 	// a pasta de passagem sai (o que sobrou dela, se foi copiada em vez de movida)
 	try {

@@ -33,6 +33,10 @@ janela-de-configuracao.js; o etiquetador e o arquivista do host de teste, mock-h
 */
 
 (function (root) {
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	// os separadores aceitos entre as palavras do nome
 	var SEPARATORS = '[\\s_\\-]';
 
@@ -47,36 +51,14 @@ janela-de-configuracao.js; o etiquetador e o arquivista do host de teste, mock-h
 		N: 'NÑnñ'
 	};
 
-	function trim(text) {
-		return String(text).replace(/^\s+|\s+$/g, '');
-	}
+	var trim = TEXTO.trim;
 
 	function escape(text) {
 		return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	}
 
-	// os especiais fora: os acentos viram a letra sem acento e os símbolos viram espaço (o replaceSpecialCharacters
-	// do host, PROT lib.js, tal e qual: o nome que o After grava)
-	function specials(text) {
-		var t = String(text)
-			.replace(/À|Á|Â|Ã|Ä/g, 'A')
-			.replace(/à|á|â|ã|ä/g, 'a')
-			.replace(/È|É|Ê|Ë/g, 'E')
-			.replace(/è|é|ê|ë/g, 'e')
-			.replace(/Ì|Í|Î|Ï/g, 'I')
-			.replace(/ì|í|î|ï/g, 'i')
-			.replace(/Ò|Ó|Ô|Õ|Ö/g, 'O')
-			.replace(/ò|ó|ô|õ|ö/g, 'o')
-			.replace(/Ù|Ú|Û|Ü/g, 'U')
-			.replace(/ù|ú|û|ü/g, 'u')
-			.replace(/Ç/g, 'C')
-			.replace(/ç/g, 'c')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.replace(/^\W+|\W+$/, ''); // só a primeira ponta, como no host
-
-		return trim(t);
-	}
+	// os especiais fora: os acentos viram a letra sem acento e os símbolos viram espaço (regras/texto.js)
+	var specials = TEXTO.semEspeciais;
 
 	// para comparar e para limpar a tabela: maiúsculas, sem acentos nem símbolos
 	function normalize(text) {

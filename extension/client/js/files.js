@@ -731,7 +731,7 @@ renomeia.
 				if (btn.dataset.action === 'folder' && state.path) await call('openFolder', { path: state.path });
 				if (btn.dataset.action === 'csv') exportCsv();
 				if (btn.dataset.action === 'config') {
-					await call('requestConfigTab', { tab: 'rename' });
+					await call('promeiroPedir', { para: 'configuracao', dados: { aba: 'rename' } });
 					PAD_BRIDGE.openPanel('com.jmbillard.opadeiro.productions');
 				}
 				if (btn.dataset.action === 'docs') PAD_BRIDGE.openUrl(DOCS_URL);

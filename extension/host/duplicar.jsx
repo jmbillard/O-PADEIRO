@@ -53,13 +53,13 @@ function padDuplicarLayers(comp) {
 
 // o texto de um layer numa linha só (as quebras viram espaço)
 function padDuplicarText(layer) {
-	return getTextLayerContent(layer).replace(/[\r\n\u0003]+/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+	return PAD_TEXTO.trim(getTextLayerContent(layer).replace(/[\r\n\u0003]+/g, ' ').replace(/\s+/g, ' '));
 }
 
 // O nome da comp em partes: [{ text }] fixas e [{ text, layer }] as que são o texto de um layer selecionado (layer:
 // a posição dele na seleção). a comparação ignora a caixa e os acentos
 function padDuplicarParts(name, texts) {
-	var norm = renameNormalize(name);
+	var norm = PAD_REGRA_DO_RENOMEAR.normalize(name);
 	var found = [];
 	var i, j;
 
@@ -67,7 +67,7 @@ function padDuplicarParts(name, texts) {
 	if (norm.length != name.length) return [{ text: name }];
 
 	for (i = 0; i < texts.length; i++) {
-		var key = renameNormalize(texts[i]);
+		var key = PAD_REGRA_DO_RENOMEAR.normalize(texts[i]);
 
 		if (key.length != texts[i].length || key == '') continue;
 
@@ -156,7 +156,7 @@ function padDuplicarVersions(list) {
 		for (var l = 0; l < src.length; l++) {
 			// o texto de um layer pode ter várias linhas: as quebras ficam (no After, \r). um texto vazio fica no lugar
 			// dele (o layer é escondido): os seguintes não sobem para o layer de cima
-			var text = String(src[l] == null ? '' : src[l]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '');
+			var text = PAD_TEXTO.trim(String(src[l] == null ? '' : src[l]).replace(/\r\n?/g, '\n'));
 
 			lines.push(text);
 			if (text != '') filled = true;
@@ -284,7 +284,7 @@ PADX.duplicar = function (a) {
 			padEscreverVersao(copy, editaveis, linhas, errors);
 
 			// o nome: o digitado na janela (absoluto), o do layer de nome ou o da regra
-			var typed = String(custom[v] == null ? '' : custom[v]).replace(/^\s+|\s+$/g, '');
+			var typed = PAD_TEXTO.trim(custom[v]);
 
 			if (typed != '') {
 				copy.name = typed;

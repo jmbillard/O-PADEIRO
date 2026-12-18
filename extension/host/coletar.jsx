@@ -237,34 +237,32 @@ function padColetarWarnings(skipped, missing, fontFails) {
 }
 
 // Coleta tudo numa chamada (a janela do CATADOR). a: { path, ids (opcional: só esses itens, os que a janela está
-// mostrando) } → { messages, data }
+// mostrando) } → o resumo do padColetarFinish (os avisos das libs vão nas notas da chamada)
 PADX.coletarProject = function (a) {
 	var t = padColetarTarget(a);
 
-	return padGatherAlerts(function () {
-		var root = padEnsureFolder(t.target);
-		var paths = padColetarPaths(t.settings);
-		var queue = padColetarQueue(root, paths);
+	var root = padEnsureFolder(t.target);
+	var paths = padColetarPaths(t.settings);
+	var queue = padColetarQueue(root, paths);
 
-		if (a && a.ids) {
-			var only = [];
+	if (a && a.ids) {
+		var only = [];
 
-			for (var k = 0; k < queue.ids.length; k++) {
-				if (a.ids.indexOf(queue.ids[k]) >= 0) only.push(queue.ids[k]);
-			}
-
-			queue.ids = only;
+		for (var k = 0; k < queue.ids.length; k++) {
+			if (a.ids.indexOf(queue.ids[k]) >= 0) only.push(queue.ids[k]);
 		}
-		var res = { files: 0, sequences: 0, frames: 0, skipped: [], missing: queue.missing, fonts: '' };
 
-		padGroup('coletar arquivos', function () {
-			padColetarStructure(t.target, t.settings);
+		queue.ids = only;
+	}
+	var res = { files: 0, sequences: 0, frames: 0, skipped: [], missing: queue.missing, fonts: '' };
 
-			for (var i = 0; i < queue.ids.length; i++) padColetarItem(app.project.itemByID(queue.ids[i]), root, paths, res);
-		});
+	padGroup('coletar arquivos', function () {
+		padColetarStructure(t.target, t.settings);
 
-		return padColetarFinish(t.target, t.settings, res);
+		for (var i = 0; i < queue.ids.length; i++) padColetarItem(app.project.itemByID(queue.ids[i]), root, paths, res);
 	});
+
+	return padColetarFinish(t.target, t.settings, res);
 };
 
 // Coleta em partes, para a barra contar (O CATADOR): começar → copiar de lote em lote → terminar.
@@ -298,13 +296,11 @@ PADX.coletarStep = function (a) {
 	return res;
 };
 
-// coletarEnd: a: { target, files, sequences, frames, skipped, missing } → { messages, data }
+// coletarEnd: a: { target, files, sequences, frames, skipped, missing } → o resumo do padColetarFinish
 PADX.coletarEnd = function (a) {
 	var settings = padLerSecao('coletar');
 
-	return padGatherAlerts(function () {
-		return padColetarFinish(a.target, settings, { files: a.files || 0, sequences: a.sequences || 0, frames: a.frames || 0, skipped: a.skipped || [], missing: a.missing || [], fonts: '' });
-	});
+	return padColetarFinish(a.target, settings, { files: a.files || 0, sequences: a.sequences || 0, frames: a.frames || 0, skipped: a.skipped || [], missing: a.missing || [], fonts: '' });
 };
 
 /*
@@ -468,13 +464,6 @@ PADX.coletarList = function () {
 	return { project: file ? decodeURI(file.name) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && new File(new Folder(root).fsName + '/' + PAD_MIGRATION_LOG).exists };
 };
 
-// O caminho guardado no projeto, como o After do macOS mostra um caminho que veio do Windows: \\servidor\share\…
-// vira /servidor/share/… (com uma barra só) e L:\… vira /L/…. de volta para o formato que o conversor entende
-// (regras/caminhos.js).
-function padReligarNormalize(path) {
-	return PAD_CAMINHOS.normalizar(path);
-}
-
 // Os lugares onde o arquivo que falta pode estar hoje, do mais provável para o menos (regras/caminhos.js: a letra
 // pelo mapa de drives, o compartilhamento do Windows que virou o volume no Mac — /Volumes/imagem/drive_k/… é
 // /Volumes/VFX/imagem/drive_k/… —, os compartilhamentos do mapa e os volumes montados), no formato deste sistema.
@@ -605,7 +594,7 @@ function padReligarScan(folder, depth, state) {
 		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(list[i].fsName).exists);
 
 		if (isFolder) {
-			if (depth > 0 && !padIsJunkFolder(name)) padReligarScan(new Folder(list[i].fsName), depth - 1, state);
+			if (depth > 0 && !PAD_PASTA_LIXO.ehLixo(name)) padReligarScan(new Folder(list[i].fsName), depth - 1, state);
 			continue;
 		}
 

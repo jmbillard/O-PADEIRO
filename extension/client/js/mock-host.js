@@ -20,7 +20,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// a tabela de seções da configuração (regras/configuracao.js, ADR 0005): o host de teste lê e grava as seções da
 	// equipe por ela, como o host. Nas páginas que não carregam a regra (as que o painel não precisa dela no After), o
 	// host de teste a põe logo depois de si, antes dos scripts do painel
-	if (!window.PAD_CONFIGURACAO) document.write('<script src="../regras/configuracao.js"><\/script>');
+	if (!window.PAD_CONFIGURACAO) {
+		if (!window.PAD_TEXTO) document.write('<script src="../regras/texto.js"><\/script>');
+		if (!window.PAD_TOKENS_DO_CAMINHO) document.write('<script src="../regras/tokens-do-caminho.js"><\/script>');
+		document.write('<script src="../regras/configuracao.js"><\/script>');
+	}
 
 	// índice local de mentira (o de verdade lê as pastas pelo Node): guardado no localStorage
 	{
@@ -609,6 +613,18 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return JSON.parse(localStorage.getItem('pad.mock.pedido.' + para) || 'null');
 	}
 
+	// o pedido que a página de teste já abre com ele: ?mock&tab=texts (a busca nos textos) e ?mock&path=… (o conversor)
+	var mockPedidosDaUrl = {};
+
+	function mockPedidoDaUrl(para) {
+		if (!mockPedidosDaUrl[para]) {
+			if (para === 'buscar' && /tab=texts/.test(location.search)) mockPedidosDaUrl[para] = { stamp: Date.now(), dados: { aba: 'texts' } };
+			if (para === 'conversor' && /path=/.test(location.search)) mockPedidosDaUrl[para] = { stamp: Date.now(), dados: { path: decodeURIComponent(location.search.split('path=')[1]) } };
+		}
+
+		return mockPedidosDaUrl[para] || null;
+	}
+
 	async function mockPedidoSave(para, data) {
 		if (window.padMockPedido) return window.padMockPedido(para, data);
 
@@ -800,7 +816,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		promeiroPedido: async function (a) {
-			var data = (await mockPedidoLoad(a.para)) || { stamp: 0, dados: {} };
+			var data = (await mockPedidoLoad(a.para)) || mockPedidoDaUrl(a.para) || { stamp: 0, dados: {} };
 
 			return { stamp: data.stamp, dados: data.dados, atendido: data.atendido === true, now: Date.now() };
 		},
@@ -860,20 +876,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { links: mockLer('linksDesteComputador') };
 		},
 
-		requestConfigTab: function (a) {
-			localStorage.setItem('pad.mock.configTab', JSON.stringify({ tab: a.tab, stamp: Date.now() }));
-
-			return { tab: a.tab };
-		},
-
-		requestedConfigTab: function () {
-			var req = JSON.parse(localStorage.getItem('pad.mock.configTab') || '{"tab":null,"stamp":0}');
-
-			req.now = Date.now();
-
-			return req;
-		},
-
 		saveConfiguracaoDaEquipe: async function (a) {
 			await wait(delay);
 
@@ -899,11 +901,22 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { hasFolder: true, total: 3, missing: missing };
 		},
 
-		installTemplateFonts: async function (a) {
-			await wait(delay * 2);
-			window.PAD_MOCK_FONTS = true;
+		// as quatro origens (from: files, projectFolder, template, project), como no host
+		fontsInstall: async function (a, avisos) {
+			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [] };
+			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], none: true };
 
-			return { messages: [], data: { hasFolder: true, total: 3, missing: [] } };
+			if (a.from == 'template') {
+				await wait(delay * 2);
+				window.PAD_MOCK_FONTS = true;
+
+				return { hasFolder: true, total: 3, missing: [] };
+			}
+
+			await wait(delay);
+			avisos.push('3 fonte(s) enviadas para instalação.');
+
+			return null;
 		},
 
 		templateLists: function (a) {
@@ -992,11 +1005,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		openProjectFolder: function () {
-			return { messages: [], data: { path: '/mock/projeto' } };
+			return { path: '/mock/projeto' };
+		},
+
+		lastOutputFolder: function () {
+			return { path: '/Volumes/EDIT_IN_PLACE/PROMO/OUTPUT/TARJAS' };
 		},
 
 		openLastOutput: function () {
-			return { messages: [], data: { path: '/mock/output' } };
+			return { path: '/mock/output' };
 		},
 
 		// O CONTINUÍSTA (Copiar output): os renders dos últimos 5 minutos da fila. ?mock=win: o designer no Windows;
@@ -1067,16 +1084,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { supported: true, replaced: 0, missing: [] };
 		},
 
-		installFonts: async function () {
-			await wait(delay);
-
-			return { messages: ['3 fonte(s) enviadas para instalação.'] };
-		},
-
 		copyFonts: async function () {
 			await wait(delay);
 
-			return { messages: [], data: { path: '/mock/FONTS' } };
+			return { path: '/mock/FONTS' };
 		},
 
 		// o etiquetador: a regra do renomear (regras/regra-do-renomear.js, a mesma do host) com a regra guardada (a tabela de seções) nas comps
@@ -1096,11 +1107,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (r.etiqueta) c.etiqueta = r.etiqueta;
 			});
 
-			return { messages: [], data: { count: comps.length, names: comps.map(function (c) { return c.name; }) } };
+			return { count: comps.length, names: comps.map(function (c) { return c.name; }) };
 		},
 
-		renameOutputs: function () {
-			return { messages: ['#PAD_033 - 1 output(s) da fila não foram renomeados (já renderizados ou bloqueados).'] };
+		renameOutputs: function (a, avisos) {
+			avisos.push('#PAD_033 - 1 output(s) da fila não foram renomeados (já renderizados ou bloqueados).');
+
+			return null;
 		},
 
 		// ?mock=nosel: nenhuma comp selecionada nem com etiqueta (a barra pergunta antes de organizar)
@@ -1109,7 +1122,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		organizeProject: function () {
-			return { messages: [], data: { count: 14 } };
+			return { count: 14 };
 		},
 
 		// etiquetas: 3 itens selecionados e algumas etiquetas no projeto
@@ -1151,18 +1164,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			window.PAD_MOCK_TAGS = {};
 
 			return { count: 31 };
-		},
-
-		requestTab: function (a) {
-			window.PAD_MOCK_TAB = { tab: a.tab, stamp: Date.now() };
-
-			return { tab: a.tab };
-		},
-
-		requestedTab: function () {
-			var req = window.PAD_MOCK_TAB || (/tab=texts/.test(location.search) ? { tab: 'texts', stamp: Date.now() } : { tab: null, stamp: 0 });
-
-			return { tab: req.tab, stamp: req.stamp, now: Date.now() };
 		},
 
 		// a busca de caminhos: ?mock=v1 simula o webhook fora do ar; ?mock=lidx, o índice local (buscar); ?mock=nocopy,
@@ -1216,10 +1217,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			return { downloaded: true, text: mockSearchIndex() };
 		},
-		openPath: async function (a) {
+		openPath: async function (a, avisos) {
 			await wait(150);
 
-			return { messages: a.path.indexOf('INGEST') >= 0 ? ['#PAD_PATH_001 - a pasta não foi encontrada ou não está acessível:\n' + a.path] : [] };
+			if (a.path.indexOf('INGEST') >= 0) avisos.push('#PAD_PATH_001 - a pasta não foi encontrada ou não está acessível:\n' + a.path);
 		},
 
 		textCompList: function () {
@@ -1319,14 +1320,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return mode === 'localfiles' ? { state: 'out', total: 12, local: 2, names: ['logo.png', 'trilha.wav'], kinds: { imagens: 1, audio: 1 } } : { state: 'ok', total: 12, local: 0, names: [], kinds: {} };
 		},
 
-		fontsInstallProject: function () {
-			return { installed: 0, already: 0, errors: [], none: true };
-		},
-
-		fontsInstall: function (a) {
-			return { installed: a.files.length, already: 0, errors: [] };
-		},
-
 		fontsReplace: function (a) {
 			return { done: a.swaps, failed: [] };
 		},
@@ -1357,33 +1350,17 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		confeiteiroSave: async function (a) {
 			await wait(delay);
 
-			if (/cancel/.test(location.search)) return { messages: [], data: { saved: false } };
+			if (/cancel/.test(location.search)) return { saved: false };
 
 			window.PAD_MOCK_SAVED = a;
 
-			return { messages: [], data: { saved: true, path: '/mock/TARJA/TARJA TEMPLATE_config.json', base: '/mock/TARJA/TARJA TEMPLATE', folder: '/mock/TARJA' } };
+			return { saved: true, path: '/mock/TARJA/TARJA TEMPLATE_config.json', base: '/mock/TARJA/TARJA TEMPLATE', folder: '/mock/TARJA' };
 		},
 
 		confeiteiroRenderPreview: async function (a) {
 			await wait(delay * 4); // a renderização leva um tempo
 
 			return { path: a.base + '_preview.mp4' };
-		},
-
-		requestConverter: function () {
-			window.PAD_MOCK_CONVERTER = { stamp: Date.now(), path: '/Volumes/EDIT_IN_PLACE/PROMO/OUTPUT/TARJAS' };
-
-			return { path: window.PAD_MOCK_CONVERTER.path };
-		},
-
-		requestedConverter: function () {
-			if (!window.PAD_MOCK_CONVERTER && /path=/.test(location.search)) {
-				window.PAD_MOCK_CONVERTER = { stamp: Date.now(), path: decodeURIComponent(location.search.split('path=')[1]) };
-			}
-
-			var req = window.PAD_MOCK_CONVERTER || { stamp: 0, path: '' };
-
-			return { stamp: req.stamp, path: req.path, now: Date.now() };
 		},
 
 		convertPaths: function (a) {
@@ -2111,13 +2088,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				setTimeout(r, 500);
 			});
 
-			return { messages: [], data: { folder: a.target, files: a.files, sequences: 0, frames: 0, fonts: true, saved: true, warnings: mode === 'fail' ? MOCK_COLETAR_WARNINGS : [] } };
+			return { folder: a.target, files: a.files, sequences: 0, frames: 0, fonts: true, saved: true, warnings: mode === 'fail' ? MOCK_COLETAR_WARNINGS : [] };
 		},
 
 		coletarProject: function (a) {
 			if (mode === 'unsaved' && !a.path) throw new Error('#PAD_095 - salve o projeto antes de coletar (os arquivos vão para a pasta dele), ou use o clique direito para escolher a pasta.');
 
-			return { messages: [], data: { folder: a.path || '/Volumes/cdesign/PROMO/JORNAIS/em ponto/EMP123456 historia ao vivo', files: 14, sequences: 2, frames: 480, fonts: true, saved: true, warnings: mode === 'fail' ? MOCK_COLETAR_WARNINGS : [] } };
+			return { folder: a.path || '/Volumes/cdesign/PROMO/JORNAIS/em ponto/EMP123456 historia ao vivo', files: 14, sequences: 2, frames: 480, fonts: true, saved: true, warnings: mode === 'fail' ? MOCK_COLETAR_WARNINGS : [] };
 		},
 
 		projectOpenFolder: function () {
@@ -2555,15 +2532,27 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return Promise.resolve(names);
 	}
 
+	// como o PADX_call: os avisos da chamada (o padAviso do host) voltam à parte, nas notas
+	async function mockCallHost(method, args) {
+		var notes = [];
+
+		await wait(80);
+
+		if (typeof api[method] !== 'function') throw new Error('método desconhecido: ' + method);
+		// as chamadas do arquivista, para os testes conferirem a ordem (ex: o religar uma vez só, no fim)
+		if (/^files/.test(method)) (window.PAD_MOCK_FILES_CALLS = window.PAD_MOCK_FILES_CALLS || []).push(method);
+
+		return { data: await api[method](args, notes), notes: notes };
+	}
+
 	window.PAD_MOCK_HOST = {
 		call: async function (method, args) {
-			await wait(80);
+			return (await mockCallHost(method, args)).data;
+		},
+		callComAvisos: async function (method, args) {
+			var res = await mockCallHost(method, args);
 
-			if (typeof api[method] !== 'function') throw new Error('método desconhecido: ' + method);
-			// as chamadas do arquivista, para os testes conferirem a ordem (ex: o religar uma vez só, no fim)
-			if (/^files/.test(method)) (window.PAD_MOCK_FILES_CALLS = window.PAD_MOCK_FILES_CALLS || []).push(method);
-
-			return api[method](args);
+			return { messages: res.notes, data: res.data };
 		}
 	};
 
@@ -2571,6 +2560,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	if (window.PAD_BRIDGE) {
 		PAD_BRIDGE.call = function (method, args) {
 			return window.PAD_MOCK_HOST.call(method, args || {});
+		};
+		PAD_BRIDGE.callComAvisos = function (method, args) {
+			return window.PAD_MOCK_HOST.callComAvisos(method, args || {});
 		};
 		PAD_BRIDGE.closePanel = function () {
 			console.log('[mock] fechar painel');

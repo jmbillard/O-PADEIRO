@@ -14,6 +14,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/criador.md';
 	var DEFAULT_CONFIG_NAME = 'NOME DA CONFIGURAÇÃO';
@@ -983,7 +984,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		$('btn-save').textContent = 'Salvando…';
 
 		try {
-			var res = await call('confeiteiroSave', {
+			var res = await callComAvisos('confeiteiroSave', {
 				compId: state.comp.id,
 				layers: state.layers.map(function (l) {
 					return { id: l.id, method: l.method };

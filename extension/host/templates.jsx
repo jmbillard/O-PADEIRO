@@ -15,7 +15,7 @@ var PADX_TEMPLATE_EXT = ['.aep', '.aet'];
 
 // Config do template: o que está no arquivo + o que falta, do padrão.
 function padReadTemplateConfig(configFile) {
-	var data = JSON.parse(readFileContent(configFile));
+	var data = padLerJson(configFile);
 
 	for (var o in defaultTemplateConfigObj) {
 		if (data.hasOwnProperty(o)) continue;
@@ -49,15 +49,9 @@ function padTemplateListsFile() {
 function padReadTemplateLists() {
 	var file = padTemplateListsFile();
 
-	if (!file.exists) return {};
+	var data = padLerJson(file, {});
 
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return data && typeof data == 'object' ? data : {};
-	} catch (err) {
-		return {};
-	}
+	return typeof data == 'object' ? data : {};
 }
 
 // a: { production }
@@ -72,7 +66,7 @@ PADX.saveTemplateLists = function (a) {
 	var all = padReadTemplateLists();
 
 	all[a.production] = { favorites: a.favorites || [], recents: a.recents || [], renderPresets: a.renderPresets || {} };
-	saveTextFile(JSON.stringify(all, null, '\t'), padTemplateListsFile().fsName);
+	padGravarJson(padTemplateListsFile(), all, '\t');
 
 	return { ok: true };
 };
@@ -117,15 +111,9 @@ PADX.openFolder = function (a) {
 function padTemplateAtracao(projectFile) {
 	var config = padTemplateFiles(projectFile).config;
 
-	if (!config.exists) return '';
+	var cfg = padLerJson(config, {});
 
-	try {
-		var cfg = JSON.parse(readFileContent(config));
-
-		return (cfg.atracao && String(cfg.atracao.name || '')) || '';
-	} catch (err) {
-		return '';
-	}
+	return (cfg.atracao && String(cfg.atracao.name || '')) || '';
 }
 
 // Lista UMA pasta (sem descer nas subpastas), na ordem do sistema: { exists, path, name, entries }.
@@ -145,7 +133,7 @@ PADX.listDir = function (a) {
 		var name = items[i].displayName;
 
 		if (items[i] instanceof Folder) {
-			if (padIsJunkFolder(name)) continue; // autosave e logs ficam fora da lista
+			if (PAD_PASTA_LIXO.ehLixo(name)) continue; // autosave e logs ficam fora da lista
 
 			entries.push({ type: 'folder', name: name, uri: items[i].absoluteURI });
 		} else if (PADX_TEMPLATE_EXT.indexOf(getFileExt(name)) >= 0) {
@@ -277,10 +265,10 @@ PADX.saveTemplateConfig = function (a) {
 	var configFile = padTemplateFiles(projectFile).config;
 
 	try {
-		saveTextFile(JSON.stringify(cfg, null, '\t'), configFile.fsName);
+		padGravarJson(configFile, cfg, '\t');
 
 		// confere o que foi gravado
-		JSON.parse(readFileContent(new File(configFile.fsName)));
+		padLerJson(new File(configFile.fsName));
 	} catch (err) {
 		throw new Error('#PAD_045 - não foi possível gravar o arquivo de configuração: ' + err.message);
 	}

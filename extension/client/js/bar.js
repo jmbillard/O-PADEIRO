@@ -24,6 +24,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var TEMPLATES_PANEL_ID = 'com.jmbillard.opadeiro.panel';
 	var FINDER_PANEL_ID = 'com.jmbillard.opadeiro.finder';
@@ -255,7 +256,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// After Effects anterior ao 2024: sem a lista das fontes, o jeito de antes
 			if (!info.supported) {
 				await requireNetwork('PAD_004');
-				report(await call('installFonts'), 'fontes enviadas para instalação.');
+				report(await callComAvisos('fontsInstall', { from: 'project' }), 'fontes enviadas para instalação.');
 				return;
 			}
 
@@ -276,7 +277,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progress('fontes', 'projeto', 0.15);
 
 			try {
-				var local = await call('fontsInstallProject');
+				var local = await call('fontsInstall', { from: 'projectFolder' });
 
 				installed += local.installed;
 			} catch (err) { }
@@ -303,7 +304,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 				if (files.length) {
 					try {
-						var res = await call('fontsInstall', { files: files });
+						var res = await call('fontsInstall', { from: 'files', files: files });
 
 						installed += res.installed + res.already;
 					} catch (err) { }
@@ -364,7 +365,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 			var res = await call('openLastOutput');
 
-			if (res && res.data && res.data.note) toast('warn', res.data.note);
+			if (res && res.note) toast('warn', res.note);
 		},
 
 		// Pastas (clique direito): a pasta do projeto aberto, a do .aep
@@ -387,7 +388,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameComps: async function () {
-			var res = await call('renameComps');
+			var res = await callComAvisos('renameComps');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum nome mudou: as comps selecionadas já estavam no padrão.');
@@ -395,7 +396,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameOutputs: async function () {
-			var res = await call('renameOutputs');
+			var res = await callComAvisos('renameOutputs');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum output mudou: a fila de render já estava no padrão.');
@@ -426,7 +427,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 			}
 
-			var res = await call('organizeProject');
+			var res = await callComAvisos('organizeProject');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'projeto já organizado: nada mudou de lugar.');
@@ -456,13 +457,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		// O ACESSORISTA, a busca de caminhos (esquerdo, aba principal), e a busca em layers de texto (direito):
 		// um painel só, que abre na aba pedida
 		searchTexts: async function () {
-			await call('requestTab', { tab: 'texts' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'texts' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
 		searchPaths: async function () {
 			await requireNetwork('PAD_PATH_003');
-			await call('requestTab', { tab: 'paths' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'paths' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
@@ -491,7 +492,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 
 				progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
-				res = await call('coletarEnd', sum);
+				res = await callComAvisos('coletarEnd', sum);
 				d = res.data || {};
 			} catch (err) {
 				progressEnd('coletar', false);
@@ -563,13 +564,15 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		// conversor de caminhos Windows / macOS: painel próprio, já com a pasta do último output da fila de render
 		convertPaths: async function () {
-			await call('requestConverter');
+			var ultimo = await call('lastOutputFolder');
+
+			await call('promeiroPedir', { para: 'conversor', dados: { path: ultimo.path } });
 			PAD_BRIDGE.openPanel(CONVERTER_PANEL_ID);
 		},
 
 		// a configuração, já na aba pedida (o botão da rede: a aba rede, ou a deste computador no modo local)
 		config: async function (tab) {
-			await call('requestConfigTab', { tab: tab });
+			await call('promeiroPedir', { para: 'configuracao', dados: { aba: tab } });
 			PAD_BRIDGE.openPanel(CONFIG_PANEL_ID);
 		}
 	};

@@ -110,7 +110,7 @@ const EXPRESSOES_PERMITIDAS = {
 	collect: ['collect files'],
 	// a variável global do JavaScript (o jeito de cada regra compartilhada chegar ao host e ao painel) e a função
 	// global, no mesmo sentido: as que os scripts de template (_script.js) do padeiro antigo chamam pelo nome
-	// (host/lib/scripts-de-template.js)
+	// (host/lib/scripts-de-template/)
 	global: ['variável global', 'variáveis globais', 'função global', 'funções globais']
 };
 

@@ -29,7 +29,7 @@ regras/tokens-do-caminho.js, nomeDoAep).
     tudo junto, é o começo da claquete tudo junto, palavra a palavra ('MAIS VOCE 30 10' e ['MAIS VOCE'] → 8); 0 sem
     nenhum
 
-Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. Usa a PAD_TOKENS_DO_CAMINHO (carregada antes). O painel
+Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. Usa a PAD_TOKENS_DO_CAMINHO (pedida ao carregar). O painel
 carrega por <script> (js/attractions.js; o modo de teste, js/mock-host.js, no lugar do PADX.projectLookup) e o teste em
 Node por require: node extension/scripts/test-regras.js. O host inclui por #include (PADX.projectLookup, pelo
 pelaClaquete).
@@ -37,10 +37,14 @@ pelaClaquete).
 */
 
 (function (root) {
+	var TOKENS = root.PAD_TOKENS_DO_CAMINHO || (typeof module === 'object' && module && module.require ? module.require('./tokens-do-caminho.js') : null);
+
+	if (!TOKENS) throw new Error('#PAD_099 - erro inesperado: falta a regra dos tokens do caminho (regras/tokens-do-caminho.js).');
+
 	var PASTAS_DE_CIMA = /^(FILESERVER|PROGRAMAS|NOVELAS|SHOWS|ESPORTES|JORNALISMO|INSTITUCIONAL|FILMES|TITULOS)/i;
 
 	function nome(texto) {
-		return PAD_TOKENS_DO_CAMINHO.nomeDoAep(texto);
+		return TOKENS.nomeDoAep(texto);
 	}
 
 	function chave(texto) {

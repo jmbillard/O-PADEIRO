@@ -76,6 +76,18 @@ function padResolveRenamed(path) {
 	return folder;
 }
 
+// A pasta do output do último item da fila de render que tem um ('' sem nenhum): o conversor começa nela (o pedido
+// 'conversor' da barra)
+PADX.lastOutputFolder = function () {
+	var outputFile = null;
+
+	try {
+		outputFile = getLastOutputFile();
+	} catch (err) { }
+
+	return { path: outputFile == null ? '' : decodeURI(outputFile.parent.fsName) };
+};
+
 // Abre a pasta do output da fila de render: a do último item; se ela não existe (nem renomeada), a do item de antes,
 // e assim por diante. nenhuma achada: a pasta mais próxima que existe da do último item.
 PADX.openLastOutput = function () {
@@ -116,7 +128,7 @@ PADX.openLastOutput = function () {
 				if (PAD_CAMINHOS.chave(folder.fsName, mapa) != PAD_CAMINHOS.chave(outputPath, mapa)) notes.push('a pasta foi renomeada: abri ' + padDisplayPath(folder.fsName));
 				if (outputPath != first) notes.push('a pasta do último item não existe mais: abri a de um item anterior da fila');
 
-				return { messages: [], data: { path: folder.fsName, note: notes.join('\n') } };
+				return { path: folder.fsName, note: notes.join('\n') };
 			}
 		}
 	}
@@ -129,7 +141,7 @@ PADX.openLastOutput = function () {
 
 	openFolder(near.fsName);
 
-	return { messages: [], data: { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) } };
+	return { path: near.fsName, note: 'nenhuma pasta de output da fila existe: abri a mais próxima de ' + padDisplayPath(first) };
 };
 
 // Abre a pasta do projeto aberto (a que tem o .aep): o clique direito em Pastas. projeto nunca salvo: erro, que o
@@ -145,7 +157,7 @@ PADX.openProjectFolder = function () {
 
 	openFolder(folder.fsName);
 
-	return { messages: [], data: { path: folder.fsName } };
+	return { path: folder.fsName };
 };
 
 // Os renders dos últimos 5 minutos da fila (o botão Copiar output, O CONTINUÍSTA): o lote escolhido pela regra
@@ -364,34 +376,30 @@ function padOutputSnapshot() {
 PADX.renameComps = function () {
 	if (app.project.numItems == 0) throw new Error('#PAD_050 - o projeto está vazio.');
 
-	return padGatherAlerts(function () {
-		var before = padItemSnapshot('name');
+	var before = padItemSnapshot('name');
 
-		padGroup('renomear comps', function () {
-			renamePromoComps(app.project.selection);
-		});
-
-		return { count: padItemChanges(before, 'name') };
+	padGroup('renomear comps', function () {
+		renamePromoComps(app.project.selection);
 	});
+
+	return { count: padItemChanges(before, 'name') };
 };
 
 PADX.renameOutputs = function () {
-	return padGatherAlerts(function () {
-		var before = padOutputSnapshot();
+	var before = padOutputSnapshot();
 
-		padGroup('renomear outputs', function () {
-			renameOutputs();
-		});
-
-		var after = padOutputSnapshot();
-		var count = 0;
-
-		for (var i = 0; i < after.length && i < before.length; i++) {
-			if (after[i] !== before[i]) count++;
-		}
-
-		return { count: count };
+	padGroup('renomear outputs', function () {
+		renameOutputs();
 	});
+
+	var after = padOutputSnapshot();
+	var count = 0;
+
+	for (var i = 0; i < after.length && i < before.length; i++) {
+		if (after[i] !== before[i]) count++;
+	}
+
+	return { count: count };
 };
 
 /*
@@ -413,12 +421,12 @@ subpasta). A janela aplica no que está selecionado no painel Project; as pastas
 
 // O comentário do After como etiqueta: o texto antes de ':' (a subpasta), em maiúsculas.
 function padTagOf(comment) {
-	return padTrim(String(comment).split(':')[0]).toUpperCase();
+	return PAD_TEXTO.trim(String(comment).split(':')[0]).toUpperCase();
 }
 
 function padTagList(list, out, seen) {
 	for (var i = 0; i < list.length; i++) {
-		var name = padTrim(list[i]).toUpperCase();
+		var name = PAD_TEXTO.trim(list[i]).toUpperCase();
 
 		if (name == '' || seen[name]) continue;
 
@@ -486,7 +494,7 @@ PADX.tagsInfo = function () {
 
 // A etiqueta em cada item selecionado (sem as pastas). '' limpa.
 PADX.tagsApply = function (a) {
-	var text = padTrim(a && a.text).replace(/\s+/g, ' ').toUpperCase();
+	var text = PAD_TEXTO.trim(a && a.text).replace(/\s+/g, ' ').toUpperCase();
 	var sel = app.project.selection;
 	var count = 0;
 
@@ -550,19 +558,17 @@ PADX.organizeCheck = function () {
 PADX.organizeProject = function () {
 	if (app.project.numItems == 0) throw new Error('#PAD_050 - o projeto está vazio.');
 
-	return padGatherAlerts(function () {
-		var before = padItemSnapshot('parent');
+	var before = padItemSnapshot('parent');
 
-		try {
-			padGroup('organização automática do projeto', function () {
-				organizeProject(); // comps selecionadas sem etiqueta recebem a etiqueta automática
-			});
-		} catch (err) {
-			throw new Error('#PAD_036 - ' + err.message);
-		}
+	try {
+		padGroup('organização automática do projeto', function () {
+			organizeProject(); // comps selecionadas sem etiqueta recebem a etiqueta automática
+		});
+	} catch (err) {
+		throw new Error('#PAD_036 - ' + err.message);
+	}
 
-		return { count: padItemChanges(before, 'parent') };
-	});
+	return { count: padItemChanges(before, 'parent') };
 };
 
 /*

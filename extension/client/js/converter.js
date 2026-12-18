@@ -251,7 +251,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		if (document.hidden && !initial) return;
 
 		try {
-			var req = await call('requestedConverter');
+			var req = await call('promeiroPedido', { para: 'conversor' });
 
 			if (!req.stamp || req.stamp <= state.lastStamp) return;
 
@@ -259,7 +259,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 
 			if (initial && req.now - req.stamp > REQUEST_TTL) return; // pedido antigo: não vale ao abrir
 
-			if (req.path) setPath(req.path);
+			if (req.dados.path) setPath(req.dados.path);
 		} catch (err) { }
 	}
 

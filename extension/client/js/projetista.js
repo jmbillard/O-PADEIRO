@@ -2806,8 +2806,8 @@ projetos com o nome certo).
 	// os .aep e .aet da pasta de projetos e das subpastas logo dentro dela (um nível só), pelo Node do painel: a leitura
 	// é assíncrona e não trava o After, nem com a rede lenta (o host faria o mesmo de uma vez, parado). ficam de fora as
 	// escondidas e as pastas de autosave, logs (e a "X.aep Logs" do After), OLD, NÃO VALE e as sem nome (como no host,
-	// padIsJunkFolder). o nome é testado sem acento (junkName)
-	var JUNK_FOLDER = /^(old|olds|nao ?vale|nao ?usar|logs?|thumbs\.db|desktop\.ini)$|\.ae[pt] logs?$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem titulo)([\s._-]*\(?\d+\)?)?$/i;
+	// regras/pasta-lixo.js). o nome é testado sem acento (junkName)
+	var JUNK_FOLDER = { test: window.PAD_PASTA_LIXO.ehLixo };
 
 	function junkName(name) {
 		return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[_-]+/g, ' ').trim();

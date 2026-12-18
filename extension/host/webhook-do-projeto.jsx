@@ -119,5 +119,7 @@ PADX.projectWebhook = function (a) {
 
 	if (!url || padLocalMode() || !a || !a.envio || !a.envio.corpo) return { status: 0, texto: '' };
 
-	return PAD_CURL.resposta(padCurl({ url: url, corpo: a.envio.corpo, conectar: 3, maximo: 8, status: true, tlsDaEmpresa: true }));
+	var res = PAD_CURL.parseResponse(padCurl({ url: url, corpo: a.envio.corpo, conectar: 3, maximo: 8, status: true, tlsDaEmpresa: true }));
+
+	return { status: res.status, texto: res.text };
 };

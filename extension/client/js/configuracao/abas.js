@@ -36,14 +36,15 @@ O arquivo não registra aba: o janela-de-configuracao.js chama a troca de aba e 
 		if (document.hidden && !initial) return;
 
 		try {
-			var req = await call('requestedConfigTab');
+			var req = await call('promeiroPedido', { para: 'configuracao' });
+			var aba = req.dados.aba;
 
 			if (!req.stamp || req.stamp <= (state.lastTabStamp || 0)) return;
 
 			state.lastTabStamp = req.stamp;
 
 			if (initial && req.now - req.stamp > CONFIG_TAB_TTL) return;
-			if (TAB_NAMES.indexOf(req.tab) >= 0 || TAB_ALIASES[req.tab]) showTab(req.tab);
+			if (TAB_NAMES.indexOf(aba) >= 0 || TAB_ALIASES[aba]) showTab(aba);
 		} catch (err) { }
 	}
 

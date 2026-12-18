@@ -16,16 +16,16 @@ function padCurl(o) {
 	}
 
 	try {
-		out = String(system.callSystem(PAD_CURL.comando({
-			sistema: appOs,
+		out = String(system.callSystem(PAD_CURL.command({
+			os: appOs,
 			url: o.url,
-			corpo: body ? body.fsName : '',
-			saida: o.saida,
-			conectar: o.conectar,
-			maximo: o.maximo,
-			status: o.status,
-			redirecionar: o.redirecionar,
-			tlsDaEmpresa: o.tlsDaEmpresa
+			bodyFile: body ? body.fsName : '',
+			outputFile: o.saida,
+			connectTimeout: o.conectar,
+			maxTime: o.maximo,
+			withStatus: o.status,
+			followRedirects: o.redirecionar,
+			companyTls: o.tlsDaEmpresa
 		})) || '');
 	} catch (err) {
 		out = '';

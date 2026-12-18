@@ -47,6 +47,10 @@ node extension/scripts/test-regras.js.
 */
 
 (function (root) {
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	var TOKENS = ['atracao', 'ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'tipo', 'letra', 'o_que_e', 'ano_producao', 'designer'];
 	var ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
 	var DO_OUTPUT = ['ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'atracao'];
@@ -137,9 +141,7 @@ node extension/scripts/test-regras.js.
 		return out.join(' ');
 	}
 
-	function semPontas(s) {
-		return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
-	}
+	var semPontas = TEXTO.trim;
 
 	function nomeDoProjeto(a) {
 		var levels = semPontas(a.quadro).split('/');

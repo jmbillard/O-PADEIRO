@@ -16,6 +16,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var FB = window.PAD_FONTBANK;
 	var ATR = window.PAD_ATTRACTIONS;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/fontes.md';
@@ -575,7 +576,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			// primeiro a pasta de fontes do projeto (poucas e perto); o banco só para o que ainda faltar
 			var fromProject = state.fonts.some(function (f) {
 				return f.missing;
-			}) ? await call('fontsInstallProject').catch(function () {
+			}) ? await call('fontsInstall', { from: 'projectFolder' }).catch(function () {
 				return { none: true, installed: 0 };
 			}) : { none: true, installed: 0 };
 
@@ -609,7 +610,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 				setMoving(going, 'down');
 
-				var inst = await call('fontsInstall', { files: p.install });
+				var inst = await call('fontsInstall', { from: 'files', files: p.install });
 
 				setMoving(going, null);
 
@@ -667,7 +668,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			if (!path) return;
 
 			try {
-				var res = await call('copyFonts', { path: path });
+				var res = await callComAvisos('copyFonts', { path: path });
 
 				status(res.data && res.data.path ? 'fontes copiadas para ' + res.data.path : 'nenhuma fonte pôde ser copiada.', '');
 			} catch (err) {
