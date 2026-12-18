@@ -27,7 +27,7 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 		var ms = m.search || {};
 
 		state.desteComputador = {
-			user: m.user || '',
+			sigla: m.sigla || '',
 			projects: m.projects || '',
 			outputs: m.outputs || '',
 			render: { 'final': (m.render && m.render['final']) || '', preview: (m.render && m.render.preview) || '' },
@@ -43,7 +43,7 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 		};
 		state.localIndexFile = m.localIndex || '';
 		state.offline = !!m.offline;
-		state.defaultUser = m.defaultUser || '';
+		state.siglaDoLogin = m.siglaDoLogin || '';
 		state.desteComputadorSnapshot = JSON.stringify(desteComputadorForSave());
 		renderDesteComputador();
 	}
@@ -54,14 +54,14 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 	function renderDesteComputador() {
 		var m = state.desteComputador;
 
-		[['deste-computador-designer', 'user'], ['deste-computador-projects', 'projects'], ['deste-computador-outputs', 'outputs']].forEach(function (pair) {
+		[['deste-computador-designer', 'sigla'], ['deste-computador-projects', 'projects'], ['deste-computador-outputs', 'outputs']].forEach(function (pair) {
 			if (document.activeElement !== $(pair[0])) $(pair[0]).value = m[pair[1]];
 		});
 		LIST_KEYS.forEach(function (k) {
 			if (document.activeElement !== $(k[0])) $(k[0]).value = m.lists[k[1]];
 		});
 		renderPresets();
-		$('deste-computador-designer').placeholder = state.defaultUser;
+		$('deste-computador-designer').placeholder = state.siglaDoLogin;
 		$('deste-computador-projects').placeholder = '~/Desktop';
 		$('deste-computador-local').checked = m.localMode;
 		$('deste-computador-registro-de-uso').checked = m.registroDeUsoLigado;
@@ -281,9 +281,9 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 			});
 		});
 
-		[['deste-computador-designer', 'user'], ['deste-computador-projects', 'projects'], ['deste-computador-outputs', 'outputs']].forEach(function (pair) {
+		[['deste-computador-designer', 'sigla'], ['deste-computador-projects', 'projects'], ['deste-computador-outputs', 'outputs']].forEach(function (pair) {
 			$(pair[0]).addEventListener('input', function () {
-				if (pair[1] === 'user') this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+				if (pair[1] === 'sigla') this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 				state.desteComputador[pair[1]] = this.value;
 				updateDirty();
 			});

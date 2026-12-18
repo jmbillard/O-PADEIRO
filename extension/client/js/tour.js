@@ -10,7 +10,7 @@ pede a sigla e apresenta a turma (cada ferramenta acende com o nome e os dois cl
 cliques nas ferramentas não rodam nada: na ferramenta acesa, só acendem a linha do clique. O ◗ no pãozinho
 refaz o tour da turma.
 
-  PAD_TOUR.start({ setup, user })  → setup: começa pela configuração; sem ela, direto na turma
+  PAD_TOUR.start({ setup, sigla })  → setup: começa pela configuração; sem ela, direto na turma
   PAD_TOUR.active()
 
 Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela relê as ferramentas).
@@ -51,7 +51,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 	});
 	var LOGO = { id: 'logo', title: 'O pãozinho', l: ['O PADEIRO', 'ajuda e documentação'], r: ['O PADEIRO', 'refaz este tour'] };
 
-	var state = { on: false, step: 'hello', tool: 0, tools: [], choice: '', summary: null, user: '', error: '', busy: false, setup: false };
+	var state = { on: false, step: 'hello', tool: 0, tools: [], choice: '', summary: null, sigla: '', error: '', busy: false, setup: false };
 
 	function $(id) {
 		return document.getElementById(id);
@@ -175,7 +175,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			return { spot: t.id, kicker: '<span class="tour-head">a turma ' + (state.tool + 1) + '/' + n + ' · clique na ferramenta ' + dots(n, state.tool) + '</span>', title: t.title + names(t), extra: '<span class="tour-lines"><span data-k="l"><i>' + ML + '</i><em>' + who(t.l) + '</em></span>' + (t.r ? '<span data-k="r"><i>' + MR + '</i><em>' + who(t.r) + '</em></span>' : '') + '</span>', actions: skip('sair', 'done') + round('prev', true) + round('next') };
 		},
 		done: function () {
-			return { wide: true, lead: LOAF, cls: 'is-hello', kicker: 'pronto' + (state.user ? ', ' + esc(state.user) : '') + '!', title: 'a padaria está aberta.', text: 'O PRODUTOR abre no ⋯ do painel de templates; ' + MR + ' no pãozinho refaz o tour.', actions: btn('começar a usar', 'close', 'is-primary', I.check) };
+			return { wide: true, lead: LOAF, cls: 'is-hello', kicker: 'pronto' + (state.sigla ? ', ' + esc(state.sigla) : '') + '!', title: 'a padaria está aberta.', text: 'O PRODUTOR abre no ⋯ do painel de templates; ' + MR + ' no pãozinho refaz o tour.', actions: btn('começar a usar', 'close', 'is-primary', I.check) };
 		}
 	};
 
@@ -281,7 +281,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 
 			if (input) {
 				input.addEventListener('input', function () {
-					state.user = input.value.toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+					state.sigla = input.value.toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 				});
 				input.addEventListener('keydown', function (e) {
 					if (e.key === 'Enter') go('save-user');
@@ -347,9 +347,9 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 
 		if (action === 'save-user') {
 			return work('user', async function () {
-				var res = await call('savePrefsDesteComputador', { user: state.user });
+				var res = await call('savePrefsDesteComputador', { sigla: state.sigla });
 
-				state.user = res.user || res.defaultUser || state.user;
+				state.sigla = res.sigla || res.siglaDoLogin || state.sigla;
 				state.step = 'ask';
 			});
 		}
@@ -384,7 +384,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			bar.classList.remove('is-touring');
 			document.body.classList.remove('is-touring');
 			card.style.opacity = '';
-			PAD_UTIL.toast(document.getElementById('toast'), 'bar-toast', 'success', 'tudo pronto' + (state.user ? ', ' + state.user : '') + '! (clique direito no pãozinho refaz o tour)', 4000);
+			PAD_UTIL.toast(document.getElementById('toast'), 'bar-toast', 'success', 'tudo pronto' + (state.sigla ? ', ' + state.sigla : '') + '! (clique direito no pãozinho refaz o tour)', 4000);
 		}, 280);
 	}
 
@@ -431,7 +431,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			o = o || {};
 			state.on = true;
 			state.setup = !!o.setup;
-			state.user = o.user || state.user || '';
+			state.sigla = o.sigla || state.sigla || '';
 			state.error = '';
 			state.busy = false;
 			state.tool = 0;

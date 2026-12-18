@@ -108,7 +108,7 @@ function padProjectFontsFolder(mount) {
 
 // As fontes usadas no projeto aberto e onde ficam as pastas. leve o bastante para a barra chamar de tempos
 // em tempos. → { supported, fonts: [{ name, family, style, location, missing, layers }], bank, copyToBank,
-//   copyToProject, uploadDesteComputador, projectFonts, projectRoots, projectFontsSub, project, user, machine }
+//   copyToProject, uploadDesteComputador, projectFonts, projectRoots, projectFontsSub, project, sigla, machine }
 //   (projectRoots e projectFontsSub: onde o Node do painel procura a pasta de fontes com outra grafia e as fontes que
 //   faltam na pasta de arquivos do projeto)
 PADX.fontsProject = function () {
@@ -125,7 +125,7 @@ PADX.fontsProject = function () {
 		projectRoots: [],
 		projectFontsSub: '',
 		project: app.project.file ? decodeURI(app.project.file.name) : '',
-		user: padSigla(),
+		sigla: padSigla(),
 		machine: system.machineName,
 		os: appOs
 	};

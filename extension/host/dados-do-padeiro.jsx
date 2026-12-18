@@ -146,7 +146,7 @@ function padMetaWrite(fields, title) {
 	app.project.xmpPacket = meta.serialize();
 }
 
-// os editores de um projeto: [{ user, day, time }], do texto 'sigla <tab> dia <tab> hora' por linha (a hora é
+// os editores de um projeto: [{ sigla, day, time }], do texto 'sigla <tab> dia <tab> hora' por linha (a hora é
 // opcional: HH:MM do último salvamento de quem já não é o último; a do último vem da data do arquivo)
 function padEditorsList(text) {
 	var out = [];
@@ -155,7 +155,7 @@ function padEditorsList(text) {
 	for (var i = 0; i < lines.length; i++) {
 		var parts = lines[i].split('\t');
 
-		if (parts[0]) out.push({ user: parts[0], day: parts[1] || '', time: parts[2] || '' });
+		if (parts[0]) out.push({ sigla: parts[0], day: parts[1] || '', time: parts[2] || '' });
 	}
 
 	return out;
@@ -173,14 +173,14 @@ function padDayTime(ms) {
 
 // os editores e o salvo por último com quem está usando, hoje → { editores, salvo, changed }
 function padEditorsTouch(cur) {
-	var user = padSigla();
+	var sigla = padSigla();
 	var today = padToday();
 	var list = padEditorsList(cur.editores);
 	var before = padEditorsList(cur.salvo)[0] || null; // quem era o último, antes de agora
 	var lines = [];
 	var i;
 
-	if (!user) return { editores: cur.editores || '', salvo: cur.salvo || '', changed: false };
+	if (!sigla) return { editores: cur.editores || '', salvo: cur.salvo || '', changed: false };
 
 	// outra pessoa era a última: a hora do último salvamento dela é a data que o arquivo tinha antes deste
 	// salvamento (a barra guarda em PAD_SAVE_SEEN). fica na linha dela, sem gravar nada a mais depois
@@ -189,23 +189,23 @@ function padEditorsTouch(cur) {
 	try {
 		var file = app.project.file;
 
-		if (before && before.user != user && file && PAD_SAVE_SEEN.path == file.fsName && PAD_SAVE_SEEN.time) stamp = padDayTime(PAD_SAVE_SEEN.time);
+		if (before && before.sigla != sigla && file && PAD_SAVE_SEEN.path == file.fsName && PAD_SAVE_SEEN.time) stamp = padDayTime(PAD_SAVE_SEEN.time);
 	} catch (err) { }
 
 	// quem salva vai para o fim da lista: a ordem das linhas é a ordem em que cada um salvou por último (duas
 	// pessoas no mesmo dia: a de baixo salvou depois)
 	for (i = 0; i < list.length; i++) {
-		if (list[i].user == user) continue;
+		if (list[i].sigla == sigla) continue;
 
 		var time = list[i].time;
 
-		if (stamp && list[i].user == before.user && list[i].day == stamp.day) time = stamp.time;
-		lines.push(list[i].user + '\t' + list[i].day + (time ? '\t' + time : ''));
+		if (stamp && list[i].sigla == before.sigla && list[i].day == stamp.day) time = stamp.time;
+		lines.push(list[i].sigla + '\t' + list[i].day + (time ? '\t' + time : ''));
 	}
-	lines.push(user + '\t' + today); // a hora de quem é o último vem da data do arquivo
+	lines.push(sigla + '\t' + today); // a hora de quem é o último vem da data do arquivo
 
 	var editores = lines.join('\n');
-	var salvo = user + '\t' + today;
+	var salvo = sigla + '\t' + today;
 
 	return { editores: editores, salvo: salvo, changed: editores != (cur.editores || '') || salvo != (cur.salvo || '') };
 }

@@ -180,7 +180,7 @@ body.project-page {
   align-self: flex-start;
 }
 
-.ed-user {
+.ed-designer {
   width: 150px;
   min-width: 0;
   flex: 0 1 auto;
@@ -192,7 +192,7 @@ body.project-page {
 
 /* com a lista da atração aberta (os cards, os filmes), ela fica com a largura toda: o designer recolhe (e sai do
    Tab enquanto isso) */
-.ed-row.is-listing .ed-user {
+.ed-row.is-listing .ed-designer {
   width: 0;
   margin-left: -8px;
   overflow: hidden;

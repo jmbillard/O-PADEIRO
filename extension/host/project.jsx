@@ -554,7 +554,7 @@ PADX.projectPlan = function (a) {
 		fileName: plan.fileBase + '.aep',
 		existing: existing,
 		exists: exists,
-		user: padSigla(),
+		sigla: padSigla(),
 		output: outputPath ? padDisplayPath(outputPath) : ''
 	};
 };
@@ -823,8 +823,8 @@ function padFileTime(file) {
 }
 
 // O projeto aberto: com os dados do padeiro (a atração) ou não.
-// editores: quem já salvou [{ user, day }]; salvo: o último { user, day } ou null
-// → { created, outside, atracao, quadro, oQueE, designer, defaultUser, output, root, file, fileName, hasItems, user }
+// editores: quem já salvou [{ sigla, day }]; salvo: o último { sigla, day } ou null
+// → { created, outside, atracao, quadro, oQueE, designer, siglaDoLogin, output, root, file, fileName, hasItems, sigla }
 PADX.projectCurrent = function () {
 	var file = app.project.file;
 	var m = padMetaRead();
@@ -842,14 +842,14 @@ PADX.projectCurrent = function () {
 		criado: m.criado,
 		editores: padEditorsList(m.editores),
 		salvo: padEditorsList(m.salvo)[0] || null,
-		defaultUser: padSiglaDoLogin(),
+		siglaDoLogin: padSiglaDoLogin(),
 		output: padNoVolumeSuffix(m.output),
 		root: padNoVolumeSuffix(m.pasta) || (file ? padDisplayPath(padColetarRoot(file, settings)) : ''),
 		file: file ? padDisplayPath(file.fsName) : '',
 		fileName: file ? decodeURI(file.name) : '',
 		modified: padFileTime(file), // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
 		hasItems: app.project.numItems > 0,
-		user: padSigla()
+		sigla: padSigla()
 	};
 };
 

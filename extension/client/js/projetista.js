@@ -738,10 +738,10 @@ projetos com o nome certo).
 	// JBILLARD), o primeiro nome + um sobrenome (CLARICEVALADARES) ou o primeiro nome + a inicial de um sobrenome
 	// (CLARICEV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
 	function loginMatches(login, name) {
-		var user = aepName(login).replace(/ /g, '');
+		var sigla = aepName(login).replace(/ /g, '');
 		var words = aepName(name).split(' ').filter(Boolean);
 
-		if (user.length < 3 || !words.length) return false;
+		if (sigla.length < 3 || !words.length) return false;
 
 		var first = words[0];
 		var rest = words.slice(1);
@@ -753,11 +753,11 @@ projetos com o nome certo).
 			ways.push(first.charAt(0) + w, first + w, first + w.charAt(0));
 		});
 
-		return ways.indexOf(user) >= 0;
+		return ways.indexOf(sigla) >= 0;
 	}
 
 	function isMine(c) {
-		return !!(c && c.des && state.current && loginMatches(state.current.user || state.current.defaultUser, c.des));
+		return !!(c && c.des && state.current && loginMatches(state.current.sigla || state.current.siglaDoLogin, c.des));
 	}
 
 	// o nome sugerido do card sem atração: o começo da claquete, sem a data, a versão e o ano (RIO SUMMER BEATS 5-12
@@ -1198,7 +1198,7 @@ projetos com o nome certo).
 			login = PAD_NODE.os ? PAD_NODE.os.userInfo().username : '';
 		} catch (err) { }
 
-		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
+		return { login: login, sigla: state.current ? state.current.sigla || state.current.siglaDoLogin || '' : '' };
 	}
 
 	// uma linha: o .aep (o ícone do JÁ NA PASTA), o nome, e embaixo o designer e quando. o caminho aparece na linha do
@@ -2903,7 +2903,7 @@ projetos com o nome certo).
 
 	function renderPlan(plan) {
 		var meta = $('criar-meta');
-		var user = el('span');
+		var designer = el('span');
 
 		// o nome do .aep novo já existe na pasta: ele fica marcado no JÁ NA PASTA (Abrir projeto), a não ser que a
 		// pessoa tenha desmarcado esse nome; outro nome (o o que é mudou) tira a marca que veio sozinha
@@ -2917,9 +2917,9 @@ projetos com o nome certo).
 		}
 
 		meta.textContent = '';
-		user.innerHTML = USER_SVG;
-		user.appendChild(document.createTextNode(plan.user));
-		meta.appendChild(user);
+		designer.innerHTML = USER_SVG;
+		designer.appendChild(document.createTextNode(plan.sigla));
+		meta.appendChild(designer);
 
 		renderDest();
 		renderFile();
@@ -3842,7 +3842,7 @@ projetos com o nome certo).
 		else if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
 		else if (cur.outside) hint = 'o projeto está salvo fora da pasta dele: Salvar leva o .aep para a pasta abaixo.';
 		$('ed-hint').textContent = hint;
-		$('ed-user').placeholder = cur.defaultUser || 'designer';
+		$('ed-designer').placeholder = cur.siglaDoLogin || 'designer';
 		edEditors(cur);
 
 		// os campos só são preenchidos quando o projeto muda: a atualização a cada 1,5 s não apaga o que está
@@ -3862,7 +3862,7 @@ projetos com o nome certo).
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
 			state.edSaved = { atracao: aepName(cur.atracao || ''), output: cur.output || '' }; // o gravado no projeto
-			$('ed-user').value = cur.designer;
+			$('ed-designer').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
 
@@ -3901,7 +3901,7 @@ projetos com o nome certo).
 	// a edição sem salvar: o que está nos campos do editor difere do que foi lido do projeto (ou da atração que a
 	// busca sozinha marcou, no projeto salvo sem os dados)
 	function edEstado() {
-		return [$('ed-atracao').value, $('ed-what').value, $('ed-user').value, state.edRoot || '', state.edOutput || ''].join('\u0001');
+		return [$('ed-atracao').value, $('ed-what').value, $('ed-designer').value, state.edRoot || '', state.edOutput || ''].join('\u0001');
 	}
 
 	function edMarcar() {
@@ -3973,21 +3973,21 @@ projetos com o nome certo).
 
 	// o designer de um login (ou sigla) do metadado do projeto: o nome do cadastro, na mesma caixa alta do login; sem cadastro
 	// (ou sem a leitura dos recentes), o login. Só a exibição: o metadado do .aep não muda
-	function pdQuem(user) {
-		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), user);
+	function pdQuem(sigla) {
+		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), sigla);
 
-		return nome.toLowerCase() === String(user).toLowerCase() ? user : nome.toUpperCase();
+		return nome.toLowerCase() === String(sigla).toLowerCase() ? sigla : nome.toUpperCase();
 	}
 
 	// quem salvou, o mais recente primeiro: quem salvou por último (padeiro:salvo) em cima; depois pelo dia e, no
 	// mesmo dia, pela ordem das linhas (a de baixo salvou depois)
 	function pdEditors(cur) {
-		var last = cur.salvo && cur.salvo.user;
+		var last = cur.salvo && cur.salvo.sigla;
 
 		return (cur.editores || []).map(function (e, i) {
-			return { user: e.user, day: e.day, time: e.time || '', at: i };
+			return { sigla: e.sigla, day: e.day, time: e.time || '', at: i };
 		}).sort(function (a, b) {
-			if ((a.user === last) !== (b.user === last)) return a.user === last ? -1 : 1;
+			if ((a.sigla === last) !== (b.sigla === last)) return a.sigla === last ? -1 : 1;
 			if (a.day !== b.day) return a.day < b.day ? 1 : -1;
 
 			return b.at - a.at;
@@ -4092,7 +4092,7 @@ projetos com o nome certo).
 				var line = el('div', 'pd-person' + (i ? '' : ' is-last'));
 
 				line.appendChild(el('i'));
-				line.appendChild(document.createTextNode(pdQuem(e.user)));
+				line.appendChild(document.createTextNode(pdQuem(e.sigla)));
 				if (!i) line.appendChild(el('em', null, 'ÚLTIMO'));
 				var friendly = pdFriendlyDay(e.day);
 				var when2 = el('small');
@@ -4131,7 +4131,7 @@ projetos com o nome certo).
 		if (cur.designer) lines.push('criado por: ' + pdQuem(cur.designer) + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
 
 		var editors = pdEditors(cur).map(function (e) {
-			return pdQuem(e.user) + ' ' + pdDay(e.day);
+			return pdQuem(e.sigla) + ' ' + pdDay(e.day);
 		});
 
 		if (editors.length) lines.push('salvo por: ' + editors.join(' · '));
@@ -4193,7 +4193,7 @@ projetos com o nome certo).
 		var text = list.map(function (e) {
 			var day = pdFriendlyDay(e.day);
 
-			return e.user + (day ? ' ' + day.toLowerCase() : '');
+			return e.sigla + (day ? ' ' + day.toLowerCase() : '');
 		}).join(' · ');
 
 		$('ed-editors').hidden = !text;
@@ -4583,7 +4583,7 @@ projetos com o nome certo).
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
@@ -4617,7 +4617,7 @@ projetos com o nome certo).
 		$('ed-atr-list').hidden = true;
 		$('ed-combo').classList.remove('is-open');
 		$('ed-combo').parentNode.classList.remove('is-listing');
-		startWizard(typed);
+		startProjetoNovo(typed);
 		state.manualNew = state.currentKey;
 		// sem projeto aberto, não há para onde voltar (o nunca salvo aberto no editor pelo clique direito, sim)
 		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created || state.editorSemArquivo === state.currentKey));
@@ -4643,7 +4643,7 @@ projetos com o nome certo).
 		if (state.screen === 'claquete' && (!ativo || ativo === document.body)) $('claq').focus();
 	}
 
-	function startWizard(typed) {
+	function startProjetoNovo(typed) {
 		state.avisoPedido = null;
 		cancelPedido();
 		flow.matches = [];
@@ -4706,7 +4706,7 @@ projetos com o nome certo).
 
 		state.current = cur;
 		state.currentKey = key;
-		ATR.setDesigner(cur.user || cur.defaultUser); // o {designer} dos caminhos dos tipos de projeto
+		ATR.setDesigner(cur.sigla || cur.siglaDoLogin); // o {designer} dos caminhos dos tipos de projeto
 
 		// começou o projeto novo à mão (do editor): fica no fluxo enquanto o projeto aberto for o mesmo
 		if (state.manualNew) {
@@ -4728,7 +4728,7 @@ projetos com o nome certo).
 			if (state.screen !== 'editor') show('editor');
 			renderEditor(cur, true);
 		} else if (changed || !state.screen || state.screen === 'editor') {
-			startWizard();
+			startProjetoNovo();
 		}
 	}
 
@@ -5136,7 +5136,7 @@ projetos com o nome certo).
 		$('ed-output-open').addEventListener('click', function () {
 			openOutput(state.edOutput);
 		});
-		['ed-what', 'ed-user'].forEach(function (id) {
+		['ed-what', 'ed-designer'].forEach(function (id) {
 			onEnter(id, editorSave);
 		});
 		// a atração: digitar busca (a escolhida sai)
@@ -5205,7 +5205,7 @@ projetos com o nome certo).
 			state.edKeep = '';
 			edFile();
 		});
-		$('ed-user').addEventListener('input', function () {
+		$('ed-designer').addEventListener('input', function () {
 			this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 		});
 	}

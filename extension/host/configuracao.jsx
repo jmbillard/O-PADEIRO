@@ -367,8 +367,8 @@ PADX.prefsDesteComputador = function () {
 	var sigla = padLerSecao('sigla');
 
 	return {
-		user: sigla == padSiglaDoLogin() ? '' : sigla,
-		defaultUser: padSiglaDoLogin(),
+		sigla: sigla == padSiglaDoLogin() ? '' : sigla,
+		siglaDoLogin: padSiglaDoLogin(),
 		projects: padLerSecao('pastaDosProjetos'),
 		outputs: padLerSecao('outputLocal'),
 		render: padLerSecao('presetsDeRender'),
@@ -385,7 +385,7 @@ PADX.prefsDesteComputador = function () {
 	};
 };
 
-// a: { user, projects, outputs, render: { final, preview }, productions, registroDeUsoLigado, localMode, search, fontsUpload, fontsCheck, lists }
+// a: { sigla, projects, outputs, render: { final, preview }, productions, registroDeUsoLigado, localMode, search, fontsUpload, fontsCheck, lists }
 // (só os campos enviados mudam; o computador_config.json é regravado inteiro pela tabela, limpo, sem as chaves
 // antigas; o arquivo antigo fica no lugar no beta)
 PADX.savePrefsDesteComputador = function (a) {
@@ -399,8 +399,8 @@ PADX.savePrefsDesteComputador = function (a) {
 	}
 
 	// a sigla igual à do login fica vazia (vale a do login, mesmo se o login mudar)
-	if (a.user != null) {
-		var sigla = PAD_CONFIGURACAO.limpar('sigla', a.user);
+	if (a.sigla != null) {
+		var sigla = PAD_CONFIGURACAO.limpar('sigla', a.sigla);
 
 		valores.sigla = sigla == padSiglaDoLogin() ? '' : sigla;
 	}
@@ -518,7 +518,7 @@ O caminho escolhido vai para 'shared_config.txt', o mesmo arquivo que o instalad
 
 */
 
-// → { needed, expected, user }
+// → { needed, expected, sigla }
 PADX.setupStatus = function () {
 	var file = null;
 
@@ -526,7 +526,7 @@ PADX.setupStatus = function () {
 		file = padConfigFile();
 	} catch (err) { }
 
-	return { needed: !file, expected: padDisplayPath(padSharedConfigPath()), user: padSigla() };
+	return { needed: !file, expected: padDisplayPath(padSharedConfigPath()), sigla: padSigla() };
 };
 
 function padSetupPointer(path) {

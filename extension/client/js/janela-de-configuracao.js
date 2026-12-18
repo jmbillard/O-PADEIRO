@@ -54,10 +54,10 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		prefsSnapshot: '',
 		linksDesteComputador: [], // aba LINKS: os deste computador (gravados à parte, fora do arquivo da rede)
 		linksDesteComputadorSnapshot: '[]',
-		desteComputador: { user: '', projects: '', outputs: '', render: { 'final': '', preview: '' }, productions: [], registroDeUsoLigado: true, localMode: false, fontsUpload: true, fontsCheck: true, search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true } }, // aba DESTE COMPUTADOR
+		desteComputador: { sigla: '', projects: '', outputs: '', render: { 'final': '', preview: '' }, productions: [], registroDeUsoLigado: true, localMode: false, fontsUpload: true, fontsCheck: true, search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true } }, // aba DESTE COMPUTADOR
 		fonts: { bank: '', copyToBank: true, copyToProject: true }, // aba FONTES (o banco de fontes da equipe)
 		desteComputadorSnapshot: '',
-		defaultUser: '',
+		siglaDoLogin: '',
 		tab: 'prods'
 	};
 
@@ -320,7 +320,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			daily: m.search.daily
 		};
 
-		return { user: m.user.trim().toUpperCase(), projects: m.projects.trim(), outputs: m.outputs.trim(), render: { 'final': m.render['final'], preview: m.render.preview }, productions: productions, registroDeUsoLigado: !!m.registroDeUsoLigado, localMode: !!m.localMode, search: search, fontsUpload: m.fontsUpload !== false, fontsCheck: m.fontsCheck !== false, lists: { recents: m.lists.recents, newDays: m.lists.newDays } };
+		return { sigla: m.sigla.trim().toUpperCase(), projects: m.projects.trim(), outputs: m.outputs.trim(), render: { 'final': m.render['final'], preview: m.render.preview }, productions: productions, registroDeUsoLigado: !!m.registroDeUsoLigado, localMode: !!m.localMode, search: search, fontsUpload: m.fontsUpload !== false, fontsCheck: m.fontsCheck !== false, lists: { recents: m.lists.recents, newDays: m.lists.newDays } };
 	}
 
 	function desteComputadorDirty() {

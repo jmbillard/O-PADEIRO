@@ -1753,7 +1753,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		const projetoDosNomes = (extra) => {
 			if (extra && extra.itens) window.PAD_MOCK_RECENTES_ITENS = extra.itens;
 			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
-			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMOTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
+			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }, { sigla: 'TMOTA', day: '2026-11-15' }, { sigla: 'ZECA', day: '2026-11-16' }] };
 		};
 
 		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {

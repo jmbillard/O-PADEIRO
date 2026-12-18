@@ -252,7 +252,7 @@ function fakeDoc(html) {
 			fs.mkdirSync(bank);
 			// outra pessoa copiou a versão dela com o mesmo nome e ainda não gravou o registro
 			fs.writeFileSync(path.join(bank, 'Teste-Regular.otf'), 'a fonte da outra pessoa');
-			await FB.upload({ copyToProject: false, copyToBank: true, user: 'T', machine: 'M', project: 'P' }, font, { bank: bank, bankOk: true, projectFonts: '' });
+			await FB.upload({ copyToProject: false, copyToBank: true, sigla: 'T', machine: 'M', project: 'P' }, font, { bank: bank, bankOk: true, projectFonts: '' });
 
 			assert.strictEqual(fs.readFileSync(path.join(bank, 'Teste-Regular.otf'), 'utf8'), 'a fonte da outra pessoa');
 

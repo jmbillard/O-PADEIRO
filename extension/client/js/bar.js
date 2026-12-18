@@ -1985,7 +1985,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// sem a configuração da equipe (nem a cópia deste computador): a primeira vez, pelo tour
 			var setup = await call('setupStatus');
 
-			if (setup.needed) PAD_TOUR.start({ setup: true, user: setup.user });
+			if (setup.needed) PAD_TOUR.start({ setup: true, sigla: setup.sigla });
 
 			if (!info.network) {
 				toast('error', '#PAD_012 - sem acesso a rede... habilite "Allow Scripts to Write Files and Access Network" em Edit > Preferences > Scripting & Expressions.', 9000);

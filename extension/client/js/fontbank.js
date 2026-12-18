@@ -596,7 +596,7 @@ Estado de cada fonte (check):
 			}
 			entry.family = font.family || entry.family;
 			entry.style = font.style || entry.style;
-			entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.user, machine: info.machine, project: info.project }]);
+			entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.sigla, machine: info.machine, project: info.project }]);
 			await mkdirs(nodePath.join(bank, REGISTRY));
 			await writeJson(file, entry);
 			// o registro de antes, ao lado da fonte, sai (agora ele está na subpasta)

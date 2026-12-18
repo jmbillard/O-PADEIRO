@@ -120,7 +120,7 @@ function info(fonts, extra) {
 		projectFonts: path.join(ATRACAO, '02_ARQUIVOS', 'FONTS'),
 		projectRoots: [ATRACAO, path.dirname(ATRACAO), path.dirname(path.dirname(ATRACAO))],
 		projectFontsSub: '02_ARQUIVOS/FONTS',
-		project: 'PABLO E LUISAO_ (converted).aep', user: 'TESTE', machine: 'MAC',
+		project: 'PABLO E LUISAO_ (converted).aep', sigla: 'TESTE', machine: 'MAC',
 		fonts: fonts
 	}, extra || {});
 }

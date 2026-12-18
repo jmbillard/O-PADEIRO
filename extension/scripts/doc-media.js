@@ -163,7 +163,7 @@ async function type(p, text, ms) {
 
 // as fontes do projeto com arquivos deste computador (a prévia aparece escrita na própria fonte)
 const DOC_FONTS = `(() => {
-	window.PAD_MOCK_FONTS = { supported: true, bank: '/Volumes/VFX/BANCO DE FONTES', copyToBank: true, copyToProject: true, uploadDesteComputador: true, projectFonts: '/Volumes/VFX/PROGRAMAS/DOMINGAO/02 ARQUIVOS/FONTS', project: 'DOMINGAO COM HUCK SERVICO.aep', user: 'JMBILLARD', machine: 'MAC',
+	window.PAD_MOCK_FONTS = { supported: true, bank: '/Volumes/VFX/BANCO DE FONTES', copyToBank: true, copyToProject: true, uploadDesteComputador: true, projectFonts: '/Volumes/VFX/PROGRAMAS/DOMINGAO/02 ARQUIVOS/FONTS', project: 'DOMINGAO COM HUCK SERVICO.aep', sigla: 'JMBILLARD', machine: 'MAC',
 		fonts: [
 			{ name: 'Inter-Bold', family: 'Inter', style: 'Bold', location: '/usr/share/fonts/opentype/inter/Inter-Bold.otf', missing: false, layers: 4, state: 'ok' },
 			{ name: 'JetBrainsMono-Medium', family: 'JetBrains Mono', style: 'Medium', location: '/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Medium.ttf', missing: false, layers: 2, state: 'up' },
@@ -259,7 +259,7 @@ const SHOTS = {
 		await p.waitForTimeout(1200);
 	}, marks: [{ sel: '#claq-combo .combo-field' }, { sel: '#atr-list .combo-item', text: 'HUCK', pad: 2 }, { sel: '#atr-list .tipo-chips', pad: 4 }, { sel: '#atr-list .combo-item', text: 'projeto sem tipo', pad: 2 }, { sel: '#criar-go' }] },
 	'claquete-editor': { w: 480, h: 520, url: 'projetista.html?mock=created', marks: [
-		{ sel: '#ed-combo .combo-field' }, { sel: '.ed-user' }, { sel: '#ed-what' }, { sel: '#ed-file', pad: 3 }, { sel: '#ed-move', round: true }, { sel: '#ed-output-pick', round: true }, { sel: '#ed-save' }
+		{ sel: '#ed-combo .combo-field' }, { sel: '.ed-designer' }, { sel: '#ed-what' }, { sel: '#ed-file', pad: 3 }, { sel: '#ed-move', round: true }, { sel: '#ed-output-pick', round: true }, { sel: '#ed-save' }
 	] },
 	tipografo: { w: 480, h: 760, url: 'fonts.html?mock', init: DOC_FONTS, async run(p) {
 		await p.waitForTimeout(300);
