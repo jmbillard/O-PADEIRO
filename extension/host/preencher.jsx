@@ -15,6 +15,15 @@ projeto a como estava antes de preencher (pelo retrato, padProjectSnapshot). O f
 // Estado da execução em andamento (entre as chamadas dos passos)
 var PADX_run = null;
 
+// o _script.js do template (do padeiro antigo) lê o preenchimento por quatro variáveis globais: elas apontam para o
+// estado do PADX_run (as listas são as mesmas, e crescem a cada passo)
+function padExposeRunToTemplateScript(run) {
+	$.global.templateData = run.templateData;
+	$.global.inputTextArray = run.inputTextArray;
+	$.global.newCompsArray = run.newComps;
+	$.global.newOutputsArray = run.newOutputs;
+}
+
 // Os presets de render de um item da fila (os templates de output module do After), sem os _HIDDEN (os internos do
 // After): a mesma lista no fillBegin e no renderPresets (regras/preset-de-render.js).
 function padRenderTemplates(rqItem) {
@@ -124,8 +133,11 @@ PADX.fillBegin = function (a) {
 
 		// as comps do template com o nome de uma comp que já estava no projeto ganham _2, _3… (e as expressões do
 		// template que as citam em comp("…") passam a citar o nome novo): senão leriam a comp antiga
-		// no prefixo 'ignore', a comp principal fica com o nome: o script externo do template a procura pelo compName
-		padRenameRepeatedComps(imported, String(templateData.prefix || '').match(/ignore/i) ? templateComp : null);
+		// no prefixo 'ignore' o template não é preenchido (fica para o script dele) e a comp principal fica com o nome:
+		// o script a procura pelo compName
+		var ignore = !!String(templateData.prefix || '').match(/ignore/i);
+
+		padRenameRepeatedComps(imported, ignore ? templateComp : null);
 
 		// a lista dos presets de render (sem os _HIDDEN): só existe num item da fila
 		var renderList = [];
@@ -138,11 +150,9 @@ PADX.fillBegin = function (a) {
 		}
 
 		var suffixArray = templateData.inputFx != null ? templateData.inputFx.options : [''];
-		var ignore = !!String(templateData.prefix || '').match(/ignore/i);
 		var jobs = [];
 
 		if (ignore) {
-			// Templates com prefixo 'ignore' não são processados (podem ser manipulados por um script externo)
 			jobs.push({ n: 0, f: 0, label: templateComp.name });
 		} else {
 			for (var n = 0; n < inputTextArray.length; n++) {
@@ -171,11 +181,7 @@ PADX.fillBegin = function (a) {
 			count: 0
 		};
 
-		// Compatibilidade com scripts externos de template ('_script.js')
-		$.global.templateData = templateData;
-		$.global.inputTextArray = inputTextArray;
-		$.global.newCompsArray = PADX_run.newComps;
-		$.global.newOutputsArray = PADX_run.newOutputs;
+		padExposeRunToTemplateScript(PADX_run);
 		padNoteCreatedItems(PADX_run);
 
 		return { total: jobs.length, jobs: jobs, templateName: projectFile.displayName };
@@ -565,7 +571,7 @@ PADX.fillFinish = function () {
 	var warnings = [];
 
 	padGroup('O PADEIRO: organizar projeto', function () {
-		// Remove o template original caso o prefixo não seja 'ignore'
+		// Remove o template original (no 'ignore', ele fica para o script)
 		if (!run.ignore) {
 			try {
 				run.templateComp.remove();
