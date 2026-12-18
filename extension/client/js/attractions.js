@@ -197,6 +197,55 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	}
 
 	/* ---------------------------------------------------------------
+	   a camada de dados da equipe: os filmes recentes, os projetos recentes e o aviso do .aep que sumiu. com a chave do
+	   Padeiro, do PROMeiro (js/promeiro.js); sem ela, com o PROMeiro fora do ar ou sem itens, do n8n (os endereços do
+	   searchInfo), pelo Node do painel (PAD_NODE). um tratamento de falha só, para os três:
+	     - o PROMeiro que falha ou não tem itens passa a vez ao n8n (a resposta dele, sem itens, fica de reserva);
+	     - a falha do n8n (fora do ar, HTTP fora do 200, JSON inválido) volta como erro, nunca como lista vazia;
+	     - sem o endereço do n8n, ninguém foi perguntado: sem resposta e sem erro.
+	   --------------------------------------------------------------- */
+
+	var daEquipe = {
+		// a lista 'chave' ('filmes', 'projetos'). doPromeiro: a leitura do PROMeiro (→ o corpo ou null), quando tem;
+		// endereco: o webhook do n8n. → { data: a resposta (null: nenhuma), erro: a falha do n8n (null: sem falha) }
+		ler: async function (chave, doPromeiro, endereco) {
+			var data = null;
+			var erro = null;
+
+			if (doPromeiro) {
+				data = await doPromeiro().catch(function () {
+					return null;
+				});
+			}
+
+			if (!temItens(data, chave) && endereco) {
+				var doN8n = await PAD_NODE.fetchJson(endereco).catch(function (err) {
+					erro = err;
+
+					return null;
+				});
+
+				if (doN8n) data = doN8n;
+			}
+
+			return { data: data, erro: erro };
+		},
+
+		// o aviso (o .aep que sumiu): ao PROMeiro (doPromeiro → true quando ele aceitou) e, sem ele, ao n8n. → true (alguém
+		// recebeu) ou false (sem para onde mandar); rejeita com a falha do n8n
+		avisar: async function (doPromeiro, endereco, corpo) {
+			if (doPromeiro && await doPromeiro().catch(function () {
+				return false;
+			})) return true;
+			if (!endereco) return false;
+
+			await PAD_NODE.postJson(endereco, corpo);
+
+			return true;
+		}
+	};
+
+	/* ---------------------------------------------------------------
 	   os filmes recentes: os criados na base nos últimos dias. com a chave do Padeiro, do PROMeiro (js/promeiro.js,
 	   jmbillard/TEXTAO#142, no mesmo formato); sem ela, do webhook dos filmes (searchInfo.films). O PROJETISTA mostra
 	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (PAD_NODE, sem
@@ -208,12 +257,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	// a resposta do webhook: { filmes: [...] }, a lista direto ou embrulhada pelo n8n ([{ filmes: [...] }] ou um item
 	// por filme: [{ json: {...} }]). os campos em português (titulo, ano, exibicao) ou em inglês (name, year)
+	// sem resposta (null): nenhum filme; a resposta sem a lista (o texto que não é JSON, um objeto de outro formato) é erro
 	function parseFilms(data) {
+		if (data == null) return [];
 		if (typeof data === 'string') data = JSON.parse(data);
 
 		var list = data && data.filmes ? data.filmes : data instanceof Array && data.length === 1 && data[0] && data[0].filmes ? data[0].filmes : data;
 
-		if (!(list instanceof Array)) return [];
+		if (!(list instanceof Array)) throw new Error('filmes recentes: a resposta não tem a lista dos filmes');
 
 		return list.map(function (f) {
 			f = f && f.json ? f.json : f;
@@ -270,8 +321,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return posterData(url);
 	}
 
-	// os filmes recentes (uma vez por janela; uma falha não trava a claquete: a lista fica vazia e tenta de novo
-	// na próxima vez que a janela pedir)
+	// os filmes recentes (uma vez por janela). a falha (o PROMeiro e o n8n sem resposta, o JSON inválido do n8n) rejeita
+	// com o erro e não fica guardada: quem pede decide o que mostrar, e a próxima vez tenta de novo
 	function recentFilms() {
 		// a lista vale 10 min (o painel fica aberto o dia todo: os filmes novos e os pôsteres, com link que expira)
 		if (films.list && Date.now() - films.at < 600000) return Promise.resolve(films.list);
@@ -280,33 +331,15 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		films.loading = (async function () {
 			if (!source.info) source.info = await call('searchInfo');
 
-			// com a chave do Padeiro, os do PROMeiro (jmbillard/TEXTAO#142); sem ela, ou com o PROMeiro fora do ar, o webhook
-			var data = null;
+			var lido = await daEquipe.ler('filmes', window.PAD_PROMEIRO && PAD_PROMEIRO.films, source.info.films);
 
-			if (window.PAD_PROMEIRO) {
-				data = await PAD_PROMEIRO.films().catch(function () {
-					return null;
-				});
-			}
+			if (lido.erro && !temItens(lido.data, 'filmes')) throw lido.erro;
 
-			// o PROMeiro que responde sem nenhum filme não esconde o webhook: com o endereço, ele também é lido
-			if (!temItens(data, 'filmes') && source.info.films) {
-				var doWebhook = await PAD_NODE.fetchJson(source.info.films).catch(function (err) {
-					if (!data) throw err;
-
-					return null;
-				});
-
-				if (doWebhook) data = doWebhook;
-			}
-
-			films.list = parseFilms(data);
+			films.list = parseFilms(lido.data);
 			films.at = Date.now();
 
 			return films.list;
-		})().catch(function () {
-			return [];
-		}).finally(function () {
+		})().finally(function () {
 			films.loading = null;
 		});
 
@@ -415,14 +448,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepsAvisados[aep] = true;
 
 		(async function () {
-			if (window.PAD_PROMEIRO && await PAD_PROMEIRO.projectGone(aep).catch(function () {
-				return false;
-			})) return;
-
 			if (!source.info) source.info = await call('searchInfo');
-			if (source.info.local) return;
 
-			if (source.info.sumiu) await PAD_NODE.postJson(source.info.sumiu, { aep: aep });
+			// no modo local, só o PROMeiro (o n8n fica de fora)
+			await daEquipe.avisar(window.PAD_PROMEIRO && function () {
+				return PAD_PROMEIRO.projectGone(aep);
+			}, source.info.local ? '' : source.info.sumiu, { aep: aep });
 		})().catch(function () {
 			aepsAvisados[aep] = false;
 		});
@@ -470,23 +501,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			// o modo local e os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre nada
 			if (source.info.local || source.info.recentesLigado === false) return false;
 
-			var data = null;
-
-			if (window.PAD_PROMEIRO) {
-				data = await PAD_PROMEIRO.recentProjects().catch(function () {
-					return null;
-				});
-			}
-
-			// o PROMeiro que responde sem nenhum projeto não esconde o n8n: com o endereço, ele também é lido, e vale a
-			// resposta que tem projetos
-			if (!temItens(data, 'projetos') && source.info.recentes) {
-				var doN8n = await PAD_NODE.fetchJson(source.info.recentes).catch(function () {
-					return null;
-				});
-
-				if (doN8n) data = doN8n;
-			}
+			// o PROMeiro que responde sem nenhum projeto não esconde o n8n (daEquipe.ler); a falha do n8n, sem projetos de
+			// ninguém, fica sem resposta (null: a nota "não deu para ler")
+			var data = (await daEquipe.ler('projetos', window.PAD_PROMEIRO && PAD_PROMEIRO.recentProjects, source.info.recentes)).data;
 
 			recentes.semEndereco = !data && (source.info.naoConfiguradas || []).indexOf('projetosRecentes') >= 0;
 
@@ -549,8 +566,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   os cards do Trello: o grupo NO TRELLO d'O PROJETISTA (um card por linha, com o designer e o status) e a
 	   referência para abrir o projeto da atração. só os cards que entraram nos últimos 7 dias ('at', a data) e não
 	   estão finalizados ('fim'). o índice de antes (sem 'at') não sugere nada. os de filme ('fil') vêm marcados: O
-	   PROJETISTA liga cada um ao filme pelo link do card (o 'trello' do webhook dos filmes).
-	   → [{ claq, red, ed, des (o designer), st (o status: PRODUZINDO, EM APROVAÇÃO…), card, at, time, atr, fil, words }]
+	   PROJETISTA liga cada um ao filme recente (cardFilm, abaixo).
+	   → [{ claq, red, ed, des (o designer), st (o status: PRODUZINDO, EM APROVAÇÃO…), card, link, at, time, atr, fil, words }]
 	   --------------------------------------------------------------- */
 
 	// open: a lista das Produções do PROMeiro (só as em Entrada e Produzindo): todas valem, sem o limite dos 7 dias e
@@ -568,10 +585,74 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			var time = c.at ? Date.parse(String(c.at)) : NaN;
 
 			// producao: a Produção do PROMeiro (o aviso do Padeiro volta com ela); '' no card do webhook
-			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
+			// link: o link curto do card (shortLink ou shortUrl), quando a lista traz (o 'trello' do filme recente é ele)
+			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), link: String(c.shortUrl || c.shortLink || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
 		}).sort(function (a, b) {
 			return b.time - a.time; // o mais novo primeiro
 		});
+	}
+
+	// o filme do card de filme (O PROJETISTA), entre os filmes recentes, por ordem de certeza:
+	//   1. o link do card: o 'trello' do filme é o link do mesmo card. ele traz o id longo (24 caracteres, o 'card' do
+	//      buscar) ou só o link curto (https://trello.com/c/XXXXXXXX, o que o n8n manda hoje), que casa com o link
+	//      curto do card quando a lista dos cards traz (c.link);
+	//   2. o nome do filme que o pedido da janela PROMeiro manda (c.filme);
+	//   3. no card de filme (c.fil) sem link que case: o título do filme escrito na claquete (S.VESP 23/12 A CASA DO
+	//      LAGO), o mais longo que couber; ou a sessão do card (c.atr, a atração) com o dia da claquete igual ao da
+	//      exibição (S.TARDE 17/12 → o filme da Sessão da Tarde de 17/12), quando só um filme bate
+	function cardFilm(c, films) {
+		films = films || [];
+
+		if (!c || !films.length) return null;
+
+		var id = String(c.card || '');
+		var curto = /(?:\/c\/|^)([A-Za-z0-9]{8})(?:[\/?#]|$)/.exec(String(c.link || ''));
+		var byLink = films.filter(function (f) {
+			return f.trello && ((id.length >= 6 && f.trello.indexOf(id) >= 0) || (curto && f.trello.indexOf('/c/' + curto[1]) >= 0));
+		})[0];
+
+		if (byLink) return byLink;
+		if (c.filme) {
+			return films.filter(function (f) {
+				return filmKey(f.name) === filmKey(c.filme);
+			})[0] || null;
+		}
+		if (!c.fil) return null;
+
+		return filmInClaq(c, films) || filmBySessionDay(c, films);
+	}
+
+	// o título do filme sem o ano entre parênteses (O FAROL (2019) → O FAROL), para comparar
+	function filmKey(text) {
+		return aepName(String(text || '').replace(/\(\d{4}\)/g, ' '));
+	}
+
+	// o filme recente cujo título inteiro está na claquete (as palavras em seguida); o título mais longo ganha
+	function filmInClaq(c, films) {
+		var claq = ' ' + aepName(c.claq) + ' ';
+
+		return films.filter(function (f) {
+			var t = aepName(f.name);
+
+			return t.length >= 3 && claq.indexOf(' ' + t + ' ') >= 0;
+		}).sort(function (a, b) {
+			return aepName(b.name).length - aepName(a.name).length;
+		})[0] || null;
+	}
+
+	// o filme recente da sessão do card (a atração dele) exibido no dia escrito na claquete (17/12, 29-11): só quando
+	// um filme só bate
+	function filmBySessionDay(c, films) {
+		var dia = /(?:^|\D)(\d{1,2})[\/-](\d{1,2})(?!\d)/.exec(String(c.claq || ''));
+
+		if (!dia || !c.atr) return null;
+
+		var dm = ('0' + dia[2]).slice(-2) + '-' + ('0' + dia[1]).slice(-2);
+		var hits = films.filter(function (f) {
+			return f.sessao && aepName(f.sessao) === aepName(c.atr) && String(f.exibIso || '').slice(5) === dm;
+		});
+
+		return hits.length === 1 ? hits[0] : null;
 	}
 
 	/* ---------------------------------------------------------------
@@ -1345,6 +1426,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepName: aepName,
 		aepFileName: aepFileName,
 		recentFilms: recentFilms,
+		cardFilm: cardFilm,
 		recentProjects: recentProjects,
 		recentProjectsNow: recentProjectsNow,
 		recentProjectsLidos: recentProjectsLidos,

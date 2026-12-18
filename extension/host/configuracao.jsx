@@ -23,8 +23,8 @@ A tabela de seções da configuração (regras/configuracao.js) lê e grava as s
 
 */
 
-// Os arquivos deste computador (na pasta de dados do usuário), já lidos: relidos só quando a data muda. Ilegível: null
-// (a tabela devolve o padrão da seção).
+// Os arquivos deste computador (na pasta de dados do usuário), já lidos: relidos só quando a data muda. Ilegível: null,
+// com o erro guardado (o adaptador lança, e a tabela avisa e devolve o padrão da seção).
 var PAD_DESTE_COMPUTADOR_CACHE = {};
 
 function padArquivoDesteComputador(arquivo) {
@@ -45,12 +45,14 @@ function padLerDesteComputador(arquivo) {
 	var c = PAD_DESTE_COMPUTADOR_CACHE[arquivo];
 
 	if (!c || c.stamp != stamp) {
-		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null };
+		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null, erro: null };
 
 		if (stamp) {
 			try {
 				c.data = JSON.parse(readFileContent(file));
-			} catch (err) { }
+			} catch (err) {
+				c.erro = err;
+			}
 		}
 	}
 
@@ -62,7 +64,22 @@ function padLerDesteComputador(arquivo) {
 // computador: a da equipe se grava pelo padConfigArquivo, que confere o arquivo da rede.
 var PAD_CONFIG_ADAPTADOR = {
 	ler: function (arquivo) {
-		return arquivo == PAD_CONFIGURACAO.EQUIPE ? padConfigData() : padLerDesteComputador(arquivo);
+		if (arquivo == PAD_CONFIGURACAO.EQUIPE) return padConfigData();
+
+		var doc = padLerDesteComputador(arquivo);
+
+		if (doc == null && PAD_DESTE_COMPUTADOR_CACHE[arquivo].erro) throw PAD_DESTE_COMPUTADOR_CACHE[arquivo].erro;
+
+		return doc;
+	},
+	// o arquivo que não se lê e o valor que não serve (regras/configuracao.js: #PAD_150, #PAD_151): um aviso ao painel,
+	// uma vez por chamada (a mesma seção é lida muitas vezes)
+	avisar: function (texto) {
+		for (var i = 0; typeof PADX_alerts != 'undefined' && PADX_alerts && i < PADX_alerts.length; i++) {
+			if (PADX_alerts[i] == texto) return;
+		}
+
+		padAviso(texto);
 	},
 	gravar: function (arquivo, doc) {
 		if (arquivo == PAD_CONFIGURACAO.EQUIPE) throw new Error('#PAD_099 - configuração: a da equipe se grava pelo editor (saveConfiguracaoDaEquipe).');
@@ -501,7 +518,11 @@ function padProducoesDesteComputador() {
 	var d = null;
 
 	for (var a = 0; a < arquivos.length; a++) {
-		d = PAD_CONFIG_ADAPTADOR.ler(arquivos[a]);
+		try {
+			d = PAD_CONFIG_ADAPTADOR.ler(arquivos[a]);
+		} catch (err) {
+			d = null; // ilegível: a leitura da seção já avisou
+		}
 
 		if (d && d.templates) break;
 	}

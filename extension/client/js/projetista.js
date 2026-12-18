@@ -715,20 +715,10 @@ projetos com o nome certo).
 		});
 	}
 
-	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele). o
-	// pedido da janela PROMeiro manda o nome do filme (c.filme): sem o link, vale o filme dos recentes com esse nome
+	// o filme do card, entre os filmes recentes (ATR.cardFilm: o link do card, o filme do pedido, o título ou a sessão e o
+	// dia na claquete)
 	function cardFilm(c) {
-		var id = String(c && c.card || '');
-		var films = state.films || [];
-		var byLink = id.length < 6 ? null : films.filter(function (f) {
-			return f.trello && f.trello.indexOf(id) >= 0;
-		})[0];
-
-		if (byLink || !(c && c.filme)) return byLink || null;
-
-		return films.filter(function (f) {
-			return filmKey(f.name) === filmKey(c.filme);
-		})[0] || null;
+		return ATR.cardFilm(c, state.films || []);
 	}
 
 	// O card é do designer desta máquina? o login (o usuário do padeiro, ex. JMBILLARD) comparado com o designer do
@@ -781,7 +771,7 @@ projetos com o nome certo).
 		return m ? Number(m[1]) : 0;
 	}
 
-	// o que o card aponta: o filme (pelo link do card), a atração (ligada no banco, 'atr'; o tipo fixo com o mês da
+	// o que o card aponta: o filme (cardFilm), a atração (ligada no banco, 'atr'; o tipo fixo com o mês da
 	// claquete) ou nada (o card sem atração: vira atração nova, com o nome tirado da claquete). 'skip': o card de filme
 	// sem o filme na lista dos recentes (fica de fora)
 	function cardTarget(c, matches) {
@@ -1021,7 +1011,11 @@ projetos com o nome certo).
 				return (a.done ? 1 : 0) - (b.done ? 1 : 0); // a produzir primeiro (na ordem do webhook)
 			});
 		} catch (err) {
+			// a leitura que falhou (o n8n fora do ar, o JSON inválido) não vale como "nenhum filme" por 10 min: fica a
+			// lista de antes, o erro no console, e a próxima abertura tenta de novo
 			if (!state.films) state.films = [];
+			state.filmsAt = 0;
+			console.warn('O PROJETISTA: os filmes recentes não foram lidos (' + (err && err.message ? err.message : err) + ')');
 		} finally {
 			state.filmsLoading = false;
 			redraw();

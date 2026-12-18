@@ -379,6 +379,21 @@ test('instalador: a limpeza das cópias nas pastas de extensões pula o clone do
 	ok(out.removed === 1, 'contagem: ' + JSON.stringify(out));
 });
 
+// o erro de programação no envio do projeto não fica igual a "nada a enviar": vai ao painel como aviso (#PAD_152)
+test('webhook do projeto: o erro ao montar o envio vira aviso (#PAD_152), não null calado', function () {
+	vm.runInContext('var envioAntes = PAD_WEBHOOK_DO_PROJETO.envio; PAD_WEBHOOK_DO_PROJETO.envio = function () { throw new Error("quebrou"); }; PADX_alerts = [];', ctx);
+
+	try {
+		const envio = vm.runInContext('padEnvioDoProjeto("alterado", { atracao: "X" }, "", "", "/Volumes/VFX/X.aep")', ctx);
+		const avisos = vm.runInContext('PADX_alerts.slice()', ctx);
+
+		ok(envio === null, 'o envio devia ser null');
+		ok(avisos.length === 1 && /^#PAD_152 - webhook do projeto: .*quebrou/.test(avisos[0]), 'sem o aviso: ' + JSON.stringify(avisos));
+	} finally {
+		vm.runInContext('PAD_WEBHOOK_DO_PROJETO.envio = envioAntes; PADX_alerts = null;', ctx);
+	}
+});
+
 console.log('');
 
 if (failed) {

@@ -76,6 +76,11 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   pasta do projeto ou no output, rodar `node extension/scripts/test-output-da-subpasta.js`, com `NODE_PATH=$(npm root -g)`.
 - **JÁ NA PASTA:** o .aep que já existe fica marcado (Abrir projeto), em qualquer caixa de letras. Antes de enviar uma
   mudança no plano do projeto novo ou na lista, rodar `node extension/scripts/test-ja-na-pasta.js`, com `NODE_PATH=$(npm root -g)`.
+- **Os webhooks d'O PROJETISTA:** o formato das respostas de `projetos-recentes`, `filmes-recentes` e `buscar` é um
+  contrato (`extension/scripts/contrato/`: o formato e as respostas gravadas, com todos os valores fictícios). Antes de
+  enviar uma mudança na leitura deles (painel ou host), rodar `node extension/scripts/test-contrato-dos-webhooks.js`.
+  Antes de cada envio ao main, o gestor roda `node extension/scripts/conferir-webhooks-reais.js <base dos webhooks>`
+  (fora do CI: lê os webhooks de verdade, só GET; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em

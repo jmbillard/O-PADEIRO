@@ -97,6 +97,18 @@ File.prototype.read = function () { return disk.files[this.fsName] || ''; };
 File.prototype.write = function (t) { disk.files[this.fsName] = (disk.files[this.fsName] || '') + t; return true; };
 File.prototype.close = function () { return true; };
 File.prototype.remove = function () { delete disk.files[this.fsName]; return true; };
+// como no ExtendScript: o File renomeado passa a apontar para o nome novo (na mesma pasta)
+File.prototype.rename = function (nome) {
+	const novo = this.path + '/' + nome;
+
+	if (!this.exists || disk.files.hasOwnProperty(novo)) return false;
+	disk.files[novo] = disk.files[this.fsName];
+	delete disk.files[this.fsName];
+	this.fsName = novo;
+	this.name = nome;
+
+	return true;
+};
 File.decode = function (s) { return decodeURI(s); };
 
 function Folder(p) {
@@ -1063,6 +1075,47 @@ test('registro de uso: as linhas pendentes do nome antigo são gravadas; sem a p
 		Object.keys(antes).forEach(function (nome) { ctx[nome] = antes[nome]; });
 		delete disk.files[novo];
 		delete disk.files['/T/O_PADEIRO_log.csv'];
+	}
+});
+
+// as pendentes que não se leem não se perdem: o arquivo fica de lado, com aviso; a lista que é objeto não lança
+test('registro de uso: o arquivo de pendentes ilegível (ou que não é lista) fica de lado, e a linha nova é gravada', function () {
+	const antes = {};
+
+	['padLerSecao', 'padLocalMode', 'padProductionFolder', 'padAviso'].forEach(function (nome) { antes[nome] = ctx[nome]; });
+	ctx.padLerSecao = function (nome) { return nome == 'registroDeUso' ? { mode: 'csv', webhook: '' } : true; };
+	ctx.padLocalMode = function () { return false; };
+	ctx.padProductionFolder = function () { return new Folder('/T'); };
+
+	const avisos = [];
+
+	ctx.padAviso = function (t) { avisos.push(t); };
+
+	const prefs = vm.runInContext('scriptPreferencesPath', ctx);
+	const novo = prefs + '/registro-de-uso-pendente.json';
+	const deLado = function () {
+		return Object.keys(disk.files).filter(function (f) { return /registro-de-uso-pendente-ilegivel-\d+\.json$/.test(f); });
+	};
+
+	try {
+		disk.folders['/T'] = true;
+		['{ quebrado', JSON.stringify({ folder: '/T', line: '"objeto"' })].forEach(function (conteudo, n) {
+			disk.files[novo] = conteudo;
+			vm.runInContext('padWriteRegistroDeUso({ data: "nova' + n + '" })', ctx);
+
+			const guardados = deLado();
+
+			eq(guardados.length, 1, 'o arquivo de lado (' + n + ')');
+			eq(disk.files[guardados[0]], conteudo, 'o conteúdo de lado, intacto (' + n + ')');
+			eq(/"nova/.test(disk.files['/T/O_PADEIRO_log.csv']), true, 'a linha nova no CSV (' + n + ')');
+			eq(/^#PAD_153 - registro de uso/.test(avisos[avisos.length - 1]), true, 'o aviso (' + n + ')');
+			delete disk.files[guardados[0]];
+			delete disk.files['/T/O_PADEIRO_log.csv'];
+		});
+	} finally {
+		Object.keys(antes).forEach(function (nome) { ctx[nome] = antes[nome]; });
+		delete disk.files[novo];
+		delete disk.folders['/T'];
 	}
 });
 

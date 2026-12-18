@@ -244,8 +244,8 @@ PADX.duplicarPlan = function (a) {
 PADX.duplicar = function (a) {
 	var comp = padDuplicarComp();
 
-	if (!comp) throw new Error('#PAD_115 - duplicar: abra a comp que vai ser duplicada.');
-	if (a.id && comp.id != a.id) throw new Error('#PAD_116 - duplicar: a comp aberta mudou. leia de novo a seleção.');
+	if (!comp) throw new Error('#PAD_115 - a forminha: abra a comp que vai ser duplicada.');
+	if (a.id && comp.id != a.id) throw new Error('#PAD_116 - a forminha: a comp aberta mudou. leia de novo a seleção.');
 
 	var versions = padDuplicarVersions(a.versions);
 	var wanted = a.layers instanceof Array ? a.layers : [];
@@ -254,13 +254,13 @@ PADX.duplicar = function (a) {
 	var editaveis = []; // os layers escolhidos, no formato do preencher ({ layerIndex, method })
 	var i;
 
-	if (!wanted.length) throw new Error('#PAD_115 - duplicar: selecione os layers de texto que mudam.');
-	if (!versions.length) throw new Error('#PAD_115 - duplicar: digite o texto das versões.');
+	if (!wanted.length) throw new Error('#PAD_115 - a forminha: selecione os layers de texto que mudam.');
+	if (!versions.length) throw new Error('#PAD_115 - a forminha: digite o texto das versões.');
 
 	for (i = 0; i < wanted.length; i++) {
 		var src = wanted[i] >= 1 && wanted[i] <= comp.numLayers ? comp.layer(wanted[i]) : null;
 
-		if (!(src instanceof TextLayer)) throw new Error('#PAD_116 - duplicar: os layers da comp mudaram. leia de novo a seleção.');
+		if (!(src instanceof TextLayer)) throw new Error('#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.');
 
 		texts.push(padDuplicarText(src));
 		editaveis.push({ layerIndex: wanted[i], method: 'textContent' });
@@ -272,7 +272,7 @@ PADX.duplicar = function (a) {
 	var ids = [];
 	var errors = [];
 
-	padGroup('O PADEIRO: duplicar', function () {
+	padGroup('A FORMINHA: duplicar e preencher', function () {
 		for (var v = 0; v < versions.length; v++) {
 			var lines = versions[v];
 			var copy = comp.duplicate();
@@ -304,7 +304,7 @@ PADX.duplicar = function (a) {
 PADX.duplicarOpen = function (a) {
 	var item = app.project.itemByID(Number(a.id));
 
-	if (!(item instanceof CompItem)) throw new Error('#PAD_116 - duplicar: a comp não está mais no projeto.');
+	if (!(item instanceof CompItem)) throw new Error('#PAD_116 - a forminha: a comp não está mais no projeto.');
 
 	item.openInViewer();
 

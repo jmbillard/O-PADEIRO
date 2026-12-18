@@ -515,6 +515,13 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_055` | lista de produções: não foi possível gravar o arquivo |
 | `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
 | `#PAD_146` | configuração da equipe incompleta: o arquivo da equipe na rede não tem uma seção que só existe nele (`DRIVES`, `SEARCH`, `REGISTRO_DE_USO`, `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES`, `WEBHOOKS_DO_PROJETISTA`, `SERVIDOR_POR_PASTA`), e o que depende dela fica desligado (os três webhooks d'O PROJETISTA saem do endereço do `SEARCH` quando ele termina em `/buscar`); o aviso sai uma vez por sessão do After |
+| `#PAD_147` | configuração > telemetria: o endereço da leitura dos projetos recentes inválido (sem http(s):// ou com espaços/aspas) |
+| `#PAD_148` | configuração da equipe: um endereço dos webhooks d'O PROJETISTA (`WEBHOOKS_DO_PROJETISTA`: filmes recentes, .aep que sumiu) inválido (sem http(s):// ou com espaços/aspas) |
+| `#PAD_149` | configuração da equipe: uma linha do servidor pela pasta (`SERVIDOR_POR_PASTA`) sem a pasta, sem o servidor ou com barras |
+| `#PAD_150` | configuração: um arquivo da configuração existe mas não pôde ser lido (rede fora, JSON quebrado); o que está nele fica com o padrão até a próxima leitura |
+| `#PAD_151` | configuração: uma seção guardada tem um valor que não serve; só o campo (ou o item da lista) que não serve fica com o padrão |
+| `#PAD_152` | webhook do projeto: o envio do projeto criado, aberto ou alterado não foi montado (um erro do padeiro); o projeto fica como estava e só o registro não vai |
+| `#PAD_153` | registro de uso: o arquivo das linhas pendentes deste computador não pôde ser lido; ele fica guardado de lado, com outro nome, na pasta de dados |
 | `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
@@ -522,7 +529,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_064` | a lista de produções compartilhada (na rede) não está acessível |
 | `#PAD_065` | outra pessoa salvou a lista de produções depois que você abriu o editor |
 | `#PAD_066` `#PAD_067` `#PAD_068` | o painel não conseguiu carregar o padeiro da rede |
-| `#PAD_PATH_001` `#PAD_PATH_002` | pasta não encontrada, inacessível ou que não abriu |
+| `#PAD_070` `#PAD_071` `#PAD_072` `#PAD_PATH_001` `#PAD_PATH_002` | caminho de rede inválido, volume não montado ou pasta inacessível |
 | `#PAD_142` | macOS: o volume ou o servidor tem caracteres que o padeiro não monta (só letras, números e `_ . $ -`); confira a configuração > rede |
 | `#PAD_073` `#PAD_074` | banco de fontes: trocar fontes sem o After Effects 2024 / nenhum arquivo para instalar ou banco sem pasta |
 | `#PAD_075` | criador: a fila de render já está renderizando (preview .mp4) |
@@ -562,8 +569,8 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
 | `#PAD_144` | logo Globo: nenhuma comp aberta |
-| `#PAD_115` | duplicar: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
-| `#PAD_116` | duplicar: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
+| `#PAD_115` | a forminha: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
+| `#PAD_116` | a forminha: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
 | `#PAD_117` | arquivos: a lista (.csv) não pôde ser gravada no lugar escolhido |
 | `#PAD_118` | arquivos: a pasta escolhida no ARQUIVISTA não foi encontrada |
 | `#PAD_121` | PROMeiro · produções: o PROMeiro não respondeu (sem rede, fora do ar, ou o caminho do Padeiro sem o Bypass do Access); a janela tenta de novo sozinha |
@@ -577,7 +584,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_126` | copiar output: o arquivo do render não está no disco (ainda não renderizado, apagado ou movido; na sequência de imagens, nenhum quadro na pasta); com mais de um, os que faltam ficam de fora |
 | `#PAD_127` | copiar output: a área de transferência recusou (o script do sistema, `osascript` no Mac ou `powershell` no Windows, falhou) |
 | `#PAD_128` | pastas: o projeto aberto ainda não foi salvo, não há pasta do projeto para abrir |
-| `#PAD_129` | configuração > telemetria: o endereço do [webhook do projeto](docs/webhook-projeto.md) ou o da leitura dos projetos recentes inválido (sem http(s):// ou com espaços/aspas) |
+| `#PAD_129` | configuração > telemetria: o endereço do [webhook do projeto](docs/webhook-projeto.md) inválido (sem http(s):// ou com espaços/aspas) |
 | `#PAD_119` | instalador (`Shift` + `◗` no pãozinho): `INSTALAR O PADEIRO.jsx` não foi encontrado na pasta do padeiro na rede (ao lado da pasta `extension/`) |
 | `#PAD_099` | erro inesperado: anote a mensagem e avise a equipe |
 

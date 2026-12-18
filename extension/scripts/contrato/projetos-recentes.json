@@ -1,0 +1,41 @@
+{
+	"atualizado_em": "2026-12-18T09:15:00-03:00",
+	"projetos": [
+		{
+			"nome": "VENTO SUL CH 19-12",
+			"aep": "/Volumes/VFX/imagem/drive_l/Fileserver_1/PROGRAMAS/VENTO SUL/01PROJETOS/VENTO SUL CH 19-12.aep",
+			"designer": "Ana Teixeira",
+			"sigla": "ATEIXEIRA",
+			"login": "ateixeira",
+			"quando": "2026-12-18T11:40:00.000Z",
+			"momento": "criado"
+		},
+		{
+			"nome": "A CASA DO LAGO (2006) CHAMADA",
+			"aep": "/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_C_/A CASA DO LAGO (2006)/01 PROJETOS/A CASA DO LAGO (2006) CHAMADA.aep",
+			"designer": "Caio Mendes",
+			"sigla": "CMENDES",
+			"login": "cmendes",
+			"quando": "2026-12-18T10:05:00.000Z",
+			"momento": "aberto"
+		},
+		{
+			"nome": "PRAIA LIMPA CH 22-12",
+			"aep": "\\\\srv-ficticio.exemplo.com\\VFX\\imagem\\drive_l\\Fileserver_1\\ESPORTE\\PRAIA LIMPA\\01_PROJETOS\\PRAIA LIMPA CH 22-12.aep",
+			"designer": "Bruno Paiva",
+			"sigla": "BPAIVA",
+			"login": "bpaiva",
+			"quando": "2026-12-17T18:20:00.000Z",
+			"momento": "aberto"
+		},
+		{
+			"nome": "SAMBA CH 11-12",
+			"aep": "/Volumes/VFX/imagem/drive_l/Fileserver_1/SHOWS/NOITE DE SAMBA/01_PROJETOS/SAMBA CH 11-12.aep",
+			"designer": "Dalva Ribeiro",
+			"sigla": "DRIBEIRO",
+			"login": "dribeiro",
+			"quando": "2026-12-12T15:00:00.000Z",
+			"momento": "criado"
+		}
+	]
+}

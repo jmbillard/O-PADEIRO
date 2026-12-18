@@ -920,7 +920,7 @@ REGRAS.push({
 				search: { mode: 'outro', folders: ['/a/', ' '], foldersOnly: false }, lists: { recents: 99, newDays: -3 }, fontsUpload: 'nao', fontsCheck: false
 			} });
 
-			eq(api.ler(m, 'sigla'), 'JOAOSILVAC');
+			eq(api.ler(m, 'sigla'), 'JOAO.SILVA_C');
 			eq(api.ler(m, 'modoLocal'), false);
 			eq(api.ler(m, 'registroDeUsoLigado'), true);
 			eq(api.ler(m, 'pastaDosProjetos'), 'C:/proj');
@@ -935,11 +935,15 @@ REGRAS.push({
 
 		test('a sigla: no máximo 24 caracteres, em maiúsculas (a mesma limpeza para o login)', function () {
 			eq(api.limpar('sigla', 'abcdefghijklmnopqrstuvwxyz'), 'ABCDEFGHIJKLMNOPQRSTUVWX');
-			eq(api.limpar('sigla', 'j.m billard'), 'JMBILLARD');
+			eq(api.limpar('sigla', 'j.m billard'), 'J.MBILLARD');
+			// o ponto, o sublinhado e o hífen ficam (o campo do tour aceita os três); o acento sai letra a letra
+			eq(api.limpar('sigla', 'ANA.T'), 'ANA.T');
+			eq(api.limpar('sigla', 'ana_t-2'), 'ANA_T-2');
+			eq(api.limpar('sigla', 'José.Ü'), 'JOSE.U');
 			eq(api.limpar('sigla', null), '');
 		});
 
-		test('links deste computador: a mesma limpeza dos links da equipe; um link quebrado faz a lista voltar ao padrão (vazia)', function () {
+		test('links deste computador: a mesma limpeza dos links da equipe; o link quebrado sai da lista lida', function () {
 			eq(api.ler(memoria({ [LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: ' meu ', url: ' https://meu.com ' }] } }), 'linksDesteComputador'), [{ name: 'meu', url: 'https://meu.com', icon: '' }]);
 			eq(api.ler(memoria({ [LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: 'x', url: 'sem' }] } }), 'linksDesteComputador'), []);
 			lancaErro(function () { api.gravar(memoria(), { linksDesteComputador: [{ name: 'x', url: 'sem' }] }); }, /^#PAD_087/);
@@ -959,7 +963,9 @@ REGRAS.push({
 			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'csv', webhook: ' x ' } } }), 'registroDeUso'), { mode: 'csv', webhook: 'x' });
 			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: 'ftp://x' } } }), 'registroDeUso').webhook, '');
 			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: ' https://n8n.exemplo.com/webhook/log ' } } }), 'registroDeUso').webhook, 'https://n8n.exemplo.com/webhook/log');
-			eq(api.limpar('registroDeUso', { mode: 'webhook', webhook: ' ' }), { mode: 'webhook', webhook: '' });
+			// o modo webhook pede o endereço; nos outros modos, vazio passa
+			lancaErro(function () { api.limpar('registroDeUso', { mode: 'webhook', webhook: ' ' }); }, /^#PAD_078/);
+			eq(api.limpar('registroDeUso', { mode: 'off', webhook: '' }), { mode: 'off', webhook: '' });
 			lancaErro(function () { api.gravar(memoria(), { registroDeUso: { mode: 'webhook', webhook: 'a b' } }); }, /^#PAD_078/);
 			eq(api.ler(memoria({ [EQUIPE]: { COLETAR: { folders: [{ name: ' 01  PROJ ', contents: ['projeto'] }, { name: 'IMGS', parent: '01 proj', contents: ['imagens', ''] }], saveAfter: true } } }), 'coletar'),
 				{ folders: [{ name: '01 PROJ', parent: '', contents: ['projeto'] }, { name: 'IMGS', parent: '01 PROJ', contents: ['imagens'] }] });
@@ -1029,6 +1035,42 @@ REGRAS.push({
 			eq(api.secaoDoErro('#PAD_045 - outra coisa'), null);
 			eq(api.secaoDoErro('sem código'), null);
 			eq(api.secaoDoErro(null), null);
+		});
+
+		test('secaoDoErro: cada webhook d\'O PROJETISTA e o servidor pela pasta têm o código deles (a aba certa)', function () {
+			eq(api.secaoDoErro('#PAD_129 - webhook do projeto: endereço inválido'), 'webhookDoProjeto');
+			eq(api.secaoDoErro('#PAD_147 - projetos recentes: endereço da leitura inválido'), 'projetosRecentes');
+			eq(api.secaoDoErro('#PAD_148 - webhooks d\'O PROJETISTA: endereço inválido'), 'webhooksDoProjetista');
+			eq(api.secaoDoErro('#PAD_149 - servidor pela pasta: a pasta 1 precisa de um nome'), 'servidorPorPasta');
+			eq(api.secaoDoErro('#PAD_081 - drives: o volume 1 precisa de um nome'), 'mapaDeDrives');
+		});
+
+		// a leitura que falha não fica calada: o aviso vai ao adaptador (avisar, opcional)
+		test('ler: o arquivo que não se lê (a rede fora, o JSON quebrado) avisa (#PAD_150) e a seção fica com o padrão', function () {
+			const avisos = [];
+			const m = { ler: function () { throw new Error('sem rede'); }, gravar: function () {}, avisar: function (t) { avisos.push(t); } };
+
+			eq(api.ler(m, 'registroDeUso'), api.padrao('registroDeUso'));
+			eq(avisos.length, 1);
+			eq(/^#PAD_150 - configuração: O_PADEIRO_GLOBAL_config\.json não pôde ser lido \(sem rede\)/.test(avisos[0]), true);
+			// sem o avisar, como antes: o padrão, calado
+			eq(api.ler({ ler: function () { throw new Error('x'); } }, 'sigla'), '');
+			// o arquivo que não existe (null) não é falha: sem aviso
+			avisos.length = 0;
+			eq(api.ler(Object.assign(memoria(), { avisar: function (t) { avisos.push(t); } }), 'sigla'), '');
+			eq(avisos, []);
+		});
+
+		test('ler: o campo que não serve volta ao padrão sozinho, com o aviso (#PAD_151); o resto da seção fica', function () {
+			const avisos = [];
+			const m = Object.assign(memoria({ [EQUIPE]: { APPEARANCE: { mode: 'dark', accent: 'azul', font: 'mono' }, LINKS: [{ name: 'a', url: 'https://a.exemplo.com' }, { name: 'b', url: 'sem' }] } }), { avisar: function (t) { avisos.push(t); } });
+			const ap = api.ler(m, 'aparencia');
+
+			eq([ap.mode, ap.accent, ap.font], ['dark', api.padrao('aparencia').accent, 'mono']);
+			eq(api.ler(m, 'links'), [{ name: 'a', url: 'https://a.exemplo.com', icon: '' }]);
+			eq(avisos.length, 2);
+			eq(/^#PAD_151 - configuração: aparencia \(APPEARANCE\).*fica o padrão em accent\.$/.test(avisos[0]), true);
+			eq(/^#PAD_151 - configuração: links \(LINKS\).*fica o padrão em o item 2\.$/.test(avisos[1]), true);
 		});
 
 		// #45: as chaves guardadas da configuração passam aos termos do glossário. Cada uma: a antiga é lida, a nova é
@@ -1193,7 +1235,7 @@ REGRAS.push({
 
 		test('webhook do projeto: recusa a URL inválida ao salvar (#PAD_129, a mesma regra da URL do registro de uso); lida, vira o padrão', function () {
 			['ftp://x/y', 'n8n.exemplo.com/webhook/projeto', 'https://a b/c', 'https://a/"b"', 'https://a/b;rm -rf', "https://a/'b'", 'https://a/$(x)'].forEach(function (url) {
-				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_129 - telemetria: endereço do webhook do projeto inválido/);
+				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_129 - webhook do projeto: endereço inválido/);
 			});
 			lancaErro(function () { api.gravar(memoria(), { webhookDoProjeto: { url: 'a b' } }); }, /^#PAD_129/);
 			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'ftp://x' } } }), 'webhookDoProjeto'), { url: '' });
@@ -1219,11 +1261,11 @@ REGRAS.push({
 			eq(api.ler(m, 'projetosRecentes').ligado, false);
 		});
 
-		test('projetos recentes: recusa a leitura inválida ao salvar (#PAD_129); lida, vira o padrão', function () {
+		test('projetos recentes: recusa a leitura inválida ao salvar (#PAD_147); lida, só a leitura vira o padrão', function () {
 			['ftp://x/y', 'https://a b/c', 'https://a/$(x)'].forEach(function (url) {
-				lancaErro(function () { api.limpar('projetosRecentes', { leitura: url }); }, /^#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido/);
+				lancaErro(function () { api.limpar('projetosRecentes', { leitura: url }); }, /^#PAD_147 - projetos recentes: endereço da leitura inválido/);
 			});
-			eq(api.ler(memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'ftp://x' } } }), 'projetosRecentes'), { ligado: true, leitura: '' });
+			eq(api.ler(memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'ftp://x' } } }), 'projetosRecentes'), { ligado: false, leitura: '' });
 		});
 
 		// os webhooks d'O PROJETISTA: só no arquivo da equipe (sem aba no painel); o padrão é vazio (desligados)
@@ -1235,7 +1277,7 @@ REGRAS.push({
 			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOKS_DO_PROJETISTA: { filmes: ' https://n8n.exemplo.com/webhook/filmes ', sumiu: 'https://n8n.exemplo.com/webhook/sumiu' } } }), 'webhooksDoProjetista'),
 				{ filmes: 'https://n8n.exemplo.com/webhook/filmes', sumiu: 'https://n8n.exemplo.com/webhook/sumiu' });
 			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOKS_DO_PROJETISTA: { filmes: 'ftp://x' } } }), 'webhooksDoProjetista'), { filmes: '', sumiu: '' });
-			lancaErro(function () { api.gravar(memoria(), { webhooksDoProjetista: { sumiu: 'https://a/$(x)' } }); }, /^#PAD_129/);
+			lancaErro(function () { api.gravar(memoria(), { webhooksDoProjetista: { sumiu: 'https://a/$(x)' } }); }, /^#PAD_148 - webhooks d'O PROJETISTA/);
 		});
 
 		// o servidor pela pasta: só no arquivo da equipe; no Mac, decide o servidor da montagem antes do mapa de drives
@@ -1252,8 +1294,8 @@ REGRAS.push({
 			eq(api.servidorPelaPasta(lista, '/Volumes/EDIT_IN_PLACE/PROMO/edit_outputs/a.mov'), '');
 			eq(api.servidorPelaPasta(lista, '/Volumes/VFX/outra/a.mov'), 'srv-c');
 			eq(api.servidorPelaPasta([], '/Volumes/VFX/a.mov'), '');
-			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a/b', servidor: 'srv' }] }); }, /^#PAD_081/);
-			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a', servidor: '' }] }); }, /^#PAD_081/);
+			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a/b', servidor: 'srv' }] }); }, /^#PAD_149 - servidor pela pasta/);
+			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a', servidor: '' }] }); }, /^#PAD_149/);
 		});
 
 		// jmbillard/TEXTAO#140 e #164: o endereço do PROMeiro (aba BUSCAR, da equipe) e a chave do Padeiro (deste computador)
@@ -3361,14 +3403,13 @@ REGRAS.push({
 			cfg.compName = '';
 			cfg.textCase = 'x';
 			cfg.refTime = NaN;
-			cfg.importPath = '';
+			cfg.importPath = ''; // a pasta de import não é conferida (a regra do host de antes)
 			eq(campos(cfg), [
 				'atracao: escolha a atração do template (ou crie uma nova).',
 				'configName: preencha o que é.',
 				'compName: preencha o nome da comp principal.',
 				'textCase: tipo de caixa de texto inválido: x',
-				'refTime: o tempo de referência precisa ser um número maior ou igual a 0.',
-				'importPath: informe a pasta de import.'
+				'refTime: o tempo de referência precisa ser um número maior ou igual a 0.'
 			]);
 		});
 
@@ -3376,11 +3417,10 @@ REGRAS.push({
 			const cfg = cfgBoa();
 
 			cfg.inputLayers = [{ layerIndex: 0, method: 'textContent' }, { layerIndex: 3, method: 'x' }];
-			cfg.outputPath = ['~/a', ' '];
+			cfg.outputPath = ['~/a', ' ']; // a pasta de output vazia na lista não é conferida (a regra do host de antes)
 			eq(campos(cfg), [
 				'null: campo 1: o índice do layer precisa ser um número maior que 0.',
-				'null: campo 2: método inválido.',
-				'null: há uma pasta de output vazia.'
+				'null: campo 2: método inválido.'
 			]);
 			cfg.inputLayers = null;
 			cfg.outputPath = [];
@@ -3394,7 +3434,8 @@ REGRAS.push({
 			cfg.inputFx = { layerIndex: 1, fxName: 'LAYOUT', optionIndex: 1, options: ['A', 'B'] };
 			eq(api.validar(cfg), []);
 			cfg.inputFx = { layerIndex: NaN, fxName: '', optionIndex: 0, options: [] };
-			eq(api.validar(cfg).map(function (e) { return e.campo; }), ['fxLayerIndex', 'fxName', 'fxOptionIndex', 'fxOptions']);
+			// os índices do efeito não são conferidos (a regra do host de antes): só o nome e os sufixos
+			eq(api.validar(cfg).map(function (e) { return e.campo; }), ['fxName', 'fxOptions']);
 			cfg.inputFx = { layerIndex: 1, fxName: 'X', optionIndex: 1, kind: 'checkbox', options: ['A', 'B', 'C'] };
 			eq(campos(cfg), ['fxOptions: variações: o checkbox tem só 2 sufixos (desligado e ligado).']);
 			cfg.inputFx = null;

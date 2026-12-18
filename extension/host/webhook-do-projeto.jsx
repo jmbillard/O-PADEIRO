@@ -22,7 +22,7 @@ ficam em 'projetos-registrados.json', na pasta de dados deste computador
 // card, filme } (a janela de projeto manda; filme: { ano }, só no filme); a categoria vem do tipo (aba TIPOS DE PROJETO). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
 // projeto (ADR 0001). Com o endereço do PROMeiro na configuração (aba BUSCAR), o envio é montado mesmo sem a URL do
 // n8n: com a chave ligada, O PROJETISTA manda ao PROMeiro (jmbillard/TEXTAO#144). Um erro aqui não desfaz o que foi
-// feito: null
+// feito: null, com o aviso ao painel (#PAD_152; o erro não fica igual a "nada a enviar")
 function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 	try {
 		// o registro é da equipe: o .aep deste computador (pasta do usuário, Área de Trabalho, Auto-Save) nem vai ao servidor. o
@@ -46,6 +46,8 @@ function padEnvioDoProjeto(momento, a, pasta, output, aep) {
 
 		return envio;
 	} catch (err) {
+		padAviso('#PAD_152 - webhook do projeto: o envio do projeto ' + momento + ' não foi montado (' + (err && err.message ? err.message : err) + '); o projeto ficou como estava, só o registro não vai.');
+
 		return null;
 	}
 }

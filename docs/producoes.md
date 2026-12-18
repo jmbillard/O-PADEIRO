@@ -318,7 +318,7 @@ faz duas coisas, em segundo plano: cada **`.aep` da rede** criado ou aberto no A
 | **leitura** | o endereço de onde O PROJETISTA lê a lista dos projetos recentes, sem a chave do Padeiro (a seção `projetosRecentes`, chave `PROJETOS_RECENTES`). vazio: a lista não aparece |
 | **registrar os projetos abertos e mostrar a lista n'O PROJETISTA** | ligado (o padrão). desligado, nenhum `.aep` vai ao registro e o clique no campo vazio d'O PROJETISTA não abre a lista; o **cadastro da atração nova continua**, e o card também |
 
-a validação dos dois endereços é a mesma da URL do registro de uso: um inválido é recusado ao salvar (`#PAD_129`).
+a validação dos dois endereços é a mesma da URL do registro de uso: um inválido é recusado ao salvar (`#PAD_129` no webhook do projeto, `#PAD_147` na leitura dos projetos recentes).
 
 ### deste computador
 

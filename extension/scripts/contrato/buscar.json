@@ -1,0 +1,140 @@
+{
+	"v": 2,
+	"stamp": "ab12c34567",
+	"teams": [
+		{
+			"at": "2026-12-17T14:05:09Z",
+			"msg": "1765980309001",
+			"chat": "19:a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6@thread.v2",
+			"from": "Rita Redatora",
+			"path": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/PROGRAMAS/VENTO SUL",
+			"role": "redatora"
+		},
+		{
+			"at": "2026-12-16T09:30:00Z",
+			"msg": "1765877400002",
+			"chat": "19:f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3@thread.v2",
+			"from": "Edson Editor",
+			"path": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_C_/A CASA DO LAGO",
+			"role": "editor"
+		}
+	],
+	"filmes": [
+		{
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_C_/A CASA DO LAGO",
+			"name": "A Casa do Lago",
+			"year": "2006"
+		},
+		{
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_F_/O FAROL",
+			"name": "O Farol",
+			"year": "2019"
+		},
+		{
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_#_/007 - ILHA FICTICIA",
+			"name": "007 - Ilha Fictícia"
+		},
+		{
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_P_/PONTE DE VIDRO",
+			"name": "Ponte de Vidro",
+			"year": "2023"
+		}
+	],
+	"trello": [
+		{
+			"at": "2026-12-18",
+			"st": "PRODUZINDO",
+			"atr": "Vento Sul",
+			"des": "Ana Teixeira",
+			"red": "Rita Redatora",
+			"card": "6c00aa000000000000000b01",
+			"claq": "Vento 19/12(AH)"
+		},
+		{
+			"at": "2026-12-18",
+			"st": "PRODUZINDO",
+			"atr": "Sessão Vespertina",
+			"des": "Caio Mendes",
+			"fil": true,
+			"red": "Rita Redatora",
+			"card": "6c00aa000000000000000b02",
+			"claq": "S.VESP 23/12 A CASA DO LAGO"
+		},
+		{
+			"at": "2026-12-17",
+			"st": "PRODUZINDO",
+			"atr": "Supercine",
+			"fil": true,
+			"red": "Rui Redator",
+			"ed": "Edson Editor",
+			"card": "6c00aa000000000000000b03",
+			"claq": "SUPER 20/12"
+		},
+		{
+			"at": "2026-12-17",
+			"st": "EM APROVAÇÃO",
+			"des": "Bruno Paiva",
+			"red": "Rui Redator",
+			"card": "6c00aa000000000000000b04",
+			"claq": "PRAIA LIMPA 22/12",
+			"fim": false
+		},
+		{
+			"at": "2026-12-16",
+			"red": "Rita Redatora",
+			"card": "6c00aa000000000000000b05",
+			"claq": "FUT FEM PRAIAS 29/12",
+			"atr": "Copa das Praias"
+		},
+		{
+			"at": "2026-12-10",
+			"st": "FINALIZADO",
+			"atr": "Noite de Samba",
+			"fim": true,
+			"red": "Rita Redatora",
+			"ed": "Edson Editor",
+			"card": "6c00aa000000000000000b06",
+			"claq": "SAMBA 11/12"
+		}
+	],
+	"atracoes": [
+		{
+			"cat": "PROGRAMAS",
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/PROGRAMAS/VENTO SUL",
+			"name": "Vento Sul",
+			"proj": "//srv-ficticio.exemplo.com/VFX/imagem/drive_l/Fileserver_1/PROGRAMAS/VENTO SUL/01PROJETOS",
+			"pattern": [
+				"VENTO"
+			]
+		},
+		{
+			"cat": "FILMES",
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_S_/SESSAO VESPERTINA",
+			"name": "Sessão Vespertina",
+			"proj": "//srv-ficticio.exemplo.com/VFX/imagem/drive_l/Fileserver_1/FILMES/SESSAO VESPERTINA",
+			"pattern": [
+				"S.VESP",
+				"SESSAO VESP"
+			]
+		},
+		{
+			"cat": "ESPORTE",
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/ESPORTE/COPA DAS PRAIAS",
+			"name": "Copa das Praias",
+			"proj": "//srv-ficticio.exemplo.com/VFX/imagem/drive_l/Fileserver_1/ESPORTE/COPA DAS PRAIAS/01 PROJETOS"
+		},
+		{
+			"cat": "SHOWS",
+			"out": "//srv-ficticio.exemplo.com/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/SHOWS/NOITE DE SAMBA",
+			"name": "Noite de Samba",
+			"proj": "//srv-ficticio.exemplo.com/VFX/imagem/drive_l/Fileserver_1/SHOWS/NOITE DE SAMBA/01_PROJETOS",
+			"pattern": [
+				"SAMBA"
+			]
+		},
+		{
+			"name": "Atração Sem Pasta"
+		}
+	],
+	"generated": "2026-12-18T09:00:00Z"
+}

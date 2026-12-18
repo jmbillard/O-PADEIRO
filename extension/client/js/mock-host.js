@@ -398,6 +398,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	}
 
 	var mockAdaptador = {
+		// o aviso da leitura (regras/configuracao.js: o arquivo que não se lê, o valor que não serve), no console
+		avisar: function (texto) {
+			console.warn(texto);
+		},
 		ler: function (arquivo) {
 			var text = localStorage.getItem('pad.mock.arquivo.' + arquivo);
 
@@ -468,9 +472,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 	// os cards do Trello (o índice da busca, 'trello'): o designer ('des'), o status ('st') e a atração ligada no banco
 	// ('atr'). J M Billard é o designer do usuário do mock (JMBILLARD): os cards dele vêm primeiro, com "seu". um sem
-	// atração (vira atração nova), um de filme (o mesmo card do link do ENCANTO no webhook dos filmes), um do tipo fixo
-	// (MOOD MENSAL, o mês pelo card), um antigo e um finalizado (ficam de fora)
+	// atração (vira atração nova), um de filme (o card do ENCANTO: como no n8n real, o card traz o id longo e o filme
+	// traz o link curto, e O PROJETISTA liga os dois pelo título na claquete), um do tipo fixo (MOOD MENSAL, o mês pelo
+	// card), um antigo e um finalizado (ficam de fora)
 	var MOCK_FILM_CARD = '6750aa11bb22cc33dd44ee55';
+	var MOCK_FILM_LINK = 'https://trello.com/c/EnC4nt01';
 
 	function mockCards() {
 		var at = function (days) {
@@ -2387,7 +2393,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		};
 
 		return { filmes: [
-			{ titulo: 'Encanto', ano: 2021, exibicao: day(5), sessao: 'Tela Quente', poster: '', trello: 'https://trello.com/c/' + MOCK_FILM_CARD + '/412-tela-quente-encanto' },
+			{ titulo: 'Encanto', ano: 2021, exibicao: day(5), sessao: 'Tela Quente', poster: '', trello: MOCK_FILM_LINK },
 			{ titulo: 'Flores de Aço', ano: 1989, exibicao: day(6), sessao: 'Sessão da Tarde', poster: '' },
 			{ titulo: 'Não! Não Olhe!', ano: 2022, exibicao: '2026-12-05', sessao: 'Corujão', poster: '' },
 			{ titulo: 'O Repórter da Meia-Noite', ano: 2023, exibicao: '2026-12-12', sessao: 'Supercine', poster: '' },
