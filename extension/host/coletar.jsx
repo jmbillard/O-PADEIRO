@@ -757,25 +757,20 @@ PADX.coletarReligar = function (a) {
 	var only = {};
 	var tried = {};
 	var res = { religados: 0, still: [] };
-	var i;
 
-	for (i = 0; a && a.ids && i < a.ids.length; i++) only[a.ids[i]] = true;
+	for (var i = 0; a && a.ids && i < a.ids.length; i++) only[a.ids[i]] = true;
 
 	padUndoBegin('PADEIRO - religar arquivos');
 
 	try {
-		for (i = 1; i <= app.project.numItems; i++) {
-			var item = app.project.item(i);
-
-			if (!(item instanceof FootageItem) || (a && a.ids && !only[item.id]) || !padFootageMissing(item)) continue;
+		var feito = padReligar(function (item) {
+			if ((a && a.ids && !only[item.id]) || !padFootageMissing(item)) return null;
 
 			var path = padFootagePath(item);
 			var lost = !path && padFootageLost(item);
-
-			if (lost) path = item.name;
-			if (!path) continue;
-
 			var file = null;
+
+			if (!path && !lost) return null;
 
 			// o lugar achado pela busca (confere de novo: a pasta pode ter mudado desde então)
 			if (a && a.to && a.to[item.id]) {
@@ -784,20 +779,13 @@ PADX.coletarReligar = function (a) {
 			}
 
 			if (!file && !lost) file = padReligarCandidate(path, tried);
+			if (!file) res.still.push(item.name);
 
-			if (!file) {
-				res.still.push(item.name);
-				continue;
-			}
+			return file;
+		});
 
-			try {
-				if (padPathKind(item, path) == 'sequencias') padReplaceSequence(item, file);
-				else item.replace(file);
-				res.religados++;
-			} catch (err) {
-				res.still.push(item.name);
-			}
-		}
+		res.religados = feito.religados;
+		res.still = res.still.concat(feito.falhas);
 	} finally {
 		padUndoEnd();
 	}

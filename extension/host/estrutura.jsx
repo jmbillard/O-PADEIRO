@@ -370,3 +370,30 @@ function padPathKind(item, path) {
 
 	return 'videos';
 }
+
+// Religa os itens de arquivo do projeto (o migrar, O ARQUIVISTA e o religar d'O CATADOR): para cada um,
+// mapear(item) diz o arquivo novo (um File que existe) ou null (fica como está). a sequência de imagens troca pelo
+// primeiro quadro (padReplaceSequence). → { religados, falhas: [nome do item que o After recusou] }
+function padReligar(mapear) {
+	var res = { religados: 0, falhas: [] };
+
+	for (var i = 1; i <= app.project.numItems; i++) {
+		var item = app.project.item(i);
+
+		if (!(item instanceof FootageItem)) continue;
+
+		var file = mapear(item);
+
+		if (!file) continue;
+
+		try {
+			if (padPathKind(item, padFootagePath(item) || file.fsName) == 'sequencias') padReplaceSequence(item, file);
+			else item.replace(file);
+			res.religados++;
+		} catch (err) {
+			res.falhas.push(item.name);
+		}
+	}
+
+	return res;
+}

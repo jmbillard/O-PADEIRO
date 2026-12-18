@@ -934,6 +934,39 @@ test('a atração do template vem do _config.json; sem config ou sem atração, 
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM CONFIG.aep')), '', 'sem config');
 });
 
+// fora do preenchimento: o religar único (padReligar) do migrar, d'O ARQUIVISTA e d'O CATADOR
+test('religar: o item mapeado troca de arquivo, a sequência entra pelo primeiro quadro e o recusado volta nas falhas', function () {
+	newProject();
+	disk.files['/novo/foto.png'] = '';
+	disk.files['/novo/seq/quadro_0001.png'] = '';
+	disk.files['/novo/video.mov'] = '';
+
+	const foto = new FootageItem('foto.png', true);
+	const seq = new FootageItem('quadro_0001.png', false);
+	const video = new FootageItem('video.mov', false);
+	const fica = new FootageItem('fica.png', true);
+	const feito = [];
+
+	foto.file = new File('/velho/foto.png');
+	seq.file = new File('/velho/seq/quadro_0001.png');
+	video.file = new File('/velho/video.mov');
+	fica.file = new File('/velho/fica.png');
+	foto.replace = function (f) { feito.push('foto ' + f.fsName); };
+	seq.replaceWithSequence = function (f) { feito.push('seq ' + f.fsName); };
+	video.replace = function () { throw new Error('o After recusou'); };
+	fica.replace = function () { feito.push('fica'); };
+
+	const novos = { 'foto.png': '/novo/foto.png', 'quadro_0001.png': '/novo/seq/quadro_0001.png', 'video.mov': '/novo/video.mov' };
+
+	ctx.padReligarTeste = function (item) { return novos[item.name] ? new File(novos[item.name]) : null; };
+
+	const res = vm.runInContext('padReligar(padReligarTeste)', ctx);
+
+	eq(res.religados, 2, 'religados');
+	eq(res.falhas.join(','), 'video.mov', 'a falha');
+	eq(feito.join(' | '), 'foto /novo/foto.png | seq /novo/seq/quadro_0001.png', 'o que trocou');
+});
+
 console.log('');
 
 if (failed) {

@@ -307,29 +307,19 @@ function padFilesReligarGroup(ops, label) {
 }
 
 function padFilesReligar(ops) {
-	var count = 0;
-
-	for (var i = 1; i <= app.project.numItems; i++) {
-		var item = app.project.item(i);
-
+	return padReligar(function (item) {
 		try {
-			if (!(item instanceof FootageItem) || !item.file) continue;
+			if (!item.file) return null;
 
 			var was = PAD_CAMINHOS.barras(item.file.fsName);
 			var now = padFilesMap(was, ops);
-
-			if (now == was) continue;
-
 			var file = new File(now);
 
-			if (!file.exists) continue;
-			if (padIsSequence(item)) padReplaceSequence(item, file);
-			else item.replace(file);
-			count++;
-		} catch (err) { }
-	}
-
-	return count;
+			return now != was && file.exists ? file : null;
+		} catch (err) {
+			return null;
+		}
+	}).religados;
 }
 
 // a: { path, items: [{ dir, name, ext, kind, sep, pad, to }], append, religar }
