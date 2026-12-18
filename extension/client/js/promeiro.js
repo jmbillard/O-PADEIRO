@@ -63,86 +63,22 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 	var FRESH = 60000; // o estado lido vale 1 min (o painel fica aberto o dia todo: a chave aprovada aparece sozinha)
 	var cache = { state: null, at: 0, loading: null };
 
-	function nodeRequire(name) {
-		try {
-			return typeof require === 'function' ? require(name) : null;
-		} catch (err) {
-			return null;
-		}
-	}
-
-	// um pedido ao PROMeiro → { status, body } (o corpo em JSON, ou null). rejeita sem rede ou sem resposta a tempo
+	// um pedido ao PROMeiro → { status, body } (o corpo em JSON, ou null). rejeita sem rede ou sem resposta a tempo. pelo
+	// Node do painel (PAD_NODE; no navegador, pelo fetch; no modo de teste, o PROMeiro de mentira responde)
 	function request(base, method, path, key, body) {
-		// o modo de teste da janela PROMeiro · produções (mock-host.js, '?mock=janela'): o PROMeiro de mentira responde
-		if (window.PAD_MOCK_PROMEIRO) {
-			return new Promise(function (resolve) {
-				setTimeout(resolve, 120);
-			}).then(function () {
-				return window.PAD_MOCK_PROMEIRO(method, path, key, body);
-			});
-		}
-
-		var url = base.replace(/\/+$/, '') + path;
-		var text = body ? JSON.stringify(body) : '';
 		var headers = { Accept: 'application/json' };
 
 		if (key) headers['X-Chave-Do-Padeiro'] = key;
 		if (body) headers['Content-Type'] = 'application/json';
 
-		var http = nodeRequire(/^https:/i.test(url) ? 'https' : 'http');
+		return PAD_NODE.request(base.replace(/\/+$/, '') + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : null, timeout: TIMEOUT }).then(function (res) {
+			var parsed = null;
 
-		if (!http) return browserRequest(url, method, headers, text);
+			try {
+				parsed = JSON.parse(res.text());
+			} catch (err) { }
 
-		headers['User-Agent'] = 'O PADEIRO';
-		if (body) headers['Content-Length'] = Buffer.byteLength(text);
-
-		return new Promise(function (resolve, reject) {
-			var req = http.request(url, { method: method, headers: headers, timeout: TIMEOUT }, function (res) {
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					var parsed = null;
-
-					try {
-						parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-					} catch (err) { }
-
-					resolve({ status: res.statusCode, body: parsed });
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			if (text) req.write(text);
-			req.end();
-		});
-	}
-
-	// no navegador de teste (sem o Node do painel)
-	function browserRequest(url, method, headers, text) {
-		var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-		var timer = ctrl ? setTimeout(function () {
-			ctrl.abort();
-		}, TIMEOUT) : null;
-
-		return fetch(url, { method: method, headers: headers, body: text || undefined, signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
-			return res.text().then(function (t) {
-				var parsed = null;
-
-				try {
-					parsed = JSON.parse(t);
-				} catch (err) { }
-
-				return { status: res.status, body: parsed };
-			});
-		}).finally(function () {
-			clearTimeout(timer);
+			return { status: res.status, body: parsed };
 		});
 	}
 
@@ -318,10 +254,8 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 
 	// o índice da busca (jmbillard/TEXTAO#143): o endereço e o cabeçalho da chave, para js/search-index.js baixar (o
 	// índice é grande e vem comprimido: o download é o dele). só a chave ligada lê. → { url, headers }, ou null (sem a
-	// chave ligada, ou na janela de teste: vale o webhook)
+	// chave ligada: vale o webhook)
 	async function searchSource() {
-		if (window.PAD_MOCK_PROMEIRO) return null;
-
 		var s = await state();
 
 		if (s.estado !== 'ligada' || !s.chave) return null;

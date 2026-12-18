@@ -92,7 +92,8 @@ o PROMeiro fora do ar (ou respondendo outra coisa que não a lista), tudo como a
 
 ## onde está no código
 
-- `extension/host/lib/acessorista.js`: `PS_FILMS_URL`, o endereço.
+- `extension/regras/configuracao.js`: `webhooksDoProjetista.filmes`, o endereço, na configuração da equipe (o host o
+  entrega ao painel no `PADX.searchInfo`).
 - `extension/client/js/attractions.js`: `recentFilms()` baixa (do PROMeiro primeiro, com a chave) e `parseFilms()` lê
   a resposta.
 - `extension/client/js/promeiro.js`: `films()`, os filmes do PROMeiro (`null` sem a chave ou com ele fora do ar).
@@ -100,4 +101,5 @@ o PROMeiro fora do ar (ou respondendo outra coisa que não a lista), tudo como a
   filme, pelo `cardFilm()`) e `filmRow()` desenha cada linha.
 - `extension/host/project.jsx`: `PADX.projectFilmsParents` converte as pastas das letras; `PADX.projectFilmsDone`
   confere quais filmes já têm pasta (o plano B, sem o Node).
-- `extension/client/js/mock-host.js`: `projectFilmsRecent`, os filmes de exemplo do modo de teste.
+- `extension/client/js/mock-host.js`: `mockFilmes`, os filmes de exemplo do modo de teste (a rede de mentira do
+  `PAD_NODE`, `mockRequest`).

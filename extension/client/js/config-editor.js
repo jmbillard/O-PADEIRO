@@ -107,15 +107,8 @@ são preservadas ao salvar.
 		return String(str).replace(/\r\n|\r/g, '\n');
 	}
 
-	// Mesma limpeza de nomes do host (String.replaceSpecialCharacters).
-	function cleanName(str) {
-		return str
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.trim();
-	}
+	// a limpeza do nome da comp: a mesma que o host grava (regras/config-do-template.js)
+	var cleanName = PAD_CONFIG_DO_TEMPLATE.limparNome;
 
 	/* =========================================================
 	   Editor
@@ -222,284 +215,30 @@ são preservadas ao salvar.
 			return node;
 		}
 
-		/* ---------- 1. identificação ---------- */
+		// o que os cartões (cardIdentificacao…) usam daqui; o que eles criam e o resto usa volta no ed
+		var ed = {
+			area: area,
+			base: base,
+			card: card,
+			changed: changed,
+			field: field,
+			fields: fields,
+			fx: fx,
+			input: input,
+			isNew: isNew,
+			layers: layers,
+			opts: opts,
+			outputs: outputs,
+			select: select,
+			updatePreview: updatePreview
+		};
 
-		var idCard = card('Identificação', isNew ? 'esse template ainda não tem config: salve para criar o arquivo.' : null);
-		var idGrid = el('div', 'cfg-grid');
-
-		idCard.appendChild(idGrid);
-		// a atração (o mesmo seletor do criador): a do índice ou uma nova; a pasta de output dela entra nos outputs
-		var atrWrap = el('div', 'cfg-field cfg-field-wide');
-		var atrBox = el('div', 'atr-picker');
-		var atrPicker;
-		var autoOut = '';
-
-		atrWrap.appendChild(el('label', 'cfg-label', 'Atração'));
-		atrWrap.appendChild(atrBox);
-		idGrid.appendChild(atrWrap);
-		atrPicker = PAD_ATTRACTIONS.picker(atrBox, {
-			onChange: function (atr) {
-				var out = atr && !atr.isNew && atr.out ? atr.out : '';
-				var prev = autoOut ? outputs.indexOf(autoOut) : -1;
-
-				if (out !== autoOut && typeof renderOutputs === 'function') {
-					if (prev >= 0) {
-						if (out && outputs.indexOf(out) < 0) outputs[prev] = out;
-						else outputs.splice(prev, 1);
-					} else if (out && outputs.indexOf(out) < 0) {
-						var empty = outputs.indexOf('');
-
-						if (empty >= 0) outputs[empty] = out;
-						else outputs.push(out);
-					}
-					if (!outputs.length) outputs.push('');
-					autoOut = out;
-					renderOutputs();
-				}
-				changed();
-			}
-		});
-		atrPicker.input.id = 'cfg-atracao';
-		atrPicker.set(base.atracao || null);
-		fields.atracao = { wrap: atrWrap, control: atrPicker.input };
-		field(idGrid, 'configName', 'O que é', input(base.configName), 'ex: SERVIÇO, CONVIDADO, AESP. identifica o template no log.', 'file');
-		field(idGrid, 'compName', 'Nome da comp principal', input(base.compName), 'a comp do projeto (etiqueta TEMPLATE) que será duplicada.', 'comp');
-
-		/* ---------- 2. nome final e texto ---------- */
-
-		var nameCard = card('Nomenclatura');
-		var nameGrid = el('div', 'cfg-grid');
-
-		nameCard.appendChild(nameGrid);
-		field(nameGrid, 'prefix', 'Prefixo (opcional)', input(base.prefix), 'início do nome de todas as comps criadas. "ignore" não preenche, só importa o template.', 'prefix');
-		field(nameGrid, 'refTime', 'Tempo de referência (s)', input(base.refTime, 'number'), 'momento em que todos os campos estão visíveis.', 'time');
-
-		var caseSel = select(CASES, base.textCase, 'textCase');
-
-		field(nameGrid, 'textCase', 'Caixa de texto', caseSel, null, 'textCase');
-		fields.textCase.control = caseSel.control;
-		caseSel.removeAttribute('id');
-		caseSel.control.id = 'cfg-textCase';
-
-		field(nameGrid, 'separator', 'Separador de campos', input(normalizeBreaks(base.separator).replace(/\n/g, '\\n')), 'use \\n para um campo por linha. com 1 layer só, o texto inteiro vai para ele.', 'separator');
-
-		var namePreview = el('p', 'cfg-preview');
-
-		nameCard.appendChild(namePreview);
-
-		/* ---------- 3. exemplo e dicas ---------- */
-
-		var textCard = card('Formulário');
-		var textGrid = el('div', 'cfg-grid');
-
-		textCard.appendChild(textGrid);
-		field(textGrid, 'exemple', 'Exemplo de preenchimento', area(normalizeBreaks(base.exemple), 5), 'linha vazia separa os blocos (cada bloco gera uma versão).');
-		field(textGrid, 'tip', 'Dicas', area(normalizeBreaks(base.tip), 5), 'cada linha vira um item da lista de dicas.');
-
-		/* ---------- 4. layers ---------- */
-
-		var layersCard = card('Layers editáveis', 'o 1º campo do bloco vai para o 1º layer da lista, o 2º para o 2º, e assim por diante.');
-		var layersList = el('div', 'cfg-rows');
-
-		layersCard.appendChild(layersList);
-
-		function renderLayers() {
-			layersList.textContent = '';
-			PAD_SORT.enable(layersList, '.cfg-row', function (from, to) {
-				layers.splice(to, 0, layers.splice(from, 1)[0]);
-				renderLayers();
-				changed();
-			});
-
-			if (layers.length === 0) {
-				layersList.appendChild(el('p', 'cfg-empty', 'nenhum layer editável: o template será duplicado sem preencher nada.'));
-			}
-
-			layers.forEach(function (layer, i) {
-				var row = el('div', 'cfg-row');
-				var num = input(layer.layerIndex, 'number');
-				var methodSel = select(METHODS, layer.method, 'layerMethod');
-
-				num.min = '1';
-				num.step = '1';
-				num.title = 'índice do layer na comp principal';
-				num.className += ' cfg-num';
-				num.addEventListener('input', function () {
-					layer.layerIndex = parseInt(num.value, 10);
-					changed();
-				});
-
-				methodSel.control.addEventListener('change', function () {
-					layer.method = methodSel.control.value;
-					changed();
-				});
-
-				// puxador à esquerda (arrastar muda a ordem) e a lixeira no fim da linha, fora do campo
-				var remove = PAD_UTIL.trashButton('remover layer', function () {
-					PAD_UTIL.removeRow(row, function () {
-						layers.splice(i, 1);
-						renderLayers();
-						changed();
-					});
-				});
-
-				row.appendChild(PAD_SORT.handle());
-				row.appendChild(el('span', 'cfg-row-label', 'campo ' + (i + 1)));
-				row.appendChild(el('span', 'cfg-row-prefix', 'layer'));
-				row.appendChild(num);
-				row.appendChild(methodSel);
-				row.appendChild(remove);
-				layersList.appendChild(row);
-			});
-
-			updatePreview();
-		}
-
-		layersCard.appendChild(
-			textButton('+ layer', 'button-secondary button-compact add-button', function () {
-				var last = layers.length ? layers[layers.length - 1].layerIndex : 0;
-
-				layers.push({ layerIndex: (last || 0) + 1, method: 'textContent' });
-				renderLayers();
-				changed();
-			})
-		);
-
-		/* ---------- 5. variações (inputFx) ---------- */
-
-		var fxCard = card('Variações de layout', 'opcional: um efeito controlador na comp principal gera uma versão do template para cada sufixo.');
-		var fxToggleWrap = el('label', 'cfg-switch');
-		var fxToggle = el('input');
-
-		fxToggle.type = 'checkbox';
-		fxToggle.checked = !!fx;
-		fxToggleWrap.appendChild(fxToggle);
-		fxToggleWrap.appendChild(el('span', 'cfg-switch-track'));
-		fxToggleWrap.appendChild(el('span', 'cfg-switch-label', 'usar variações'));
-		fxCard.appendChild(fxToggleWrap);
-
-		var fxBody = el('div', 'cfg-grid');
-
-		fxCard.appendChild(fxBody);
-		field(fxBody, 'fxLayerIndex', 'Layer do efeito', input(fx ? fx.layerIndex : 1, 'number'), 'índice do layer que tem o efeito.');
-		field(fxBody, 'fxName', 'Nome do efeito', input(fx ? fx.fxName : ''), 'nome exato do efeito no layer.');
-		field(fxBody, 'fxOptionIndex', 'Índice da opção', input(fx ? fx.optionIndex : 1, 'number'), 'posição do controle (menu ou checkbox) dentro do efeito.');
-		field(fxBody, 'fxOptions', 'Sufixos', input(fx ? fx.options.join(', ') : ''), fx && fx.kind === 'checkbox' ? 'checkbox: o sufixo desligado e o ligado. ex: SEM LOGO, COM LOGO' : 'separados por vírgula, na ordem das opções. ex: E, D');
-
-		function syncFx() {
-			fxBody.hidden = !fxToggle.checked;
-		}
-
-		fxToggle.addEventListener('change', function () {
-			syncFx();
-			changed();
-		});
-
-		/* ---------- 6. pastas ---------- */
-
-		var pathCard = card('Caminhos');
-		var importRow = el('div', 'cfg-field');
-		var importLine = el('div', 'cfg-path');
-		var importInput = input(base.importPath);
-
-		importInput.id = 'cfg-importPath';
-		importInput.addEventListener('input', changed);
-		fields.importPath = { wrap: importRow, control: importInput };
-		importRow.appendChild(Object.assign(el('label', 'cfg-label', 'Pasta de import (opcional)'), { htmlFor: 'cfg-importPath' }));
-		importLine.appendChild(importInput);
-		// campo com botão (pastinha): sem ícone antes
-		importLine.appendChild(pickButton(importInput));
-		importRow.appendChild(importLine);
-		importRow.appendChild(el('p', 'cfg-hint', 'pasta padrão para importar novos footages no projeto.'));
-		pathCard.appendChild(importRow);
-
-		var outputsWrap = el('div', 'cfg-field');
-		var outputsList = el('div', 'cfg-rows');
-
-		var outputsHint = el('p', 'cfg-hint', 'cada pasta gera um output na fila de render. com os tokens, o caminho vale todo ano (…/BBB/BBB {ano}).');
-
-		outputsWrap.appendChild(el('span', 'cfg-label', 'Pastas de output'));
-		outputsWrap.appendChild(outputsList);
-		outputsWrap.appendChild(PAD_UTIL.outputTokens(outputsList));
-		outputsWrap.appendChild(outputsHint);
-		pathCard.appendChild(outputsWrap);
-
-		function pickButton(target) {
-			var btn = miniButton('folder', 'escolher pasta', async function () {
-				var picked = opts.pickFolder('Escolher pasta', target.value);
-
-				if (!picked) return;
-
-				try {
-					target.value = (await opts.normalizePath(picked)) || picked;
-				} catch (err) {
-					target.value = picked;
-				}
-
-				changed();
-			});
-
-			return btn;
-		}
-
-		function renderOutputs() {
-			outputsList.textContent = '';
-
-			outputs.forEach(function (path, i) {
-				var row = el('div', 'path-row'); // o campo com a pastinha e a lixeira fora dele
-				var line = el('div', 'cfg-path one-btn');
-				var node = input(path);
-
-				node.setAttribute('aria-label', 'pasta de output ' + (i + 1));
-				node.addEventListener('input', function () {
-					outputs[i] = node.value;
-					changed();
-				});
-
-				var pick = miniButton('folder', 'escolher pasta', async function () {
-					var picked = opts.pickFolder('Escolher pasta de output', node.value);
-
-					if (!picked) return;
-
-					try {
-						node.value = (await opts.normalizePath(picked)) || picked;
-					} catch (err) {
-						node.value = picked;
-					}
-
-					outputs[i] = node.value;
-					changed();
-				});
-				var remove = PAD_UTIL.trashButton('remover output', function () {
-					PAD_UTIL.removeRow(row, function () {
-						outputs.splice(i, 1);
-						renderOutputs();
-						changed();
-					});
-				});
-
-				remove.disabled = outputs.length === 1;
-				line.appendChild(node);
-				line.appendChild(pick);
-				row.appendChild(line);
-				row.appendChild(remove);
-				outputsList.appendChild(row);
-			});
-		}
-
-		// o "+" logo abaixo da lista (antes da explicação), como no criador
-		outputsWrap.insertBefore(
-			textButton('+ novo output', 'button-secondary button-compact add-button', function () {
-				outputs.push('');
-				renderOutputs();
-				changed();
-
-				var inputs = outputsList.querySelectorAll('input');
-
-				inputs[inputs.length - 1].focus();
-			}),
-			outputsHint
-		);
+		cardIdentificacao(ed);
+		cardNomenclatura(ed);
+		cardFormulario(ed);
+		cardLayers(ed);
+		cardVariacoes(ed);
+		cardCaminhos(ed);
 
 		/* ---------- barra de ações ---------- */
 
@@ -522,7 +261,7 @@ são preservadas ao salvar.
 		function readForm() {
 			var cfg = JSON.parse(JSON.stringify(base)); // chaves desconhecidas continuam no arquivo
 
-			var atr = atrPicker.get();
+			var atr = ed.atrPicker.get();
 
 			if (atr) cfg.atracao = { name: atr.name, path: atr.path, out: atr.out || '' };
 			else delete cfg.atracao;
@@ -534,7 +273,7 @@ são preservadas ao salvar.
 			cfg.separator = text('separator').replace(/\\n|\\r/g, '\n');
 			cfg.exemple = text('exemple');
 			cfg.tip = text('tip');
-			cfg.importPath = importInput.value.trim();
+			cfg.importPath = ed.importInput.value.trim();
 			cfg.outputPath = outputs.map(function (p) {
 				return p.trim();
 			});
@@ -542,7 +281,7 @@ são preservadas ao salvar.
 				return { layerIndex: l.layerIndex, method: l.method };
 			});
 
-			if (fxToggle.checked) {
+			if (ed.fxToggle.checked) {
 				cfg.inputFx = {
 					layerIndex: parseInt(text('fxLayerIndex'), 10),
 					fxName: text('fxName').trim(),
@@ -620,9 +359,9 @@ são preservadas ao salvar.
 			var prefix = text('prefix').trim();
 			var name = cleanName(((prefix ? prefix + RENAME_SEPARATOR : '') + info).toUpperCase());
 
-			namePreview.textContent = '';
-			namePreview.appendChild(el('span', 'cfg-preview-label', 'nome final da comp com o exemplo'));
-			namePreview.appendChild(el('strong', null, name));
+			ed.namePreview.textContent = '';
+			ed.namePreview.appendChild(el('span', 'cfg-preview-label', 'nome final da comp com o exemplo'));
+			ed.namePreview.appendChild(el('strong', null, name));
 		}
 
 		function changed() {
@@ -675,9 +414,9 @@ são preservadas ao salvar.
 			}
 		}
 
-		syncFx();
-		renderLayers();
-		renderOutputs();
+		ed.syncFx();
+		ed.renderLayers();
+		ed.renderOutputs();
 		updatePreview();
 		initial = JSON.stringify(readForm());
 
@@ -688,6 +427,303 @@ são preservadas ao salvar.
 				container.textContent = '';
 			}
 		};
+	}
+
+	// o cartão identificação do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardIdentificacao(ed) {
+		var idCard = ed.card('Identificação', ed.isNew ? 'esse template ainda não tem config: salve para criar o arquivo.' : null);
+		var idGrid = el('div', 'cfg-grid');
+
+		idCard.appendChild(idGrid);
+		// a atração (o mesmo seletor do criador): a do índice ou uma nova; a pasta de output dela entra nos outputs
+		var atrWrap = el('div', 'cfg-field cfg-field-wide');
+		var atrBox = el('div', 'atr-picker');
+		var atrPicker;
+		var autoOut = '';
+
+		atrWrap.appendChild(el('label', 'cfg-label', 'Atração'));
+		atrWrap.appendChild(atrBox);
+		idGrid.appendChild(atrWrap);
+		atrPicker = PAD_ATTRACTIONS.picker(atrBox, {
+			onChange: function (atr) {
+				var out = atr && !atr.isNew && atr.out ? atr.out : '';
+				var prev = autoOut ? ed.outputs.indexOf(autoOut) : -1;
+
+				if (out !== autoOut && typeof ed.renderOutputs === 'function') {
+					if (prev >= 0) {
+						if (out && ed.outputs.indexOf(out) < 0) ed.outputs[prev] = out;
+						else ed.outputs.splice(prev, 1);
+					} else if (out && ed.outputs.indexOf(out) < 0) {
+						var empty = ed.outputs.indexOf('');
+
+						if (empty >= 0) ed.outputs[empty] = out;
+						else ed.outputs.push(out);
+					}
+					if (!ed.outputs.length) ed.outputs.push('');
+					autoOut = out;
+					ed.renderOutputs();
+				}
+				ed.changed();
+			}
+		});
+		atrPicker.input.id = 'cfg-atracao';
+		atrPicker.set(ed.base.atracao || null);
+		ed.fields.atracao = { wrap: atrWrap, control: atrPicker.input };
+		ed.field(idGrid, 'configName', 'O que é', ed.input(ed.base.configName), 'ex: SERVIÇO, CONVIDADO, AESP. identifica o template no log.', 'file');
+		ed.field(idGrid, 'compName', 'Nome da comp principal', ed.input(ed.base.compName), 'a comp do projeto (etiqueta TEMPLATE) que será duplicada.', 'comp');
+
+		ed.atrPicker = atrPicker;
+	}
+
+	// o cartão nome final e texto do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardNomenclatura(ed) {
+		var nameCard = ed.card('Nomenclatura');
+		var nameGrid = el('div', 'cfg-grid');
+
+		nameCard.appendChild(nameGrid);
+		ed.field(nameGrid, 'prefix', 'Prefixo (opcional)', ed.input(ed.base.prefix), 'início do nome de todas as comps criadas. "ignore" não preenche, só importa o template.', 'prefix');
+		ed.field(nameGrid, 'refTime', 'Tempo de referência (s)', ed.input(ed.base.refTime, 'number'), 'momento em que todos os campos estão visíveis.', 'time');
+
+		var caseSel = ed.select(CASES, ed.base.textCase, 'textCase');
+
+		ed.field(nameGrid, 'textCase', 'Caixa de texto', caseSel, null, 'textCase');
+		ed.fields.textCase.control = caseSel.control;
+		caseSel.removeAttribute('id');
+		caseSel.control.id = 'cfg-textCase';
+
+		ed.field(nameGrid, 'separator', 'Separador de campos', ed.input(normalizeBreaks(ed.base.separator).replace(/\n/g, '\\n')), 'use \\n para um campo por linha. com 1 layer só, o texto inteiro vai para ele.', 'separator');
+
+		var namePreview = el('p', 'cfg-preview');
+
+		nameCard.appendChild(namePreview);
+
+		ed.namePreview = namePreview;
+	}
+
+	// o cartão exemplo e dicas do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardFormulario(ed) {
+		var textCard = ed.card('Formulário');
+		var textGrid = el('div', 'cfg-grid');
+
+		textCard.appendChild(textGrid);
+		ed.field(textGrid, 'exemple', 'Exemplo de preenchimento', ed.area(normalizeBreaks(ed.base.exemple), 5), 'linha vazia separa os blocos (cada bloco gera uma versão).');
+		ed.field(textGrid, 'tip', 'Dicas', ed.area(normalizeBreaks(ed.base.tip), 5), 'cada linha vira um item da lista de dicas.');
+	}
+
+	// o cartão layers do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardLayers(ed) {
+		var layersCard = ed.card('Layers editáveis', 'o 1º campo do bloco vai para o 1º layer da lista, o 2º para o 2º, e assim por diante.');
+		var layersList = el('div', 'cfg-rows');
+
+		layersCard.appendChild(layersList);
+
+		function renderLayers() {
+			layersList.textContent = '';
+			PAD_SORT.enable(layersList, '.cfg-row', function (from, to) {
+				ed.layers.splice(to, 0, ed.layers.splice(from, 1)[0]);
+				renderLayers();
+				ed.changed();
+			});
+
+			if (ed.layers.length === 0) {
+				layersList.appendChild(el('p', 'cfg-empty', 'nenhum layer editável: o template será duplicado sem preencher nada.'));
+			}
+
+			ed.layers.forEach(function (layer, i) {
+				var row = el('div', 'cfg-row');
+				var num = ed.input(layer.layerIndex, 'number');
+				var methodSel = ed.select(METHODS, layer.method, 'layerMethod');
+
+				num.min = '1';
+				num.step = '1';
+				num.title = 'índice do layer na comp principal';
+				num.className += ' cfg-num';
+				num.addEventListener('input', function () {
+					layer.layerIndex = parseInt(num.value, 10);
+					ed.changed();
+				});
+
+				methodSel.control.addEventListener('change', function () {
+					layer.method = methodSel.control.value;
+					ed.changed();
+				});
+
+				// puxador à esquerda (arrastar muda a ordem) e a lixeira no fim da linha, fora do campo
+				var remove = PAD_UTIL.trashButton('remover layer', function () {
+					PAD_UTIL.removeRow(row, function () {
+						ed.layers.splice(i, 1);
+						renderLayers();
+						ed.changed();
+					});
+				});
+
+				row.appendChild(PAD_SORT.handle());
+				row.appendChild(el('span', 'cfg-row-label', 'campo ' + (i + 1)));
+				row.appendChild(el('span', 'cfg-row-prefix', 'layer'));
+				row.appendChild(num);
+				row.appendChild(methodSel);
+				row.appendChild(remove);
+				layersList.appendChild(row);
+			});
+
+			ed.updatePreview();
+		}
+
+		layersCard.appendChild(
+			textButton('+ layer', 'button-secondary button-compact add-button', function () {
+				var last = ed.layers.length ? ed.layers[ed.layers.length - 1].layerIndex : 0;
+
+				ed.layers.push({ layerIndex: (last || 0) + 1, method: 'textContent' });
+				renderLayers();
+				ed.changed();
+			})
+		);
+
+		ed.renderLayers = renderLayers;
+	}
+
+	// o cartão variações (inputFx) do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardVariacoes(ed) {
+		var fxCard = ed.card('Variações de layout', 'opcional: um efeito controlador na comp principal gera uma versão do template para cada sufixo.');
+		var fxToggleWrap = el('label', 'cfg-switch');
+		var fxToggle = el('input');
+
+		fxToggle.type = 'checkbox';
+		fxToggle.checked = !!ed.fx;
+		fxToggleWrap.appendChild(fxToggle);
+		fxToggleWrap.appendChild(el('span', 'cfg-switch-track'));
+		fxToggleWrap.appendChild(el('span', 'cfg-switch-label', 'usar variações'));
+		fxCard.appendChild(fxToggleWrap);
+
+		var fxBody = el('div', 'cfg-grid');
+
+		fxCard.appendChild(fxBody);
+		ed.field(fxBody, 'fxLayerIndex', 'Layer do efeito', ed.input(ed.fx ? ed.fx.layerIndex : 1, 'number'), 'índice do layer que tem o efeito.');
+		ed.field(fxBody, 'fxName', 'Nome do efeito', ed.input(ed.fx ? ed.fx.fxName : ''), 'nome exato do efeito no layer.');
+		ed.field(fxBody, 'fxOptionIndex', 'Índice da opção', ed.input(ed.fx ? ed.fx.optionIndex : 1, 'number'), 'posição do controle (menu ou checkbox) dentro do efeito.');
+		ed.field(fxBody, 'fxOptions', 'Sufixos', ed.input(ed.fx ? ed.fx.options.join(', ') : ''), ed.fx && ed.fx.kind === 'checkbox' ? 'checkbox: o sufixo desligado e o ligado. ex: SEM LOGO, COM LOGO' : 'separados por vírgula, na ordem das opções. ex: E, D');
+
+		function syncFx() {
+			fxBody.hidden = !fxToggle.checked;
+		}
+
+		fxToggle.addEventListener('change', function () {
+			syncFx();
+			ed.changed();
+		});
+
+		ed.fxToggle = fxToggle;
+		ed.syncFx = syncFx;
+	}
+
+	// o cartão pastas do formulário (ed: o que o mount e os outros cartões dividem)
+	function cardCaminhos(ed) {
+		var pathCard = ed.card('Caminhos');
+		var importRow = el('div', 'cfg-field');
+		var importLine = el('div', 'cfg-path');
+		var importInput = ed.input(ed.base.importPath);
+
+		importInput.id = 'cfg-importPath';
+		importInput.addEventListener('input', ed.changed);
+		ed.fields.importPath = { wrap: importRow, control: importInput };
+		importRow.appendChild(Object.assign(el('label', 'cfg-label', 'Pasta de import (opcional)'), { htmlFor: 'cfg-importPath' }));
+		importLine.appendChild(importInput);
+		// campo com botão (pastinha): sem ícone antes
+		importLine.appendChild(pickButton(importInput));
+		importRow.appendChild(importLine);
+		importRow.appendChild(el('p', 'cfg-hint', 'pasta padrão para importar novos footages no projeto.'));
+		pathCard.appendChild(importRow);
+
+		var outputsWrap = el('div', 'cfg-field');
+		var outputsList = el('div', 'cfg-rows');
+
+		var outputsHint = el('p', 'cfg-hint', 'cada pasta gera um output na fila de render. com os tokens, o caminho vale todo ano (…/BBB/BBB {ano}).');
+
+		outputsWrap.appendChild(el('span', 'cfg-label', 'Pastas de output'));
+		outputsWrap.appendChild(outputsList);
+		outputsWrap.appendChild(PAD_UTIL.outputTokens(outputsList));
+		outputsWrap.appendChild(outputsHint);
+		pathCard.appendChild(outputsWrap);
+
+		function pickButton(target) {
+			var btn = miniButton('folder', 'escolher pasta', async function () {
+				var picked = ed.opts.pickFolder('Escolher pasta', target.value);
+
+				if (!picked) return;
+
+				try {
+					target.value = (await ed.opts.normalizePath(picked)) || picked;
+				} catch (err) {
+					target.value = picked;
+				}
+
+				ed.changed();
+			});
+
+			return btn;
+		}
+
+		function renderOutputs() {
+			outputsList.textContent = '';
+
+			ed.outputs.forEach(function (path, i) {
+				var row = el('div', 'path-row'); // o campo com a pastinha e a lixeira fora dele
+				var line = el('div', 'cfg-path one-btn');
+				var node = ed.input(path);
+
+				node.setAttribute('aria-label', 'pasta de output ' + (i + 1));
+				node.addEventListener('input', function () {
+					ed.outputs[i] = node.value;
+					ed.changed();
+				});
+
+				var pick = miniButton('folder', 'escolher pasta', async function () {
+					var picked = ed.opts.pickFolder('Escolher pasta de output', node.value);
+
+					if (!picked) return;
+
+					try {
+						node.value = (await ed.opts.normalizePath(picked)) || picked;
+					} catch (err) {
+						node.value = picked;
+					}
+
+					ed.outputs[i] = node.value;
+					ed.changed();
+				});
+				var remove = PAD_UTIL.trashButton('remover output', function () {
+					PAD_UTIL.removeRow(row, function () {
+						ed.outputs.splice(i, 1);
+						renderOutputs();
+						ed.changed();
+					});
+				});
+
+				remove.disabled = ed.outputs.length === 1;
+				line.appendChild(node);
+				line.appendChild(pick);
+				row.appendChild(line);
+				row.appendChild(remove);
+				outputsList.appendChild(row);
+			});
+		}
+
+		// o "+" logo abaixo da lista (antes da explicação), como no criador
+		outputsWrap.insertBefore(
+			textButton('+ novo output', 'button-secondary button-compact add-button', function () {
+				ed.outputs.push('');
+				renderOutputs();
+				ed.changed();
+
+				var inputs = outputsList.querySelectorAll('input');
+
+				inputs[inputs.length - 1].focus();
+			}),
+			outputsHint
+		);
+
+		ed.importInput = importInput;
+		ed.renderOutputs = renderOutputs;
 	}
 
 	window.PAD_CONFIG_EDITOR = { mount: mount };

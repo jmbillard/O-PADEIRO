@@ -499,8 +499,9 @@ POST <n8n da equipe>/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PRO
 
 Os dois apagam da tabela `projetos` **todos** os registros desse `.aep`, comparando o caminho como a leitura compara (o
 mesmo arquivo no Windows e no Mac é um só, sem caixa nem acento). O servidor só confere o formato (um caminho que
-termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica em
-`PS_SUMIU_URL`, em `extension/host/lib/acessorista.js` (o workflow **PADEIRO - PROJETO SUMIU**).
+termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica na
+configuração da equipe, em `webhooksDoProjetista.sumiu` (`extension/regras/configuracao.js`; o workflow **PADEIRO -
+PROJETO SUMIU**).
 
 ## onde está no código
 
@@ -516,14 +517,14 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
   claquete }`, só para o envio) e o filme (`filmeDoEnvio()`: `{ ano }`); `openPicked()` (o JÁ NA PASTA) manda o
   card, o filme e a atração escolhida; `editorSave()`
   (o editor) manda o card escolhido na lista do editor (`edCardDoEnvio()`: só enquanto a atração do campo for a do
-  card). `startEnvio()` / `webhookDoProjeto()` enviam (`postJson()`, o Node do painel) e `waitAvisos()` mostra os
+  card). `startEnvio()` / `webhookDoProjeto()` enviam (`PAD_NODE.postJson()`, o Node do painel) e `waitAvisos()` mostra os
   avisos (`showAvisos()`) antes de a janela fechar.
 - `extension/client/js/promeiro.js`: `project()`, o envio ao PROMeiro com a chave ligada (`null`: vale o n8n);
   `sendEnvio()`, n'O PROJETISTA, pergunta a ele primeiro.
 - `extension/client/js/search-index.js`: `markStale()`, a cópia marcada como velha.
-- `extension/client/productions.html` e `js/productions.js`: o campo na aba TIPOS DE PROJETO.
+- `extension/client/productions.html` e `js/configuracao/telemetria.js`: o campo na aba TELEMETRIA.
 - `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
-  `projectRecentes`, os projetos recentes de mentira.
+  `mockRecentes`, os projetos recentes de mentira (a rede de mentira do `PAD_NODE`, `mockRequest`).
 - os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a
   hora); `PADX.projectRegistro` em `extension/host/webhook-do-projeto.jsx` (o envio da barra); `syncRegistro()` em
   `extension/client/js/bar.js` (o envio em segundo plano); `recentProjects()` em `extension/client/js/attractions.js`

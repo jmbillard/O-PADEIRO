@@ -52,7 +52,8 @@ async function test(name, fn) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// um contexto com window = o próprio contexto, como a página; extra: o que mais a página tem
+// um contexto com window = o próprio contexto, como a página (com a ponte e o Node: bridge.js); extra: o que mais a
+// página tem
 function page(files, extra) {
 	const store = {};
 	const ctx = vm.createContext(Object.assign({
@@ -64,6 +65,11 @@ function page(files, extra) {
 	}, extra || {}));
 
 	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
+	// a ponte e o Node do painel (PAD_BRIDGE, PAD_NODE) vêm antes, como nas páginas; os de mentira do extra ficam no lugar
+	vm.runInContext(fs.readFileSync(path.join(EXT, 'client/js/bridge.js'), 'utf8'), ctx, { filename: 'client/js/bridge.js' });
+	['PAD_BRIDGE', 'PAD_NODE'].forEach((k) => {
+		if (extra && extra[k]) ctx[k] = extra[k];
+	});
 	files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f }));
 
 	return ctx;
@@ -187,7 +193,7 @@ function fakeDoc(html) {
 				'app.js': ['watchProduction', 'watchPedido'],
 				'converter.js': ['watchRequest'],
 				'finder.js': ['watchRequestedTab'],
-				'productions.js': ['watchRequestedTab']
+				'productions.js': ['C.watchRequestedTab'] // a função mora em configuracao/abas.js
 			};
 
 			Object.keys(VIGIAS).forEach((file) => {
@@ -287,15 +293,22 @@ function fakeDoc(html) {
 			const ctx = page(['client/js/promeiro.js'], {
 				crypto: require('crypto').webcrypto,
 				PAD_BRIDGE: { call },
-				PAD_MOCK_PROMEIRO: (method, p) => {
-					host.pedidos.push(method + ' ' + p);
-					if (p === '/api/padeiro/cadastro') {
-						host.cadastros++;
+				// a rede: o PROMeiro de mentira responde (como o do mock-host.js)
+				PAD_NODE: {
+					request: async (url, o) => {
+						const p = url.replace('http://promeiro.teste', '');
+						let r;
 
-						return { status: 201, body: { chave: 'chave-nova', estado: 'pendente' } };
+						host.pedidos.push((o.method || 'GET') + ' ' + p);
+						if (p === '/api/padeiro/cadastro') {
+							host.cadastros++;
+							r = { status: 201, body: { chave: 'chave-nova', estado: 'pendente' } };
+						} else {
+							r = (respostas[p] || []).shift() || { status: 500, body: null };
+						}
+
+						return { status: r.status, headers: {}, text: () => (r.body === null ? '' : JSON.stringify(r.body)) };
 					}
-
-					return (respostas[p] || []).shift() || { status: 500, body: null };
 				}
 			});
 

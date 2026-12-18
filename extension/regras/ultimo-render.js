@@ -66,7 +66,7 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     Win → abas 34 · endereco 40 · cabecalho 24 · linhas · status 24. Cada faixa: { y, h }
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (PAD_ULTIMO_RENDER: escolher,
-em PADX.ultimoRender, api.jsx), o painel por <script> (a barra) e o teste em Node por require:
+em PADX.ultimoRender, host/barra.jsx), o painel por <script> (a barra) e o teste em Node por require:
 node extension/scripts/test-regras.js.
 
 */

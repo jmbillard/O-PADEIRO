@@ -333,11 +333,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	];
 
 	function nodeFs() {
-		try {
-			return typeof require === 'function' ? require('fs') : null;
-		} catch (err) {
-			return null;
-		}
+		return PAD_NODE.fs;
 	}
 
 	// os caminhos fixos (configuração > buscar), com o texto de busca

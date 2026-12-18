@@ -43,24 +43,12 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 	};
 	var LOAF = '<svg class="tour-loaf" viewBox="0 0 48 32" aria-hidden="true"><path d="M7 24C7 12.6 14.6 5 24 5s17 7.6 17 19v3a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="url(#loaf-grad)"/><path class="loaf-line" d="M7.6 23.2h32.8"/><path class="loaf-scores" d="m18.2 10.8 1.4 4.2M23.4 9.4l1.3 4.6M28.6 10.8l1.4 4.2"/></svg>';
 
-	// cada clique com o nome de quem faz
-	var TOOLS = {
-		// as ferramentas, as de dentro das gavetas (Templates, Projeto e Organização) e as soltas: o tour abre a
-		// gaveta de cada uma
-		preencher: { title: 'Preencher', l: ['A FORMA', 'preenche um template e cria a fila de render'] },
-		duplicar: { title: 'Duplicar', l: ['A FORMINHA', 'duplica a comp aberta e preenche os layers de texto selecionados'] },
-		'criar-template': { title: 'Criar template', l: ['O CONFEITEIRO', 'cria um template a partir da comp aberta'] },
-		fontes: { title: 'Fontes', l: ['O TIPÓGRAFO', 'resolve as fontes: instala as que faltam'], r: ['O TIPÓGRAFO', 'mostra cada fonte e troca por outra'] },
-		projeto: { title: 'Projetos', l: ['O PROJETISTA', 'projeto novo pela atração ou um projeto recente'], r: ['O PROJETISTA', 'altera os dados do projeto aberto'] },
-		coletar: { title: 'Coletar', l: ['O CATADOR', 'copia os arquivos para a pasta do projeto'], r: ['O CATADOR', 'mostra os arquivos e resolve os que faltam'] },
-		render: { title: 'Render', l: ['O FORNO', 'põe o render final das comps na fila, na pasta de output'], r: ['O FORNO', 'põe um preview na fila, na pasta de previews'] },
-		importar: { title: 'Importar AEP', l: ['O VERSIONADOR', 'importa um projeto do After de qualquer versão (o mais novo é convertido)'], r: ['O VERSIONADOR', 'salva o projeto em versões mais velhas do After'] },
-		renomear: { title: 'Renomear', l: ['O ETIQUETADOR', 'renomeia as comps selecionadas'], r: ['O ETIQUETADOR', 'renomeia todos os outputs da fila de render'] },
-		organizar: { title: 'Organizar', l: ['O CONTRARREGRA', 'organiza o projeto (selecione antes as comps do render)'], r: ['O CONTRARREGRA', 'aplica etiquetas nos itens do projeto'] },
-		pastas: { title: 'Pastas', l: ['O ADAPTADOR', 'abre a pasta do output'], r: ['O ADAPTADOR', 'abre a pasta do projeto'] },
-		'copiar-output': { title: 'Copiar output', l: ['O CONTINUÍSTA', 'copia o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)'], r: ['O CONTINUÍSTA', 'copia a imagem dos renders dos últimos 5 minutos da fila, para colar no Teams'] },
-		buscar: { title: 'Buscar', l: ['O ACESSORISTA', 'busca caminhos das atrações'], r: ['O ACESSORISTA', 'busca nos textos dos layers'] }
-	};
+	// cada clique com o nome de quem faz (o catálogo da barra, PAD_UTIL.barTools; sem o tour, a ferramenta fica de fora)
+	var TOOLS = {};
+
+	PAD_UTIL.barTools.forEach(function (t) {
+		if (t.tour) TOOLS[t.key] = { title: t.tour.title, l: [t.name, t.tour.l], r: t.tour.r ? [t.name, t.tour.r] : undefined };
+	});
 	var LOGO = { id: 'logo', title: 'O pãozinho', l: ['O PADEIRO', 'ajuda e documentação'], r: ['O PADEIRO', 'refaz este tour'] };
 
 	var state = { on: false, step: 'hello', tool: 0, tools: [], choice: '', summary: null, user: '', error: '', busy: false, setup: false };

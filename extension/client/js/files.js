@@ -556,11 +556,7 @@ renomeia.
 			return '"' + String(text).replace(/"/g, '""') + '"';
 		};
 		var rows = ['nome;caminho;criado em'];
-		var fs = null;
-
-		try {
-			fs = typeof require === 'function' ? require('fs') : null;
-		} catch (err) { }
+		var fs = PAD_NODE.fs;
 
 		state.items.forEach(function (it) {
 			var name = it.name + tail(it);

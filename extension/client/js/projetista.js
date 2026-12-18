@@ -215,7 +215,7 @@ projetos com o nome certo).
 	var NODE_READ_MS = 5000; // a rede lenta: passou disso, a pasta fica sem as de dentro (o After nunca espera)
 
 	function nodeFsOk() {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		return fs && fs.promises ? fs : null;
 	}
@@ -1047,7 +1047,7 @@ projetos com o nome certo).
 
 	// quais filmes já têm pasta: { done: [bool], paths: [a pasta ou ''] }, ou null se não deu para conferir
 	async function filmsDone(list, parents) {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (fs && fs.promises) {
 			try {
@@ -1056,7 +1056,7 @@ projetos com o nome certo).
 					return p && parents.indexOf(p) === i;
 				});
 				var mounted = (await call('projectFilmsParents', { parents: unique })).paths || [];
-				var pathMod = require('path');
+				var pathMod = PAD_NODE.path;
 				var names = {};
 
 				await Promise.all(unique.map(async function (p, i) {
@@ -1195,7 +1195,7 @@ projetos com o nome certo).
 		var login = '';
 
 		try {
-			login = typeof require === 'function' ? require('os').userInfo().username : '';
+			login = PAD_NODE.os ? PAD_NODE.os.userInfo().username : '';
 		} catch (err) { }
 
 		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
@@ -1571,7 +1571,7 @@ projetos com o nome certo).
 	// delas (menos a do ano de agora), as que têm a pasta de projetos da estrutura. no máximo 120 leituras e
 	// NODE_READ_MS no total: os exemplos são um atalho, não uma lista completa
 	async function nodeQuadros(fs, conv) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var until = Date.now() + NODE_READ_MS;
 		var reads = 0;
 		var key = function (p) {
@@ -2816,7 +2816,7 @@ projetos com o nome certo).
 	}
 
 	async function listAeps(fs, dir) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var out = [];
 		var read = async function (folder, sub, depth) {
 			var items;
@@ -2874,7 +2874,7 @@ projetos com o nome certo).
 			if (stale()) return;
 			try {
 				// com o Node do painel, os .aep da pasta são lidos aqui (sem travar o After: ADR 0003); sem ele, pelo host
-				var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+				var fs = PAD_NODE.fs;
 				var node = !!(fs && fs.promises);
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
@@ -3675,31 +3675,6 @@ projetos com o nome certo).
 	var WEBHOOK_TIMEOUT = 8000; // ms: o n8n que não responde nisso vira o aviso amarelo
 	var WEBHOOK_READ = { success: 2200, warn: 6000 }; // ms: o aviso à vista antes de a janela fechar
 
-	// o POST do envio pelo Node do painel → o texto da resposta (rejeita no HTTP de erro, sem rede ou no tempo esgotado)
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: WEBHOOK_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
-					resolve(Buffer.concat(chunks).toString('utf8'));
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
-		});
-	}
-
 	// o envio sem para onde ir: sem a chave ligada e sem a URL do n8n (nenhum aviso)
 	var NADA_ENVIADO = {};
 
@@ -3723,7 +3698,7 @@ projetos com o nome certo).
 		if (!envio.url) return doPromeiro ? null : NADA_ENVIADO;
 
 		try {
-			if (ATR.nodeFs && ATR.nodeFs()) return await postJson(envio.url, envio.corpo);
+			if (PAD_NODE.available()) return await PAD_NODE.postJson(envio.url, envio.corpo, { timeout: WEBHOOK_TIMEOUT });
 
 			var res = await call('projectWebhook', { envio: envio });
 
@@ -3741,7 +3716,7 @@ projetos com o nome certo).
 		if (resposta === NADA_ENVIADO) return { avisos: [], copiaVelha: false };
 
 		var lido = WEBHOOK.avisos(resposta, envio);
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (lido.copiaVelha && fs) {
 			try {
@@ -4808,39 +4783,51 @@ projetos com o nome certo).
 	// campo: com uma marcada, o Enter do campo não roda
 	// pending() → true enquanto a busca do campo ainda não respondeu (a lista nem abriu): o Tab espera por ela
 	function comboKeys(id, listId, complete, pending) {
-		$(id).addEventListener('keydown', function (e) {
-			var list = $(listId);
-
-			if (list.hidden && !(e.key === 'Tab' && !e.shiftKey && pending && pending())) return;
-
-			// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
-			// dos tipos da atração nova também)
-			var items = Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
+		var list = $(listId);
+		// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
+		// dos tipos da atração nova também)
+		var items = function () {
+			return Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
 				return it.offsetParent !== null && !(it.classList.contains('combo-item') && it.classList.contains('is-on'));
 			});
-			var at = items.findIndex(function (it) {
-				return it.classList.contains('is-hover');
-			});
+		};
 
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				if (!items.length) return;
-				e.preventDefault();
-				at = e.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(-1, at - 1);
-				items.forEach(function (it, i) {
+		PAD_COMBO.keys($(id), {
+			isOpen: function () {
+				return !list.hidden;
+			},
+			closedKey: function (e) {
+				return e.key === 'Tab' && !e.shiftKey && !!pending && pending();
+			},
+			count: function () {
+				return items().length;
+			},
+			current: function () {
+				return items().findIndex(function (it) {
+					return it.classList.contains('is-hover');
+				});
+			},
+			mark: function (at) {
+				var all = items();
+
+				all.forEach(function (it, i) {
 					it.classList.toggle('is-hover', i === at);
 				});
 				if (at >= 0) {
-					items[at].scrollIntoView({ block: 'nearest' });
-					clearFooter(items[at]);
+					all[at].scrollIntoView({ block: 'nearest' });
+					clearFooter(all[at]);
 				}
-			} else if (e.key === 'Enter' && at >= 0) {
+			},
+			enter: function (at, e) {
+				if (at < 0) return;
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				items[at].click();
-			} else if (e.key === 'Tab' && !e.shiftKey) {
+				items()[at].click();
+			},
+			tab: function (at, e) {
 				if (at >= 0) {
 					e.preventDefault();
-					items[at].click();
+					items()[at].click();
 				} else if (complete && complete()) e.preventDefault();
 			}
 		});
@@ -4870,14 +4857,8 @@ projetos com o nome certo).
 		});
 	}
 
-	function init() {
-		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
-		window.addEventListener('pagehide', cancelPedido);
-		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
-		if (window.PAD_PROMEIRO) setTimeout(function () {
-			PAD_PROMEIRO.flush();
-		}, 2000);
-
+	// as setas e o Tab nas listas de sugestões (antes dos Enter dos campos)
+	function bindListas() {
 		// setas e Tab nas listas (antes dos Enter dos campos)
 		var claqComplete = function () {
 			var p = claqParts();
@@ -4921,7 +4902,10 @@ projetos com o nome certo).
 
 			return true;
 		});
+	}
 
+	// o campo da claquete: a lista das atrações e dos recentes, o × e o voltar
+	function bindClaquete() {
 		// o caminho de cada linha da lista (a atração, a pasta) aparece na linha do destino, embaixo, enquanto o
 		// mouse está nela: sem balão por cima das outras linhas. roda antes do tooltip.js (que escuta no document)
 		$('atr-list').addEventListener('mouseover', function (e) {
@@ -4990,12 +4974,6 @@ projetos com o nome certo).
 			input.focus();
 		});
 		$('claq-back').addEventListener('click', leaveManualNew);
-		$('ed-info').addEventListener('click', openDados);
-		$('pd-back').addEventListener('click', closeDados);
-		$('pd-copy').addEventListener('click', copyDados);
-		document.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
-		});
 		onEnter('claq', claqEnter);
 		// Esc com a lista aberta: recolhe, como o clique fora (o resto da tela volta)
 		$('claq').addEventListener('keydown', function (e) {
@@ -5020,7 +4998,20 @@ projetos com o nome certo).
 			state.claqClosed = false;
 			renderAttractions();
 		});
+	}
 
+	// os dados do projeto (o ⓘ do editor)
+	function bindDados() {
+		$('ed-info').addEventListener('click', openDados);
+		$('pd-back').addEventListener('click', closeDados);
+		$('pd-copy').addEventListener('click', copyDados);
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
+		});
+	}
+
+	// o arquivo: o que é, o JÁ NA PASTA, a pasta do projeto e o botão do rodapé
+	function bindArquivo() {
 		// o que é (o nome do .aep muda enquanto digita; o de nome repetido fica marcado no JÁ NA PASTA); Enter faz o
 		// que o botão do rodapé faz (criar ou abrir)
 		$('arq-what').addEventListener('input', function () {
@@ -5038,6 +5029,32 @@ projetos com o nome certo).
 			else create();
 		});
 
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
+		});
+		$('claq-path').addEventListener('click', choosePath);
+		$('claq-path-open').addEventListener('click', function () {
+			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
+				status(err.message, 'error');
+			});
+		});
+
+		$('criar-go').addEventListener('click', function () {
+			if (state.openFile) openPicked();
+			else create();
+		});
+	}
+
+	// o output: o campo, a lista das pastas e os botões
+	function bindOutput() {
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
 			outLookup(true);
@@ -5095,29 +5112,10 @@ projetos com o nome certo).
 			state.outWalk = null;
 			renderOut();
 		});
+	}
 
-		$('criar-go').addEventListener('click', function () {
-			if (state.openFile) openPicked();
-			else create();
-		});
-		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
-		$('arq-files-list').addEventListener('keydown', function (e) {
-			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-
-			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
-			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
-
-			if (!next) return;
-			e.preventDefault();
-			next.focus();
-		});
-		$('claq-path').addEventListener('click', choosePath);
-		$('claq-path-open').addEventListener('click', function () {
-			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
-				status(err.message, 'error');
-			});
-		});
-
+	// o editor do projeto aberto
+	function bindEditor() {
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);
@@ -5210,7 +5208,10 @@ projetos com o nome certo).
 		$('ed-user').addEventListener('input', function () {
 			this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 		});
+	}
 
+	// o menu "⋯" do editor
+	function bindMenu() {
 		// menu "⋯" do editor
 		var menu = $('app-menu');
 
@@ -5244,7 +5245,10 @@ projetos com o nome certo).
 				menu.removeAttribute('open');
 			}
 		});
+	}
 
+	// os vigias: o modo pedido pela barra, os projetos recentes e o pedido da janela PROMeiro
+	function startWatchers() {
 		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
 		var modo = PAD_UTIL.vigiar(watchModo, 1000);
 
@@ -5281,6 +5285,24 @@ projetos com o nome certo).
 		window.addEventListener('focus', function () {
 			pedido();
 		});
+	}
+
+	function init() {
+		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
+		window.addEventListener('pagehide', cancelPedido);
+		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
+		if (window.PAD_PROMEIRO) setTimeout(function () {
+			PAD_PROMEIRO.flush();
+		}, 2000);
+
+		bindListas();
+		bindClaquete();
+		bindDados();
+		bindArquivo();
+		bindOutput();
+		bindEditor();
+		bindMenu();
+		startWatchers();
 	}
 
 	init();

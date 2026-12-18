@@ -32,6 +32,10 @@ criador de templates trocam no painel; o host troca nas pastas de output do temp
   nomeDoAepComAno(texto) → o mesmo, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022)
     CHAMADA): só um ano de 4 algarismos sozinho nos parênteses; o resto dos parênteses sai como qualquer símbolo
 
+  nomeDoProjeto({ atracao, quadro, fileName, what }) → o nome do .aep d'O PROJETISTA (sem o .aep), pelo nomeDoAepComAno:
+    o último nível do quadro (DANÇA DOS FAMOSOS/FINAL → FINAL) + o que é; sem quadro, o nome do tipo (TIPOS DE PROJETO
+    > ARQUIVO) com o o que é no lugar do {o_que_e} (ou no fim, sem o token); sem os dois, a atração + o que é
+
   letra(titulo) → a primeira letra do título sem o artigo (O, A, OS, AS, UM, UMA, UNS, UMAS, THE, AN), ou # para
     números e símbolos ({letra}: a pasta da letra dos filmes)
 
@@ -133,6 +137,21 @@ node extension/scripts/test-regras.js.
 		return out.join(' ');
 	}
 
+	function semPontas(s) {
+		return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
+	}
+
+	function nomeDoProjeto(a) {
+		var levels = semPontas(a.quadro).split('/');
+		var last = semPontas(levels[levels.length - 1]);
+		var custom = semPontas(a.fileName);
+		var what = a.what || '';
+
+		if (!last && custom.indexOf('{o_que_e}') >= 0) return nomeDoAepComAno(custom.split('{o_que_e}').join(' ' + what + ' '));
+
+		return nomeDoAepComAno((last || custom.split('{o_que_e}').join(' ') || a.atracao || '') + ' ' + what);
+	}
+
 	function letra(titulo) {
 		var words = nomeDoAep(titulo).split(' ');
 
@@ -152,6 +171,7 @@ node extension/scripts/test-regras.js.
 		preencher: preencher,
 		nomeDoAep: nomeDoAep,
 		nomeDoAepComAno: nomeDoAepComAno,
+		nomeDoProjeto: nomeDoProjeto,
 		letra: letra
 	};
 

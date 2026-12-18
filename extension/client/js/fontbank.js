@@ -39,21 +39,10 @@ Estado de cada fonte (check):
 (function () {
 	'use strict';
 
-	var fs = null;
-	var nodePath = null;
-	var os = null;
-	var crypto = null;
-
-	try {
-		if (typeof require === 'function') {
-			fs = require('fs');
-			nodePath = require('path');
-			os = require('os');
-			crypto = require('crypto');
-		}
-	} catch (err) {
-		fs = null;
-	}
+	var fs = PAD_NODE.fs;
+	var nodePath = PAD_NODE.path;
+	var os = PAD_NODE.os;
+	var crypto = PAD_NODE.crypto;
 
 	var FONT_EXT = ['otf', 'ttf', 'ttc', 'otc', 'dfont'];
 	var md5Cache = {}; // caminho → { key: mtime|tamanho, md5 }
@@ -188,9 +177,7 @@ Estado de cada fonte (check):
 	// que já existe: move; se não der, copia. → true se a pasta passou a existir. os programas recebem o caminho como
 	// argumento (execFile), nunca numa linha de comando montada em texto: o nome da pasta não vira comando
 	function stageDir(dir) {
-		var path = require('path');
-		var os = require('os');
-		var execFile = require('child_process').execFile;
+		var path = nodePath;
 		var parts = [];
 		var above = path.resolve(dir);
 
@@ -206,11 +193,7 @@ Estado de cada fonte (check):
 		var to = path.join(above, parts[0]);
 		var win = process.platform === 'win32';
 		var run = function (program, args) {
-			return new Promise(function (resolve) {
-				execFile(program, args, { windowsHide: true }, function () {
-					resolve();
-				});
-			});
+			return PAD_NODE.exec(program, args).catch(function () { });
 		};
 
 		return p(function (cb) {

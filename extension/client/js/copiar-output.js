@@ -32,94 +32,74 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	'use strict';
 
 	var R = window.PAD_ULTIMO_RENDER;
-	var fs = null;
-	var nodePath = null;
-	var os = null;
-	var childProcess = null;
-
-	try {
-		if (typeof require === 'function') {
-			fs = require('fs');
-			nodePath = require('path');
-			os = require('os');
-			childProcess = require('child_process');
-		}
-	} catch (err) { }
+	var fs = PAD_NODE.fs;
+	var nodePath = PAD_NODE.path;
+	var os = PAD_NODE.os;
 
 	var ESCALA = 2;
 	var ARQUIVO = 'padeiro-ultimo-render';
 
 	function available() {
-		return !!(fs && childProcess);
+		return PAD_NODE.available();
 	}
 
 	/* =========================================================
 	   o disco: o tamanho e a data de cada arquivo
 	   ========================================================= */
 
+	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira)
 	function disco(caminhos) {
-		if (!fs) {
-			// o navegador de teste: o host de mentira diz o que há no "disco"
-			if (window.PAD_MOCK_HOST) return window.PAD_MOCK_HOST.call('ultimoRenderDisco', { caminhos: caminhos });
-
-			return Promise.resolve(caminhos.map(function () {
-				return { existe: false, bytes: 0, criado: null };
-			}));
-		}
-
 		return Promise.all(caminhos.map(function (caminho) {
-			var seq = R.sequencia(nodePath.basename(caminho));
+			var seq = R.sequencia(nomeDe(caminho));
 
 			if (!seq) return lerArquivo(caminho);
 
-			return lerSequencia(nodePath.dirname(caminho), seq);
+			return lerSequencia(caminho.replace(/[\\\/][^\\\/]*$/, ''), seq);
 		}));
 	}
 
+	// o nome do arquivo no caminho (com / ou \)
+	function nomeDe(caminho) {
+		return String(caminho).split(/[\\\/]/).pop();
+	}
+
 	function lerArquivo(caminho) {
-		return new Promise(function (resolve) {
-			fs.stat(caminho, function (err, st) {
-				if (err || !st.isFile()) return resolve({ existe: false, bytes: 0, criado: null });
+		return PAD_NODE.stat(caminho).then(function (st) {
+			if (!st || !st.isFile) return { existe: false, bytes: 0, criado: null };
 
-				// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
-				var criado = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
-
-				resolve({ existe: true, bytes: st.size, criado: criado, nome: nodePath.basename(caminho) });
-			});
+			// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
+			return { existe: true, bytes: st.size, criado: st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs, nome: nomeDe(caminho) };
 		});
 	}
 
 	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
 	// longa tem milhares de quadros na rede
 	function lerSequencia(pasta, seq) {
-		return new Promise(function (resolve) {
-			fs.readdir(pasta, function (err, nomes) {
-				if (err) return resolve(R.juntarQuadros([]));
-
-				var meus = nomes.filter(function (n) {
-					return R.quadroDaSequencia(seq, n);
-				});
-				var lidos = [];
-				var i = 0;
-
-				function lote() {
-					var parte = meus.slice(i, i + 64);
-
-					i += parte.length;
-					if (!parte.length) return resolve(R.juntarQuadros(lidos));
-
-					Promise.all(parte.map(function (n) {
-						return lerArquivo(nodePath.join(pasta, n));
-					})).then(function (res) {
-						res.forEach(function (r) {
-							if (r.existe) lidos.push(r);
-						});
-						lote();
-					});
-				}
-
-				lote();
+		return PAD_NODE.readdir(pasta).then(function (nomes) {
+			var meus = (nomes || []).filter(function (n) {
+				return R.quadroDaSequencia(seq, n);
 			});
+			var lidos = [];
+			var i = 0;
+
+			function lote() {
+				var parte = meus.slice(i, i + 64);
+
+				i += parte.length;
+				if (!parte.length) return R.juntarQuadros(lidos);
+
+				return Promise.all(parte.map(function (n) {
+					return lerArquivo(pasta + '/' + n);
+				})).then(function (res) {
+					res.forEach(function (r) {
+						if (r.existe) lidos.push(r);
+					});
+
+					return lote();
+				});
+			}
+
+			return lote();
 		});
 	}
 
@@ -658,12 +638,11 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	}
 
 	function rodar(programa, args) {
-		return new Promise(function (resolve, reject) {
-			childProcess.execFile(programa, args, { windowsHide: true, timeout: 20000 }, function (err, stdout, stderr) {
-				// a primeira linha não vazia: o motivo (o PowerShell põe embaixo o "+ FullyQualifiedErrorId…")
-				if (err) reject(new Error(primeiraLinha(stderr) || primeiraLinha(err.message || err)));
-				else resolve(String(stdout || ''));
-			});
+		return PAD_NODE.exec(programa, args, { timeout: 20000 }).then(function (r) {
+			return r.stdout;
+		}, function (err) {
+			// a primeira linha não vazia: o motivo (o PowerShell põe embaixo o "+ FullyQualifiedErrorId…")
+			throw new Error(primeiraLinha(err.stderr) || primeiraLinha(err.message || err));
 		});
 	}
 

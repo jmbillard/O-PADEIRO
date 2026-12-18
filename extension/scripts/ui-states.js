@@ -100,22 +100,22 @@ function presetStates() {
 			if (size) await p.setViewportSize(size);
 		}
 
-		out.push(['templates: preset no rodapé' + suffix, 'index.html', async (p) => {
+		out.push(['templates: preset no rodapé' + suffix, 'index.html?mock', async (p) => {
 			await resize(p);
 			await openTemplate(p);
 		}]);
-		out.push(['templates: preset aberto' + suffix, 'index.html', async (p) => {
+		out.push(['templates: preset aberto' + suffix, 'index.html?mock', async (p) => {
 			await resize(p);
 			await openTemplate(p);
 			await p.locator('#fill-preset .dropdown-trigger').click();
 			await p.waitForTimeout(300);
 		}]);
-		out.push(['templates: preset de nome longo' + suffix, 'index.html', async (p) => {
+		out.push(['templates: preset de nome longo' + suffix, 'index.html?mock', async (p) => {
 			await resize(p);
 			await p.evaluate((name) => localStorage.setItem('padeiro.outputTemplate', name), PRESET_LONGO);
 			await openTemplate(p);
 		}]);
-		out.push(['templates: sem output' + suffix, 'index.html', async (p) => {
+		out.push(['templates: sem output' + suffix, 'index.html?mock', async (p) => {
 			await resize(p);
 			await p.locator('.tree-row:visible', { hasText: 'ASSINATURA JORNAL' }).first().click();
 			await p.waitForTimeout(800);
@@ -151,14 +151,14 @@ async function clickOne(page, selector) {
 }
 
 const CHECKS = [
-	['barra', 'bar.html'],
+	['barra', 'bar.html?mock'],
 	['tour', 'bar.html?mock=nosetup'],
 	// o painel da barra deitado e em pé, no mínimo (86 px no menor lado)
-	['barra: horizontal 86 px', 'bar.html', async (p) => {
+	['barra: horizontal 86 px', 'bar.html?mock', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });
 		await p.waitForTimeout(500);
 	}],
-	['barra: vertical 86 px', 'bar.html', async (p) => {
+	['barra: vertical 86 px', 'bar.html?mock', async (p) => {
 		await p.setViewportSize({ width: 86, height: 720 });
 		await p.waitForTimeout(500);
 	}],
@@ -175,7 +175,7 @@ const CHECKS = [
 		await p.click('#drawer-projeto');
 		await p.waitForTimeout(700);
 	}],
-	['barra: gaveta organizar, horizontal 86 px', 'bar.html', async (p) => {
+	['barra: gaveta organizar, horizontal 86 px', 'bar.html?mock', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });
 		await p.waitForTimeout(800);
 		await p.click('#drawer-organizar');
@@ -195,13 +195,13 @@ const CHECKS = [
 		await p.click('#btn-copiar-output');
 		await p.waitForTimeout(900);
 	}],
-	['barra: gaveta templates, vertical 86 px', 'bar.html', async (p) => {
+	['barra: gaveta templates, vertical 86 px', 'bar.html?mock', async (p) => {
 		await p.setViewportSize({ width: 86, height: 720 });
 		await p.waitForTimeout(800);
 		await p.click('#drawer-templates');
 		await p.waitForTimeout(700);
 	}],
-	['criador', 'confeiteiro.html', async (p) => {
+	['criador', 'confeiteiro.html?mock', async (p) => {
 		await p.click('#btn-import-add');
 		await p.waitForTimeout(900); // o campo abre animado (motion.js): mede depois de aberto
 		await p.click('#btn-fx'); // as variações de layout (os sufixos)
@@ -212,31 +212,31 @@ const CHECKS = [
 		await p.click('#ed-info');
 		await p.waitForTimeout(500);
 	}],
-	['projeto: atração', 'projetista.html'],
-	['projeto: nova', 'projetista.html', (p) => projectTo(p, 'nova')],
-	['projeto: card do trello', 'projetista.html', async (p) => {
+	['projeto: atração', 'projetista.html?mock'],
+	['projeto: nova', 'projetista.html?mock', (p) => projectTo(p, 'nova')],
+	['projeto: card do trello', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);
 	}],
 	// o clique no campo vazio: os abertos hoje (os seus em cima, os da equipe embaixo), numa caixa que rola até o rodapé
-	['projeto: projetos recentes', 'projetista.html', async (p) => {
+	['projeto: projetos recentes', 'projetista.html?mock', async (p) => {
 		await p.waitForTimeout(600);
 		await p.click('#claq');
 		await p.waitForTimeout(800);
 	}],
 	// digitando: todos os recentes que batem numa caixa que rola, e as atrações logo abaixo
-	['projeto: recentes na busca', 'projetista.html', async (p) => {
+	['projeto: recentes na busca', 'projetista.html?mock', async (p) => {
 		await p.waitForTimeout(600);
 		await p.click('#claq');
 		await p.type('#claq', 'chef', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
 	// digitando: os filmes recentes que batem (o webhook dos filmes), com o pôster; um clique escolhe o filme (o cartão)
-	['projeto: filmes recentes', 'projetista.html', async (p) => {
+	['projeto: filmes recentes', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'nao');
 		await p.waitForTimeout(1200);
 	}],
-	['projeto: filme escolhido', 'projetista.html', async (p) => {
+	['projeto: filme escolhido', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'nao');
 		await p.waitForTimeout(1200);
 		await p.locator('.film-row').first().click();
@@ -244,9 +244,9 @@ const CHECKS = [
 		await p.click('#arq-what');
 		await p.waitForTimeout(400);
 	}],
-	['projeto: o que é e output', 'projetista.html', (p) => projectTo(p, 'criar')],
+	['projeto: o que é e output', 'projetista.html?mock', (p) => projectTo(p, 'criar')],
 	// a pasta do projeto trocada no clique do caminho (o navegador de pastas respondido aqui)
-	['projeto: pasta trocada', 'projetista.html', async (p) => {
+	['projeto: pasta trocada', 'projetista.html?mock', async (p) => {
 		await projectTo(p, 'criar');
 		await p.evaluate(() => {
 			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTRA PASTA';
@@ -255,13 +255,13 @@ const CHECKS = [
 		await p.waitForTimeout(1200);
 	}],
 	// o clique no caminho do output abre a lista: as subpastas, a pasta com o o que é e outra pasta…
-	['projeto: lista do output', 'projetista.html', async (p) => {
+	['projeto: lista do output', 'projetista.html?mock', async (p) => {
 		await projectTo(p, 'criar');
 		await p.click('#out-card');
 		await p.waitForTimeout(800);
 	}],
 	// outra pasta… na lista do output: o navegador de pastas (respondido aqui) troca a pasta de output
-	['projeto: output em outra pasta', 'projetista.html', async (p) => {
+	['projeto: output em outra pasta', 'projetista.html?mock', async (p) => {
 		await projectTo(p, 'criar');
 		await p.evaluate(() => {
 			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/OUTPUT EXEMPLO';
@@ -272,7 +272,7 @@ const CHECKS = [
 		await p.waitForTimeout(800);
 	}],
 	// o projeto sem tipo: o nome digitado e a pasta escolhida no navegador de pastas
-	['projeto: sem tipo', 'projetista.html', async (p) => {
+	['projeto: sem tipo', 'projetista.html?mock', async (p) => {
 		await p.evaluate(() => {
 			window.PAD_BRIDGE.pickFolder = () => '/Volumes/EXEMPLO/PROJETOS LIVRES';
 		});
@@ -281,37 +281,37 @@ const CHECKS = [
 		await p.locator('#atr-list .combo-item', { hasText: 'projeto sem tipo' }).first().click();
 		await p.waitForTimeout(1500);
 	}],
-	['projeto: pastas da atração', 'projetista.html', async (p) => {
+	['projeto: pastas da atração', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'domingao com huck/');
 		await p.waitForTimeout(1000);
 	}],
 	// os três passos: os grupos (NO TRELLO com "seu" e o status, a NOVA), o card escolhido (dois .aep em destaque, o
 	// chip do ano pelo card), o card sem atração (o nome sugerido e os tipos), o card de filme (o pôster) e o tipo fixo
-	['projeto: no trello', 'projetista.html', (p) => projectPick(p, 'premio')],
-	['projeto: card escolhido', 'projetista.html', (p) => projectPick(p, 'premio', CARD_DO_TRELLO)],
-	['projeto: card escolhido, ano trocado', 'projetista.html', async (p) => {
+	['projeto: no trello', 'projetista.html?mock', (p) => projectPick(p, 'premio')],
+	['projeto: card escolhido', 'projetista.html?mock', (p) => projectPick(p, 'premio', CARD_DO_TRELLO)],
+	['projeto: card escolhido, ano trocado', 'projetista.html?mock', async (p) => {
 		await projectPick(p, 'premio', CARD_DO_TRELLO);
 		await p.click('.wz-rule');
 		await p.waitForTimeout(1200);
 	}],
-	['projeto: card sem atração', 'projetista.html', (p) => projectPick(p, 'summer', CARD_DO_TRELLO)],
-	['projeto: card sem atração, tipo escolhido', 'projetista.html', async (p) => {
+	['projeto: card sem atração', 'projetista.html?mock', (p) => projectPick(p, 'summer', CARD_DO_TRELLO)],
+	['projeto: card sem atração, tipo escolhido', 'projetista.html?mock', async (p) => {
 		await projectPick(p, 'summer', CARD_DO_TRELLO);
 		await p.locator('#card-nova .tipo-chip').first().click();
 		await p.waitForTimeout(1500);
 	}],
-	['projeto: card de filme', 'projetista.html', (p) => projectPick(p, 'encanto')],
-	['projeto: card de filme escolhido', 'projetista.html', (p) => projectPick(p, 'encanto', CARD_DO_TRELLO)],
-	['projeto: filmes a produzir e já tem projeto', 'projetista.html', (p) => projectPick(p, 'de')],
-	['projeto: filme com subpasta', 'projetista.html', (p) => projectPick(p, 'flores', '.film-row')],
-	['projeto: tipo fixo pelo card', 'projetista.html', (p) => projectPick(p, 'mood', CARD_DO_TRELLO)],
+	['projeto: card de filme', 'projetista.html?mock', (p) => projectPick(p, 'encanto')],
+	['projeto: card de filme escolhido', 'projetista.html?mock', (p) => projectPick(p, 'encanto', CARD_DO_TRELLO)],
+	['projeto: filmes a produzir e já tem projeto', 'projetista.html?mock', (p) => projectPick(p, 'de')],
+	['projeto: filme com subpasta', 'projetista.html?mock', (p) => projectPick(p, 'flores', '.film-row')],
+	['projeto: tipo fixo pelo card', 'projetista.html?mock', (p) => projectPick(p, 'mood', CARD_DO_TRELLO)],
 	['projeto: editor com a lista', 'projetista.html?mock=created', async (p) => {
 		await p.fill('#ed-atracao', '');
 		await p.type('#ed-atracao', 'premio', { delay: 20 });
 		await p.waitForTimeout(1300);
 	}],
 	// o pedido da janela PROMeiro com dois .aep do card: o foco na primeira linha do JÁ NA PASTA (o anel do guia, P18)
-	['projeto: pedido com dois .aep do card', 'projetista.html', async (p) => {
+	['projeto: pedido com dois .aep do card', 'projetista.html?mock', async (p) => {
 		await p.evaluate(async () => {
 			await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recUi', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
 		});
@@ -319,7 +319,7 @@ const CHECKS = [
 	}],
 	// a pasta nova (R7 da revisão do #79): o nome em azul e a etiqueta no fim da linha do projeto e da do output.
 	// uma pasta nova abaixo da atração
-	['projeto: pasta nova no caminho', 'projetista.html', async (p) => {
+	['projeto: pasta nova no caminho', 'projetista.html?mock', async (p) => {
 		await p.evaluate(() => {
 			window.PAD_MOCK_NOVAS = ['ESPECIAL DE NATAL'];
 		});
@@ -329,7 +329,7 @@ const CHECKS = [
 		await p.waitForTimeout(2500);
 	}],
 	// a atração nova (a pasta dela e a do ano) e uma subpasta: três pastas novas, uma etiqueta só por linha
-	['projeto: pastas novas no caminho', 'projetista.html', async (p) => {
+	['projeto: pastas novas no caminho', 'projetista.html?mock', async (p) => {
 		await p.evaluate(() => {
 			window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
 		});
@@ -345,7 +345,7 @@ const CHECKS = [
 		await p.waitForTimeout(2500);
 	}],
 	// tudo já existe: sem etiqueta
-	['projeto: caminho que já existe', 'projetista.html', async (p) => {
+	['projeto: caminho que já existe', 'projetista.html?mock', async (p) => {
 		await p.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
 		await p.waitForTimeout(1600);
 		await p.press('#claq', 'Enter');
@@ -378,7 +378,7 @@ const CHECKS = [
 		await p.locator('#ed-atr-list .card-row').first().click();
 		await p.waitForTimeout(800);
 	}],
-	['busca', 'finder.html'],
+	['busca', 'finder.html?mock'],
 	// modo local: a cópia do índice na hora (com a data em cima dos resultados), sem tentar a rede
 	['busca: modo local', 'finder.html?mock=modolocal', async (p) => {
 		await p.fill('#q-paths', 'globo reporter');
@@ -386,16 +386,16 @@ const CHECKS = [
 	}],
 	// modo local sem cópia do índice neste computador: o aviso no lugar dos resultados, sem tentar a rede
 	['busca: modo local sem cópia', 'finder.html?mock=nocopy'],
-	['conversor', 'converter.html', async (p) => {
+	['conversor', 'converter.html?mock', async (p) => {
 		// a janela fica com a altura do conteúdo (fitHeight no converter.js; no navegador, o mock só registra)
 		const h = await p.evaluate(() => Math.ceil(document.getElementById('converter').getBoundingClientRect().height));
 
 		await p.setViewportSize({ width: 720, height: h });
 	}],
-	['fontes do projeto', 'fonts.html'],
-	['coletar', 'catador.html'],
+	['fontes do projeto', 'fonts.html?mock'],
+	['coletar', 'catador.html?mock'],
 	// o filtro: o nome da situação só na etiqueta ligada (aqui, só neste computador; as outras ficam no sinal e no número)
-	['coletar: filtro só neste computador', 'catador.html', async (p) => {
+	['coletar: filtro só neste computador', 'catador.html?mock', async (p) => {
 		await p.click('.cw-chip[data-filter="missing"]');
 		await p.click('.cw-chip[data-filter="net"]');
 		await p.waitForTimeout(400);
@@ -407,54 +407,54 @@ const CHECKS = [
 		await p.click('.cw-chip[data-filter="ok"]');
 		await p.waitForTimeout(400);
 	}],
-	['coletar: migração', 'catador.html', async (p) => {
+	['coletar: migração', 'catador.html?mock', async (p) => {
 		await p.setViewportSize({ width: 780, height: 660 });
 		await p.click('#app-menu summary');
 		await p.waitForTimeout(300);
 		await p.click('[data-action="migrate"]');
 		await p.waitForTimeout(900);
 	}],
-	['versionador', 'versioner.html'],
+	['versionador', 'versioner.html?mock'],
 	['versionador: projeto não salvo', 'versioner.html?mock=unsaved'],
-	['etiquetas', 'labels.html'],
-	['forminha', 'light.html'],
+	['etiquetas', 'labels.html?mock'],
+	['forminha', 'light.html?mock'],
 	['forminha: sem seleção', 'light.html?mock=nolayers'],
-	['arquivista: vazio', 'files.html'],
-	['arquivista', 'files.html', async (p) => {
+	['arquivista: vazio', 'files.html?mock'],
+	['arquivista', 'files.html?mock', async (p) => {
 		await filesFolder(p);
 	}],
-	['arquivista: confirmar', 'files.html', async (p) => {
+	['arquivista: confirmar', 'files.html?mock', async (p) => {
 		await filesFolder(p);
 		// desliga o que ganhou _2 e pede a confirmação (o botão de voltar aparece no rodapé)
 		await p.locator('.fl-row.is-dup .fl-cb').first().click();
 		await p.click('#fl-go');
 	}],
-	['arquivista: ganhou _2', 'files.html', async (p) => {
+	['arquivista: ganhou _2', 'files.html?mock', async (p) => {
 		await filesFolder(p);
 		// o filtro dos que mudam: a linha com o aviso "ganhou _2" e o sufixo antes da extensão
 		await p.click('.fl-chip[data-filter="chg"]');
 	}],
-	['templates', 'index.html', openTemplate],
-	['templates: fixados e recentes', 'index.html?lists', async (p) => {
+	['templates', 'index.html?mock', openTemplate],
+	['templates: fixados e recentes', 'index.html?mock&lists', async (p) => {
 		await p.locator('.tree-folder > .tree-row', { hasText: 'TARJAS' }).first().click();
 		await p.waitForTimeout(300);
 		await p.locator('.tree-item[data-section=""]', { hasText: 'TARJA DUPLA' }).first().locator('.tree-row').click();
 		await p.waitForTimeout(900);
 	}],
-	['templates: menu ⋯', 'index.html', async (p) => {
+	['templates: menu ⋯', 'index.html?mock', async (p) => {
 		await p.click('#app-menu > summary');
 		await p.waitForTimeout(300);
 	}],
-	['templates: produção aberta', 'index.html', async (p) => {
+	['templates: produção aberta', 'index.html?mock', async (p) => {
 		await p.locator('.picker-prod .dropdown-trigger').click();
 		await p.waitForTimeout(300);
 	}],
-	['criador: caixa de texto aberta', 'confeiteiro.html', async (p) => {
+	['criador: caixa de texto aberta', 'confeiteiro.html?mock', async (p) => {
 		await p.locator('.confeiteiro-glass .dropdown-trigger').first().click();
 		await p.waitForTimeout(300);
 	}],
 	// #49: o aviso do webhook do projeto depois de criar a atração nova (o n8n de mentira fora: o aviso amarelo)
-	['projeto: aviso do webhook do projeto', 'projetista.html', async (p) => {
+	['projeto: aviso do webhook do projeto', 'projetista.html?mock', async (p) => {
 		await p.evaluate(async () => {
 			const prods = await window.PAD_MOCK_HOST.call('productions', {});
 
@@ -469,7 +469,7 @@ const CHECKS = [
 		await p.waitForSelector('#proj-status.is-warn', { timeout: 6000 });
 	}],
 	// #50: criado por um card, os avisos do card (o cadastro, o card ligado e o designer fora da tabela de designers)
-	['projeto: aviso do webhook do projeto por card', 'projetista.html', async (p) => {
+	['projeto: aviso do webhook do projeto por card', 'projetista.html?mock', async (p) => {
 		await p.evaluate(async () => {
 			const prods = await window.PAD_MOCK_HOST.call('productions', {});
 
@@ -505,7 +505,7 @@ const CHECKS = [
 		await p.click('#ed-save');
 		await p.waitForSelector('#proj-status.is-warn', { timeout: 6000 });
 	}],
-	['projeto: lista de atrações', 'projetista.html', async (p) => {
+	['projeto: lista de atrações', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'dom');
 		await p.waitForTimeout(800);
 	}],
@@ -543,7 +543,7 @@ const CHECKS = [
 	}],
 	['promeiro: chave pendente', 'promeiro.html?mock=janelapendente'],
 	// a CATEGORIA do tipo de projeto: a lista das categorias do índice aberta, filtrada pelo que se digitou
-	['configuração: tipos-de-projeto, as categorias', 'productions.html', async (p) => {
+	['configuração: tipos-de-projeto, as categorias', 'productions.html?mock', async (p) => {
 		await p.locator('.tab[data-tab="tipos-de-projeto"]').click();
 		await p.waitForTimeout(500);
 		const campo = p.locator('[aria-label="categoria da atração nova de PROGRAMAS"]');
@@ -554,13 +554,13 @@ const CHECKS = [
 		await p.waitForSelector('.tipo-categorias');
 		await p.waitForTimeout(400);
 	}],
-	['editor de config', 'index.html', async (p) => {
+	['editor de config', 'index.html?mock', async (p) => {
 		await openTemplate(p);
 		await clickOne(p, '#btn-edit-config');
 		await p.waitForTimeout(800);
 	}]
 ].concat(presetStates()).concat(configTabs().map(function (tab) {
-	return ['configuração: ' + tab, 'productions.html', async (p) => {
+	return ['configuração: ' + tab, 'productions.html?mock', async (p) => {
 		await clickOne(p, '.tab[data-tab="' + tab + '"]');
 		await p.waitForTimeout(500);
 	}];

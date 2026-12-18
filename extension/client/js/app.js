@@ -2434,9 +2434,8 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		});
 	}
 
-	function bindEvents() {
-		bindPreviewScrub();
-
+	// a busca: o campo, as setas pela lista e os atalhos
+	function bindSearch() {
 		var search = $('search');
 
 		search.addEventListener('input', function () {
@@ -2525,8 +2524,12 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			search.dispatchEvent(new Event('input'));
 			search.focus();
 		});
+	}
 
-		// clicar fora de um template (fundo da lista ou da coluna) ou apertar Esc também desmarca
+	// clicar fora de um template (fundo da lista ou da coluna) ou apertar Esc desmarca
+	function bindDeselect() {
+		var search = $('search');
+
 		function deselectFromUi() {
 			if (!state.selected || runIsOpen() || state.busy || !leaveEditor()) return;
 
@@ -2551,7 +2554,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 			deselectFromUi();
 		});
+	}
 
+	// os botões da lista de templates: ler de novo, abrir a pasta e importar
+	function bindTemplatesButtons() {
 		$('btn-refresh').addEventListener('click', refreshTree);
 		$('btn-open-templates').addEventListener('click', openTemplatesFolder);
 
@@ -2561,7 +2567,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		$('btn-import-readonly').addEventListener('click', function () {
 			importTemplate();
 		});
+	}
 
+	// o texto das versões
+	function bindInput() {
 		var input = $('input');
 
 		bindInputHistory(input);
@@ -2588,7 +2597,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 				}
 			}
 		});
+	}
 
+	// preencher, o output e a fila de render
+	function bindPreencher() {
 		$('btn-edit-config').addEventListener('click', openEditor);
 		$('btn-fill').addEventListener('click', function () {
 			startFill();
@@ -2618,8 +2630,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			if (await finishRun(null)) setTimeout(PAD_BRIDGE.closePanel, 900);
 		});
 		$('btn-again').addEventListener('click', newRun);
+	}
 
-		// menu ⋯
+	// o menu ⋯
+	function bindMenu() {
 		var menu = $('app-menu');
 
 		paintReviewItem();
@@ -2639,6 +2653,16 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		document.addEventListener('keydown', function (e) {
 			if (e.key === 'Escape') menu.removeAttribute('open');
 		});
+	}
+
+	function bindEvents() {
+		bindPreviewScrub();
+		bindSearch();
+		bindDeselect();
+		bindTemplatesButtons();
+		bindInput();
+		bindPreencher();
+		bindMenu();
 	}
 
 	/* =========================================================

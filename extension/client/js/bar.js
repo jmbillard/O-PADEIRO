@@ -533,7 +533,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 			if (!path) return;
 
-			var nodePath = require('path');
+			var nodePath = PAD_NODE.path;
 			var ae = await call('aeVersion');
 			var res = await PAD_AEPVERSION.convert(path, ae.major, '');
 			var from = res.converted ? ' (do AE ' + res.from + ' para o ' + res.to + ')' : '';
@@ -584,52 +584,20 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   Estrutura da barra
 	   ========================================================= */
 
-	// As ferramentas da barra; a ordem e os grupos vêm da configuração (aba LAYOUT).
-	var TOOLS = [
-		// a gaveta Templates (GROUPS): Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO)
-		{ key: 'preencher', win: 'left', label: 'Preencher', icon: 'fill', name: 'A FORMA', tips: [L_CLICK + 'preencher um template e criar a fila de render'], left: actions.templates },
-		{ key: 'duplicar', win: 'left', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', tips: [L_CLICK + 'duplicar a comp aberta e preencher os layers de texto selecionados'], left: actions.openLight },
-		{ key: 'criar-template', win: 'left', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', tips: [L_CLICK + 'criar um template a partir da comp aberta'], left: actions.createTemplate },
-		// a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render
-		// (O FORNO); a ordem de dentro é a de GROUPS (util.js: barGroups), não a desta lista
-		{
-			key: 'fontes',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Fontes',
-			icon: 'fonts',
-			name: 'O TIPÓGRAFO',
-			tips: [L_CLICK + 'instalar as fontes que faltam no projeto', R_CLICK + 'ver as fontes do projeto: trocar e copiar para uma pasta'],
-			left: actions.resolveFonts,
-			right: actions.openFonts
-		},
-		{
-			key: 'projeto',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Projetos', // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)
-			icon: 'form',
-			name: 'O PROJETISTA',
-			tips: [L_CLICK + 'projeto novo pela atração ou um projeto recente', R_CLICK + 'alterar os dados do projeto aberto'],
-			left: actions.project,
-			right: actions.alterProject
-		},
-		{
-			key: 'coletar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Coletar',
-			icon: 'coletar',
-			name: 'O CATADOR',
-			tips: [L_CLICK + 'coletar os arquivos do projeto na pasta dele', R_CLICK + 'ver os arquivos do projeto e resolver os que faltam'],
+	// o que cada clique faz (o nome, o ícone, o apelido e as dicas: o catálogo, PAD_UTIL.barTools)
+	var CLICKS = {
+		preencher: { left: actions.templates },
+		duplicar: { left: actions.openLight },
+		'criar-template': { left: actions.createTemplate },
+		fontes: { left: actions.resolveFonts, right: actions.openFonts },
+		projeto: { left: actions.project, right: actions.alterProject }, // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)
+		coletar: {
 			left: function () {
 				return actions.coletar('');
 			},
 			right: actions.openColetar
 		},
-		{
-			key: 'render',
-			label: 'Render',
-			icon: 'render',
-			name: 'O FORNO',
-			tips: [L_CLICK + 'pôr o render final das comps na fila, na pasta de output', R_CLICK + 'pôr um preview das comps na fila, na pasta de previews'],
+		render: {
 			left: function () {
 				return actions.render(false);
 			},
@@ -637,83 +605,24 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				return actions.render(true);
 			}
 		},
-		{
-			key: 'importar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Importar AEP',
-			icon: 'import',
-			name: 'O VERSIONADOR',
-			tips: [L_CLICK + 'importar um projeto do After de qualquer versão', R_CLICK + 'salvar o projeto em versões mais velhas do After'],
+		importar: {
 			left: function () {
 				return actions.importAep();
 			},
 			right: actions.openVersioner
 		},
-		{
-			key: 'pastas',
-			label: 'Pastas',
-			icon: 'folders',
-			name: 'O ADAPTADOR',
-			// o conversor de caminhos (actions.convertPaths, janela do O ADAPTADOR) fica sem botão por enquanto
-			tips: [L_CLICK + 'abrir a pasta do output (a do último item da fila de render)', R_CLICK + 'abrir a pasta do projeto'],
-			left: actions.openLastOutput,
-			right: actions.openProjectFolder
-		},
-		{
-			key: 'copiar-output',
-			label: 'Copiar output',
-			icon: 'clipboard',
-			name: 'O CONTINUÍSTA',
-			tips: [L_CLICK + 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', R_CLICK + 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)'],
-			left: actions.copyOutputText,
-			right: actions.copyOutputImage
-		},
-		{
-			key: 'renomear',
-			label: 'Renomear',
-			icon: 'rename',
-			name: 'O ETIQUETADOR',
-			tips: [L_CLICK + 'renomear as comps selecionadas', R_CLICK + 'renomear todos os outputs da fila de render'],
-			left: actions.renameComps,
-			right: actions.renameOutputs
-		},
-		{
-			key: 'organizar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Organizar',
-			icon: 'organize',
-			name: 'O CONTRARREGRA',
-			tips: [L_CLICK + 'organizar o projeto (selecione antes as comps que vão para o render)', R_CLICK + 'aplicar etiquetas nos itens do projeto'],
+		pastas: { left: actions.openLastOutput, right: actions.openProjectFolder },
+		'copiar-output': { left: actions.copyOutputText, right: actions.copyOutputImage },
+		renomear: { left: actions.renameComps, right: actions.renameOutputs },
+		organizar: {
 			left: function () {
 				return actions.organizeProject();
 			},
 			right: actions.openLabels
 		},
-		{
-			key: 'arquivos',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Arquivos',
-			icon: 'files',
-			name: 'O ARQUIVISTA',
-			tips: [L_CLICK + 'renomear os arquivos e as pastas de uma pasta'],
-			left: actions.openFiles
-		},
-		{
-			key: 'buscar',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Buscar',
-			icon: 'search',
-			name: 'O ACESSORISTA',
-			tips: [L_CLICK + 'buscar caminhos de atrações, filmes, Teams e Trello', R_CLICK + 'buscar nos textos dos layers do projeto'],
-			left: actions.searchPaths,
-			right: actions.searchTexts
-		},
-		{
-			key: 'logo-globo',
-			label: 'Logo Globo',
-			icon: 'logo-globo',
-			name: 'LOGO GLOBO',
-			tips: [L_CLICK + 'logo animado', R_CLICK + 'logo parado'],
+		arquivos: { left: actions.openFiles },
+		buscar: { left: actions.searchPaths, right: actions.searchTexts },
+		'logo-globo': {
 			left: function () {
 				return actions.logoGlobo(true);
 			},
@@ -721,16 +630,30 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				return actions.logoGlobo(false);
 			}
 		}
-	];
+	};
+
+	// as ferramentas da barra: o catálogo com as ações; a ordem e os grupos vêm da configuração (aba LAYOUT)
+	var TOOLS = PAD_UTIL.barTools.map(function (t) {
+		return {
+			key: t.key,
+			win: t.win,
+			label: t.label,
+			icon: t.icon,
+			name: t.name,
+			tips: [L_CLICK + t.leftTip].concat(t.rightTip ? [R_CLICK + t.rightTip] : []),
+			left: CLICKS[t.key].left,
+			right: CLICKS[t.key].right
+		};
+	});
 
 	// as gavetas: as ferramentas de cada uma ficam juntas, na ordem da configuração (aba LAYOUT: arrastar dentro da
 	// gaveta), com 2 ou mais à mostra; com uma só, ela fica solta; com nenhuma (ou 'gaveta:<chave>' escondida), a
 	// gaveta some. o clique abre a gaveta; o clique direito faz a primeira ferramenta dela
-	var GROUPS = [
-		{ key: 'templates', label: 'Templates', icon: 'templates', name: 'TEMPLATES', members: PAD_UTIL.barGroups.templates },
-		{ key: 'projeto', label: 'Projeto', icon: 'project', name: 'PROJETO', members: PAD_UTIL.barGroups.projeto },
-		{ key: 'organizar', label: 'Organização', icon: 'organization', name: 'ORGANIZAÇÃO', members: PAD_UTIL.barGroups.organizar }
-	];
+	var GROUPS = ['templates', 'projeto', 'organizar'].map(function (key) {
+		var g = PAD_UTIL.barGroupInfo[key];
+
+		return { key: key, label: g.label, icon: g.icon, name: g.name, members: PAD_UTIL.barGroups[key] };
+	});
 
 	var DEFAULT_ITEMS = PAD_UTIL.barDefault;
 
@@ -1457,23 +1380,6 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// aberto: o .aep do último envio pedido; busy: um envio por vez (o .aep que mudou no meio vai em seguida)
 	var registro = { aberto: '', busy: false };
 
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: REGISTRO_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				res.resume();
-				res.on('end', resolve);
-				res.on('error', reject);
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
-		});
-	}
-
 	async function syncRegistro() {
 		if (registro.busy) return;
 
@@ -1488,7 +1394,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			}) : null;
 
 			// sem o Node (o navegador de teste) não há o n8n: o plano B do curl travaria o After, e o registro não vale isso
-			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && typeof require === 'function') await postJson(envio.url, envio.corpo);
+			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && PAD_NODE.available()) await PAD_NODE.postJson(envio.url, envio.corpo, { timeout: REGISTRO_TIMEOUT });
 		} catch (err) { }
 
 		registro.busy = false;
@@ -1753,11 +1659,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   ========================================================= */
 
 	// os scripts e as folhas de estilo saem da própria página (os <script src> do bar.html): o que entrar nela já é
-	// conferido. à mão, só o que a página não carrega: ela mesma, os scripts do Copiar output e o host
-	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	// conferido. à mão, só o que a página não carrega: ela mesma e os scripts do Copiar output. o host e as regras
+	// saem das pastas (hostFiles): arquivo novo lá já entra, sem lista escrita à mão
+	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1'];
 	var CODE_FILES = CODE_EXTRA.concat(PAD_UTIL.codeFilesOf(document, location.href).filter(function (f) {
 		return CODE_EXTRA.indexOf(f) < 0;
 	}));
+	var hostFiles = null; // os .jsx e .js das pastas host e regras, lidos na primeira conferência
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende
@@ -1770,16 +1678,43 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return path;
 	}
 
+	// os .jsx e .js de uma pasta da extension e das subpastas ([] se não deu para ler)
+	function listCode(root, dir) {
+		var res = window.cep.fs.readdir(root + '/' + dir);
+		var out = [];
+
+		if (!res || res.err !== 0 || !res.data) return out;
+		res.data.forEach(function (name) {
+			var rel = dir + '/' + name;
+			var st = window.cep.fs.stat(root + '/' + rel);
+
+			if (!st || st.err !== 0 || !st.data) return;
+			if (st.data.isDirectory()) out = out.concat(listCode(root, rel));
+			else if (/\.jsx?$/i.test(name)) out.push(rel);
+		});
+
+		return out;
+	}
+
 	// as datas dos arquivos do código, ou null se algum não pôde ser lido (a rede caiu: não é hora de recarregar)
 	function codeStamp() {
-		if (!window.cep || !window.cep.fs || window.PAD_MOCK_HOST) return null;
+		if (!window.cep || !window.cep.fs) return null;
 
 		var root = codeRoot();
 		var out = [];
 		var last = 0;
 
-		for (var i = 0; i < CODE_FILES.length; i++) {
-			var st = window.cep.fs.stat(root + '/' + CODE_FILES[i]);
+		if (!hostFiles) hostFiles = listCode(root, 'host').concat(listCode(root, 'regras'));
+		if (!hostFiles.length) {
+			hostFiles = null;
+
+			return null;
+		}
+
+		var files = CODE_FILES.concat(hostFiles);
+
+		for (var i = 0; i < files.length; i++) {
+			var st = window.cep.fs.stat(root + '/' + files[i]);
 
 			if (!st || st.err !== 0 || !st.data) return null;
 

@@ -42,7 +42,7 @@ async function open(browser, existing) {
 
 	const page = await context.newPage();
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(1500);
 
 	return page;

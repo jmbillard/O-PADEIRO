@@ -95,15 +95,8 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		return String(str).replace(/\r\n|\r/g, '\n');
 	}
 
-	// Mesma limpeza de nomes do host (String.replaceSpecialCharacters).
-	function cleanName(str) {
-		return str
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.trim();
-	}
+	// a limpeza do nome da comp: a mesma que o host grava (regras/config-do-template.js)
+	var cleanName = PAD_CONFIG_DO_TEMPLATE.limparNome;
 
 	// Tempo de referência em frames inteiros (o After Effects guarda em segundos).
 	function formatFrame(seconds, fps) {

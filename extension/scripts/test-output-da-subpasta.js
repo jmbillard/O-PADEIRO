@@ -72,7 +72,7 @@ async function type(page, field, text) {
 	const browser = await chromium.launch();
 
 	await check('projeto novo: o output ganha a subpasta e é criado com o projeto', async () => {
-		const p = await open(browser, 'projetista.html');
+		const p = await open(browser, 'projetista.html?mock');
 
 		await type(p, '#claq', 'fim de ano');
 		await p.press('#claq', 'Tab');
@@ -153,7 +153,7 @@ async function type(page, field, text) {
 
 	// a atração nova no chip FIM DE ANO; com sub, a subpasta pela barra e o Enter. → o output do cartão e o do criar
 	async function novaAtracao(name, sub, tipos) {
-		const p = await open(browser, 'projetista.html', tipos || TIPOS_ATR);
+		const p = await open(browser, 'projetista.html?mock', tipos || TIPOS_ATR);
 
 		await type(p, '#claq', name);
 		await p.locator('#atr-list .tipo-chip', { hasText: 'FIM DE ANO' }).click();
