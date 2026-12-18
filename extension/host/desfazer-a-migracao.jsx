@@ -40,7 +40,7 @@ PADX.migrateUndo = function () {
 
 	var journalFile = new File(root + '/' + PAD_MIGRATION_JOURNAL);
 	// o registro ou, se a migração parou no meio, o diário (o que foi movido até ali)
-	var log = logFile.exists ? JSON.parse(readFileContent(logFile)) : padJournalRead(root);
+	var log = logFile.exists ? padLerJson(logFile) : padJournalRead(root);
 
 	if (!log) throw new Error('#PAD_108 - migrar: não há um registro de migração nesta pasta para desfazer.');
 

@@ -62,7 +62,7 @@ function padPromeiroSaved() {
 	if (!file.exists) return {};
 
 	try {
-		return PAD_CONFIGURACAO.limpar('chaveDoPromeiro', JSON.parse(readFileContent(file))) || {};
+		return PAD_CONFIGURACAO.limpar('chaveDoPromeiro', padLerJson(file)) || {};
 	} catch (err) {
 		return {};
 	}
@@ -168,7 +168,7 @@ function padPromeiroQueueRead() {
 	if (!file.exists) return [];
 
 	try {
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 		var list = [];
 
 		if (!(data instanceof Array)) return [];
@@ -197,7 +197,7 @@ function padPromeiroQueueWrite(list) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify(list, null, '\t'), file.fsName);
+	padGravarJson(file, list, '\t');
 }
 
 function padPromeiroText(v, max) {
@@ -295,15 +295,9 @@ function padPromeiroRefusedFile() {
 function padPromeiroRefusedRead() {
 	var file = padPromeiroRefusedFile();
 
-	if (!file.exists) return [];
+	var data = padLerJson(file, []);
 
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return data instanceof Array ? data : [];
-	} catch (err) {
-		return [];
-	}
+	return data instanceof Array ? data : [];
 }
 
 function padPromeiroRefusedAdd(items) {
@@ -332,7 +326,7 @@ function padPromeiroRefusedAdd(items) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify(list, null, '\t'), padPromeiroRefusedFile().fsName);
+	padGravarJson(padPromeiroRefusedFile(), list, '\t');
 }
 
 // As ações da janela recusadas de vez, a mais velha primeiro. a: { limpar } (true: a janela já mostrou, o arquivo
@@ -379,7 +373,7 @@ function padPromeiroReadRequest(file) {
 	if (!file.exists) return null;
 
 	try {
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 
 		return data && typeof data == 'object' ? data : null;
 	} catch (err) {
@@ -397,7 +391,7 @@ PADX.promeiroPedir = function (a) {
 
 	if (!folder.exists) folder.create();
 
-	saveTextFile(JSON.stringify({ stamp: stamp, dados: dados }), padPromeiroRequestFile(kind).fsName);
+	padGravarJson(padPromeiroRequestFile(kind), { stamp: stamp, dados: dados });
 
 	if (a.atende != null && dados.pedido) {
 		var file = padPromeiroRequestFile(padPromeiroRequestKind(a.atende));
@@ -405,7 +399,7 @@ PADX.promeiroPedir = function (a) {
 
 		if (data && Number(data.stamp) === Number(dados.pedido) && !data.atendido) {
 			data.atendido = true;
-			saveTextFile(JSON.stringify(data), file.fsName);
+			padGravarJson(file, data);
 		}
 	}
 

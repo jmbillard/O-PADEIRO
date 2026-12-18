@@ -422,7 +422,7 @@ PADX.confeiteiroSave = function (a) {
 	var base = decodeURI(project.fsName).replace(/\.ae[pt]$/i, '');
 
 	return padGatherAlerts(function () {
-		saveTextFile(JSON.stringify(cfg, null, '\t'), base + '_config.json');
+		padGravarJson(base + '_config.json', cfg, '\t');
 
 		if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
 			new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));

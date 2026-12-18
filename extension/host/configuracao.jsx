@@ -47,11 +47,7 @@ function padLerDesteComputador(arquivo) {
 	if (!c || c.stamp != stamp) {
 		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null };
 
-		if (stamp) {
-			try {
-				c.data = JSON.parse(readFileContent(file));
-			} catch (err) { }
-		}
+		if (stamp) c.data = padLerJson(file, null);
 	}
 
 	return c.data;
@@ -71,7 +67,7 @@ var PAD_CONFIG_ADAPTADOR = {
 
 		if (!folder.exists) folder.create();
 
-		saveTextFile(JSON.stringify(doc, null, '\t'), padArquivoDesteComputador(arquivo).fsName);
+		padGravarJson(padArquivoDesteComputador(arquivo), doc, '\t');
 		delete PAD_DESTE_COMPUTADOR_CACHE[arquivo];
 	}
 	// sem apagar: os arquivos antigos deste computador ficam no lugar no beta (regras/configuracao.js: gravar)
@@ -134,14 +130,14 @@ function padGravarSecoes(valores) {
 function padConfigArquivo(file) {
 	return {
 		ler: function () {
-			return file.exists ? JSON.parse(readFileContent(file)) : null;
+			return file.exists ? padLerJson(file) : null;
 		},
 		gravar: function (arquivo, doc) {
-			saveTextFile(JSON.stringify(doc, null, '\t'), file.fsName);
+			padGravarJson(file, doc, '\t');
 			padConfigInvalidate();
 
 			// confere o que foi gravado
-			JSON.parse(readFileContent(new File(file.fsName)));
+			padLerJson(new File(file.fsName));
 		}
 	};
 }
@@ -525,13 +521,7 @@ function padProducaoEscolhida() {
 	var file = new File(scriptPreferencesPath + '/selected_production.json');
 	var list = padConfigFile();
 	var stamp = list && list.exists ? list.modified.getTime() : 0; // a lista mudou (editor, script ou outra pessoa)?
-	var name = null;
-
-	if (file.exists) {
-		try {
-			name = JSON.parse(readFileContent(file)).name || null;
-		} catch (err) { }
-	}
+	var name = padLerJson(file, {}).name || null;
 
 	return { name: name, stamp: stamp };
 }
@@ -542,7 +532,7 @@ PADX.selectedProducao = function () {
 
 // Grava a produção escolhida (o painel de templates escolhe; os outros painéis e o registro de uso leem).
 PADX.setProducao = function (a) {
-	saveTextFile(JSON.stringify({ name: a.name }), scriptPreferencesPath + '/selected_production.json');
+	padGravarJson(scriptPreferencesPath + '/selected_production.json', { name: a.name });
 
 	return { name: a.name };
 };
@@ -602,7 +592,7 @@ PADX.setupUseConfig = function (a) {
 	if (name != PAD_CONFIG_NAME && name != PAD_CONFIG_OLD_NAME) throw new Error('#PAD_101 - primeira vez: escolha o ' + PAD_CONFIG_NAME + ' (a configuração da equipe).');
 
 	try {
-		JSON.parse(readFileContent(file));
+		padLerJson(file);
 	} catch (err) {
 		throw new Error('#PAD_101 - primeira vez: ' + name + ' não é uma configuração válida (JSON).');
 	}
@@ -622,7 +612,7 @@ PADX.setupCreateConfig = function (a) {
 	var existed = file.exists;
 
 	if (!existed) {
-		saveTextFile(JSON.stringify({ PRODUCTIONS: [] }, null, '\t'), file.fsName);
+		padGravarJson(file, { PRODUCTIONS: [] }, '\t');
 
 		if (!new File(file.fsName).exists) throw new Error('#PAD_101 - primeira vez: não deu para gravar em ' + padDisplayPath(folder.fsName) + ' (sem permissão?).');
 	}
@@ -642,7 +632,7 @@ PADX.setupLocal = function () {
 	var folder = new Folder(scriptPreferencesPath);
 
 	if (!folder.exists) folder.create();
-	if (!copy.exists) saveTextFile(JSON.stringify({ PRODUCTIONS: [] }, null, '\t'), copy.fsName);
+	if (!copy.exists) padGravarJson(copy, { PRODUCTIONS: [] }, '\t');
 
 	PADX.savePrefsDesteComputador({ localMode: true });
 

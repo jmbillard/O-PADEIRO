@@ -92,7 +92,7 @@ PADX.readProducoesFile = function (a) {
 	var data;
 
 	try {
-		data = JSON.parse(readFileContent(file));
+		data = padLerJson(file);
 	} catch (err) {
 		throw new Error('#PAD_057 - não deu para carregar: o arquivo não é uma lista de produções válida.');
 	}
@@ -194,7 +194,7 @@ PADX.barLinks = function () {
 // Pedido de aba feito pela barra (o botão da rede: a aba rede ou a deste computador): a configuração acompanha o
 // arquivo.
 PADX.requestConfigTab = function (a) {
-	saveTextFile(JSON.stringify({ tab: a.tab, stamp: new Date().getTime() }), scriptPreferencesPath + '/config_tab.json');
+	padGravarJson(scriptPreferencesPath + '/config_tab.json', { tab: a.tab, stamp: new Date().getTime() });
 
 	return { tab: a.tab };
 };
@@ -205,7 +205,7 @@ PADX.requestedConfigTab = function () {
 	if (!file.exists) return { tab: null, stamp: 0 };
 
 	try {
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 
 		return { tab: data.tab || null, stamp: data.stamp || 0, now: new Date().getTime() };
 	} catch (err) {

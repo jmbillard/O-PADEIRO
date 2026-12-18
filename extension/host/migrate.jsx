@@ -843,7 +843,7 @@ PADX.migrateEnd = function () {
 // O fim de tudo: as pastas antigas que ficaram vazias saem e o registro é gravado.
 function padMigrateFinish(plan, log, tops, res) {
 	// o registro primeiro (o diário só sai com ele gravado); as pastas vazias, depois
-	saveTextFile(JSON.stringify(log), plan.root + '/' + PAD_MIGRATION_LOG);
+	padGravarJson(plan.root + '/' + PAD_MIGRATION_LOG, log);
 
 	if (new File(plan.root + '/' + PAD_MIGRATION_LOG).exists) {
 		try {
