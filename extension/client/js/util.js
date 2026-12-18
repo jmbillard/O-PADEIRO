@@ -541,43 +541,30 @@
 	   hidden: as ferramentas escondidas, 'gaveta:<chave>' (a gaveta inteira) e 'links'
 	   --------------------------------------------------------------- */
 	// o catálogo das ferramentas da barra, lido pela barra (bar.js: as ações), pelo tour (tour.js) e pela configuração
-	// (janela-de-configuracao.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
+	// (configuracao/ferramentas.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
 	// apelido; win: a janela que o clique abre ('left', 'right' ou nenhuma); leftTip / rightTip: o que o clique esquerdo e o
-	// direito fazem, na dica da barra. Os textos do tour e da configuração ainda divergem dos da barra (esperam o aval
-	// para virar um só): tour { title, l, r } (null: o tour pula a ferramenta) e config [nome, texto]
+	// direito fazem, na dica da barra. O tour e a configuração usam o mesmo nome e os mesmos textos da barra (barToolClicks).
+	// tour: false, o tour pula a ferramenta; tourExtra { l, r } e configExtra: a explicação que só o tour ou a configuração dá
 	var BAR_TOOLS = [
-		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', win: 'left', leftTip: 'preencher um template e criar a fila de render',
-			tour: { title: 'Preencher', l: 'preenche um template e cria a fila de render' }, config: ['Preencher', 'A FORMA: preencher um template e criar a fila de render'] },
-		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp aberta e preencher os layers de texto selecionados',
-			tour: { title: 'Duplicar', l: 'duplica a comp aberta e preenche os layers de texto selecionados' }, config: ['Duplicar', 'A FORMINHA: duplicar a comp aberta e preencher os layers de texto selecionados'] },
-		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', win: 'left', leftTip: 'criar um template a partir da comp aberta',
-			tour: { title: 'Criar template', l: 'cria um template a partir da comp aberta' }, config: ['Criar template', 'O CONFEITEIRO: criar um template a partir da comp aberta'] },
-		{ key: 'fontes', label: 'Fontes', icon: 'fonts', name: 'O TIPÓGRAFO', win: 'right', leftTip: 'instalar as fontes que faltam no projeto', rightTip: 'ver as fontes do projeto: trocar e copiar para uma pasta',
-			tour: { title: 'Fontes', l: 'resolve as fontes: instala as que faltam', r: 'mostra cada fonte e troca por outra' }, config: ['Fontes', 'instalar as fontes do template · coletar as fontes'] },
-		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto',
-			tour: { title: 'Projetos', l: 'projeto novo pela atração ou um projeto recente', r: 'altera os dados do projeto aberto' }, config: ['Projetos', 'O PROJETISTA: projeto novo pela atração ou um recente (clique direito: alterar os dados do projeto aberto) · salvar o projeto'] },
-		{ key: 'coletar', label: 'Coletar', icon: 'coletar', name: 'O CATADOR', win: 'right', leftTip: 'coletar os arquivos do projeto na pasta dele', rightTip: 'ver os arquivos do projeto e resolver os que faltam',
-			tour: { title: 'Coletar', l: 'copia os arquivos para a pasta do projeto', r: 'mostra os arquivos e resolve os que faltam' }, config: ['Coletar', 'coletar na pasta do projeto · ver os arquivos e os que faltam'] },
-		{ key: 'render', label: 'Render', icon: 'render', name: 'O FORNO', leftTip: 'pôr o render final das comps na fila, na pasta de output', rightTip: 'pôr um preview das comps na fila, na pasta de previews',
-			tour: { title: 'Render', l: 'põe o render final das comps na fila, na pasta de output', r: 'põe um preview na fila, na pasta de previews' }, config: ['Render', 'O FORNO: o render final na fila, na pasta de output · um preview na pasta de previews'] },
+		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', win: 'left', leftTip: 'preencher um template e criar a fila de render' },
+		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp aberta e preencher os layers de texto selecionados' },
+		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', win: 'left', leftTip: 'criar um template a partir da comp aberta' },
+		{ key: 'fontes', label: 'Fontes', icon: 'fonts', name: 'O TIPÓGRAFO', win: 'right', leftTip: 'instalar as fontes que faltam no projeto', rightTip: 'ver as fontes do projeto: trocar e copiar para uma pasta' },
+		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto', configExtra: 'salvar o projeto' },
+		{ key: 'coletar', label: 'Coletar', icon: 'coletar', name: 'O CATADOR', win: 'right', leftTip: 'coletar os arquivos do projeto na pasta dele', rightTip: 'ver os arquivos do projeto e resolver os que faltam' },
+		{ key: 'render', label: 'Render', icon: 'render', name: 'O FORNO', leftTip: 'pôr o render final das comps na fila, na pasta de output', rightTip: 'pôr um preview das comps na fila, na pasta de previews' },
 		{ key: 'importar', label: 'Importar AEP', icon: 'import', name: 'O VERSIONADOR', win: 'right', leftTip: 'importar um projeto do After de qualquer versão', rightTip: 'salvar o projeto em versões mais velhas do After',
-			tour: { title: 'Importar AEP', l: 'importa um projeto do After de qualquer versão (o mais novo é convertido)', r: 'salva o projeto em versões mais velhas do After' }, config: ['Importar AEP', 'O VERSIONADOR: importar um projeto de qualquer versão · salvar em versões mais velhas'] },
+			tourExtra: { l: ' (o mais novo é convertido)' } },
 		// o conversor de caminhos (a janela d'O ADAPTADOR) fica sem botão por enquanto
-		{ key: 'pastas', label: 'Pastas', icon: 'folders', name: 'O ADAPTADOR', leftTip: 'abrir a pasta do output (a do último item da fila de render)', rightTip: 'abrir a pasta do projeto',
-			tour: { title: 'Pastas', l: 'abre a pasta do output', r: 'abre a pasta do projeto' }, config: ['Pastas', 'pasta do output · pasta do projeto (clique direito)'] },
+		{ key: 'pastas', label: 'Pastas', icon: 'folders', name: 'O ADAPTADOR', leftTip: 'abrir a pasta do output (a do último item da fila de render)', rightTip: 'abrir a pasta do projeto' },
 		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', rightTip: 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)',
-			tour: { title: 'Copiar output', l: 'copia o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', r: 'copia a imagem dos renders dos últimos 5 minutos da fila, para colar no Teams' }, config: ['Copiar output', 'O CONTINUÍSTA: o texto dos renders dos últimos 5 minutos da fila, com os caminhos · a imagem'] },
-		{ key: 'renomear', label: 'Renomear', icon: 'rename', name: 'O ETIQUETADOR', leftTip: 'renomear as comps selecionadas', rightTip: 'renomear todos os outputs da fila de render',
-			tour: { title: 'Renomear', l: 'renomeia as comps selecionadas', r: 'renomeia todos os outputs da fila de render' }, config: ['Renomear', 'renomear comps · renomear os outputs da fila'] },
-		{ key: 'organizar', label: 'Organizar', icon: 'organize', name: 'O CONTRARREGRA', win: 'right', leftTip: 'organizar o projeto (selecione antes as comps que vão para o render)', rightTip: 'aplicar etiquetas nos itens do projeto',
-			tour: { title: 'Organizar', l: 'organiza o projeto (selecione antes as comps do render)', r: 'aplica etiquetas nos itens do projeto' }, config: ['Organizar', 'organizar o projeto · aplicar as etiquetas'] },
-		// o tour ainda pula O ARQUIVISTA e o Logo Globo (mostrar os dois muda o tour: espera o aval)
-		{ key: 'arquivos', label: 'Arquivos', icon: 'files', name: 'O ARQUIVISTA', win: 'left', leftTip: 'renomear os arquivos e as pastas de uma pasta',
-			tour: null, config: ['Arquivos', 'O ARQUIVISTA: renomear os arquivos e as pastas de uma pasta'] },
-		{ key: 'buscar', label: 'Buscar', icon: 'search', name: 'O ACESSORISTA', win: 'left', leftTip: 'buscar caminhos de atrações, filmes, Teams e Trello', rightTip: 'buscar nos textos dos layers do projeto',
-			tour: { title: 'Buscar', l: 'busca caminhos das atrações', r: 'busca nos textos dos layers' }, config: ['Buscar', 'busca de caminhos · busca em textos'] },
-		{ key: 'logo-globo', label: 'Logo Globo', icon: 'logo-globo', name: 'LOGO GLOBO', leftTip: 'logo animado', rightTip: 'logo parado',
-			tour: null, config: ['Logo Globo', 'logo animado · logo parado'] }
+			tourExtra: { r: ', para colar no Teams' } },
+		{ key: 'renomear', label: 'Renomear', icon: 'rename', name: 'O ETIQUETADOR', leftTip: 'renomear as comps selecionadas', rightTip: 'renomear todos os outputs da fila de render' },
+		{ key: 'organizar', label: 'Organizar', icon: 'organize', name: 'O CONTRARREGRA', win: 'right', leftTip: 'organizar o projeto (selecione antes as comps que vão para o render)', rightTip: 'aplicar etiquetas nos itens do projeto' },
+		// o tour pula O ARQUIVISTA e o Logo Globo
+		{ key: 'arquivos', label: 'Arquivos', icon: 'files', name: 'O ARQUIVISTA', win: 'left', leftTip: 'renomear os arquivos e as pastas de uma pasta', tour: false },
+		{ key: 'buscar', label: 'Buscar', icon: 'search', name: 'O ACESSORISTA', win: 'left', leftTip: 'buscar caminhos de atrações, filmes, Teams e Trello', rightTip: 'buscar nos textos dos layers do projeto' },
+		{ key: 'logo-globo', label: 'Logo Globo', icon: 'logo-globo', name: 'LOGO GLOBO', leftTip: 'logo animado', rightTip: 'logo parado', tour: false }
 	];
 
 	// as gavetas: o nome na barra, o ícone e o apelido (as ferramentas de dentro: BAR_GROUPS)
@@ -586,6 +573,15 @@
 		projeto: { label: 'Projeto', icon: 'project', name: 'PROJETO' },
 		organizar: { label: 'Organização', icon: 'organization', name: 'ORGANIZAÇÃO' }
 	};
+
+	// os dois cliques de uma ferramenta como a dica da barra os escreve: [apelido, texto]; o apelido vai só no clique
+	// que abre a janela (win). r: null, sem clique direito
+	function barToolClicks(t) {
+		return {
+			l: [t.win === 'left' ? t.name : '', t.leftTip],
+			r: t.rightTip ? [t.win === 'right' ? t.name : '', t.rightTip] : null
+		};
+	}
 
 	function barTool(key) {
 		return BAR_TOOLS.filter(function (t) {
@@ -738,7 +734,7 @@
 
 	fillIcons(document);
 
-	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
 	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
 	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.

@@ -27,11 +27,17 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 
 	var DEFAULT_BAR = PAD_UTIL.barDefault;
 
-	// nome, o que os cliques fazem e o ícone (o catálogo da barra, PAD_UTIL.barTools; o desenho em js/icons.js)
+	// o nome, o que os cliques fazem e o ícone, como na barra (o catálogo, PAD_UTIL.barTools; o desenho em js/icons.js):
+	// os cliques separados por ' · ', com o apelido no que abre a janela; configExtra: a explicação a mais daqui
 	var TOOL_INFO = {};
 
 	PAD_UTIL.barTools.forEach(function (t) {
-		TOOL_INFO[t.key] = [t.config[0], t.config[1], t.icon];
+		var clicks = PAD_UTIL.barToolClicks(t);
+		var text = [clicks.l, clicks.r].filter(Boolean).map(function (c) {
+			return (c[0] ? c[0] + ': ' : '') + c[1];
+		}).concat(t.configExtra ? [t.configExtra] : []).join(' · ');
+
+		TOOL_INFO[t.key] = [t.label, text, t.icon];
 	});
 
 	// as gavetas: o nome e o ícone (as de dentro: PAD_UTIL.barGroups)

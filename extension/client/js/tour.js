@@ -43,13 +43,19 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 	};
 	var LOAF = '<svg class="tour-loaf" viewBox="0 0 48 32" aria-hidden="true"><path d="M7 24C7 12.6 14.6 5 24 5s17 7.6 17 19v3a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="url(#loaf-grad)"/><path class="loaf-line" d="M7.6 23.2h32.8"/><path class="loaf-scores" d="m18.2 10.8 1.4 4.2M23.4 9.4l1.3 4.6M28.6 10.8l1.4 4.2"/></svg>';
 
-	// cada clique com o nome de quem faz (o catálogo da barra, PAD_UTIL.barTools; sem o tour, a ferramenta fica de fora)
+	// cada ferramenta com o nome, o apelido e os cliques da barra (o catálogo, PAD_UTIL.barTools; tour: false fica de
+	// fora). tourExtra: a explicação a mais do tour, no fim do clique
 	var TOOLS = {};
 
 	PAD_UTIL.barTools.forEach(function (t) {
-		if (t.tour) TOOLS[t.key] = { title: t.tour.title, l: [t.name, t.tour.l], r: t.tour.r ? [t.name, t.tour.r] : undefined };
+		if (t.tour === false) return;
+
+		var clicks = PAD_UTIL.barToolClicks(t);
+		var extra = t.tourExtra || {};
+
+		TOOLS[t.key] = { title: t.label, name: t.name, l: [clicks.l[0], clicks.l[1] + (extra.l || '')], r: clicks.r ? [clicks.r[0], clicks.r[1] + (extra.r || '')] : undefined };
 	});
-	var LOGO = { id: 'logo', title: 'O pãozinho', l: ['O PADEIRO', 'ajuda e documentação'], r: ['O PADEIRO', 'refaz este tour'] };
+	var LOGO = { id: 'logo', title: 'O pãozinho', name: 'O PADEIRO', l: ['O PADEIRO', 'ajuda e documentação'], r: ['O PADEIRO', 'refaz este tour'] };
 
 	var state = { on: false, step: 'hello', tool: 0, tools: [], choice: '', summary: null, sigla: '', error: '', busy: false, setup: false };
 
@@ -87,16 +93,9 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 		return list;
 	}
 
-	function names(t) {
-		var list = [t.l[0], t.r ? t.r[0] : ''].filter(function (n, i, all) {
-			return n && all.indexOf(n) === i;
-		});
-
-		return list.length ? ' · ' + list.join(' e ') : '';
-	}
-
+	// o clique como na dica da barra: 'APELIDO: o que faz'
 	function who(c) {
-		return (c[0] ? '<b class="tour-who">' + c[0] + '</b> ' : '') + c[1];
+		return (c[0] ? '<b class="tour-who">' + c[0] + ':</b> ' : '') + c[1];
 	}
 
 	function dots(n, on) {
@@ -160,19 +159,19 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 				local: ['ok, modo local.', 'os padrões e as produções deste computador. a rede liga depois em O PRODUTOR.']
 			}[state.choice];
 
-			return { wide: true, lead: '<span class="tour-step-icon">' + I.check + '</span>', kicker: '1 de 3 · configuração da equipe', title: t[0], text: t[1], actions: round('config', true) + btn('continuar', 'user', 'is-primary', I.next) };
+			return { wide: true, lead: '<span class="tour-step-icon">' + I.check + '</span>', kicker: '1 de 3 · configuração da equipe', title: t[0], text: t[1], actions: round('config', true) + btn('continuar', 'sigla', 'is-primary', I.next) };
 		},
-		user: function () {
-			return { wide: true, lead: '<span class="tour-step-icon">' + I.person + '</span>', kicker: '2 de 3 · deste computador', title: 'quem é você?', text: state.error ? esc(state.error) : 'a sigla vai nos projetos, nos logs e no banco de fontes.', error: !!state.error, actions: '<label class="tour-field">' + I.person + '<input id="tour-user" value="' + esc(state.user) + '" maxlength="24" aria-label="sigla do designer"></label>' + round('config', true) + btn('continuar', 'save-user', 'is-primary', I.next) };
+		sigla: function () {
+			return { wide: true, lead: '<span class="tour-step-icon">' + I.person + '</span>', kicker: '2 de 3 · deste computador', title: 'quem é você?', text: state.error ? esc(state.error) : 'a sigla vai nos projetos, nos logs e no banco de fontes.', error: !!state.error, actions: '<label class="tour-field">' + I.person + '<input id="tour-sigla" value="' + esc(state.sigla) + '" maxlength="24" aria-label="sigla do designer"></label>' + round('config', true) + btn('continuar', 'save-sigla', 'is-primary', I.next) };
 		},
 		ask: function () {
-			return { wide: true, lead: LOAF, cls: 'is-hello', kicker: (state.setup ? '3 de 3 · ' : '') + 'a turma', title: 'quer conhecer a turma da barra?', text: 'cada ferramenta tem um nome e dois cliques: ' + ML + ' esquerdo e ' + MR + ' direito. uns 40 segundos.', actions: skip('pular', 'done') + (state.setup ? round('user', true) : '') + btn('fazer o tour', 'tool', 'is-primary', I.next) };
+			return { wide: true, lead: LOAF, cls: 'is-hello', kicker: (state.setup ? '3 de 3 · ' : '') + 'a turma', title: 'quer conhecer a turma da barra?', text: 'cada ferramenta tem um nome e dois cliques: ' + ML + ' esquerdo e ' + MR + ' direito. uns 40 segundos.', actions: skip('pular', 'done') + (state.setup ? round('sigla', true) : '') + btn('fazer o tour', 'tool', 'is-primary', I.next) };
 		},
 		tool: function () {
 			var t = state.tools[state.tool];
 			var n = state.tools.length;
 
-			return { spot: t.id, kicker: '<span class="tour-head">a turma ' + (state.tool + 1) + '/' + n + ' · clique na ferramenta ' + dots(n, state.tool) + '</span>', title: t.title + names(t), extra: '<span class="tour-lines"><span data-k="l"><i>' + ML + '</i><em>' + who(t.l) + '</em></span>' + (t.r ? '<span data-k="r"><i>' + MR + '</i><em>' + who(t.r) + '</em></span>' : '') + '</span>', actions: skip('sair', 'done') + round('prev', true) + round('next') };
+			return { spot: t.id, kicker: '<span class="tour-head">a turma ' + (state.tool + 1) + '/' + n + ' · clique na ferramenta ' + dots(n, state.tool) + '</span>', title: t.title + ' · ' + t.name, extra: '<span class="tour-lines"><span data-k="l"><i>' + ML + '</i><em>' + who(t.l) + '</em></span>' + (t.r ? '<span data-k="r"><i>' + MR + '</i><em>' + who(t.r) + '</em></span>' : '') + '</span>', actions: skip('sair', 'done') + round('prev', true) + round('next') };
 		},
 		done: function () {
 			return { wide: true, lead: LOAF, cls: 'is-hello', kicker: 'pronto' + (state.sigla ? ', ' + esc(state.sigla) : '') + '!', title: 'a padaria está aberta.', text: 'O PRODUTOR abre no ⋯ do painel de templates; ' + MR + ' no pãozinho refaz o tour.', actions: btn('começar a usar', 'close', 'is-primary', I.check) };
@@ -277,14 +276,14 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			place(s.spot, s.wide);
 			fit();
 
-			var input = $('tour-user');
+			var input = $('tour-sigla');
 
 			if (input) {
 				input.addEventListener('input', function () {
 					state.sigla = input.value.toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 				});
 				input.addEventListener('keydown', function (e) {
-					if (e.key === 'Enter') go('save-user');
+					if (e.key === 'Enter') go('save-sigla');
 				});
 				setTimeout(function () {
 					input.focus();
@@ -345,8 +344,8 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			});
 		}
 
-		if (action === 'save-user') {
-			return work('user', async function () {
+		if (action === 'save-sigla') {
+			return work('sigla', async function () {
 				var res = await call('savePrefsDesteComputador', { sigla: state.sigla });
 
 				state.sigla = res.sigla || res.siglaDoLogin || state.sigla;

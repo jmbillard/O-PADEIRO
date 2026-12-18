@@ -331,11 +331,11 @@ const SCENES = {
 		await p.waitForTimeout(1300);
 		await tap(p, '[data-go="config"]', { wait: 1100 });
 		await tap(p, '[data-go="find"]', { wait: 1700 });
-		await tap(p, '[data-go="user"]', { wait: 900 });
+		await tap(p, '[data-go="sigla"]', { wait: 900 });
 		await p.keyboard.press('Control+A');
 		await type(p, 'JMB', 140);
 		await p.waitForTimeout(400);
-		await tap(p, '[data-go="save-user"]', { wait: 1100 });
+		await tap(p, '[data-go="save-sigla"]', { wait: 1100 });
 		await tap(p, '[data-go="tool"]', { wait: 1000 });
 		await tap(p, '.is-spot', { wait: 700 });
 		await tap(p, '.is-spot', { right: true, wait: 900 });
