@@ -1380,14 +1380,22 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC10: os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre a lista nem a nota', async () => {
-			const page = await open(browser, 'projetista.html?mock');
-
-			await page.evaluate(async () => {
+			const antes = await open(browser, 'projetista.html?mock');
+			// o arquivo da equipe gravado pela aba TELEMETRIA vai para a janela nova pelo script de início: depois do
+			// reload, o localStorage gravado às vezes ainda não chegou à página (o RC10 falhava 1 vez em 3)
+			const equipe = await antes.evaluate(async () => {
 				const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
 				await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' } });
+
+				return { arquivo: window.PAD_CONFIGURACAO.EQUIPE, texto: localStorage.getItem('pad.mock.arquivo.' + window.PAD_CONFIGURACAO.EQUIPE) };
 			});
-			await page.reload();
+
+			await antes.context().close();
+			assert.strictEqual(JSON.parse(equipe.texto).PROJETOS_RECENTES.ligado, false, 'a aba TELEMETRIA não gravou os recentes desligados');
+
+			const page = await open(browser, 'projetista.html?mock', { fn: (e) => localStorage.setItem('pad.mock.arquivo.' + e.arquivo, e.texto), arg: equipe });
+
 			// a leitura terminou (com a máquina lenta, o clique antes dela mostra o "lendo…"): desligados, ela volta false
 			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
 			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjectsNow()), false);
