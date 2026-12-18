@@ -11,27 +11,6 @@ de texto em lotes de comps.
 
 */
 
-// Pedido de aba feito pela barra principal (o painel do acessorista acompanha o arquivo).
-PADX.requestTab = function (a) {
-	saveTextFile(JSON.stringify({ tab: a.tab, stamp: new Date().getTime() }), scriptPreferencesPath + '/finder_tab.json');
-
-	return { tab: a.tab };
-};
-
-PADX.requestedTab = function () {
-	var file = new File(scriptPreferencesPath + '/finder_tab.json');
-
-	if (!file.exists) return { tab: null, stamp: 0 };
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return { tab: data.tab || null, stamp: data.stamp || 0, now: new Date().getTime() };
-	} catch (err) {
-		return { tab: null, stamp: 0 };
-	}
-};
-
 /*
 
 ---------------------------------------------------------------
@@ -270,35 +249,6 @@ A conversão é a regra compartilhada (regras/caminhos.js: PAD_CAMINHOS.converso
 
 */
 
-// Pedido de abertura feito pela barra principal ('pastas', clique direito): o painel do conversor
-// começa com a pasta do último output da fila de render.
-PADX.requestConverter = function () {
-	var request = { stamp: new Date().getTime(), path: '' };
-
-	try {
-		var outputFile = getLastOutputFile();
-
-		if (outputFile != null) request.path = decodeURI(outputFile.parent.fsName);
-	} catch (err) { }
-
-	saveTextFile(JSON.stringify(request), scriptPreferencesPath + '/converter_request.json');
-
-	return { path: request.path };
-};
-
-PADX.requestedConverter = function () {
-	var file = new File(scriptPreferencesPath + '/converter_request.json');
-
-	if (!file.exists) return { stamp: 0, path: '' };
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return { stamp: data.stamp || 0, path: data.path || '', now: new Date().getTime() };
-	} catch (err) {
-		return { stamp: 0, path: '' };
-	}
-};
 
 // Converte o texto colado em um dos formatos e devolve os dois. a: { text, from: 'mac' | 'win' }
 PADX.convertPaths = function (a) {

@@ -607,6 +607,18 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		return JSON.parse(localStorage.getItem('pad.mock.pedido.' + para) || 'null');
 	}
 
+	// o pedido que a página de teste já abre com ele: ?mock&tab=texts (a busca nos textos) e ?mock&path=… (o conversor)
+	var mockPedidosDaUrl = {};
+
+	function mockPedidoDaUrl(para) {
+		if (!mockPedidosDaUrl[para]) {
+			if (para === 'buscar' && /tab=texts/.test(location.search)) mockPedidosDaUrl[para] = { stamp: Date.now(), dados: { aba: 'texts' } };
+			if (para === 'conversor' && /path=/.test(location.search)) mockPedidosDaUrl[para] = { stamp: Date.now(), dados: { path: decodeURIComponent(location.search.split('path=')[1]) } };
+		}
+
+		return mockPedidosDaUrl[para] || null;
+	}
+
 	async function mockPedidoSave(para, data) {
 		if (window.padMockPedido) return window.padMockPedido(para, data);
 
@@ -798,7 +810,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		promeiroPedido: async function (a) {
-			var data = (await mockPedidoLoad(a.para)) || { stamp: 0, dados: {} };
+			var data = (await mockPedidoLoad(a.para)) || mockPedidoDaUrl(a.para) || { stamp: 0, dados: {} };
 
 			return { stamp: data.stamp, dados: data.dados, atendido: data.atendido === true, now: Date.now() };
 		},
@@ -856,20 +868,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			}
 
 			return { links: mockLer('linksDesteComputador') };
-		},
-
-		requestConfigTab: function (a) {
-			localStorage.setItem('pad.mock.configTab', JSON.stringify({ tab: a.tab, stamp: Date.now() }));
-
-			return { tab: a.tab };
-		},
-
-		requestedConfigTab: function () {
-			var req = JSON.parse(localStorage.getItem('pad.mock.configTab') || '{"tab":null,"stamp":0}');
-
-			req.now = Date.now();
-
-			return req;
 		},
 
 		saveConfiguracaoDaEquipe: async function (a) {
@@ -1002,6 +1000,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		openProjectFolder: function () {
 			return { path: '/mock/projeto' };
+		},
+
+		lastOutputFolder: function () {
+			return { path: '/Volumes/EDIT_IN_PLACE/PROMO/OUTPUT/TARJAS' };
 		},
 
 		openLastOutput: function () {
@@ -1156,18 +1158,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			window.PAD_MOCK_TAGS = {};
 
 			return { count: 31 };
-		},
-
-		requestTab: function (a) {
-			window.PAD_MOCK_TAB = { tab: a.tab, stamp: Date.now() };
-
-			return { tab: a.tab };
-		},
-
-		requestedTab: function () {
-			var req = window.PAD_MOCK_TAB || (/tab=texts/.test(location.search) ? { tab: 'texts', stamp: Date.now() } : { tab: null, stamp: 0 });
-
-			return { tab: req.tab, stamp: req.stamp, now: Date.now() };
 		},
 
 		// a busca de caminhos: ?mock=v1 simula o webhook fora do ar; ?mock=lidx, o índice local (buscar); ?mock=nocopy,
@@ -1365,22 +1355,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			await wait(delay * 4); // a renderização leva um tempo
 
 			return { path: a.base + '_preview.mp4' };
-		},
-
-		requestConverter: function () {
-			window.PAD_MOCK_CONVERTER = { stamp: Date.now(), path: '/Volumes/EDIT_IN_PLACE/PROMO/OUTPUT/TARJAS' };
-
-			return { path: window.PAD_MOCK_CONVERTER.path };
-		},
-
-		requestedConverter: function () {
-			if (!window.PAD_MOCK_CONVERTER && /path=/.test(location.search)) {
-				window.PAD_MOCK_CONVERTER = { stamp: Date.now(), path: decodeURIComponent(location.search.split('path=')[1]) };
-			}
-
-			var req = window.PAD_MOCK_CONVERTER || { stamp: 0, path: '' };
-
-			return { stamp: req.stamp, path: req.path, now: Date.now() };
 		},
 
 		convertPaths: function (a) {

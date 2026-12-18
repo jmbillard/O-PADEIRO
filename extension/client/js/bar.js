@@ -457,13 +457,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		// O ACESSORISTA, a busca de caminhos (esquerdo, aba principal), e a busca em layers de texto (direito):
 		// um painel só, que abre na aba pedida
 		searchTexts: async function () {
-			await call('requestTab', { tab: 'texts' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'texts' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
 		searchPaths: async function () {
 			await requireNetwork('PAD_PATH_003');
-			await call('requestTab', { tab: 'paths' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'paths' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
@@ -564,13 +564,15 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		// conversor de caminhos Windows / macOS: painel próprio, já com a pasta do último output da fila de render
 		convertPaths: async function () {
-			await call('requestConverter');
+			var ultimo = await call('lastOutputFolder');
+
+			await call('promeiroPedir', { para: 'conversor', dados: { path: ultimo.path } });
 			PAD_BRIDGE.openPanel(CONVERTER_PANEL_ID);
 		},
 
 		// a configuração, já na aba pedida (o botão da rede: a aba rede, ou a deste computador no modo local)
 		config: async function (tab) {
-			await call('requestConfigTab', { tab: tab });
+			await call('promeiroPedir', { para: 'configuracao', dados: { aba: tab } });
 			PAD_BRIDGE.openPanel(CONFIG_PANEL_ID);
 		}
 	};

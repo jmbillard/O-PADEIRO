@@ -191,27 +191,6 @@ PADX.barLinks = function () {
 	return { stamp: stamp, links: padLerSecao('links'), linksDesteComputador: padLerSecao('linksDesteComputador'), items: bar.items, hidden: bar.hidden, localMode: padLocalMode(), localForced: padLocalForced() };
 };
 
-// Pedido de aba feito pela barra (o botão da rede: a aba rede ou a deste computador): a configuração acompanha o
-// arquivo.
-PADX.requestConfigTab = function (a) {
-	padGravarJson(scriptPreferencesPath + '/config_tab.json', { tab: a.tab, stamp: new Date().getTime() });
-
-	return { tab: a.tab };
-};
-
-PADX.requestedConfigTab = function () {
-	var file = new File(scriptPreferencesPath + '/config_tab.json');
-
-	if (!file.exists) return { tab: null, stamp: 0 };
-
-	try {
-		var data = padLerJson(file);
-
-		return { tab: data.tab || null, stamp: data.stamp || 0, now: new Date().getTime() };
-	} catch (err) {
-		return { tab: null, stamp: 0 };
-	}
-};
 
 /*
 

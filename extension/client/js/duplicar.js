@@ -630,7 +630,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 
 			try {
 				if (btn.dataset.action === 'config') {
-					await call('requestConfigTab', { tab: 'rename' });
+					await call('promeiroPedir', { para: 'configuracao', dados: { aba: 'rename' } });
 					PAD_BRIDGE.openPanel('com.jmbillard.opadeiro.productions');
 				}
 				if (btn.dataset.action === 'docs') PAD_BRIDGE.openUrl(DOCS_URL);

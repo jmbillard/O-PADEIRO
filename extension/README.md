@@ -150,8 +150,7 @@ cada painel é uma página separada. eles combinam o que fazer por arquivos pequ
 | arquivo | quem grava | quem lê |
 | --- | --- | --- |
 | `selected_production.json` | templates (produção escolhida, no rodapé) | host (o preenchimento e o registro de uso) |
-| `finder_tab.json` | barra (Buscar) | O ACESSORISTA (aba a abrir) |
-| `converter_request.json` | barra (Pastas, clique direito) | conversor (caminho a mostrar) |
+| `promeiro-pedido-<para>.json` | a barra, as janelas e a PROMeiro (`promeiroPedir`) | a janela do destino: `buscar` (a aba d'O ACESSORISTA), `conversor` (o caminho a mostrar), `configuracao` (a aba a abrir), `projetista`, `projeto`, `templates` (`promeiroPedido`) |
 | `shared_config.txt` | instaladores | host (onde está a lista compartilhada) |
 | `temp/template_lists.json` | templates | templates (fixados e recentes, por produção) |
 

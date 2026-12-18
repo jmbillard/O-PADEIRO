@@ -291,7 +291,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 			try {
 				if (btn.dataset.action === 'clearSel') await apply('', null);
 				if (btn.dataset.action === 'config') {
-					await call('requestConfigTab', { tab: 'organize' });
+					await call('promeiroPedir', { para: 'configuracao', dados: { aba: 'organize' } });
 					PAD_BRIDGE.openPanel('com.jmbillard.opadeiro.productions');
 				}
 				if (btn.dataset.action === 'docs') PAD_BRIDGE.openUrl(DOCS_URL);

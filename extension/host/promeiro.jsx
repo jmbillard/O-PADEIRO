@@ -347,12 +347,16 @@ PADX.promeiroRecusadas = function (a) {
    os pedidos da janela PROMeiro · produções às outras janelas (jmbillard/TEXTAO#149)
    --------------------------------------------------------------- */
 
-// 'promeiro-pedido-<para>.json', na mesma pasta: o pedido de uma janela a outra, como o do conversor e o da aba da
-// configuração (a janela que recebe confere de tempos em tempos e ao voltar à frente):
+// 'promeiro-pedido-<para>.json', na mesma pasta: o pedido de uma janela a outra, o canal único entre elas (a janela
+// que recebe confere de tempos em tempos e ao voltar à frente):
 //   projeto       → O PROJETISTA abre (ou cria) o projeto da Produção, como pelo card: { producao, claq, atr, card }
 //   templates     → A FORMA abre nos templates da atração: { atr, claq }
 //   projeto-feito → a resposta d'O PROJETISTA à janela PROMeiro: { pedido, producao, arquivo, criado, erro, pendente }
 //   projetista    → da barra (Projetos): O PROJETISTA abre no fluxo ou no Alterar: { modo: 'fluxo' | 'alterar' }
+//   buscar        → da barra (Buscar): O ACESSORISTA abre na aba pedida: { aba: 'paths' | 'texts' }
+//   conversor     → da barra (Pastas, clique direito): o conversor começa no caminho: { path } (a pasta do último
+//                   output da fila, PADX.lastOutputFolder)
+//   configuracao  → da barra e das janelas (o menu, o botão da rede): a configuração abre na aba: { aba }
 // Cada pedido novo toma o lugar do anterior. { stamp, dados, atendido }
 // A resposta marca o pedido que ela atende (atendido: true), e nenhuma janela age duas vezes no mesmo pedido: O
 // PROJETISTA reaberto logo depois de criar não repete o pedido (jmbillard/o-padeiro#61).
