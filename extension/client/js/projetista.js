@@ -1245,7 +1245,9 @@ projetos com o nome certo).
 		var recentes = lidos ? RECENTES.dosUltimosDias(lidos, Date.now(), RECENTES.DIAS_DO_CAMPO_VAZIO) : [];
 
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
+		else if (lidos === null && ATR.recentProjectsSemEndereco()) nota('os projetos recentes estão sem o endereço da leitura: falta a seção PROJETOS_RECENTES no arquivo da equipe');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
+		else if (!lidos.length && ATR.recentProjectsLidos()) nota('nenhum projeto recente da equipe está acessível neste computador: confira se os volumes da rede estão montados');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
 		else if (!recentes.length) nota('nenhum projeto aberto nos últimos 4 dias: digite para buscar nos últimos 7 dias');
 		else {

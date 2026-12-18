@@ -418,9 +418,46 @@ por qualquer caminho: o menu do After, o Finder, um duplo clique, O PROJETISTA),
   mesmo enviou) não vai de novo. As marcas ficam em `projetos-registrados.json`, na pasta de dados deste computador
   (`regras/projetos-recentes.js`, `devoRegistrar`). Salvar de novo o mesmo `.aep` não conta como troca; fechar o projeto e abrir o mesmo `.aep` de novo conta como outra abertura (a barra zera o que lembrava; a marca de 10 min é do host).
 
+### o que o arquivo da equipe precisa ter
+
+Os endereços do n8n e os servidores da equipe não ficam no código (o repositório é público): só no arquivo da equipe,
+na rede. Sem a seção, o que depende dela fica desligado. A seção gravada vazia (ou com `ligado: false`) é desligada de
+propósito; a que **falta** é a "não configurada": o host avisa uma vez por sessão (`#PAD_146`, com o nome das seções que
+faltam) e O PROJETISTA diz, na lista do campo vazio, que falta o endereço da leitura (em vez de "nenhum projeto"):
+
+```json
+{
+  "DRIVES": { "drives": [{ "letter": "L", "path": "//<servidor>/VFX/imagem/drive_l" }], "shares": [{ "share": "VFX", "server": "<servidor>" }], "defaultServer": "<servidor>" },
+  "SEARCH": { "url": "https://<n8n da equipe>/webhook/buscar", "caminhosFixos": [] },
+  "REGISTRO_DE_USO": { "mode": "webhook", "webhook": "https://<n8n da equipe>/webhook/<registro de uso>" },
+  "WEBHOOK_DO_PROJETO": { "url": "https://<n8n da equipe>/webhook/projeto" },
+  "PROJETOS_RECENTES": { "ligado": true, "leitura": "https://<n8n da equipe>/webhook/projetos-recentes" },
+  "WEBHOOKS_DO_PROJETISTA": { "filmes": "https://<n8n da equipe>/webhook/filmes-recentes", "sumiu": "https://<n8n da equipe>/webhook/projetos-recentes-sumiu" },
+  "SERVIDOR_POR_PASTA": [{ "pasta": "edit_output", "servidor": "<servidor do edit_output>" }]
+}
+```
+
+- `DRIVES`: o mapa de drives (sem ele, a letra `L:\…` não é da rede, e o `.aep` nela não vai ao registro);
+- `SEARCH`: o índice da busca das atrações (O PROJETISTA e O ACESSORISTA); `LOG`, o nome antigo do `REGISTRO_DE_USO`, também vale;
+- `WEBHOOK_DO_PROJETO`: o registro dos projetos (o envio de cada `.aep` aberto ou criado);
+- `PROJETOS_RECENTES`: a lista d'O PROJETISTA (`leitura`) e o switch;
+- `WEBHOOKS_DO_PROJETISTA`: os filmes recentes e o aviso do `.aep` que sumiu (sem aba na configuração: só no arquivo);
+- `SERVIDOR_POR_PASTA`: no Mac, a pasta que monta noutro servidor que o resto do compartilhamento (a `edit_output`);
+  sem ela, a pasta monta pelo servidor do volume no mapa de drives. Sem pasta nenhuma assim, `[]`.
+
+O arquivo de antes da revisão não tem `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES` nem `WEBHOOKS_DO_PROJETISTA`. Sem elas,
+o padeiro acha os endereços ao lado de outro do mesmo n8n que o arquivo tem, pelo nome do caminho (a reserva): o
+`SEARCH.url` que termina em `/buscar` dá `…/projeto`, `…/projetos-recentes`, `…/projetos-recentes-sumiu` e
+`…/filmes-recentes` (o mesmo a partir de `…/projeto` ou de `…/projetos-recentes`). A seção gravada, mesmo vazia, vale
+mais que a reserva. Com o n8n noutros caminhos, grave as três seções.
+
+Com a chave do Padeiro, o PROMeiro cobre o registro e as leituras; o n8n é a reserva, e só funciona com esses endereços.
+
 ### a leitura
 
-Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou com o PROMeiro fora do ar, do n8n:
+Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou com o PROMeiro fora do ar, do n8n. O
+PROMeiro que responde a lista vazia não esconde o n8n: com o endereço, ele também é lido, e vale a resposta que tem
+projetos (o mesmo nos filmes recentes):
 
 ```
 GET <endereço do PROMeiro>/api/padeiro/projetos-recentes

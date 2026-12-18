@@ -44,7 +44,14 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
       dúvida, não é deste computador. O disco do Mac (Macintosh HD) nunca.
     O resto (~, /Users, /private, C:\…, o caminho vazio) não é da rede
 
-  desteComputador(path, mapa, montados) → o caminho não vazio que não é da rede
+  foraDaRede(path, mapa, montados) → o caminho não vazio que não é da rede: o lugar do arquivo (o CATADOR e o
+    coletar, com o que está montado: o disco do Mac, o SSD externo, /private… ganham a etiqueta "neste computador")
+
+  desteComputador(path, mapa) → a pasta deste computador, a de uma produção da equipe que cada um cria para si: a
+    pasta do usuário (~, /Users, /home), o disco do Mac (/Volumes/Macintosh HD) ou uma letra do Windows que não é da
+    rede (C: sempre; outra letra, quando o mapa tem letras e ela não está nele). Sem nenhuma letra no mapa (o arquivo da
+    equipe sem DRIVES), só o C:: na dúvida, a produção da equipe fica. O resto (/K/…, /mnt/…, o caminho relativo, o
+    vazio) não é. Quem é deste computador nunca é da rede (daRede)
 
   volumesDaRede(saidaDoMount) → os volumes da rede montados no Mac: ['VFX', 'PROMO_SP'] (smbfs, afpfs, nfs, webdav…;
     o \040 vira espaço)
@@ -221,8 +228,20 @@ node extension/scripts/test-regras.js.
 		return false; // ~, /Users, /private… o disco do Mac
 	}
 
-	function desteComputador(path, mapa, montados) {
+	function foraDaRede(path, mapa, montados) {
 		return !!slashes(path) && !daRede(path, mapa, montados);
+	}
+
+	function desteComputador(path, mapa) {
+		var p = slashes(path);
+		var m = /^([A-Za-z]):(\/|$)/.exec(p);
+
+		if (/^~(\/|$)/.test(p) || /^\/(Users|home)\//i.test(p) || /^\/Volumes\/Macintosh HD(\/|$)/i.test(p)) return true;
+		if (!m) return false;
+
+		var letra = m[1].toUpperCase();
+
+		return letra == 'C' || (!!(mapa && mapa.drives && mapa.drives.length) && !caminhoDaLetra(mapa, letra));
 	}
 
 	function volumesDaRede(saidaDoMount) {
@@ -509,6 +528,7 @@ node extension/scripts/test-regras.js.
 		chave: chave,
 		barras: barras,
 		daRede: daRede,
+		foraDaRede: foraDaRede,
 		desteComputador: desteComputador,
 		volumesDaRede: volumesDaRede,
 		letrasDaRede: letrasDaRede,

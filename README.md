@@ -514,6 +514,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_052` `#PAD_053` `#PAD_054` | lista de produções: produção sem nome, sem pasta de templates ou com o nome repetido |
 | `#PAD_055` | lista de produções: não foi possível gravar o arquivo |
 | `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
+| `#PAD_146` | configuração da equipe incompleta: o arquivo da equipe na rede não tem uma seção que só existe nele (`DRIVES`, `SEARCH`, `REGISTRO_DE_USO`, `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES`, `WEBHOOKS_DO_PROJETISTA`, `SERVIDOR_POR_PASTA`), e o que depende dela fica desligado (os três webhooks d'O PROJETISTA saem do endereço do `SEARCH` quando ele termina em `/buscar`); o aviso sai uma vez por sessão do After |
 | `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |

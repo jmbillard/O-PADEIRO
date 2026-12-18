@@ -289,7 +289,16 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			}
 
-			if (!data && source.info.films) data = await PAD_NODE.fetchJson(source.info.films);
+			// o PROMeiro que responde sem nenhum filme não esconde o webhook: com o endereço, ele também é lido
+			if (!temItens(data, 'filmes') && source.info.films) {
+				var doWebhook = await PAD_NODE.fetchJson(source.info.films).catch(function (err) {
+					if (!data) throw err;
+
+					return null;
+				});
+
+				if (doWebhook) data = doWebhook;
+			}
 
 			films.list = parseFilms(data);
 			films.at = Date.now();
@@ -316,7 +325,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   → [{ nome, aep, designer, sigla, login, quando, momento }], null (ninguém respondeu) ou false (modo local)
 	   --------------------------------------------------------------- */
 
-	var recentes = { list: undefined, at: 0, loading: null, nomes: {} }; // nomes: login ou sigla (sem caixa) → o nome do designer
+	var recentes = { list: undefined, at: 0, loading: null, nomes: {}, semEndereco: false }; // nomes: login ou sigla (sem caixa) → o nome do designer
+	// semEndereco: a última leitura não teve resposta, e o arquivo da equipe não tem a seção PROJETOS_RECENTES nem o
+	// SEARCH de onde ela sai (o endereço do n8n só existe nele): a lista diz que falta o endereço, não "não deu para ler"
+
+	// a resposta (do PROMeiro ou do n8n) tem algum item na lista 'chave'?
+	function temItens(data, chave) {
+		return !!(data && data[chave] instanceof Array && data[chave].length);
+	}
 	var AEP_LEITURA_MS = 5000; // a rede lenta: passou disso, os .aep sem resposta ficam (não dá para saber; o abrir confere de novo)
 
 	var aepsAvisados = {}; // os .aep que o servidor já foi avisado que sumiram (uma vez por .aep, nesta janela)
@@ -462,11 +478,17 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 			}
 
-			if (!data && source.info.recentes) {
-				data = await PAD_NODE.fetchJson(source.info.recentes).catch(function () {
+			// o PROMeiro que responde sem nenhum projeto não esconde o n8n: com o endereço, ele também é lido, e vale a
+			// resposta que tem projetos
+			if (!temItens(data, 'projetos') && source.info.recentes) {
+				var doN8n = await PAD_NODE.fetchJson(source.info.recentes).catch(function () {
 					return null;
 				});
+
+				if (doN8n) data = doN8n;
 			}
+
+			recentes.semEndereco = !data && (source.info.naoConfiguradas || []).indexOf('projetosRecentes') >= 0;
 
 			// os nomes dos designers vêm da mesma leitura (só para mostrar); sem resposta, ficam os da última
 			if (data) recentes.nomes = PAD_PROJETOS_RECENTES.nomes(data);
@@ -497,6 +519,17 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// terminou
 	function recentProjectsNow() {
 		return recentes.list ? PAD_PROJETOS_RECENTES.semOsQueSumiram(recentes.list, conferidos) : recentes.list;
+	}
+
+	// quantos projetos a última leitura trouxe, antes da conferência (0 antes dela ou sem resposta): com algum lido e
+	// nenhum à vista, todos estão fora deste computador (o volume não está montado)
+	function recentProjectsLidos() {
+		return recentes.list ? recentes.list.length : 0;
+	}
+
+	// a última leitura ficou sem resposta porque o arquivo da equipe não tem o endereço (a seção PROJETOS_RECENTES)
+	function recentProjectsSemEndereco() {
+		return recentes.semEndereco;
 	}
 
 	// o nome de cada designer (login ou sigla, sem caixa → nome) da última leitura dos recentes, sem esperar; {} antes dela
@@ -1314,6 +1347,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		recentFilms: recentFilms,
 		recentProjects: recentProjects,
 		recentProjectsNow: recentProjectsNow,
+		recentProjectsLidos: recentProjectsLidos,
+		recentProjectsSemEndereco: recentProjectsSemEndereco,
 		designerNamesNow: designerNamesNow,
 		recentProjectsDrop: recentProjectsDrop,
 		conferirRecentes: conferirRecentes,

@@ -37,6 +37,16 @@ painel por <script> (window.PAD_CONFIGURACAO) e o teste em Node por require: nod
 Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na linha da seção e o antigo em antigos
 (ou em camposAntigos).
 
+As seções só da rede (soDaRede na linha): o padrão delas é vazio, porque os endereços e os servidores da equipe não
+ficam no código (o repositório é público). Sem a seção no arquivo da equipe, o que depende dela não funciona: é a
+seção "não configurada", que é outra coisa que a seção desligada (gravada vazia, ou com ligado: false).
+  naoConfiguradas(adaptador) → os nomes das seções só da rede que o arquivo da equipe não tem (nem com o nome
+    antigo, nem pela reserva), na ordem da tabela; sem o arquivo, ou ilegível, todas. A seção gravada, mesmo vazia,
+    está configurada
+A reserva (reserva na linha): o valor de uma seção que o arquivo não tem, achado no resto do arquivo. Os webhooks
+d'O PROJETISTA (WEBHOOK_DO_PROJETO, PROJETOS_RECENTES, WEBHOOKS_DO_PROJETISTA) saem do endereço da busca (SEARCH) do
+arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão continua mandando e lendo os projetos.
+
 */
 
 (function (root) {
@@ -905,6 +915,60 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
+	// a reserva dos webhooks d'O PROJETISTA no arquivo da equipe antigo: o arquivo que não tem WEBHOOK_DO_PROJETO,
+	// PROJETOS_RECENTES ou WEBHOOKS_DO_PROJETISTA (os de antes da revisão só têm o SEARCH) acha esses endereços ao
+	// lado de outro do mesmo n8n que ele tem, pelo nome do caminho: .../buscar dá .../projeto, .../projetos-recentes,
+	// .../projetos-recentes-sumiu e .../filmes-recentes. Sem nenhum endereço com esses nomes, sem reserva (null)
+	// ---------------------------------------------------------------------------------------------------------
+
+	var CAMINHO_DOS_WEBHOOKS = {
+		projeto: 'projeto',
+		recentes: 'projetos-recentes',
+		sumiu: 'projetos-recentes-sumiu',
+		filmes: 'filmes-recentes',
+		busca: 'buscar'
+	};
+
+	function baseDosWebhooks(doc) {
+		if (!doc || typeof doc != 'object') return '';
+
+		var guardado = function (chave, campo) {
+			return doc[chave] && typeof doc[chave] == 'object' ? trim(doc[chave][campo]) : '';
+		};
+		var conhecidos = [
+			[guardado('WEBHOOK_DO_PROJETO', 'url'), CAMINHO_DOS_WEBHOOKS.projeto],
+			[guardado('PROJETOS_RECENTES', 'leitura'), CAMINHO_DOS_WEBHOOKS.recentes],
+			[guardado('WEBHOOKS_DO_PROJETISTA', 'filmes'), CAMINHO_DOS_WEBHOOKS.filmes],
+			[guardado('WEBHOOKS_DO_PROJETISTA', 'sumiu'), CAMINHO_DOS_WEBHOOKS.sumiu],
+			[guardado('SEARCH', 'url'), CAMINHO_DOS_WEBHOOKS.busca]
+		];
+
+		for (var i = 0; i < conhecidos.length; i++) {
+			var url = conhecidos[i][0];
+			var fim = '/' + conhecidos[i][1];
+
+			if (URL_DO_WEBHOOK.test(url) && url.length > fim.length && url.slice(-fim.length) == fim) return url.slice(0, url.length - fim.length + 1);
+		}
+
+		return '';
+	}
+
+	function reservaDoWebhook(campos) {
+		return function (doc) {
+			var base = baseDosWebhooks(doc);
+			var out = {};
+
+			if (!base) return null;
+
+			for (var k in campos) {
+				if (campos.hasOwnProperty(k)) out[k] = campos[k] === true ? true : base + CAMINHO_DOS_WEBHOOKS[campos[k]];
+			}
+
+			return out;
+		};
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
 	// o webhook do projeto ('WEBHOOK_DO_PROJETO'; aba TELEMETRIA): { url }, o webhook do n8n que recebe o registro de
 	// cada .aep da rede criado ou aberto (os projetos recentes) e o cadastro da atração nova (regras/webhook-do-projeto.js;
 	// docs/webhook-projeto.md)
@@ -1206,23 +1270,23 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 	var TABELA = [
 		{ nome: 'producoes', codigos: ['#PAD_051', '#PAD_052', '#PAD_053', '#PAD_054'], onde: 'equipe', arquivo: EQUIPE, chave: 'PRODUCTIONS', padrao: function () { return []; }, limpar: limparProducoes, lerLimpo: lerProducoes },
-		{ nome: 'mapaDeDrives', codigos: ['#PAD_079', '#PAD_080', '#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
+		{ nome: 'mapaDeDrives', soDaRede: true, codigos: ['#PAD_079', '#PAD_080', '#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
 		{ nome: 'regraDoRenomear', codigos: ['#PAD_082', '#PAD_083'], onde: 'equipe', arquivo: EQUIPE, chave: 'RENAME', camposAntigos: { formatos: ['types'] }, padrao: function () { return PADRAO_RENOMEAR; }, limpar: limparRenomear },
 		{ nome: 'organizar', codigos: ['#PAD_084', '#PAD_085'], onde: 'equipe', arquivo: EQUIPE, chave: 'ORGANIZE', padrao: function () { return PADRAO_ORGANIZAR; }, limpar: limparOrganizar, depoisDeLer: organizarDepoisDeLer },
-		{ nome: 'buscaDeCaminhos', codigos: ['#PAD_086'], onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
+		{ nome: 'buscaDeCaminhos', soDaRede: true, codigos: ['#PAD_086'], onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
 		{ nome: 'links', codigos: ['#PAD_087'], onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
 		{ nome: 'barra', onde: 'equipe', arquivo: EQUIPE, chave: 'BAR', padrao: function () { return limparBarra({}); }, limpar: limparBarra },
-		{ nome: 'registroDeUso', codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'REGISTRO_DE_USO', antigos: ['LOG'], padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
+		{ nome: 'registroDeUso', soDaRede: true, codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'REGISTRO_DE_USO', antigos: ['LOG'], padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
 		{ nome: 'aparencia', codigos: ['#PAD_088'], onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
 		// antigos: a chave com o nome antigo (o termo evitado pelo glossário), lida por compatibilidade
 		{ nome: 'coletar', codigos: ['#PAD_094'], onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', codigos: ['#PAD_089'], onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
-		{ nome: 'webhookDoProjeto', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
-		{ nome: 'projetosRecentes', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
+		{ nome: 'webhookDoProjeto', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', reserva: reservaDoWebhook({ url: 'projeto' }), padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'projetosRecentes', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', reserva: reservaDoWebhook({ ligado: true, leitura: 'recentes' }), padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
 		{ nome: 'promeiro', codigos: ['#PAD_124'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
-		{ nome: 'webhooksDoProjetista', codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
-		{ nome: 'servidorPorPasta', codigos: ['#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
+		{ nome: 'webhooksDoProjetista', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', reserva: reservaDoWebhook({ filmes: 'filmes', sumiu: 'sumiu' }), padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
+		{ nome: 'servidorPorPasta', soDaRede: true, codigos: ['#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
@@ -1290,7 +1354,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		// o valor guardado da seção num documento: a chave nova ou, sem ela, a primeira antiga que existir; os campos
-		// antigos de dentro viram os novos (só quando o novo não existe)
+		// antigos de dentro viram os novos (só quando o novo não existe). Sem nenhuma, a reserva da seção (os webhooks
+		// d'O PROJETISTA achados ao lado do SEARCH do arquivo antigo), quando ela tem
 		function bruto(s, doc) {
 			var valor = null;
 			var i, novo, k;
@@ -1302,6 +1367,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			for (i = 0; valor == null && s.antigos && i < s.antigos.length; i++) {
 				if (doc[s.antigos[i]] != null) valor = doc[s.antigos[i]];
 			}
+
+			if (valor == null && s.reserva) return s.reserva(doc);
 
 			if (valor == null || !s.camposAntigos || typeof valor != 'object' || isArray(valor)) return valor;
 
@@ -1343,6 +1410,23 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			}
 
 			return padrao(nome);
+		}
+
+		function naoConfiguradas(adaptador) {
+			var doc = null;
+			var out = [];
+
+			try {
+				doc = adaptador.ler(EQUIPE);
+			} catch (err) {
+				doc = null;
+			}
+
+			for (var i = 0; i < tabela.length; i++) {
+				if (tabela[i].soDaRede && bruto(tabela[i], doc) == null) out.push(tabela[i].nome);
+			}
+
+			return out;
 		}
 
 		// a mesma leitura, de um documento já lido
@@ -1459,7 +1543,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		return {
-			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
+			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, naoConfiguradas: naoConfiguradas, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
 			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};

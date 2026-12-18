@@ -89,6 +89,9 @@ PADX.projectRegistro = function () {
 
 	if (!file) return { envio: null };
 
+	// o arquivo da equipe sem as seções só da rede: o registro e a lista se desligam calados. o aviso, uma vez
+	padAvisoNaoConfiguradas();
+
 	var aep = padDisplayPath(file.fsName);
 	var agora = new Date().getTime();
 	var nasceu = 0;

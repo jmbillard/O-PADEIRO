@@ -82,6 +82,46 @@ function padLerSecao(nome) {
 	return PAD_CONFIGURACAO.ler(PAD_CONFIG_ADAPTADOR, nome);
 }
 
+// As seções só da rede que o arquivo da equipe não tem (regras/configuracao.js: naoConfiguradas). Sem o arquivo (a
+// rede fora), nenhuma: isso é o #PAD_064, não falta de configuração
+function padSecoesNaoConfiguradas() {
+	try {
+		padConfigData();
+	} catch (err) {
+		return [];
+	}
+
+	return PAD_CONFIGURACAO.naoConfiguradas(PAD_CONFIG_ADAPTADOR);
+}
+
+// o que cada seção só da rede liga, para o aviso
+var PAD_O_QUE_A_SECAO_LIGA = {
+	mapaDeDrives: 'o mapa de drives (DRIVES)',
+	buscaDeCaminhos: 'o índice da busca das atrações (SEARCH)',
+	registroDeUso: 'o registro de uso (REGISTRO_DE_USO)',
+	webhookDoProjeto: 'o registro dos projetos (WEBHOOK_DO_PROJETO)',
+	projetosRecentes: 'a lista dos projetos recentes (PROJETOS_RECENTES)',
+	webhooksDoProjetista: 'os filmes recentes e o aviso do .aep que sumiu (WEBHOOKS_DO_PROJETISTA)',
+	servidorPorPasta: 'o servidor das pastas que montam noutro servidor no Mac, como a edit_output (SERVIDOR_POR_PASTA)'
+};
+var PAD_NAO_CONFIGURADAS_AVISADO = false;
+
+// O aviso, uma vez por sessão do After, de que o arquivo da equipe não tem as seções só da rede: sem ele, o que
+// depende delas se desliga calado (a equipe acha que a lista está vazia). Nada no modo local.
+function padAvisoNaoConfiguradas() {
+	if (PAD_NAO_CONFIGURADAS_AVISADO || padLocalMode()) return;
+
+	var faltam = padSecoesNaoConfiguradas();
+	var nomes = [];
+
+	if (!faltam.length) return;
+
+	for (var i = 0; i < faltam.length; i++) nomes.push(PAD_O_QUE_A_SECAO_LIGA[faltam[i]] || faltam[i]);
+
+	PAD_NAO_CONFIGURADAS_AVISADO = true;
+	padAviso('#PAD_146 - configuração da equipe incompleta: o arquivo da equipe na rede não tem ' + nomes.join(', ') + '. Sem essas seções, isso fica desligado. Complete o arquivo da equipe (docs/webhook-projeto.md).');
+}
+
 // Grava seções deste computador ({ nome: valor }): o arquivo de cada uma é regravado inteiro, com as enviadas e as
 // outras como estão (null tira a seção). Lança a mensagem da limpeza sem gravar nada.
 function padGravarSecoes(valores) {

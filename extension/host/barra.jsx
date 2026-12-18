@@ -271,7 +271,7 @@ PADX.ultimoRender = function () {
 
 			// num disco deste computador, o caminho do outro sistema não existe: fica vazio (o texto não leva a linha dele)
 			if (montados == null) montados = padMontados();
-			if (PAD_CAMINHOS.desteComputador(caminho, mapa, montados)) {
+			if (PAD_CAMINHOS.foraDaRede(caminho, mapa, montados)) {
 				if (appOs == 'Win') mac = '';
 				else win = '';
 			}

@@ -49,6 +49,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - RC9: ao abrir a janela (e ao voltar à frente), a lista dos recentes abre sozinha quando a leitura termina, com o
     foco no campo vazio; não abre depois do Esc, do digitado ou com o foco fora do campo;
   - RC10: com os projetos recentes desligados pela equipe (aba TELEMETRIA), o clique no campo vazio não abre nada;
+  - RC11 a RC13: o arquivo da equipe de antes da revisão (os endereços saem do da busca e a lista aparece); sem
+    endereço nenhum do n8n (a nota diz que falta o endereço, não que a leitura falhou); os projetos lidos
+    e nenhum acessível aqui (a nota diz isso); o PROMeiro que responde as listas vazias não esconde o n8n;
   - N1 a N11 (2ª revisão): o registro da barra do mesmo .aep aberto de novo; o card trocado para uma atração que já
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
@@ -1390,6 +1393,94 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(800);
 			assert.strictEqual(await page.$$eval('#sc-claquete .recente-row, #sc-claquete .recentes-nota', (rs) => rs.filter((r) => r.offsetParent !== null).length), 0, 'a lista dos recentes apareceu desligada');
 			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado)), '|false');
+			await page.context().close();
+		});
+
+		const notaDosRecentes = (p) => p.$$eval('#sc-claquete .recentes-nota', (ns) => ns.filter((n) => n.offsetParent !== null).map((n) => n.textContent).join('|'));
+		const linhasDosRecentes = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+
+		// o arquivo da equipe como o da rede: sem as seções que a revisão tirou do código (os endereços só existem nele)
+		const abrirComEquipe = (equipe) => open(browser, 'projetista.html?mock', {
+			fn: (doc) => {
+				localStorage.setItem('pad.mock.arquivo.O_PADEIRO_GLOBAL_config.json', JSON.stringify(doc));
+			},
+			arg: equipe
+		});
+		const EQUIPE_ANTIGA = {
+			PRODUCTIONS: [{ name: 'DIA-A-DIA', templatesPath: '//srv-hp.exemplo.local/VFX/TEMPLATES', icon: 'tv' }],
+			SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar' },
+			LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' }
+		};
+
+		await check('RC11: o arquivo da equipe de antes da revisão (só com SEARCH): a leitura dos recentes e os filmes saem do endereço da busca, e a lista aparece', async () => {
+			const page = await abrirComEquipe(EQUIPE_ANTIGA);
+
+			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado + '|' + i.films)), 'https://n8n.exemplo.com/webhook/projetos-recentes|true|https://n8n.exemplo.com/webhook/filmes-recentes');
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhasDosRecentes(page)) > 0, 'a lista dos recentes ficou vazia: ' + (await notaDosRecentes(page)));
+			await page.context().close();
+		});
+
+		await check('RC11b: o arquivo da equipe sem endereço nenhum do n8n (sem SEARCH nem PROJETOS_RECENTES): a nota diz que falta o endereço, nunca "nenhum projeto" nem "não deu para ler"', async () => {
+			const page = await abrirComEquipe({ PRODUCTIONS: EQUIPE_ANTIGA.PRODUCTIONS, LOG: EQUIPE_ANTIGA.LOG });
+
+			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
+			// o host de teste responde como o host: sem a seção, a leitura e os filmes ficam sem endereço
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado + '|' + i.films)), '|true|');
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.strictEqual(await linhasDosRecentes(page), 0, 'apareceram recentes sem o endereço da leitura');
+			const nota = await notaDosRecentes(page);
+
+			assert.ok(/sem o endereço/.test(nota) && !/não deu para ler/.test(nota), 'a nota não diz que falta o endereço: ' + nota);
+			await page.context().close();
+		});
+
+		await check('RC12: a leitura trouxe projetos, mas nenhum está acessível aqui (volume não montado): a nota diz isso, nunca "nenhum projeto"', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: () => {
+					window.PAD_MOCK_RECENTES_ITENS = [{ aep: '/Volumes/OUTRA MAQUINA/SHOWS/UM.aep', horas: 1 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/DOIS.aep', horas: 2 }];
+				},
+				arg: null
+			});
+
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			assert.strictEqual(await linhasDosRecentes(page), 0);
+			assert.ok(!/nenhum projeto criado/.test(await notaDosRecentes(page)), 'a nota diz que a equipe não abriu nada: ' + (await notaDosRecentes(page)));
+			assert.ok(/acessível/.test(await notaDosRecentes(page)), 'a nota não diz que os projetos não estão acessíveis: ' + (await notaDosRecentes(page)));
+			await page.context().close();
+		});
+
+		await check('RC13: o PROMeiro responde sem nenhum projeto (ou filme): o n8n também é lido, e a lista vem dele', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: () => {
+					// o PROMeiro com a chave, respondendo as listas vazias (a tabela dele sem os registros de hoje)
+					let promeiro;
+
+					Object.defineProperty(window, 'PAD_PROMEIRO', {
+						configurable: true,
+						get: () => promeiro,
+						set: (v) => {
+							v.recentProjects = async () => ({ atualizado_em: '', projetos: [] });
+							v.films = async () => ({ atualizado_em: '', filmes: [] });
+							promeiro = v;
+						}
+					});
+				},
+				arg: null
+			});
+
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			assert.ok((await linhasDosRecentes(page)) > 0, 'o PROMeiro vazio escondeu o n8n: ' + (await notaDosRecentes(page)));
+			assert.ok((await page.evaluate(() => window.PAD_ATTRACTIONS.recentFilms().then((l) => l.length))) > 0, 'o PROMeiro vazio escondeu os filmes do n8n');
 			await page.context().close();
 		});
 

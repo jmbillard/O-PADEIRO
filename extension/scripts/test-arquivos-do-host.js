@@ -13,6 +13,9 @@ conteúdo e a data de modificação, e confere:
   para a subpasta livre;
 - a configuração da equipe que existe e não pôde ser lida não é regravada (#PAD_143): as seções que não estão no
   editor não somem;
+- o arquivo da equipe sem as seções só da rede (DRIVES, WEBHOOK_DO_PROJETO, PROJETOS_RECENTES,
+  WEBHOOKS_DO_PROJETISTA): o searchInfo diz quais faltam e o host avisa uma vez (#PAD_146); com elas, ou sem o arquivo,
+  nenhum aviso;
 - abrir pasta no Windows: o caminho vai entre aspas para o explorer;
 - o instalador: a limpeza das cópias do padeiro nas pastas de extensões pula um clone do repositório (com .git).
 
@@ -245,6 +248,93 @@ test('configuração da equipe que existe e não pôde ser lida: não grava (#PA
 		ok(disk.files[EQUIPE].data === '{ "PRODUCTIONS": [ { "name": "A"', 'o arquivo da equipe mudou');
 	} finally {
 		vm.runInContext('padConfigFile = padConfigFileAntes;', ctx);
+	}
+});
+
+// o arquivo da equipe da rede como ele era antes da revisão: sem as seções que só existem nele (os endereços do n8n e os
+// servidores saíram do código, que é público). sem elas, a lista dos projetos recentes, os filmes, o "sumiu", o
+// registro e o mapa de drives ficam sem endereço: o host diz quais faltam e avisa uma vez (#PAD_146)
+function comEquipe(doc, fn) {
+	const EQUIPE = '/rede/O_PADEIRO_GLOBAL_config.json';
+
+	put(EQUIPE, JSON.stringify(doc), Date.now());
+	vm.runInContext('var padConfigFileAntes = padConfigFile; padConfigFile = function () { return new File(' + JSON.stringify(EQUIPE) + '); }; padConfigInvalidate(); PAD_NAO_CONFIGURADAS_AVISADO = false;', ctx);
+
+	try {
+		fn();
+	} finally {
+		vm.runInContext('padConfigFile = padConfigFileAntes; padConfigInvalidate();', ctx);
+		ctx.app.project.file = null;
+	}
+}
+
+const EQUIPE_ANTIGA = { PRODUCTIONS: [], LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log' }, SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar' } };
+
+test('arquivo da equipe de antes (só com SEARCH e LOG): os webhooks d\'O PROJETISTA saem do endereço da busca; faltam o mapa e o servidor pela pasta, e o aviso sai uma vez (#PAD_146)', function () {
+	comEquipe(EQUIPE_ANTIGA, function () {
+		const res = run('searchInfo');
+
+		ok(res.ok, JSON.stringify(res).slice(0, 200));
+		ok(res.data.recentes === 'https://n8n.exemplo.com/webhook/projetos-recentes' && res.data.recentesLigado === true && res.data.films === 'https://n8n.exemplo.com/webhook/filmes-recentes' && res.data.sumiu === 'https://n8n.exemplo.com/webhook/projetos-recentes-sumiu', 'endereços: ' + JSON.stringify([res.data.recentes, res.data.films, res.data.sumiu]));
+		ok(JSON.stringify(res.data.naoConfiguradas) === JSON.stringify(['mapaDeDrives', 'servidorPorPasta']), 'naoConfiguradas: ' + JSON.stringify(res.data.naoConfiguradas));
+		ok(res.notes && res.notes.length === 1 && /^#PAD_146/.test(res.notes[0]) && /DRIVES/.test(res.notes[0]) && /SERVIDOR_POR_PASTA/.test(res.notes[0]) && !/PROJETOS_RECENTES/.test(res.notes[0]), 'o aviso: ' + JSON.stringify(res.notes));
+		ok(!run('searchInfo').notes, 'o aviso saiu de novo na mesma sessão');
+	});
+});
+
+test('arquivo da equipe de antes: o registro do .aep aberto vai ao webhook do projeto achado ao lado da busca', function () {
+	comEquipe(EQUIPE_ANTIGA, function () {
+		ctx.app.project.file = new File('/Volumes/VFX/imagem/SHOWS/EXEMPLO/01_PROJETOS/EXEMPLO.aep');
+
+		const res = run('projectRegistro');
+
+		ok(res.ok && res.data.envio && res.data.envio.url === 'https://n8n.exemplo.com/webhook/projeto', 'o registro não foi montado: ' + JSON.stringify(res).slice(0, 300));
+	});
+});
+
+test('arquivo da equipe sem endereço nenhum do n8n (sem SEARCH): o registro não vai, os recentes ficam sem endereço e o aviso diz quais faltam (#PAD_146)', function () {
+	comEquipe({ PRODUCTIONS: [], LOG: EQUIPE_ANTIGA.LOG }, function () {
+		const res = run('searchInfo');
+
+		ok(res.data.url === '' && res.data.recentes === '' && res.data.films === '' && res.data.sumiu === '', JSON.stringify([res.data.url, res.data.recentes, res.data.films, res.data.sumiu]));
+		ok(JSON.stringify(res.data.naoConfiguradas) === JSON.stringify(['mapaDeDrives', 'buscaDeCaminhos', 'webhookDoProjeto', 'projetosRecentes', 'webhooksDoProjetista', 'servidorPorPasta']), 'naoConfiguradas: ' + JSON.stringify(res.data.naoConfiguradas));
+		ok(res.notes && res.notes.length === 1 && /SEARCH/.test(res.notes[0]) && /PROJETOS_RECENTES/.test(res.notes[0]) && /WEBHOOK_DO_PROJETO/.test(res.notes[0]) && /WEBHOOKS_DO_PROJETISTA/.test(res.notes[0]), 'o aviso: ' + JSON.stringify(res.notes));
+
+		const baixar = run('searchDownload');
+
+		ok(!baixar.ok && /^#PAD_058/.test(baixar.error) && /não tem endereço/.test(baixar.error), JSON.stringify(baixar).slice(0, 200));
+
+		ctx.app.project.file = new File('/Volumes/VFX/imagem/SHOWS/EXEMPLO/01_PROJETOS/EXEMPLO.aep');
+
+		const registro = run('projectRegistro');
+
+		ok(registro.ok && registro.data.envio === null, 'o registro foi montado sem endereço: ' + JSON.stringify(registro).slice(0, 200));
+	});
+});
+
+test('arquivo da equipe com as seções (mesmo desligadas ou vazias): nada falta e nenhum aviso', function () {
+	comEquipe(Object.assign({}, EQUIPE_ANTIGA, {
+		DRIVES: { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/imagem/drive_l' }], shares: [], defaultServer: '' },
+		WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/webhook/projeto' },
+		PROJETOS_RECENTES: { ligado: false, leitura: '' },
+		WEBHOOKS_DO_PROJETISTA: { filmes: 'https://n8n.exemplo.com/webhook/filmes', sumiu: '' },
+		SERVIDOR_POR_PASTA: []
+	}), function () {
+		const res = run('searchInfo');
+
+		ok(JSON.stringify(res.data.naoConfiguradas) === '[]' && !res.notes, JSON.stringify([res.data.naoConfiguradas, res.notes]));
+		ok(res.data.films === 'https://n8n.exemplo.com/webhook/filmes' && res.data.sumiu === '' && res.data.recentes === '' && res.data.recentesLigado === false, JSON.stringify(res.data).slice(0, 200));
+	});
+});
+
+test('sem o arquivo da equipe (a rede fora): não é falta de configuração, nenhum aviso #PAD_146', function () {
+	vm.runInContext('var padConfigFileAntes = padConfigFile; padConfigFile = function () { return new File("/rede/nao-existe.json"); }; padConfigInvalidate(); PAD_NAO_CONFIGURADAS_AVISADO = false;', ctx);
+	try {
+		const res = run('searchInfo');
+
+		ok(JSON.stringify(res.data.naoConfiguradas) === '[]' && !(res.notes || []).some(function (n) { return /#PAD_146/.test(n); }), JSON.stringify([res.data.naoConfiguradas, res.notes]));
+	} finally {
+		vm.runInContext('padConfigFile = padConfigFileAntes; padConfigInvalidate();', ctx);
 	}
 });
 

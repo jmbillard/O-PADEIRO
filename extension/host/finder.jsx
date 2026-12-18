@@ -44,7 +44,9 @@ PADX.requestedTab = function () {
 // do índice (onde o painel grava); 'copiasAntigas': as dos nomes de antes (regras/configuracao.js: COPIA_DA_BUSCA), lidas
 // enquanto não há a de agora.
 // 'recentes': a leitura dos projetos recentes ('' desligados ou sem endereço); 'recentesLigado': false, a lista não aparece.
-// → { url, films, recentes, recentesLigado, sumiu, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
+// 'naoConfiguradas': as seções só da rede que o arquivo da equipe não tem (O PROJETISTA diz que falta o endereço, em vez
+// de "nenhum projeto"; regras/configuracao.js: naoConfiguradas); o aviso #PAD_146 sai uma vez (padAvisoNaoConfiguradas).
+// → { url, films, recentes, recentesLigado, naoConfiguradas, sumiu, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
 PADX.searchInfo = function () {
 	var list = PS_CAMINHOS_FIXOS || PAD_CONFIGURACAO.padrao('buscaDeCaminhos').caminhosFixos;
 	var caminhosFixos = [];
@@ -72,11 +74,14 @@ PADX.searchInfo = function () {
 	// os filmes recentes e o .aep que sumiu: os webhooks d'O PROJETISTA (configuração da equipe; vazios, desligados)
 	var projetista = padLerSecao('webhooksDoProjetista');
 
+	padAvisoNaoConfiguradas();
+
 	return {
 		url: PS_INDEX_URL,
 		films: projetista.filmes,
 		recentes: recentes.ligado ? recentes.leitura : '',
 		recentesLigado: recentes.ligado,
+		naoConfiguradas: padSecoesNaoConfiguradas(),
 		sumiu: projetista.sumiu,
 		copia: psCopyFile().fsName,
 		copiasAntigas: psOldCopyPaths(),

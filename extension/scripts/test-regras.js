@@ -519,6 +519,66 @@ REGRAS.push({
 			eq(api.ler(fora, 'mapaDeDrives'), { drives: [], shares: [], defaultServer: '' });
 		});
 
+		// o arquivo da equipe de antes da revisão (o da rede): sem as seções que só existem nele. os webhooks d'O
+		// PROJETISTA saem do endereço da busca (a reserva); o mapa de drives e o servidor pela pasta ficam não configurados
+		const ANTIGO = { PRODUCTIONS: [], LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log' }, SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar' } };
+
+		test('naoConfiguradas: o arquivo da equipe de antes (com SEARCH e LOG) lista as que faltam; sem arquivo, todas, na ordem da tabela', function () {
+			eq(api.naoConfiguradas(memoria({ [EQUIPE]: ANTIGO })), ['mapaDeDrives', 'servidorPorPasta']);
+			const todas = ['mapaDeDrives', 'buscaDeCaminhos', 'registroDeUso', 'webhookDoProjeto', 'projetosRecentes', 'webhooksDoProjetista', 'servidorPorPasta'];
+
+			eq(api.naoConfiguradas(memoria()), todas);
+			eq(api.naoConfiguradas({ ler: function () { throw new Error('#PAD_064 - sem a rede'); } }), todas);
+		});
+
+		test('reserva: o arquivo de antes (só com SEARCH) acha o webhook do projeto, a leitura dos recentes, os filmes e o "sumiu" no mesmo n8n', function () {
+			const antigo = memoria({ [EQUIPE]: ANTIGO });
+
+			eq(api.ler(antigo, 'webhookDoProjeto'), { url: 'https://n8n.exemplo.com/webhook/projeto' });
+			eq(api.ler(antigo, 'projetosRecentes'), { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' });
+			eq(api.ler(antigo, 'webhooksDoProjetista'), { filmes: 'https://n8n.exemplo.com/webhook/filmes-recentes', sumiu: 'https://n8n.exemplo.com/webhook/projetos-recentes-sumiu' });
+			eq(api.lerDe(ANTIGO, 'webhooksDoProjetista').filmes, 'https://n8n.exemplo.com/webhook/filmes-recentes');
+		});
+
+		test('reserva: sem a busca, o webhook do projeto ou a leitura dos recentes gravados dão os outros; a seção gravada (mesmo vazia) vale', function () {
+			const soProjeto = memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/hook/projeto' } } });
+
+			eq(api.ler(soProjeto, 'projetosRecentes').leitura, 'https://n8n.exemplo.com/hook/projetos-recentes');
+			eq(api.ler(soProjeto, 'webhooksDoProjetista').sumiu, 'https://n8n.exemplo.com/hook/projetos-recentes-sumiu');
+
+			const soRecentes = memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'https://n8n.exemplo.com/hook/projetos-recentes' } } });
+
+			eq(api.ler(soRecentes, 'webhookDoProjeto').url, 'https://n8n.exemplo.com/hook/projeto');
+			eq(api.ler(soRecentes, 'projetosRecentes').ligado, false);
+
+			const gravadasVazias = memoria({ [EQUIPE]: Object.assign({ WEBHOOK_DO_PROJETO: { url: '' }, PROJETOS_RECENTES: { ligado: true, leitura: '' }, WEBHOOKS_DO_PROJETISTA: { filmes: '', sumiu: '' } }, ANTIGO) });
+
+			eq(api.ler(gravadasVazias, 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(gravadasVazias, 'projetosRecentes').leitura, '');
+			eq(api.ler(gravadasVazias, 'webhooksDoProjetista'), { filmes: '', sumiu: '' });
+		});
+
+		test('reserva: a busca com outro caminho (ou fora do formato) não dá endereço nenhum, e as seções ficam não configuradas', function () {
+			const outra = memoria({ [EQUIPE]: { SEARCH: { url: 'https://n8n.exemplo.com/webhook/indice' } } });
+
+			eq(api.ler(outra, 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(outra, 'projetosRecentes').leitura, '');
+			eq(api.naoConfiguradas(outra), ['mapaDeDrives', 'registroDeUso', 'webhookDoProjeto', 'projetosRecentes', 'webhooksDoProjetista', 'servidorPorPasta']);
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: { url: '/buscar' } } }), 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: 'https://n8n.exemplo.com/webhook/buscar' } }), 'webhookDoProjeto'), { url: '' });
+		});
+
+		test('naoConfiguradas: a seção gravada, mesmo vazia ou desligada, está configurada (desligada não é "não configurada")', function () {
+			const equipe = memoria({ [EQUIPE]: {
+				DRIVES: { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/imagem/drive_l' }] },
+				WEBHOOK_DO_PROJETO: { url: '' },
+				PROJETOS_RECENTES: { ligado: false, leitura: '' },
+				SERVIDOR_POR_PASTA: []
+			} });
+
+			eq(api.naoConfiguradas(equipe), ['buscaDeCaminhos', 'registroDeUso', 'webhooksDoProjetista']);
+		});
+
 		// os servidores, os caminhos da rede, os links e os webhooks da equipe ficam só no arquivo da equipe: o padrão é vazio
 		test('mapa de drives, sem nada: vazio (sem servidor nenhum no código)', function () {
 			eq(api.ler(memoria(), 'mapaDeDrives'), { drives: [], shares: [], defaultServer: '' });
@@ -1938,9 +1998,9 @@ REGRAS.push({
 		].join('\r\n');
 		const MAC = { volumes: api.volumesDaRede(MOUNT) };
 		const WIN = { letras: api.letrasDaRede(NET_USE) };
-		// o caminho, o que está montado e o mapa (sem ele, o MAPA)
+		// o lugar do arquivo (foraDaRede): o caminho, o que está montado e o mapa (sem ele, o MAPA)
 		const deste = function (p, montados, mapa) {
-			return api.desteComputador(p, mapa === undefined ? MAPA : mapa, montados);
+			return api.foraDaRede(p, mapa === undefined ? MAPA : mapa, montados);
 		};
 
 		test('os volumes da rede saem do mount do Mac (smbfs, afpfs…; o SSD e o disco do Mac não)', function () {
@@ -2007,6 +2067,43 @@ REGRAS.push({
 			eq(api.desteComputador('//' + SP + '/VFX/PRODUCOES', MAPA), false);
 			eq(api.desteComputador('/Volumes/VFX/PRODUCOES', MAPA), false);
 			eq(api.desteComputador('  ', MAPA), false);
+		});
+
+		// a regra da df28afe (padIsLocalPath e isLocalPath): só a pasta do usuário, o disco do Mac e a letra que não é da
+		// rede. o que não é nem um nem outro (o caminho do Mac que o After mostra para o Windows, /mnt, o relativo) não some
+		// das produções da equipe
+		test('desteComputador, Mac e Windows: /K/…, /mnt/…, /Volumes/X e o caminho relativo não são deste computador', function () {
+			['/K/3_ABERTURAS/PRODUCOES', '/mnt/rede/PRODUCOES', 'PRODUCOES/TEMPLATES', '/Volumes/SSD/PRODUCOES', '/private/tmp/PRODUCOES', '//' + SP + '/VFX/PRODUCOES', 'K:\\3_ABERTURAS'].forEach(function (p) {
+				eq(api.desteComputador(p, MAPA), false, p);
+			});
+		});
+
+		test('desteComputador sem mapa de drives (o arquivo da equipe sem DRIVES): só o C: e as pastas do usuário; a letra da equipe fica', function () {
+			[null, {}, { drives: [] }].forEach(function (semMapa) {
+				eq(api.desteComputador('L:\\PRODUCOES', semMapa), false);
+				eq(api.desteComputador('D:\\PRODUCOES', semMapa), false);
+				eq(api.desteComputador('C:\\PRODUCOES', semMapa), true);
+				eq(api.desteComputador('/Users/ana/PRODUCOES', semMapa), true);
+				eq(api.desteComputador('~/PRODUCOES', semMapa), true);
+				eq(api.desteComputador('/Volumes/VFX/PRODUCOES', semMapa), false);
+			});
+		});
+
+		test('desteComputador com o mapa: a letra fora dele é deste computador, a do mapa não', function () {
+			const L = { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/imagem/drive_l' }] };
+
+			eq(api.desteComputador('D:\\PRODUCOES', L), true);
+			eq(api.desteComputador('L:\\PRODUCOES', L), false);
+		});
+
+		test('quem é deste computador nunca é da rede (daRede), com e sem mapa', function () {
+			const casos = ['~/a', '/Users/ana/a', '/home/ana/a', '/Volumes/Macintosh HD/a', 'C:\\a', 'D:\\a', 'L:\\a', '/K/a', '/mnt/a', 'a/b', '/Volumes/VFX/a', '//' + SP + '/VFX/a'];
+
+			[MAPA, null, { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/l' }] }].forEach(function (mapa) {
+				casos.forEach(function (p) {
+					if (api.desteComputador(p, mapa)) eq(api.daRede(p, mapa), false, p);
+				});
+			});
 		});
 
 		test('daRede: o .aep do registro (UNC, /Volumes, letra do mapa de drives); C: nunca, nem no mapa', function () {
@@ -2086,8 +2183,10 @@ REGRAS.push({
 		});
 	},
 	es3: function (g) {
-		eq(g.desteComputador('/Volumes/PROMO_SP/a.mov', null, { volumes: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
-		eq(g.desteComputador('C:\\a.mov', null, {}), true);
+		eq(g.foraDaRede('/Volumes/PROMO_SP/a.mov', null, { volumes: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
+		eq(g.foraDaRede('C:\\a.mov', null, {}), true);
+		eq(g.desteComputador('/mnt/a', null), false);
+		eq(g.desteComputador('C:\\a', null), true);
 		eq(g.chave('L:\\A\\', { drives: [{ letter: 'L', path: '//s/VFX/l' }] }), 'rede:vfx/l/a/');
 		eq(g.paraWin('/Volumes/VFX-1/a', { shares: [{ share: 'VFX', server: 's' }] }), '//s/VFX/a');
 		eq(JSON.stringify(g.letrasDaRede('OK           M:        \\\\srv\\P')), '["M"]'); // a lista vem de outro contexto (vm)
@@ -3080,6 +3179,15 @@ REGRAS.push({
 			eq(api.chave('Mais Você'), { f: 'MAISVOCE', s: '10001000' });
 			eq(api.chave('G. Repórter'), { f: 'GREPORTER', s: '110000000' });
 			eq(api.chave(''), { f: '', s: '' });
+		});
+
+		// a captura do After: "Domingão" n'O PROJETISTA. com acento e sem, e o acento decomposto (o nome que vem do disco do Mac)
+		test('pontos: "Domingão", "domingao" e o ã decomposto acham DOMINGÃO COM HUCK pelo começo', function () {
+			['Domingão', 'domingao', 'DOMINGAO', 'Domingão'.normalize('NFD')].forEach(function (claq) {
+				eq(pts('Domingão com Huck', claq), 8, claq);
+				eq(pts('Domingão com Huck'.normalize('NFD'), claq), 8, claq + ' (o nome decomposto)');
+			});
+			eq(pts('Domingão com Huck', 'domingao com huck'), 1015);
 		});
 
 		test('pontos: o nome inteiro abrindo a claquete vale 1000 + o tamanho', function () {

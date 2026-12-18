@@ -343,7 +343,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			// os webhooks da equipe (o padrão do código é vazio: ficam só no arquivo da equipe), com endereços de mentira
 			REGISTRO_DE_USO: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' },
 			WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/webhook/projeto' },
-			PROJETOS_RECENTES: { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' }
+			PROJETOS_RECENTES: { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' },
+			WEBHOOKS_DO_PROJETISTA: { filmes: 'https://n8n.exemplo.com/webhook/filmes', sumiu: 'https://n8n.exemplo.com/webhook/projetos-recentes-sumiu' }
 		};
 
 		if (bar) doc.BAR = bar;
@@ -1172,11 +1173,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				foldersOnly: ms.foldersOnly,
 				daily: ms.daily,
 				localIndex: '/mock/indice_local.json',
-				// os webhooks dos filmes, dos projetos recentes e do .aep que sumiu: a rede de mentira responde (mockRequest)
-				films: MOCK_URL.filmes,
-				recentes: mockLer('projetosRecentes').ligado ? mockLer('projetosRecentes').leitura || MOCK_URL.recentes : '',
-				sumiu: MOCK_URL.sumiu,
+				// os webhooks dos filmes, dos projetos recentes e do .aep que sumiu, como o host: só do arquivo da equipe (sem
+				// a seção, vazios); a rede de mentira responde (mockRequest)
+				films: mockLer('webhooksDoProjetista').filmes,
+				recentes: mockLer('projetosRecentes').ligado ? mockLer('projetosRecentes').leitura : '',
+				sumiu: mockLer('webhooksDoProjetista').sumiu,
 				recentesLigado: mockLer('projetosRecentes').ligado,
+				naoConfiguradas: C.naoConfiguradas(mockAdaptador),
 				url: 'https://n8n.exemplo.com/webhook/buscar',
 				copia: '/tmp/' + C.COPIA_DA_BUSCA.arquivo,
 				copiasAntigas: C.COPIA_DA_BUSCA.arquivosAntigos.map(function (n) { return '/tmp/' + n; }), // os nomes de antes da cópia (lidos quando não há a de agora)
@@ -2482,7 +2485,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		var o = opts || {};
 		var body = o.body ? JSON.parse(o.body) : null;
 
-		if (url === MOCK_URL.filmes) {
+		if (url === MOCK_URL.filmes || url === mockLer('webhooksDoProjetista').filmes) {
 			await wait(80);
 
 			return mockResponse(200, mockFilmes());
@@ -2496,7 +2499,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			return mockResponse(200, recentes);
 		}
-		if (url === MOCK_URL.sumiu) {
+		if (url === MOCK_URL.sumiu || url === mockLer('webhooksDoProjetista').sumiu) {
 			(window.PAD_MOCK_SUMIU_ENVIADOS = window.PAD_MOCK_SUMIU_ENVIADOS || []).push(body.aep);
 
 			return mockResponse(200, { apagados: 1 });

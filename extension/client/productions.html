@@ -160,7 +160,7 @@
 				</div>
 				<div class="webhook-field" id="registro-de-uso-webhook-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input webhook-input" id="registro-de-uso-webhook" placeholder="https://servidor/webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
+					<input type="text" class="cfg-input webhook-input" id="registro-de-uso-webhook" placeholder="não configurado: cole o endereço do webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
 				</div>
 				<p class="cfg-hint" id="registro-de-uso-hint"></p>
 
@@ -171,12 +171,12 @@
 				<p class="cfg-hint"><b>registro</b>: o endereço do webhook do projeto (<b>vazio</b>: nada é enviado, nem o cadastro)</p>
 				<div class="webhook-field" id="projeto-webhook-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input webhook-input" id="projeto-webhook" placeholder="https://servidor/webhook/projeto" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
+					<input type="text" class="cfg-input webhook-input" id="projeto-webhook" placeholder="não configurado: nada é enviado" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
 				</div>
 				<p class="cfg-hint"><b>leitura</b>: a lista dos projetos recentes</p>
 				<div class="webhook-field" id="recentes-leitura-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input webhook-input" id="recentes-leitura" placeholder="https://servidor/webhook/projetos-recentes" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
+					<input type="text" class="cfg-input webhook-input" id="recentes-leitura" placeholder="não configurado: a lista não aparece" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
 				</div>
 				<label class="cfg-switch">
 					<input type="checkbox" id="recentes-ligado">
@@ -383,7 +383,7 @@
 			<div class="cfg-pane drives-pane" id="pane-search" role="tabpanel" hidden>
 				<p class="cfg-title cfg-section-title">webhook</p>
 				<p class="cfg-hint">o endereço do workflow <b>PROMO - BUSCAR</b>: devolve o índice pronto da busca de caminhos (Teams, Trello, atrações e filmes) e as atrações da janela de projeto. vazio, vale o padrão.</p>
-				<div class="has-field-icon" id="search-webhook-field"><svg data-icon="globo" class="field-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><input type="text" class="cfg-input" id="search-webhook" placeholder="https://servidor/webhook/buscar" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook da busca"></div>
+				<div class="has-field-icon" id="search-webhook-field"><svg data-icon="globo" class="field-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><input type="text" class="cfg-input" id="search-webhook" placeholder="não configurado: sem a busca das atrações" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook da busca"></div>
 
 				<p class="cfg-title cfg-section-title">promeiro</p>
 				<p class="cfg-hint">o endereço do <b>PROMeiro</b>. cada computador pede a sua chave sozinho; com ela aprovada por um administrador (cadastros › padeiros), o grupo <b>NO TRELLO</b> d'O PROJETISTA mostra as produções em entrada e produzindo. vazio, ou com a chave pendente, tudo continua pelo webhook.</p>

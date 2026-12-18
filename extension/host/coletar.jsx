@@ -441,7 +441,7 @@ PADX.coletarList = function () {
 		if (missing) state = 'missing';
 		else if (rootKey && PAD_CAMINHOS.chave(path, mapa).indexOf(rootKey) == 0) state = 'ok';
 		else if (padColetarFolderPath(settings, kind) == null) state = 'skip';
-		else if (PAD_CAMINHOS.desteComputador(path, mapa, montados)) state = 'local';
+		else if (PAD_CAMINHOS.foraDaRede(path, mapa, montados)) state = 'local';
 		else state = 'net';
 
 		var layers = 0;
