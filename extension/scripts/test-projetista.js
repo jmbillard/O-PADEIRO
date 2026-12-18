@@ -1581,7 +1581,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const lista = await page.evaluate(async () => {
 				const hoje = new Date();
 				const meiaNoite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 3).getTime();
-				const deHoje = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data.projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
+				const recentes = (await window.PAD_MOCK_HOST.call('searchInfo', {})).recentes; // o endereço que o mock atende
+				const deHoje = (await window.PAD_NODE.fetchJson(recentes)).projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
 				const caixa = document.querySelector('#atr-list .recentes-rolagem');
 				const foot = document.querySelector('#sc-claquete > .wz-foot').getBoundingClientRect();
 
