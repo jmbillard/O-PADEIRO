@@ -1800,7 +1800,7 @@ projetos com o nome certo).
 	//               depois os mais novos. o card de filme mostra o pôster e leva ao filme
 	//   FILMES    → os recentes A PRODUZIR (exibição mais próxima em cima), depois os que JÁ TÊM PROJETO, depois os
 	//               do índice; fora os que já estão num card
-	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo; fora as que já estão num card
+	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo, também as que têm card seu
 	//   NOVA      → só os chips dos tipos
 	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
@@ -1841,11 +1841,13 @@ projetos com o nome certo).
 		}).sort(function (a, b) {
 			return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.c.time - a.c.time;
 		});
-		var carded = {}; // as atrações e os filmes que já estão num card seu não aparecem de novo
+		// o filme que já está num card seu não aparece de novo em FILMES; a atração fica em ATRAÇÕES (o card é uma peça
+		// dela, e a atração é o caminho para as outras), menos a do mês do card no tipo fixo, que o card já leva
+		var carded = {};
 		var cardedFilm = {};
 
-		// o card de outra pessoa não esconde a atração (nem o filme): o Tab completa com ela, nunca com o card (escolher
-		// o card põe você nele ao criar ou salvar: só com o clique)
+		// o card de outra pessoa não esconde o filme, e o Tab nunca completa com ele (escolher o card põe você nele ao
+		// criar ou salvar: só com o clique)
 		cards.forEach(function (x) {
 			if (!x.mine) return;
 			if (x.target.kind === 'film') cardedFilm[filmKey(x.target.film.name)] = true;
@@ -1893,9 +1895,9 @@ projetos com o nome certo).
 			more(films.length - LIST_MAX);
 		}
 
-		// ATRAÇÕES (no tipo fixo, a do mês do card sai; a regra de sempre, o próximo mês, fica)
+		// ATRAÇÕES, também a que tem card seu (no tipo fixo, a do mês do card sai; a regra de sempre, o próximo mês, fica)
 		var attrs = matches.filter(function (m) {
-			return !m.isFilm && !(carded[aepName(m.name)] && (!m.isFixed || m.month));
+			return !m.isFilm && !(carded[aepName(m.name)] && m.isFixed && m.month);
 		});
 
 		if (attrs.length) {
