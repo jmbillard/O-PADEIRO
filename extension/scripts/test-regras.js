@@ -2671,6 +2671,47 @@ REGRAS.push({
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 1 }, { status: 'DONE', arquivos: 1, fim: 1 }], 5, 1), { indices: [1], feito: true, fora: 1 });
 		});
 
+		test('o render substituído: o mesmo arquivo em dois itens da fila entra uma vez, o do render mais recente', function () {
+			const M = 60000;
+			const rdp = 'rede:edit_in_place/fim de ano/2026/retrospectiva 2026/rdp - imagem gerada por ia.mov/';
+
+			// os 10 s e depois os 8 s, por cima do mesmo arquivo: o lote fica só com o segundo
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 1, fim: 10 * M, caminhos: [rdp] },
+				{ status: 'DONE', arquivos: 1, fim: 12 * M, caminhos: [rdp] }
+			]), { indices: [1], feito: true, fora: 0 });
+
+			// o repetido não come o teto: os 3 arquivos diferentes cabem no teto de 3
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 1, fim: 1, caminhos: ['a/'] },
+				{ status: 'DONE', arquivos: 1, fim: 2, caminhos: ['b/'] },
+				{ status: 'DONE', arquivos: 1, fim: 3, caminhos: ['a/'] },
+				{ status: 'DONE', arquivos: 1, fim: 4, caminhos: ['c/'] }
+			], 5, 3), { indices: [1, 2, 3], feito: true, fora: 0 });
+
+			// o item com um arquivo repetido e um novo fica no lote; os arquivos repetidos saem no unicos
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 2, fim: 1, caminhos: ['final/', 'preview/'] },
+				{ status: 'DONE', arquivos: 1, fim: 2, caminhos: ['final/'] }
+			]), { indices: [0, 1], feito: true, fora: 0 });
+
+			const linhas = api.unicos([
+				{ nome: 'RDP - IMAGEM GERADA POR IA.mov', chave: rdp, fim: 10 * M, item: 1, segundos: 10 },
+				{ nome: 'RDP - IMAGEM GERADA POR IA.mov', chave: rdp, fim: 12 * M, item: 2, segundos: 8 }
+			]);
+
+			eq(linhas.length, 1);
+			eq(api.colunas(Object.assign({ fps: 30 }, linhas[0]), 'Mac').duracao, '00:00:08:00');
+
+			// sem o fim (ou no empate): o mais embaixo na fila; sem a chave, o caminho; a ordem fica a de chegada
+			eq(api.unicos([
+				{ caminho: '/x.mov', item: 3, fim: null, segundos: 10 },
+				{ caminho: '/y.mov', item: 4, fim: null },
+				{ caminho: '/x.mov', item: 5, fim: null, segundos: 8 }
+			]).map(function (a) { return a.item; }), [4, 5]);
+			eq(api.unicos([]), []);
+		});
+
 		test('timecode: sem drop frame, os quadros pela taxa arredondada', function () {
 			eq(api.timecode(900 / 29.97, 29.97), '00:00:30:00');
 			eq(api.timecode(30, 29.97), '00:00:29:29');

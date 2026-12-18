@@ -163,7 +163,8 @@ PADX.openProjectFolder = function () {
 // (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
 // → { sistema: 'Mac' | 'Win', item: { indice, comp, feito } (o mais recente do lote), itens: [{ indice, comp, feito }]
 //     (o lote, na ordem da fila), fora: quantos itens dos 5 minutos ficaram de fora pelo teto,
-//     arquivos: [{ nome, caminho, mac, win, segundos, fps, largura, altura, preset, sequencia, item }] }
+//     arquivos: [{ nome, caminho, mac, win, segundos, fps, largura, altura, preset, sequencia, item, chave, fim }] }
+//   o mesmo arquivo em dois itens (o render substituído): uma linha só, a do mais recente (PAD_ULTIMO_RENDER.unicos)
 //   mac / win: '' no do outro sistema quando o render está num disco deste computador; sequencia: true quando o nome
 //   tem o marcador dos quadros ([#####]); item: o indice do item do arquivo
 function padFimDoRender(item) {
@@ -187,6 +188,7 @@ function padFimDoRender(item) {
 
 PADX.ultimoRender = function () {
 	var fila = app.project.renderQueue;
+	var mapa = padMapaDeDrives();
 	var itens = [];
 	var i;
 
@@ -194,13 +196,19 @@ PADX.ultimoRender = function () {
 		var conta = 0;
 		var st = '';
 		var fim = null;
+		var caminhos = [];
 
 		try {
 			var it = fila.item(i);
 
 			for (var k = 1; k <= it.numOutputModules; k++) {
 				try {
-					if (it.outputModule(k).file) conta++;
+					var f = it.outputModule(k).file;
+
+					if (f) {
+						conta++;
+						caminhos.push(PAD_CAMINHOS.chave(f.fsName, mapa));
+					}
 				} catch (err) { }
 			}
 			if (it.status == RQItemStatus.DONE) {
@@ -209,7 +217,7 @@ PADX.ultimoRender = function () {
 			}
 		} catch (err) { }
 
-		itens.push({ status: st, arquivos: conta, fim: fim });
+		itens.push({ status: st, arquivos: conta, fim: fim, caminhos: caminhos });
 	}
 
 	var escolha = PAD_ULTIMO_RENDER.lote(itens);
@@ -218,7 +226,6 @@ PADX.ultimoRender = function () {
 
 	var arquivos = [];
 	var doLote = [];
-	var mapa = padMapaDeDrives();
 	var montados = null; // o que está montado (o mount / net use): lido uma vez, só se precisar
 
 	for (i = 0; i < escolha.indices.length; i++) {
@@ -289,10 +296,15 @@ PADX.ultimoRender = function () {
 				altura: medida.altura,
 				preset: om.name,
 				sequencia: !!PAD_ULTIMO_RENDER.sequencia(nome),
-				item: indice
+				item: indice,
+				chave: PAD_CAMINHOS.chave(caminho, mapa),
+				fim: itens[indice - 1].fim
 			});
 		}
 	}
+
+	// o render substituído (o mesmo arquivo em dois itens da fila): uma linha só, a do render mais recente
+	arquivos = PAD_ULTIMO_RENDER.unicos(arquivos);
 
 	return { sistema: appOs == 'Win' ? 'Win' : 'Mac', item: doLote[doLote.length - 1], itens: doLote, fora: escolha.fora, arquivos: arquivos };
 };
