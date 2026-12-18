@@ -544,13 +544,14 @@
 	// (configuracao/ferramentas.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
 	// apelido; win: a janela que o clique abre ('left', 'right' ou nenhuma); leftTip / rightTip: o que o clique esquerdo e o
 	// direito fazem, na dica da barra. O tour e a configuração usam o mesmo nome e os mesmos textos da barra (barToolClicks).
+	// nameBoth: o apelido vai nos dois cliques, como a dica da barra do botão do projeto
 	// tour: false, o tour pula a ferramenta; tourExtra { l, r } e configExtra: a explicação que só o tour ou a configuração dá
 	var BAR_TOOLS = [
 		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', win: 'left', leftTip: 'preencher um template e criar a fila de render' },
 		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp aberta e preencher os layers de texto selecionados' },
 		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', win: 'left', leftTip: 'criar um template a partir da comp aberta' },
 		{ key: 'fontes', label: 'Fontes', icon: 'fonts', name: 'O TIPÓGRAFO', win: 'right', leftTip: 'instalar as fontes que faltam no projeto', rightTip: 'ver as fontes do projeto: trocar e copiar para uma pasta' },
-		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto', configExtra: 'salvar o projeto' },
+		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto', nameBoth: true, configExtra: 'salvar o projeto' },
 		{ key: 'coletar', label: 'Coletar', icon: 'coletar', name: 'O CATADOR', win: 'right', leftTip: 'coletar os arquivos do projeto na pasta dele', rightTip: 'ver os arquivos do projeto e resolver os que faltam' },
 		{ key: 'render', label: 'Render', icon: 'render', name: 'O FORNO', leftTip: 'pôr o render final das comps na fila, na pasta de output', rightTip: 'pôr um preview das comps na fila, na pasta de previews' },
 		{ key: 'importar', label: 'Importar AEP', icon: 'import', name: 'O VERSIONADOR', win: 'right', leftTip: 'importar um projeto do After de qualquer versão', rightTip: 'salvar o projeto em versões mais velhas do After',
@@ -575,11 +576,11 @@
 	};
 
 	// os dois cliques de uma ferramenta como a dica da barra os escreve: [apelido, texto]; o apelido vai só no clique
-	// que abre a janela (win). r: null, sem clique direito
+	// que abre a janela (win), ou nos dois (nameBoth). r: null, sem clique direito
 	function barToolClicks(t) {
 		return {
-			l: [t.win === 'left' ? t.name : '', t.leftTip],
-			r: t.rightTip ? [t.win === 'right' ? t.name : '', t.rightTip] : null
+			l: [t.win === 'left' || t.nameBoth ? t.name : '', t.leftTip],
+			r: t.rightTip ? [t.win === 'right' || t.nameBoth ? t.name : '', t.rightTip] : null
 		};
 	}
 
