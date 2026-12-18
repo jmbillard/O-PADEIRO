@@ -34,7 +34,7 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 			productions: (m.productions || []).map(function (p) {
 				return { name: p.name || '', path: p.path || '' };
 			}),
-			log: m.log !== false,
+			registroDeUsoLigado: m.registroDeUsoLigado !== false,
 			localMode: !!m.localMode,
 			fontsUpload: m.fontsUpload !== false,
 			fontsCheck: m.fontsCheck !== false,
@@ -64,7 +64,7 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 		$('deste-computador-designer').placeholder = state.defaultUser;
 		$('deste-computador-projects').placeholder = '~/Desktop';
 		$('deste-computador-local').checked = m.localMode;
-		$('deste-computador-log').checked = m.log;
+		$('deste-computador-registro-de-uso').checked = m.registroDeUsoLigado;
 		$('deste-computador-fonts').checked = m.fontsUpload !== false;
 		$('deste-computador-fonts-check').checked = m.fontsCheck !== false;
 		$('deste-computador-offline').hidden = !state.offline;
@@ -307,8 +307,8 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 			updateDirty();
 		});
 
-		$('deste-computador-log').addEventListener('change', function () {
-			state.desteComputador.log = this.checked;
+		$('deste-computador-registro-de-uso').addEventListener('change', function () {
+			state.desteComputador.registroDeUsoLigado = this.checked;
 			updateDirty();
 		});
 

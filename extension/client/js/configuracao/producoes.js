@@ -299,7 +299,7 @@ A lista é o centro da configuração: o productions.js a lê e grava direto (st
 			$(id).disabled = !available;
 		});
 		state.newBtn.disabled = !available;
-		C.renderLog();
+		C.renderRegistroDeUso();
 		C.renderWebhookDoProjeto();
 		C.renderDrives();
 		C.renderRename();

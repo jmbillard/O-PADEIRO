@@ -433,7 +433,7 @@ const LINKS_DESTE_COMPUTADOR = 'computador_links.json';
 const ONDE_COMPUTADOR = {
 	sigla: 'computador ' + COMPUTADOR + ' designer',
 	modoLocal: 'computador ' + COMPUTADOR + ' localMode',
-	registroDeUsoLigado: 'computador ' + COMPUTADOR + ' log',
+	registroDeUsoLigado: 'computador ' + COMPUTADOR + ' registroDeUso',
 	pastaDosProjetos: 'computador ' + COMPUTADOR + ' projects',
 	outputLocal: 'computador ' + COMPUTADOR + ' outputs',
 	presetsDeRender: 'computador ' + COMPUTADOR + ' render',
@@ -750,7 +750,7 @@ REGRAS.push({
 		test('salvar uma seção não mexe nas outras (nem nas chaves de fora da tabela)', function () {
 			const antes = {
 				PRODUCTIONS: [{ name: 'DIA-A-DIA', icon: '', templatesPath: '//srv/T' }],
-				LOG: { mode: 'off' },
+				REGISTRO_DE_USO: { mode: 'off' },
 				DRIVES: { drives: [], shares: [], defaultServer: 'srv' },
 				RENAME: { formatos: [], fixed: [] },
 				ORGANIZE: { quebrado: true },
@@ -777,12 +777,12 @@ REGRAS.push({
 		});
 
 		test('gravar várias seções grava o arquivo uma vez; um valor que não serve não grava nada', function () {
-			const m = memoria({ [EQUIPE]: { LOG: { mode: 'off' } } });
+			const m = memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'off' } } });
 			const r = api.gravar(m, { links: [{ name: ' a ', url: 'https://a.com' }], barra: {} });
 
 			eq(m.gravacoes, 1);
 			eq(r.links, [{ name: 'a', url: 'https://a.com', icon: '' }]);
-			eq(Object.keys(m.doc(EQUIPE)), ['LOG', 'LINKS', 'BAR']);
+			eq(Object.keys(m.doc(EQUIPE)), ['REGISTRO_DE_USO', 'LINKS', 'BAR']);
 			lancaErro(function () { api.gravar(m, { links: [], producoes: [] }); }, /^#PAD_051/);
 			eq(m.gravacoes, 1);
 		});
@@ -815,7 +815,7 @@ REGRAS.push({
 			['registroDeUso', 'aparencia', 'coletar', 'bancoDeFontes'].forEach(function (nome) {
 				onde[nome] = api.secao(nome).onde + ' ' + api.secao(nome).arquivo + ' ' + api.secao(nome).chave;
 			});
-			eq(onde, { registroDeUso: 'equipe ' + EQUIPE + ' LOG', aparencia: 'equipe ' + EQUIPE + ' APPEARANCE', coletar: 'equipe ' + EQUIPE + ' COLETAR', bancoDeFontes: 'equipe ' + EQUIPE + ' FONTS' });
+			eq(onde, { registroDeUso: 'equipe ' + EQUIPE + ' REGISTRO_DE_USO', aparencia: 'equipe ' + EQUIPE + ' APPEARANCE', coletar: 'equipe ' + EQUIPE + ' COLETAR', bancoDeFontes: 'equipe ' + EQUIPE + ' FONTS' });
 		});
 
 		// sem nada: o padrão
@@ -855,7 +855,7 @@ REGRAS.push({
 		// campos faltando ou inválidos: limpo
 		test('deste computador: os valores guardados saem limpos', function () {
 			const m = memoria({ [COMPUTADOR]: {
-				user: 'joão.silva_ ç!', localMode: 'sim', log: 0, projects: ' C:\\proj\\ ', outputs: '/Volumes/VFX-2/out/',
+				user: 'joão.silva_ ç!', localMode: 'sim', registroDeUso: 0, projects: ' C:\\proj\\ ', outputs: '/Volumes/VFX-2/out/',
 				render: { 'final': ' H264 ' }, productions: [{ name: ' minha   prod ', path: '/x/' }, { name: '', path: '/y' }, { name: 'MINHA PROD', path: '/z' }],
 				search: { mode: 'outro', folders: ['/a/', ' '], foldersOnly: false }, lists: { recents: 99, newDays: -3 }, fontsUpload: 'nao', fontsCheck: false
 			} });
@@ -896,9 +896,9 @@ REGRAS.push({
 		});
 
 		test('registro de uso, coletar e banco de fontes da equipe: limpos; o que não serve lança o erro', function () {
-			eq(api.ler(memoria({ [EQUIPE]: { LOG: { mode: 'csv', webhook: ' x ' } } }), 'registroDeUso'), { mode: 'csv', webhook: 'x' });
-			eq(api.ler(memoria({ [EQUIPE]: { LOG: { mode: 'webhook', webhook: 'ftp://x' } } }), 'registroDeUso').webhook, '');
-			eq(api.ler(memoria({ [EQUIPE]: { LOG: { mode: 'webhook', webhook: ' https://n8n.exemplo.com/webhook/log ' } } }), 'registroDeUso').webhook, 'https://n8n.exemplo.com/webhook/log');
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'csv', webhook: ' x ' } } }), 'registroDeUso'), { mode: 'csv', webhook: 'x' });
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: 'ftp://x' } } }), 'registroDeUso').webhook, '');
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: ' https://n8n.exemplo.com/webhook/log ' } } }), 'registroDeUso').webhook, 'https://n8n.exemplo.com/webhook/log');
 			eq(api.limpar('registroDeUso', { mode: 'webhook', webhook: ' ' }), { mode: 'webhook', webhook: '' });
 			lancaErro(function () { api.gravar(memoria(), { registroDeUso: { mode: 'webhook', webhook: 'a b' } }); }, /^#PAD_078/);
 			eq(api.ler(memoria({ [EQUIPE]: { COLETAR: { folders: [{ name: ' 01  PROJ ', contents: ['projeto'] }, { name: 'IMGS', parent: '01 proj', contents: ['imagens', ''] }], saveAfter: true } } }), 'coletar'),
@@ -931,7 +931,7 @@ REGRAS.push({
 			eq(api.ler(memoria({ 'project_user.json': { user: 'velho' } }), 'sigla'), 'VELHO');
 			eq(api.ler(memoria({ [COMPUTADOR]: { user: 'NOVO' }, 'project_user.json': { user: 'velho' } }), 'sigla'), 'NOVO');
 			api.gravar(m, { sigla: api.ler(m, 'sigla') });
-			eq([m.doc(COMPUTADOR).log, m.doc(COMPUTADOR).designer], [false, 'VELHO']);
+			eq([m.doc(COMPUTADOR).registroDeUso, m.doc(COMPUTADOR).designer], [false, 'VELHO']);
 			eq([m.doc('machine_config.json'), m.doc('project_user.json')], [antigos['machine_config.json'], antigos['project_user.json']]);
 		});
 
@@ -960,12 +960,12 @@ REGRAS.push({
 		});
 
 		test('secaoDoErro: a seção do código, de preferência do lado pedido', function () {
-			eq(api.secaoDoErro('#PAD_078 - log: endereço do webhook inválido'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_078 - registro de uso: endereço do webhook inválido'), 'registroDeUso');
 			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'equipe'), 'links');
 			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'computador'), 'linksDesteComputador');
 			eq(api.secaoDoErro('#PAD_088 - aparência: cor inválida', 'computador'), 'aparenciaDesteComputador');
 			eq(api.secaoDoErro('#PAD_098 - produção deste computador 1: precisa de um nome e de uma pasta.', 'equipe'), 'producoesDesteComputador');
-			eq(api.secaoDoErro('#PAD_078 - log', 'computador'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_078 - registro de uso', 'computador'), 'registroDeUso');
 			eq(api.secaoDoErro('#PAD_045 - outra coisa'), null);
 			eq(api.secaoDoErro('sem código'), null);
 			eq(api.secaoDoErro(null), null);
@@ -1004,23 +1004,25 @@ REGRAS.push({
 			eq(api.secoesDoPainel({ coletar: coletar }), { producoes: [], coletar: coletar });
 		});
 
-		test('registro de uso: o modo "csvGlobal" (o nome antigo) é lido como "csvEquipe"; gravar grava "csvEquipe"', function () {
+		test('registro de uso: a chave "LOG" e o modo "csvGlobal" (os nomes antigos) são lidos; gravar grava "REGISTRO_DE_USO" e "csvEquipe"', function () {
 			const m = memoria({ [EQUIPE]: { LOG: { mode: 'csvGlobal', webhook: '' } } });
 
 			eq(api.ler(m, 'registroDeUso').mode, 'csvEquipe');
 			api.gravar(m, { registroDeUso: api.ler(m, 'registroDeUso') });
-			eq(m.doc(EQUIPE).LOG.mode, 'csvEquipe');
+			eq(m.doc(EQUIPE).REGISTRO_DE_USO.mode, 'csvEquipe');
+			eq('LOG' in m.doc(EQUIPE), false);
 			eq(api.limpar('registroDeUso', { mode: 'csvEquipe' }).mode, 'csvEquipe');
 		});
 
-		test('o designer: "user" (o nome antigo) é lido; gravar grava só "designer"', function () {
+		test('o designer e o registro de uso: "user" e "log" (os nomes antigos) são lidos; gravar grava só "designer" e "registroDeUso"', function () {
 			const m = memoria({ [COMPUTADOR]: { user: 'velho', log: false } });
 
 			eq(api.secao('sigla').chave, 'designer');
 			eq(api.ler(m, 'sigla'), 'VELHO');
 			api.gravar(m, { sigla: api.ler(m, 'sigla') });
-			eq([m.doc(COMPUTADOR).designer, m.doc(COMPUTADOR).log], ['VELHO', false]);
+			eq([m.doc(COMPUTADOR).designer, m.doc(COMPUTADOR).registroDeUso], ['VELHO', false]);
 			eq('user' in m.doc(COMPUTADOR), false);
+			eq('log' in m.doc(COMPUTADOR), false);
 		});
 
 		test('o arquivo deste computador: "machine_config.json" (o nome antigo) é lido; gravar grava "computador_config.json" e deixa o antigo no lugar', function () {
@@ -1062,7 +1064,7 @@ REGRAS.push({
 
 			api.gravar(m, { sigla: 'abc' });
 			eq(m.doc(COMPUTADOR), {
-				designer: 'ABC', localMode: true, log: true, projects: '/p', outputs: '', render: { 'final': '', preview: '' },
+				designer: 'ABC', localMode: true, registroDeUso: true, projects: '/p', outputs: '', render: { 'final': '', preview: '' },
 				search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true }, lists: { recents: 5, newDays: 15 }, fontsUpload: true, fontsCheck: true
 			});
 		});
@@ -1237,7 +1239,7 @@ REGRAS.push({
 		});
 
 		test('os campos da configuração da equipe vindos do painel viram as seções (as que não vierem ficam de fora; sem produções, a lista vazia)', function () {
-			eq(api.secoesDoPainel({ productions: [1], drives: 2, rename: 3, organize: 4, search: 5, links: 6, bar: 7, log: 8, appearance: 9, coletar: 10, fonts: 11, tiposDeProjeto: 12 }),
+			eq(api.secoesDoPainel({ productions: [1], drives: 2, rename: 3, organize: 4, search: 5, links: 6, bar: 7, registroDeUso: 8, appearance: 9, coletar: 10, fonts: 11, tiposDeProjeto: 12 }),
 				{ producoes: [1], mapaDeDrives: 2, regraDoRenomear: 3, organizar: 4, buscaDeCaminhos: 5, links: 6, barra: 7, registroDeUso: 8, aparencia: 9, coletar: 10, bancoDeFontes: 11, tiposDeProjeto: 12 });
 			eq(api.secoesDoPainel({ links: [] }), { producoes: [], links: [] });
 
@@ -1269,10 +1271,10 @@ REGRAS.push({
 		// salvar uma seção não mexe nas outras
 		test('deste computador: salvar uma seção não mexe nas outras seções', function () {
 			const antes = {
-				[COMPUTADOR]: { designer: 'ABC', projects: '/p', outputs: '/o', render: { 'final': 'F', preview: 'P' }, productions: [{ name: 'X', path: '/x' }], log: false, localMode: true, search: { mode: 'local', folders: ['/s'], foldersOnly: true, daily: false }, fontsUpload: false, fontsCheck: false, lists: { recents: 1, newDays: 2 } },
+				[COMPUTADOR]: { designer: 'ABC', projects: '/p', outputs: '/o', render: { 'final': 'F', preview: 'P' }, productions: [{ name: 'X', path: '/x' }], registroDeUso: false, localMode: true, search: { mode: 'local', folders: ['/s'], foldersOnly: true, daily: false }, fontsUpload: false, fontsCheck: false, lists: { recents: 1, newDays: 2 } },
 				[PERSONALIZADO]: { APPEARANCE: { mode: 'dark', background: 'gradient', accent: '#111111', gradientStart: '#222222', gradientEnd: '#333333', font: 'inter', logo: '' }, BAR: api.limpar('barra', { items: ['pastas'], hidden: [] }) }, // já limpos: o arquivo é regravado limpo
 				[LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: 'a', url: 'https://a.com', icon: '' }] },
-				[EQUIPE]: { LOG: { mode: 'off' } }
+				[EQUIPE]: { REGISTRO_DE_USO: { mode: 'off' } }
 			};
 			const novos = { sigla: 'XYZ', modoLocal: false, registroDeUsoLigado: true, pastaDosProjetos: '/np', outputLocal: '/no', presetsDeRender: { 'final': 'G' }, producoesDesteComputador: [{ name: 'Y', path: '/y' }], indiceLocal: { mode: 'webhook' }, listaDosTemplates: { recents: 9 }, fontesNoBanco: true, fontesConferir: true, linksDesteComputador: [], aparenciaDesteComputador: { mode: 'light', accent: '#444444', gradientStart: '#555555', gradientEnd: '#666666' }, barraDesteComputador: {} };
 

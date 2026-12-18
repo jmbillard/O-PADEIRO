@@ -642,7 +642,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// registro de uso da equipe ('LOG'): { mode, webhook }
+	// registro de uso da equipe ('REGISTRO_DE_USO'; antes 'LOG'): { mode, webhook }
 	//   mode → webhook (envia a linha para o webhook), csv (na pasta de templates da produção usada), csvEquipe (ao
 	//          lado da configuração da equipe; antes 'csvGlobal', ainda lido) ou off
 	// ---------------------------------------------------------------------------------------------------------
@@ -661,7 +661,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 		// sem aspas, espaços e símbolos do terminal: o endereço vai para a linha de comando do curl
 		if (clean.mode == 'webhook' && clean.webhook && !URL_DO_WEBHOOK.test(clean.webhook)) {
-			throw new Error('#PAD_078 - log: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
+			throw new Error('#PAD_078 - registro de uso: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
 		return clean;
@@ -1065,7 +1065,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//   render      → os presets de render { final, preview }
 	//   productions → as produções deste computador [{ name, path }] (configuração > templates)
 	//   localMode   → o modo local ligado à mão
-	//   log         → o registro de uso ligado neste computador (ligado: segue o da equipe)
+	//   registroDeUso → o registro de uso ligado neste computador, antes 'log' (ligado: segue o da equipe)
 	//   search      → o índice local { mode: webhook | local, folders, foldersOnly, daily }
 	//   lists       → a lista de templates { recents (0 a 30), newDays (0 a 90) }
 	//   fontsUpload → as fontes deste computador vão para o banco; fontsCheck → a barra confere as fontes sozinha
@@ -1184,7 +1184,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 	var CAMPOS_DO_PAINEL = {
 		productions: 'producoes', drives: 'mapaDeDrives', rename: 'regraDoRenomear', organize: 'organizar', search: 'buscaDeCaminhos', links: 'links',
-		bar: 'barra', log: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
+		bar: 'barra', registroDeUso: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
 		webhookDoProjeto: 'webhookDoProjeto', projetosRecentes: 'projetosRecentes', promeiro: 'promeiro'
 	};
 
@@ -1212,7 +1212,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		{ nome: 'buscaDeCaminhos', codigos: ['#PAD_086'], onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
 		{ nome: 'links', codigos: ['#PAD_087'], onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
 		{ nome: 'barra', onde: 'equipe', arquivo: EQUIPE, chave: 'BAR', padrao: function () { return limparBarra({}); }, limpar: limparBarra },
-		{ nome: 'registroDeUso', codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'LOG', padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
+		{ nome: 'registroDeUso', codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'REGISTRO_DE_USO', antigos: ['LOG'], padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
 		{ nome: 'aparencia', codigos: ['#PAD_088'], onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
 		// antigos: a chave com o nome antigo (o termo evitado pelo glossário), lida por compatibilidade
 		{ nome: 'coletar', codigos: ['#PAD_094'], onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
@@ -1227,7 +1227,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
 		{ nome: 'modoLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'localMode', antigos: ['homeOffice'], padrao: function () { return false; }, limpar: function (v) { return v === true; } },
-		{ nome: 'registroDeUsoLigado', onde: 'computador', arquivo: COMPUTADOR, chave: 'log', padrao: function () { return true; }, limpar: ligado },
+		{ nome: 'registroDeUsoLigado', onde: 'computador', arquivo: COMPUTADOR, chave: 'registroDeUso', antigos: ['log'], padrao: function () { return true; }, limpar: ligado },
 		{ nome: 'pastaDosProjetos', onde: 'computador', arquivo: COMPUTADOR, chave: 'projects', padrao: function () { return ''; }, limpar: limparPasta },
 		{ nome: 'outputLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'outputs', padrao: function () { return ''; }, limpar: limparPasta },
 		{ nome: 'presetsDeRender', onde: 'computador', arquivo: COMPUTADOR, chave: 'render', padrao: function () { return limparPresetsDeRender({}); }, limpar: limparPresetsDeRender },

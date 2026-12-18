@@ -378,7 +378,7 @@ a aba **deste computador** (👤) guarda o que é seu e não é de nenhuma ferra
   - só as [produções deste computador](#-templates) aparecem no painel de templates, e a busca de caminhos usa na hora a **cópia do último índice baixado** (ou o índice local), sem tentar a rede e mostrando de quando é a cópia.
   - as atrações novas vão para a [pasta dos projetos](#-tipos-de-projeto) daqui (sem ela, a Área de Trabalho).
   - **todos** os renders da fila vão para o [output local](#-templates) daqui (sem ele, a Área de Trabalho).
-  - os logs esperam a volta para a rede (o webhook não é chamado).
+  - os registros de uso esperam a volta para a rede (o webhook não é chamado).
   - o ícone na ponta da barra oposta à do pãozinho (à esquerda; na vertical, no topo) mostra o modo: **servidor** na rede, **servidor com o alerta amarelo** quando a rede caiu e **notebook** no modo local ligado por você. um clique no servidor abre a aba **rede**; no notebook, esta aba. a aba deste computador também avisa quando a rede caiu.
 
 > 🚩 *obs:* a cópia da configuração é guardada na primeira vez que o padeiro abre com a rede: sem ela, o modo local não liga (`#PAD_096`). a configuração da equipe só volta a ser editável com a rede.

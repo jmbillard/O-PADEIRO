@@ -14,12 +14,12 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 
 	var C = window.PAD_JANELA_DE_CONFIGURACAO;
 	var state = C.state;
-	var LOG_HINTS = C.LOG_HINTS;
+	var REGISTRO_DE_USO_HINTS = C.REGISTRO_DE_USO_HINTS;
 	var $ = C.$;
 	var updateDirty = C.updateDirty;
 
-	function logForSave() {
-		return { mode: state.log.mode, webhook: state.log.webhook.trim() };
+	function registroDeUsoForSave() {
+		return { mode: state.registroDeUso.mode, webhook: state.registroDeUso.webhook.trim() };
 	}
 
 	function webhookDoProjetoForSave() {
@@ -31,45 +31,45 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 	}
 
 	/* =========================================================
-	   Logs
+	   O registro de uso
 	   ========================================================= */
 
-	function renderLog() {
-		var mode = state.log.mode;
-		var webhook = $('log-webhook');
+	function renderRegistroDeUso() {
+		var mode = state.registroDeUso.mode;
+		var webhook = $('registro-de-uso-webhook');
 
-		Array.prototype.forEach.call($('log-modes').querySelectorAll('input[name="log-mode"]'), function (radio) {
+		Array.prototype.forEach.call($('registro-de-uso-modos').querySelectorAll('input[name="registro-de-uso-modo"]'), function (radio) {
 			radio.checked = radio.value === mode;
 			radio.disabled = !state.available;
 		});
 
-		if (webhook.value !== state.log.webhook) webhook.value = state.log.webhook;
-		$('log-webhook-field').hidden = mode !== 'webhook';
+		if (webhook.value !== state.registroDeUso.webhook) webhook.value = state.registroDeUso.webhook;
+		$('registro-de-uso-webhook-field').hidden = mode !== 'webhook';
 		webhook.disabled = !state.available;
-		$('log-hint').textContent = LOG_HINTS[mode] || '';
+		$('registro-de-uso-hint').textContent = REGISTRO_DE_USO_HINTS[mode] || '';
 	}
 
-	function setLog(log) {
-		state.log = { mode: (log && log.mode) || 'webhook', webhook: (log && log.webhook) || '' };
-		$('log-webhook').classList.remove('has-error');
-		renderLog();
+	function setRegistroDeUso(registro) {
+		state.registroDeUso = { mode: (registro && registro.mode) || 'webhook', webhook: (registro && registro.webhook) || '' };
+		$('registro-de-uso-webhook').classList.remove('has-error');
+		renderRegistroDeUso();
 	}
 
-	function bindLog() {
-		$('log-modes').addEventListener('change', function (e) {
-			if (e.target.name !== 'log-mode') return;
+	function bindRegistroDeUso() {
+		$('registro-de-uso-modos').addEventListener('change', function (e) {
+			if (e.target.name !== 'registro-de-uso-modo') return;
 
-			state.log.mode = e.target.value;
-			$('log-webhook').classList.remove('has-error');
-			renderLog();
+			state.registroDeUso.mode = e.target.value;
+			$('registro-de-uso-webhook').classList.remove('has-error');
+			renderRegistroDeUso();
 			updateDirty();
 
-			if (state.log.mode === 'webhook' && !state.log.webhook.trim()) $('log-webhook').focus();
+			if (state.registroDeUso.mode === 'webhook' && !state.registroDeUso.webhook.trim()) $('registro-de-uso-webhook').focus();
 		});
 
-		$('log-webhook').addEventListener('input', function () {
-			state.log.webhook = $('log-webhook').value;
-			$('log-webhook').classList.remove('has-error');
+		$('registro-de-uso-webhook').addEventListener('input', function () {
+			state.registroDeUso.webhook = $('registro-de-uso-webhook').value;
+			$('registro-de-uso-webhook').classList.remove('has-error');
 			updateDirty();
 		});
 	}
@@ -136,14 +136,14 @@ O arquivo registra a aba no productions.js (C.registrarAba): as seções da equi
 	}
 
 	Object.assign(C, {
-		renderLog: renderLog,
+		renderRegistroDeUso: renderRegistroDeUso,
 		renderWebhookDoProjeto: renderWebhookDoProjeto,
 		validateWebhookDoProjeto: validateWebhookDoProjeto
 	});
 	C.registrarAba({
-		secoes: { log: { set: setLog, forSave: logForSave }, webhookDoProjeto: { set: setWebhookDoProjeto, forSave: webhookDoProjetoForSave }, projetosRecentes: { set: setProjetosRecentes, forSave: projetosRecentesForSave } },
+		secoes: { registroDeUso: { set: setRegistroDeUso, forSave: registroDeUsoForSave }, webhookDoProjeto: { set: setWebhookDoProjeto, forSave: webhookDoProjetoForSave }, projetosRecentes: { set: setProjetosRecentes, forSave: projetosRecentesForSave } },
 		bind: function () {
-			bindLog();
+			bindRegistroDeUso();
 			bindWebhookDoProjeto();
 		}
 	});

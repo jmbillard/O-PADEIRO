@@ -1030,6 +1030,42 @@ test('religar: o item mapeado troca de arquivo, a sequência entra pelo primeiro
 	eq(feito.join(' | '), 'foto /novo/foto.png | seq /novo/seq/quadro_0001.png', 'o que trocou');
 });
 
+// o registro de uso em CSV: as linhas que esperavam no arquivo antigo (log_pendente.json) entram junto e o antigo sai
+test('registro de uso: as linhas pendentes do nome antigo são gravadas; sem a pasta, ficam no arquivo novo', function () {
+	const antes = {};
+
+	['padLerSecao', 'padLocalMode', 'padProductionFolder'].forEach(function (nome) { antes[nome] = ctx[nome]; });
+	ctx.padLerSecao = function (nome) { return nome == 'registroDeUso' ? { mode: 'csv', webhook: '' } : true; };
+	ctx.padLocalMode = function () { return false; };
+	ctx.padProductionFolder = function () { return new Folder('/T'); };
+
+	const prefs = vm.runInContext('scriptPreferencesPath', ctx);
+	const antigo = prefs + '/log_pendente.json';
+	const novo = prefs + '/registro-de-uso-pendente.json';
+
+	try {
+		disk.folders['/T'] = true;
+		disk.files[antigo] = JSON.stringify([{ folder: '/T', line: '"velha"' }]);
+		vm.runInContext('padWriteRegistroDeUso({ data: "nova" })', ctx);
+
+		const linhas = disk.files['/T/O_PADEIRO_log.csv'].split('\n');
+
+		eq(linhas[1] + ' ' + linhas[2], '"velha" "nova";"";"";"";"";"";""', 'as linhas do CSV');
+		eq([antigo in disk.files, novo in disk.files].join(), 'false,false', 'os arquivos de pendentes');
+
+		delete disk.folders['/T'];
+		disk.files[antigo] = JSON.stringify([{ folder: '/T', line: '"velha"' }]);
+		vm.runInContext('padWriteRegistroDeUso({ data: "outra" })', ctx);
+
+		eq(JSON.parse(disk.files[novo]).length, 2, 'as pendentes no arquivo novo');
+		eq(antigo in disk.files, false, 'o antigo saiu');
+	} finally {
+		Object.keys(antes).forEach(function (nome) { ctx[nome] = antes[nome]; });
+		delete disk.files[novo];
+		delete disk.files['/T/O_PADEIRO_log.csv'];
+	}
+});
+
 console.log('');
 
 if (failed) {

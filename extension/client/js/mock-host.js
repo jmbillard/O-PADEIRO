@@ -341,7 +341,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				]
 			},
 			// os webhooks da equipe (o padrão do código é vazio: ficam só no arquivo da equipe), com endereços de mentira
-			LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' },
+			REGISTRO_DE_USO: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' },
 			WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/webhook/projeto' },
 			PROJETOS_RECENTES: { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' }
 		};
@@ -453,7 +453,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			outputs: mockLer('outputLocal'),
 			render: mockLer('presetsDeRender'),
 			productions: mockLer('producoesDesteComputador') || [],
-			log: mockLer('registroDeUsoLigado'),
+			registroDeUsoLigado: mockLer('registroDeUsoLigado'),
 			localMode: mockLer('modoLocal'),
 			search: mockLer('indiceLocal'),
 			fontsUpload: mockLer('fontesNoBanco'),
@@ -639,7 +639,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				shared: true,
 				stamp: window.PAD_MOCK_LIST.stamp,
 				error: null,
-				log: mockLer('registroDeUso'),
+				registroDeUso: mockLer('registroDeUso'),
 				drives: mockLer('mapaDeDrives'),
 				rename: mockLer('regraDoRenomear'),
 				organize: mockLer('organizar'),
@@ -808,7 +808,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				if (!p.name !== !p.path) throw new Error('#PAD_098 - produção deste computador ' + (i + 1) + ': precisa de um nome e de uma pasta.');
 			});
 
-			var campos = { pastaDosProjetos: a.projects, outputLocal: a.outputs, presetsDeRender: a.render, registroDeUsoLigado: a.log, indiceLocal: a.search, fontesNoBanco: a.fontsUpload, fontesConferir: a.fontsCheck, listaDosTemplates: a.lists };
+			var campos = { pastaDosProjetos: a.projects, outputLocal: a.outputs, presetsDeRender: a.render, registroDeUsoLigado: a.registroDeUsoLigado, indiceLocal: a.search, fontesNoBanco: a.fontsUpload, fontesConferir: a.fontsCheck, listaDosTemplates: a.lists };
 			var valores = { producoesDesteComputador: a.productions != null ? a.productions : mockLer('producoesDesteComputador') || [] };
 
 			Object.keys(campos).forEach(function (k) {
@@ -880,7 +880,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			mockAdaptador.gravar(equipe, doc);
 			window.PAD_MOCK_LIST.stamp += 1000;
 
-			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, log: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), projetosRecentes: mockLer('projetosRecentes'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
+			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, registroDeUso: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), projetosRecentes: mockLer('projetosRecentes'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
 		},
 
 		// TARJA DUPLA tem duas fontes faltando (até "instalar")

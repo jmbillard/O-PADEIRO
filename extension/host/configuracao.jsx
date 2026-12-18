@@ -373,7 +373,7 @@ PADX.prefsDesteComputador = function () {
 		outputs: padLerSecao('outputLocal'),
 		render: padLerSecao('presetsDeRender'),
 		productions: padProducoesDesteComputador(),
-		log: padLerSecao('registroDeUsoLigado'),
+		registroDeUsoLigado: padLerSecao('registroDeUsoLigado'),
 		localMode: padLocalForced(),
 		search: padLerSecao('indiceLocal'),
 		fontsUpload: padLerSecao('fontesNoBanco'),
@@ -385,11 +385,11 @@ PADX.prefsDesteComputador = function () {
 	};
 };
 
-// a: { user, projects, outputs, render: { final, preview }, productions, log, localMode, search, fontsUpload, fontsCheck, lists }
+// a: { user, projects, outputs, render: { final, preview }, productions, registroDeUsoLigado, localMode, search, fontsUpload, fontsCheck, lists }
 // (só os campos enviados mudam; o computador_config.json é regravado inteiro pela tabela, limpo, sem as chaves
 // antigas; o arquivo antigo fica no lugar no beta)
 PADX.savePrefsDesteComputador = function (a) {
-	var campos = { pastaDosProjetos: a.projects, outputLocal: a.outputs, presetsDeRender: a.render, registroDeUsoLigado: a.log, indiceLocal: a.search, fontesNoBanco: a.fontsUpload, fontesConferir: a.fontsCheck, listaDosTemplates: a.lists };
+	var campos = { pastaDosProjetos: a.projects, outputLocal: a.outputs, presetsDeRender: a.render, registroDeUsoLigado: a.registroDeUsoLigado, indiceLocal: a.search, fontesNoBanco: a.fontsUpload, fontesConferir: a.fontsCheck, listaDosTemplates: a.lists };
 	// as produções deste computador vão sempre: sem a lista guardada, a convertida das pastas de antes ('templates', que
 	// sai do arquivo nesta gravação)
 	var valores = { producoesDesteComputador: padProducoesDesteComputador() };

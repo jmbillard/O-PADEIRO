@@ -270,6 +270,6 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 
 ## 📍 notas
 
-- ao concluir um preenchimento, o host envia um registro ao *webhook* de log (`log_db_padeiro`); a falha dele é silenciosa.
+- ao concluir um preenchimento, o host envia o registro de uso ao *webhook* dele (`log_db_padeiro`); a falha dele é silenciosa.
 - as fontes da interface usam a pilha do sistema (`Inter` se estiver instalada).
 - para distribuir sem o `PlayerDebugMode`, o caminho é empacotar e assinar um `.zxp` (`ZXPSignCmd`).

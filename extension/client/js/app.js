@@ -193,10 +193,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	   Produções
 	   ========================================================= */
 
-	var CONFIG_PANEL_ID = 'com.jmbillard.opadeiro.productions'; // janela de configuração (produções, logs, drives)
+	var CONFIG_PANEL_ID = 'com.jmbillard.opadeiro.productions'; // janela de configuração (produções, registro de uso, drives)
 
 	// A produção é escolhida no rodapé deste painel: a escolha fica num arquivo compartilhado
-	// (host: PADX.setProduction / selectedProduction), que o log e os outros painéis também leem.
+	// (host: PADX.setProduction / selectedProduction), que o registro de uso e os outros painéis também leem.
 	// A lista do painel: as da equipe (menos as com caminho deste computador; no modo local, nenhuma) e as
 	// produções deste computador de cada um (configuração > templates, neste computador), com o bonequinho.
 	function productionList(res) {

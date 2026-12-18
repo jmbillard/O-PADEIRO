@@ -30,7 +30,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		snapshot: '',
 		discardTimer: null,
 		saving: false,
-		log: { mode: 'webhook', webhook: '' }, // onde cada render da fila é registrado
+		registroDeUso: { mode: 'webhook', webhook: '' }, // onde cada preenchimento é registrado
 		drives: { drives: [], shares: [], defaultServer: '' }, // mapa de drives da rede (aba REDE)
 		rename: { formatos: [], fixed: [], removeSpecial: true, textCase: 'upperCase', separator: ' - ' }, // aba RENOMEAR; termos editados como texto
 		organize: { folders: [], renderComments: '', editComments: '', autoComment: '', dataExtensions: '', commentSubfolders: true, fileTags: '' }, // aba ORGANIZAR (folders: { name, parent, contents })
@@ -53,14 +53,14 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		prefsSnapshot: '',
 		linksDesteComputador: [], // aba LINKS: os deste computador (gravados à parte, fora do arquivo da rede)
 		linksDesteComputadorSnapshot: '[]',
-		desteComputador: { user: '', projects: '', outputs: '', render: { 'final': '', preview: '' }, productions: [], log: true, localMode: false, fontsUpload: true, fontsCheck: true, search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true } }, // aba DESTE COMPUTADOR
+		desteComputador: { user: '', projects: '', outputs: '', render: { 'final': '', preview: '' }, productions: [], registroDeUsoLigado: true, localMode: false, fontsUpload: true, fontsCheck: true, search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true } }, // aba DESTE COMPUTADOR
 		fonts: { bank: '', copyToBank: true, copyToProject: true }, // aba FONTES (o banco de fontes da equipe)
 		desteComputadorSnapshot: '',
 		defaultUser: '',
 		tab: 'prods'
 	};
 
-	var LOG_HINTS = {
+	var REGISTRO_DE_USO_HINTS = {
 		csvEquipe: 'cada preenchimento vira uma nova linha no “O_PADEIRO_log.csv” da equipe (um arquivo só, na mesma pasta da lista de produções).',
 		webhook: 'cada preenchimento é enviado para este endereço (data, produção, template, quantidade, usuário, máquina, a atração do template, os dados do projeto: quadro, o que é, pasta, output, e a versão do Padeiro).',
 		csv: 'cada preenchimento vira uma nova linha no “O_PADEIRO_log.csv” da produção (um arquivo só, na pasta de templates dela).',
@@ -254,7 +254,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 	/* ---------- o registro das abas ---------- */
 
 	// as seções da configuração da equipe, na ordem da leitura (a chave é a da resposta do host e da gravação)
-	var SECOES_DA_EQUIPE = ['log', 'drives', 'rename', 'organize', 'search', 'links', 'tiposDeProjeto', 'webhookDoProjeto', 'projetosRecentes', 'promeiro', 'coletar', 'bar', 'appearance', 'fonts'];
+	var SECOES_DA_EQUIPE = ['registroDeUso', 'drives', 'rename', 'organize', 'search', 'links', 'tiposDeProjeto', 'webhookDoProjeto', 'projetosRecentes', 'promeiro', 'coletar', 'bar', 'appearance', 'fonts'];
 	var secoes = {};
 	var binds = [];
 
@@ -319,7 +319,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			daily: m.search.daily
 		};
 
-		return { user: m.user.trim().toUpperCase(), projects: m.projects.trim(), outputs: m.outputs.trim(), render: { 'final': m.render['final'], preview: m.render.preview }, productions: productions, log: !!m.log, localMode: !!m.localMode, search: search, fontsUpload: m.fontsUpload !== false, fontsCheck: m.fontsCheck !== false, lists: { recents: m.lists.recents, newDays: m.lists.newDays } };
+		return { user: m.user.trim().toUpperCase(), projects: m.projects.trim(), outputs: m.outputs.trim(), render: { 'final': m.render['final'], preview: m.render.preview }, productions: productions, registroDeUsoLigado: !!m.registroDeUsoLigado, localMode: !!m.localMode, search: search, fontsUpload: m.fontsUpload !== false, fontsCheck: m.fontsCheck !== false, lists: { recents: m.lists.recents, newDays: m.lists.newDays } };
 	}
 
 	function desteComputadorDirty() {
@@ -453,12 +453,12 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 		if (problems.length) return toast('error', problems[0]);
 
-		var logProblem = C.validarSecao('registroDeUso', secoes.log.forSave(), 'log-webhook');
+		var registroProblem = C.validarSecao('registroDeUso', secoes.registroDeUso.forSave(), 'registro-de-uso-webhook');
 
-		if (logProblem) {
+		if (registroProblem) {
 			C.showTab('telemetry');
-			$('log-webhook').focus();
-			return toast('error', logProblem);
+			$('registro-de-uso-webhook').focus();
+			return toast('error', registroProblem);
 		}
 
 		var webhookProblem = C.validateWebhookDoProjeto();
@@ -722,7 +722,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		$: $,
 		call: call,
 		state: state,
-		LOG_HINTS: LOG_HINTS,
+		REGISTRO_DE_USO_HINTS: REGISTRO_DE_USO_HINTS,
 		el: el,
 		svg: svg,
 		ICONS: ICONS,

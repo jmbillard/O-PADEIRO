@@ -556,7 +556,7 @@ PADX.fillStep = function (a) {
 	});
 };
 
-// Passo 3: remove o template original, organiza o projeto, registra o log e os metadados.
+// Passo 3: remove o template original, organiza o projeto, grava o registro de uso e os metadados.
 PADX.fillFinish = function () {
 	var run = PADX_run;
 
@@ -594,7 +594,7 @@ PADX.fillFinish = function () {
 		}
 	});
 
-	// Registro de dados (log), como a lista de produções define — falha silenciosa: não pode atrapalhar o trabalho
+	// O registro de uso, como a configuração da equipe define — falha silenciosa: não pode atrapalhar o trabalho
 	try {
 		var dt = new Date();
 		var pad2 = function (n) {
@@ -608,7 +608,7 @@ PADX.fillFinish = function () {
 			meta = padMetaRead();
 		} catch (err) { }
 
-		padWriteLog({
+		padWriteRegistroDeUso({
 			producao: run.production || '',
 			template: run.templateData.configName,
 			quantidade: run.count,
@@ -616,7 +616,7 @@ PADX.fillFinish = function () {
 			work_station: system.machineName.replaceSpecialCharacters(),
 			data: [dt.getFullYear(), pad2(dt.getMonth() + 1), pad2(dt.getDate())].join('-') + ' ' + pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()),
 			caminho: run.projectFile.fsName,
-			// só no webhook (o CSV continua com as colunas de PAD_LOG_COLUMNS)
+			// só no webhook (o CSV continua com as colunas de PAD_REGISTRO_DE_USO_COLUMNS)
 			// a atração do template (escolhida da lista de atrações do cadastro): a mesma da tabela atracoes
 			atracao: (run.templateData.atracao && run.templateData.atracao.name) || meta.atracao || '',
 			quadro: meta.quadro || '',

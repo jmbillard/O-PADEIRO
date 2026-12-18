@@ -440,7 +440,7 @@ Windows:
 | [✨ O CONFEITEIRO](docs/criador.md) | criar template: formulário, nomenclatura, layers editáveis e arquivo de configuração |
 | [🔤 O TIPÓGRAFO](docs/fontes.md) | fontes: banco de fontes, o botão fontes e a janela de fontes do projeto |
 | [🎬 O PROJETISTA](docs/projeto.md) | projeto: projeto novo pela atração (tipos de projeto em chips, ano do projeto), estrutura de pastas, editor e os dados de quem criou e salvou |
-| [🗂️ O PRODUTOR](docs/producoes.md) | configuração: produções, links da barra, logs, drives da rede, renomear, organizar, coletar, busca, projeto e aparência (compartilhados pela equipe) |
+| [🗂️ O PRODUTOR](docs/producoes.md) | configuração: produções, links da barra, registro de uso, drives da rede, renomear, organizar, coletar, busca, projeto e aparência (compartilhados pela equipe) |
 | [📦 O CATADOR](#coletar) | coletar: os arquivos do projeto e os que faltam |
 | [🔎 O ACESSORISTA](docs/acessorista.md) | busca de caminhos e busca nos textos do projeto |
 | [🔁 O ADAPTADOR](docs/conversor.md) | conversor: caminhos Windows / macOS |
@@ -527,7 +527,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_075` | criador: a fila de render já está renderizando (preview .mp4) |
 | `#PAD_076` | criador: nenhum preset de render H.264 para o preview .mp4 |
 | `#PAD_077` | criador: o preview .mp4 não foi gerado |
-| `#PAD_078` | configuração: endereço do webhook do log inválido (vazio, sem http(s):// ou com espaços/aspas) |
+| `#PAD_078` | configuração: endereço do webhook do registro de uso inválido (vazio, sem http(s):// ou com espaços/aspas) |
 | `#PAD_079` | configuração: letra de drive inválida ou repetida |
 | `#PAD_080` | configuração: o caminho do drive não é de rede (`//servidor/share/...`) |
 | `#PAD_081` | configuração: volume sem nome, repetido ou sem servidor |

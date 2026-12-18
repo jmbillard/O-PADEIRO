@@ -152,31 +152,31 @@
 			     recentes e o cadastro da atração nova), da equipe; embaixo, se este computador envia o registro de uso dele -->
 			<div class="cfg-pane prods-log" id="pane-telemetry" role="tabpanel" hidden>
 				<p class="cfg-title prods-section-title">registro de uso</p>
-				<div class="log-modes" id="log-modes" role="radiogroup" aria-label="Onde gravar o log de uso">
-					<label class="log-radio" title="cada preenchimento é enviado para o webhook abaixo"><input type="radio" name="log-mode" value="webhook"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">webhook</span></label>
-					<label class="log-radio" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na pasta de templates da produção"><input type="radio" name="log-mode" value="csv"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">CSV por produção</span></label>
-					<label class="log-radio" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na mesma pasta da lista de produções"><input type="radio" name="log-mode" value="csvEquipe"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">CSV da equipe</span></label>
-					<label class="log-radio" title="nada é registrado"><input type="radio" name="log-mode" value="off"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">desligado</span></label>
+				<div class="radio-options" id="registro-de-uso-modos" role="radiogroup" aria-label="Onde gravar o registro de uso">
+					<label class="radio-option" title="cada preenchimento é enviado para o webhook abaixo"><input type="radio" name="registro-de-uso-modo" value="webhook"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">webhook</span></label>
+					<label class="radio-option" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na pasta de templates da produção"><input type="radio" name="registro-de-uso-modo" value="csv"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">CSV por produção</span></label>
+					<label class="radio-option" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na mesma pasta da lista de produções"><input type="radio" name="registro-de-uso-modo" value="csvEquipe"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">CSV da equipe</span></label>
+					<label class="radio-option" title="nada é registrado"><input type="radio" name="registro-de-uso-modo" value="off"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">desligado</span></label>
 				</div>
-				<div class="log-webhook-field" id="log-webhook-field">
+				<div class="webhook-field" id="registro-de-uso-webhook-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input log-webhook" id="log-webhook" placeholder="https://servidor/webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
+					<input type="text" class="cfg-input webhook-input" id="registro-de-uso-webhook" placeholder="https://servidor/webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
 				</div>
-				<p class="cfg-hint" id="log-hint"></p>
+				<p class="cfg-hint" id="registro-de-uso-hint"></p>
 
 				<!-- o webhook do projeto: o registro de cada .aep da rede (os projetos recentes d'O PROJETISTA) e o cadastro da
 				     atração nova; o switch desliga só o registro e a lista -->
 				<p class="cfg-title prods-section-title">webhook do projeto</p>
 				<p class="cfg-hint">faz duas coisas, em segundo plano: cada <b>.aep da rede</b> criado ou aberto no After vai ao <b>registro</b>, e é dele que O PROJETISTA lê os <b>projetos recentes</b> (os seus e os da equipe); e, ao criar pel'O PROJETISTA o projeto de uma <b>atração nova</b>, ela é <b>cadastrada</b> no banco das atrações (a busca passa a achá-la). com a chave do Padeiro, o PROMeiro faz tudo no lugar do n8n.</p>
 				<p class="cfg-hint"><b>registro</b>: o endereço do webhook do projeto (<b>vazio</b>: nada é enviado, nem o cadastro)</p>
-				<div class="log-webhook-field" id="projeto-webhook-field">
+				<div class="webhook-field" id="projeto-webhook-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input log-webhook" id="projeto-webhook" placeholder="https://servidor/webhook/projeto" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
+					<input type="text" class="cfg-input webhook-input" id="projeto-webhook" placeholder="https://servidor/webhook/projeto" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
 				</div>
 				<p class="cfg-hint"><b>leitura</b>: a lista dos projetos recentes</p>
-				<div class="log-webhook-field" id="recentes-leitura-field">
+				<div class="webhook-field" id="recentes-leitura-field">
 					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
-					<input type="text" class="cfg-input log-webhook" id="recentes-leitura" placeholder="https://servidor/webhook/projetos-recentes" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
+					<input type="text" class="cfg-input webhook-input" id="recentes-leitura" placeholder="https://servidor/webhook/projetos-recentes" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
 				</div>
 				<label class="cfg-switch">
 					<input type="checkbox" id="recentes-ligado">
@@ -188,7 +188,7 @@
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint">a equipe registra cada template preenchido (produção, template, quantidade, usuário e computador), como definido acima. desligado, nada sai deste computador.</p>
 				<label class="cfg-switch">
-					<input type="checkbox" id="deste-computador-log">
+					<input type="checkbox" id="deste-computador-registro-de-uso">
 					<span class="cfg-switch-track"></span>
 					<span class="cfg-switch-label">enviar o meu registro de uso</span>
 				</label>
@@ -400,9 +400,9 @@
 				<div class="deste-computador-index-status promeiro-status" id="deste-computador-promeiro" aria-live="polite"></div>
 				<p class="cfg-title prods-section-title">de onde vêm os caminhos</p>
 				<p class="cfg-hint">o acessorista e a janela de projeto usam o webhook da equipe (acima) ou um índice das pastas deste computador. no modo local, o webhook não é chamado: vale a cópia do índice salva aqui.</p>
-				<div class="log-modes" id="deste-computador-search-mode" role="radiogroup" aria-label="De onde vêm os caminhos">
-					<label class="log-radio" title="o índice pronto do webhook da equipe (configuração > buscar)"><input type="radio" name="deste-computador-search-mode" value="webhook"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">webhook da equipe</span></label>
-					<label class="log-radio" title="as pastas abaixo, lidas neste computador"><input type="radio" name="deste-computador-search-mode" value="local"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">índice local</span></label>
+				<div class="radio-options" id="deste-computador-search-mode" role="radiogroup" aria-label="De onde vêm os caminhos">
+					<label class="radio-option" title="o índice pronto do webhook da equipe (configuração > buscar)"><input type="radio" name="deste-computador-search-mode" value="webhook"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">webhook da equipe</span></label>
+					<label class="radio-option" title="as pastas abaixo, lidas neste computador"><input type="radio" name="deste-computador-search-mode" value="local"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">índice local</span></label>
 				</div>
 				<div class="deste-computador-index" id="deste-computador-index" hidden>
 					<p class="cfg-hint">o padeiro lê as pastas abaixo e todas as subpastas, e guarda o índice <b>neste computador</b>. a busca procura pelo nome de cada pasta; sem rede, continua funcionando. a janela de projeto procura a claquete pelo nome das pastas.</p>

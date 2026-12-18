@@ -5,23 +5,24 @@
 > registro de uso dos preenchimentos
 ---------------------------------------------------------------
 
-O da equipe é a seção registroDeUso da tabela de seções ('LOG' no O_PADEIRO_GLOBAL_config.json), editável no painel
+O da equipe é a seção registroDeUso da tabela de seções ('REGISTRO_DE_USO' no O_PADEIRO_GLOBAL_config.json; antes 'LOG'), editável no painel
 de produções: 'webhook' (envia o registro para a URL), 'csv' (uma linha em 'O_PADEIRO_log.csv', na pasta de
-templates da produção usada), 'csvEquipe' (ao lado da configuração da equipe; antes 'csvGlobal') ou 'off' (nenhum registro). Sem 'LOG' no
+templates da produção usada), 'csvEquipe' (ao lado da configuração da equipe; antes 'csvGlobal') ou 'off' (nenhum registro). Sem a seção no
 arquivo: o modo webhook sem endereço (nada é enviado; o endereço fica só na configuração da equipe). Neste computador, registroDeUsoLigado desliga só aqui.
 
 */
 
-var PAD_LOG_FILE_NAME = 'O_PADEIRO_log.csv';
+// o nome do CSV fica: as linhas de antes estão nele, e a equipe abre esse arquivo
+var PAD_REGISTRO_DE_USO_CSV = 'O_PADEIRO_log.csv';
 
 // colunas do CSV (o webhook recebe também atracao, quadro, o_que_e, pasta, output e versao_padeiro)
-var PAD_LOG_COLUMNS = ['data', 'producao', 'template', 'quantidade', 'user', 'work_station', 'caminho'];
+var PAD_REGISTRO_DE_USO_COLUMNS = ['data', 'producao', 'template', 'quantidade', 'user', 'work_station', 'caminho'];
 
 function padCsvValue(value) {
 	return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
 }
 
-// Pasta de templates de uma produção da lista (onde fica o CSV do log).
+// Pasta de templates de uma produção da lista (onde fica o CSV do registro de uso).
 function padProductionFolder(name) {
 	if (!name) return null;
 
@@ -47,7 +48,7 @@ function padAppendCsv(folderPath, lines) {
 
 	if (!folder.exists) return false;
 
-	var file = new File(folder.fsName + '/' + PAD_LOG_FILE_NAME);
+	var file = new File(folder.fsName + '/' + PAD_REGISTRO_DE_USO_CSV);
 	var isNew = !file.exists;
 
 	file.encoding = 'UTF-8';
@@ -57,7 +58,7 @@ function padAppendCsv(folderPath, lines) {
 	if (!file.open('a')) return false;
 
 	// arquivo novo: BOM (o Excel reconhece os acentos) e o cabeçalho; ';' é o separador do Excel em pt-BR
-	var ok = isNew ? file.write('\uFEFF' + PAD_LOG_COLUMNS.join(';') + '\n') : true;
+	var ok = isNew ? file.write('\uFEFF' + PAD_REGISTRO_DE_USO_COLUMNS.join(';') + '\n') : true;
 
 	ok = ok && file.write(lines.join('\n') + '\n');
 	file.close();
@@ -65,12 +66,13 @@ function padAppendCsv(folderPath, lines) {
 	return ok !== false;
 }
 
-// Linhas que não puderam ser gravadas, guardadas na máquina até a próxima vez: [{ folder, line }]
-function padPendingLogFile() {
-	return new File(scriptPreferencesPath + '/log_pendente.json');
+// Linhas que não puderam ser gravadas, guardadas na máquina até a próxima vez: [{ folder, line }]. antigo: o
+// arquivo com o nome de antes (log_pendente.json), lido enquanto o novo não existe
+function padRegistroDeUsoPendenteFile(antigo) {
+	return new File(scriptPreferencesPath + (antigo ? '/log_pendente.json' : '/registro-de-uso-pendente.json'));
 }
 
-function padWriteLog(record) {
+function padWriteRegistroDeUso(record) {
 	var settings = padLerSecao('registroDeUso');
 
 	if (settings.mode == 'off' || !padLerSecao('registroDeUsoLigado')) return; // desligado pela equipe ou neste computador
@@ -83,14 +85,16 @@ function padWriteLog(record) {
 	var folder = settings.mode == 'csvEquipe' ? (config && (local || config.exists) ? config.parent : null) : padProductionFolder(record.producao);
 	var line = [];
 
-	for (var c = 0; c < PAD_LOG_COLUMNS.length; c++) line.push(padCsvValue(record[PAD_LOG_COLUMNS[c]]));
+	for (var c = 0; c < PAD_REGISTRO_DE_USO_COLUMNS.length; c++) line.push(padCsvValue(record[PAD_REGISTRO_DE_USO_COLUMNS[c]]));
 
-	var pendingFile = padPendingLogFile();
+	var pendingFile = padRegistroDeUsoPendenteFile();
+	var oldFile = padRegistroDeUsoPendenteFile(true);
+	var readFrom = pendingFile.exists ? pendingFile : oldFile;
 	var pending = [];
 
-	if (pendingFile.exists) {
+	if (readFrom.exists) {
 		try {
-			pending = JSON.parse(readFileContent(pendingFile)) || [];
+			pending = JSON.parse(readFileContent(readFrom)) || [];
 		} catch (err) { }
 	}
 
@@ -99,6 +103,7 @@ function padWriteLog(record) {
 	// modo local: nada na rede; as linhas esperam a volta (gravadas no próximo preenchimento fora dele)
 	if (local) {
 		if (pending.length) saveTextFile(JSON.stringify(pending), pendingFile.fsName);
+		if (pending.length && oldFile.exists) oldFile.remove();
 
 		return;
 	}
@@ -125,4 +130,5 @@ function padWriteLog(record) {
 
 	if (left.length) saveTextFile(JSON.stringify(left), pendingFile.fsName);
 	else if (pendingFile.exists) pendingFile.remove();
+	if (oldFile.exists) oldFile.remove();
 }

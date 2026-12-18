@@ -139,22 +139,6 @@ body.prods-page {
   transform: translate(-1.2px, 1.2px);
 }
 
-.ti-log .ti-line {
-  transform-origin: 0 50%;
-}
-
-.tab:hover .ti-log .ti-line {
-  animation: ti-write 160ms ease-out backwards;
-}
-
-.tab:hover .ti-log .ti-line:nth-of-type(2) {
-  animation-delay: 100ms;
-}
-
-.tab:hover .ti-log .ti-line:nth-of-type(3) {
-  animation-delay: 200ms;
-}
-
 .tab:hover .ti-theme {
   transform: rotate(180deg);
 }
@@ -259,18 +243,6 @@ body.prods-page {
 
   45% {
     transform: translateY(-1.2px);
-  }
-}
-
-@keyframes ti-write {
-  from {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-
-  to {
-    opacity: 1;
-    transform: scaleX(1);
   }
 }
 
@@ -632,7 +604,6 @@ body.prods-page {
   margin-top: 10px;
 }
 
-/* logs: divisor e escolha de onde gravar o uso */
 /* abas da configuração: cada uma ocupa a folha branca e rola sozinha */
 .cfg-pane {
   display: flex;
@@ -707,14 +678,14 @@ body.prods-page {
   border-color: var(--danger);
 }
 
-.log-modes {
+.radio-options {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 20px;
   padding: 2px 0 4px;
 }
 
-.log-radio {
+.radio-option {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -725,8 +696,8 @@ body.prods-page {
   user-select: none;
 }
 
-/* o círculo nativo fica escondido: o desenho é o do .log-radio-dot */
-.log-radio input {
+/* o círculo nativo fica escondido: o desenho é o do .radio-option-dot */
+.radio-option input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -735,7 +706,7 @@ body.prods-page {
   pointer-events: none;
 }
 
-.log-radio-dot {
+.radio-option-dot {
   display: grid;
   width: 16px;
   height: 16px;
@@ -749,7 +720,7 @@ body.prods-page {
     box-shadow 160ms ease;
 }
 
-.log-radio-dot::after {
+.radio-option-dot::after {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -759,37 +730,37 @@ body.prods-page {
   transition: transform 180ms var(--ease-soft);
 }
 
-.log-radio:hover .log-radio-dot {
+.radio-option:hover .radio-option-dot {
   border-color: var(--blue-500);
 }
 
-.log-radio input:checked+.log-radio-dot {
+.radio-option input:checked+.radio-option-dot {
   border-color: var(--blue-500);
 }
 
-.log-radio input:checked+.log-radio-dot::after {
+.radio-option input:checked+.radio-option-dot::after {
   transform: scale(1);
 }
 
-.log-radio input:checked~.log-radio-text {
+.radio-option input:checked~.radio-option-text {
   color: var(--text-primary);
 }
 
-.log-radio input:focus-visible+.log-radio-dot {}
+.radio-option input:focus-visible+.radio-option-dot {}
 
-.log-radio input:disabled~* {
+.radio-option input:disabled~* {
   opacity: 0.45;
 }
 
-.log-webhook-field {
+.webhook-field {
   position: relative;
 }
 
-.log-webhook-field[hidden] {
+.webhook-field[hidden] {
   display: none;
 }
 
-.log-webhook-field>svg {
+.webhook-field>svg {
   position: absolute;
   top: 50%;
   left: 12px;
@@ -802,21 +773,21 @@ body.prods-page {
   pointer-events: none;
 }
 
-.log-webhook-field:focus-within>svg {
+.webhook-field:focus-within>svg {
   stroke: var(--blue-500);
 }
 
-.log-webhook {
+.webhook-input {
   min-height: 36px;
   padding: 6px 12px 6px 36px;
   font-size: 0.78rem;
 }
 
-.log-webhook[hidden] {
+.webhook-input[hidden] {
   display: none;
 }
 
-.log-webhook.has-error {
+.webhook-input.has-error {
   border-color: var(--danger);
 }
 

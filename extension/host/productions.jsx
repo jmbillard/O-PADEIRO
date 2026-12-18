@@ -14,7 +14,7 @@ Como mais de uma pessoa pode editar, salvar confere se o arquivo mudou desde que
 // abrir (PADX.productions) e ao gravar (PADX.saveProductions).
 function padSecoesDaEquipe() {
 	return {
-		log: padLerSecao('registroDeUso'),
+		registroDeUso: padLerSecao('registroDeUso'),
 		drives: padLerSecao('mapaDeDrives'),
 		rename: padLerSecao('regraDoRenomear'),
 		organize: padLerSecao('organizar'),

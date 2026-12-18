@@ -469,7 +469,7 @@ são preservadas ao salvar.
 		atrPicker.input.id = 'cfg-atracao';
 		atrPicker.set(ed.base.atracao || null);
 		ed.fields.atracao = { wrap: atrWrap, control: atrPicker.input };
-		ed.field(idGrid, 'configName', 'O que é', ed.input(ed.base.configName), 'ex: SERVIÇO, CONVIDADO, AESP. identifica o template no log.', 'file');
+		ed.field(idGrid, 'configName', 'O que é', ed.input(ed.base.configName), 'ex: SERVIÇO, CONVIDADO, AESP. identifica o template no registro de uso.', 'file');
 		ed.field(idGrid, 'compName', 'Nome da comp principal', ed.input(ed.base.compName), 'a comp do projeto (etiqueta TEMPLATE) que será duplicada.', 'comp');
 
 		ed.atrPicker = atrPicker;
