@@ -134,6 +134,9 @@ o painel confere a configuração e acompanha as mudanças (a cada 5 s, com a ja
 		if (dark) set('--on-brand', rgb(DARK_INK).join(' '));
 		else set('--on-brand', white >= 3 || white >= average(BRAND_INK) ? '255 255 255' : rgb(BRAND_INK).join(' '));
 
+		// o texto selecionado sobre o degradê: o fundo é a tinta (--on-brand), a letra é o oposto dela
+		set('--on-brand-contra', dark || white < 3 && white < average(BRAND_INK) ? '255 255 255' : rgb(BRAND_INK).join(' '));
+
 		set('--font-ui', FONTS[t.font] || FONTS.inter);
 
 		try {
