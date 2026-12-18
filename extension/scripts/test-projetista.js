@@ -34,6 +34,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
+  - PE1 a PE4: no editor, a pasta do projeto se escolhe no campo de cima, como no projeto novo: o clique na atração
+    mostra as pastas dela, entrar numa pasta mostra as de dentro, e a pasta escolhida muda a pasta do projeto e o
+    output (o escolhido à mão fica), mas não o nome do .aep;
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
@@ -333,6 +336,111 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await pick(hand, 'chef de alto');
 			assert.strictEqual(await output(hand), '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
 			await hand.context().close();
+		});
+
+		// PE: o projeto salvo de DOMINGÃO COM HUCK (dados fictícios), aberto no editor
+		const domingao = () => open(browser, 'projetista.html?mock=created', {
+			fn: () => {
+				window.PAD_MOCK_CUR = { oQueE: 'CURIOSIDADE DO MILHAO', designer: 'JMBILLARD', criado: '2026-11-12', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }], atracao: 'Domingão com Huck', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026', file: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO.aep' };
+			},
+			arg: null
+		});
+		const ed = (p) => p.evaluate(() => ({
+			campo: document.getElementById('ed-atracao').value,
+			lista: !document.getElementById('ed-atr-list').hidden,
+			linhas: Array.from(document.querySelectorAll('#ed-atr-list .combo-item')).map((e) => e.textContent.trim()),
+			pasta: document.getElementById('ed-root').value.replace(/\u200E/g, ''),
+			output: document.getElementById('ed-output').value.replace(/\u200E/g, ''),
+			arquivo: document.querySelector('#ed-file b').textContent
+		}));
+		// a busca pela atração e o clique nela na lista
+		const clicarAtracao = async (p) => {
+			await p.fill('#ed-atracao', '');
+			await p.type('#ed-atracao', 'domingao com huck', { delay: 15 });
+			await p.waitForTimeout(1400);
+			await p.locator('#ed-atr-list .combo-item:not(.card-row)', { hasText: 'DOMINGÃO COM HUCK' }).first().click();
+			await p.waitForTimeout(1500);
+		};
+		const clicarPasta = async (p, nome) => {
+			await p.locator('#ed-atr-list .combo-item', { hasText: nome }).first().click();
+			await p.waitForTimeout(1500);
+		};
+		const PE_PASTA = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026';
+		const PE_OUTPUT = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026';
+
+		await check('PE1: editor: o clique na atração mostra as pastas dela no campo de cima', async () => {
+			const page = await domingao();
+
+			await clicarAtracao(page);
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/', 'o clique não pôs a barra');
+			assert.ok(t.lista && t.linhas.some((l) => /DANÇA DOS FAMOSOS/.test(l)), 'sem as pastas da atração: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('PE2: editor: entrar numa pasta mostra as subpastas', async () => {
+			const page = await domingao();
+
+			await clicarAtracao(page);
+			await clicarPasta(page, 'DANÇA DOS FAMOSOS');
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS/');
+			assert.ok(t.lista && t.linhas.some((l) => /SEMIFINAL/.test(l)), 'sem as subpastas: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('PE3: editor: a pasta escolhida muda a pasta do projeto e o output, e o .aep fica com o nome', async () => {
+			const page = await domingao();
+
+			await page.click('#ed-atracao');
+			await page.press('#ed-atracao', 'End');
+			await page.type('#ed-atracao', '/dança dos famosos/semifinal', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#ed-atracao', 'Enter');
+			await page.waitForTimeout(1200);
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.pasta, PE_PASTA + '/DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.strictEqual(t.output, PE_OUTPUT + '/DANÇA DOS FAMOSOS/SEMIFINAL', 'o output não acompanhou a pasta');
+			assert.strictEqual(t.arquivo, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'a pasta trocou o nome do .aep');
+			await page.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+			});
+			await page.click('#ed-save');
+			await page.waitForTimeout(1200);
+
+			const saved = await page.evaluate(() => window.PAD_MOCK_SAVE);
+
+			assert.ok(saved, 'o editor não salvou');
+			assert.strictEqual(saved.fileBase, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'o Salvar trocou o nome do .aep');
+			assert.strictEqual(saved.quadro, 'DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.strictEqual(saved.output, PE_OUTPUT + '/DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.ok(/DANÇA DOS FAMOSOS\/SEMIFINAL\/01 PROJETOS\/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO\.aep$/.test(await page.evaluate(() => window.PAD_MOCK_CUR.file)), 'o .aep não foi para a pasta nova');
+			await page.context().close();
+		});
+
+		await check('PE4: editor: o output escolhido à mão não acompanha a pasta escolhida no clique', async () => {
+			const page = await domingao();
+
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await page.click('#ed-output-pick');
+			await clicarAtracao(page);
+			await clicarPasta(page, 'DANÇA DOS FAMOSOS');
+			await clicarPasta(page, 'SEMIFINAL');
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.pasta, PE_PASTA + '/DANÇA DOS FAMOSOS/SEMIFINAL', 'o clique na pasta não a escolheu');
+			assert.strictEqual(t.output, '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			assert.strictEqual(t.arquivo, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'a pasta trocou o nome do .aep');
+			await page.context().close();
 		});
 
 		await check('P12: a pasta do PROMeiro no pedido: convertida pelo mapa de drives (a letra L); fora do mapa, a do índice', async () => {
