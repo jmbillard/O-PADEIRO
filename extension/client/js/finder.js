@@ -426,7 +426,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			} catch (err) { }
 		} catch (err) {
 			try {
-				var res = await call('searchDownload', { force: !!force });
+				var res = await call('searchDownload', {});
 
 				text = res.downloaded || !shown ? res.text : '';
 			} catch (err2) {

@@ -140,10 +140,7 @@ function padSearchDownload() {
 	return { text: readFileContent(read), downloaded: downloaded };
 }
 
-// a: { force }
-PADX.searchDownload = function () {
-	return padSearchDownload();
-};
+PADX.searchDownload = padSearchDownload;
 
 // Abre a pasta de um caminho (no macOS, monta o volume SMB se for preciso).
 // a: { path, server, share }
