@@ -187,7 +187,7 @@ index.split('\n').forEach(function (line) {
 
 // a configuração da equipe (o padrão do código é vazio: os servidores ficam só no arquivo da equipe, na rede), com o
 // mapa de drives de mentira: o share_exemplo no 192.0.2.13
-vm.runInContext("DRIVE_MAP = { 'P:': '//192.0.2.13/share_exemplo' };", ctx);
+vm.runInContext("DRIVE_MAP = { 'P:': '//192.0.2.13/share_exemplo' }; PAD_MAPA_DE_DRIVES = { drives: [{ letter: 'P', path: '//192.0.2.13/share_exemplo' }], shares: [], defaultServer: PAD_DEFAULT_SERVER };", ctx);
 disk.files[vm.runInContext('padSharedConfigPath()', ctx)] = JSON.stringify({
 	PRODUCTIONS: [],
 	DRIVES: { drives: [{ letter: 'P', path: '//192.0.2.13/share_exemplo' }], shares: [{ share: 'share_exemplo', server: '192.0.2.13' }], defaultServer: '' }
@@ -482,18 +482,18 @@ test('o servidor do EDIT_IN_PLACE (e do -2) vem da letra do mapa de drives; fora
 		return w && w.server + ' ' + w.share;
 	};
 
-	vm.runInContext("var mapaAntes = DRIVE_MAP, sharesAntes = PAD_SHARE_SERVERS, padraoAntes = PAD_DEFAULT_SERVER; DRIVE_MAP = { 'V:': '//servidor-a.exemplo/EDIT_IN_PLACE' }; PAD_SHARE_SERVERS = { EDIT_IN_PLACE: 'servidor-b.exemplo' }; PAD_DEFAULT_SERVER = 'servidor-padrao.exemplo';", ctx);
+	vm.runInContext("var mapaAntes = DRIVE_MAP, sharesAntes = PAD_SHARE_SERVERS, padraoAntes = PAD_DEFAULT_SERVER, mapaDeDrivesAntes = PAD_MAPA_DE_DRIVES; DRIVE_MAP = { 'V:': '//servidor-a.exemplo/EDIT_IN_PLACE' }; PAD_SHARE_SERVERS = { EDIT_IN_PLACE: 'servidor-b.exemplo' }; PAD_DEFAULT_SERVER = 'servidor-padrao.exemplo'; PAD_MAPA_DE_DRIVES = { drives: [{ letter: 'V', path: '//servidor-a.exemplo/EDIT_IN_PLACE' }], shares: [{ share: 'EDIT_IN_PLACE', server: 'servidor-b.exemplo' }], defaultServer: 'servidor-padrao.exemplo' };", ctx);
 
 	try {
 		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
 		if (servidor('/Volumes/EDIT_IN_PLACE-2/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE-2: ' + servidor('/Volumes/EDIT_IN_PLACE-2/PROMO'));
 
-		vm.runInContext('DRIVE_MAP = {}; PAD_SHARE_SERVERS = {};', ctx);
+		vm.runInContext("DRIVE_MAP = {}; PAD_SHARE_SERVERS = {}; PAD_MAPA_DE_DRIVES = { drives: [], shares: [], defaultServer: 'servidor-padrao.exemplo' };", ctx);
 
 		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-padrao.exemplo EDIT_IN_PLACE') throw new Error('fora do mapa: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
 		if (servidor('/Volumes/OUTRO/x') !== null) throw new Error('um volume fora do mapa não tem servidor: ' + servidor('/Volumes/OUTRO/x'));
 	} finally {
-		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes;', ctx);
+		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes; PAD_MAPA_DE_DRIVES = mapaDeDrivesAntes;', ctx);
 	}
 });
 

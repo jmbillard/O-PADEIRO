@@ -343,6 +343,7 @@ function padApplyConfig() {
 
 	for (var j = 0; j < d.shares.length; j++) shares[d.shares[j].share] = d.shares[j].server;
 
+	PAD_MAPA_DE_DRIVES = d;
 	DRIVE_MAP = map;
 	UNC_TO_DRIVE = reverse;
 	PAD_SHARE_SERVERS = shares;

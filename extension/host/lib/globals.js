@@ -79,19 +79,11 @@ function padListaCurta(names, max) {
 }
 
 // O mapa de drives em uso (configuração > rede; padApplyConfig, configuracao.jsx), no formato da seção mapaDeDrives.
+// As variáveis globais de cima (DRIVE_MAP e as outras) ficam para as libs antigas e os _script.js; o mapa é este.
+var PAD_MAPA_DE_DRIVES = PAD_CONFIGURACAO.padrao('mapaDeDrives');
+
 function padMapaDeDrives() {
-	var mapa = { drives: [], shares: [], defaultServer: PAD_DEFAULT_SERVER };
-	var key;
-
-	for (key in DRIVE_MAP) {
-		if (DRIVE_MAP.hasOwnProperty(key)) mapa.drives.push({ letter: key, path: DRIVE_MAP[key] });
-	}
-
-	for (key in PAD_SHARE_SERVERS) {
-		if (PAD_SHARE_SERVERS.hasOwnProperty(key)) mapa.shares.push({ share: key, server: PAD_SHARE_SERVERS[key] });
-	}
-
-	return mapa;
+	return PAD_MAPA_DE_DRIVES;
 }
 
 // Os avisos das libs (padAviso, globals.js; era o alert() do padeiro antigo) ficam recolhidos aqui e voltam ao
