@@ -72,6 +72,44 @@ function padRegistroDeUsoPendenteFile(antigo) {
 	return new File(scriptPreferencesPath + (antigo ? '/log_pendente.json' : '/registro-de-uso-pendente.json'));
 }
 
+// as linhas pendentes de um arquivo: [] sem o arquivo; null quando ele existe e não se lê, ou não é uma lista
+function padRegistroDeUsoPendenteLer(file) {
+	if (!file.exists) return [];
+
+	try {
+		var data = JSON.parse(readFileContent(file));
+		var out = [];
+
+		if (!(data instanceof Array)) return null;
+
+		// a linha sem pasta ou sem texto não se grava em lugar nenhum: fica de fora
+		for (var i = 0; i < data.length; i++) {
+			if (data[i] && typeof data[i].folder == 'string' && typeof data[i].line == 'string') out.push(data[i]);
+		}
+
+		return out;
+	} catch (err) {
+		return null;
+	}
+}
+
+// guarda de lado o arquivo das pendentes que não se lê (registro-de-uso-pendente-ilegivel-<data>.json), com o aviso.
+// → false quando nem isso deu: o arquivo fica onde está, intocado, e a linha de agora não é gravada
+function padRegistroDeUsoPendenteDeLado(file) {
+	var nome = 'registro-de-uso-pendente-ilegivel-' + new Date().getTime() + '.json';
+	var antes = file.name;
+
+	if (file.rename(nome)) {
+		padAviso('#PAD_153 - registro de uso: as linhas pendentes deste computador não puderam ser lidas; o arquivo ficou guardado como ' + nome + ' na pasta de dados.');
+
+		return true;
+	}
+
+	padAviso('#PAD_153 - registro de uso: as linhas pendentes deste computador não puderam ser lidas, e o arquivo ' + antes + ' não pôde ser guardado de lado; a linha de agora não foi gravada.');
+
+	return false;
+}
+
 function padWriteRegistroDeUso(record) {
 	var settings = padLerSecao('registroDeUso');
 
@@ -90,12 +128,17 @@ function padWriteRegistroDeUso(record) {
 	var pendingFile = padRegistroDeUsoPendenteFile();
 	var oldFile = padRegistroDeUsoPendenteFile(true);
 	var readFrom = pendingFile.exists ? pendingFile : oldFile;
-	var pending = [];
+	var pending = padRegistroDeUsoPendenteLer(readFrom);
 
-	if (readFrom.exists) {
-		try {
-			pending = JSON.parse(readFileContent(readFrom)) || [];
-		} catch (err) { }
+	// o arquivo das pendentes que não se lê (ou não é uma lista) não é apagado nem regravado por cima: fica de lado,
+	// com outro nome, e as linhas de agora seguem num arquivo novo
+	if (pending === null) {
+		if (!padRegistroDeUsoPendenteDeLado(readFrom)) return;
+
+		// o File renomeado passa a apontar para o arquivo de lado: os dois de novo, pelos nomes
+		pendingFile = padRegistroDeUsoPendenteFile();
+		oldFile = padRegistroDeUsoPendenteFile(true);
+		pending = [];
 	}
 
 	if (folder) pending.push({ folder: folder.fsName, line: line.join(';') });

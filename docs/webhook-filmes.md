@@ -29,7 +29,7 @@ aparece e O PROJETISTA segue funcionando como antes.
       "exibicao": "2026-12-05",
       "sessao": "Corujão",
       "poster": "https://…/nao-nao-olhe_sm.webp?token=…",
-      "trello": "https://trello.com/c/6750aa11bb22cc33dd44ee55/412-tela-quente-nao-nao-olhe"
+      "trello": "https://trello.com/c/AbCd1234"
     }
   ]
 }
@@ -42,7 +42,7 @@ aparece e O PROJETISTA segue funcionando como antes.
 | `exibicao` | não | a data da exibição, `AAAA-MM-DD` (aparece como `05/12`). a lista põe a exibição mais próxima em cima. |
 | `sessao` | não | a sessão (Corujão, Supercine…). |
 | `poster` | não | o endereço de uma **miniatura pública**, aberta sem login (uns 200 × 300 px). sem pôster, aparece o ícone de filme. |
-| `trello` | não | o link do card do filme no Trello. o card do índice da busca com o mesmo id (`card`) vira, no grupo **NO TRELLO**, o **card de filme**: com o pôster, e leva ao filme (o filme não repete em FILMES). |
+| `trello` | não | o link do card do filme no Trello (hoje, o link curto: `https://trello.com/c/XXXXXXXX`). o card de filme do índice da busca (`fil`) vira, no grupo **NO TRELLO**, o **card de filme**: com o pôster, e leva ao filme (o filme não repete em FILMES). o card acha o filme, nesta ordem: o id longo do card (`card`) ou o link curto dele (`shortLink`/`shortUrl`, quando o índice trouxer) dentro deste link; o título do filme escrito na claquete (`S.VESP 23/12 A CASA DO LAGO`); a sessão do card (a atração, `atr`) com o dia da claquete igual ao da exibição (`S.TARDE 17/12`), quando só um filme bate. |
 
 - **Quais filmes:** um por filme, pela próxima exibição, de 2 dias atrás a 45 dias à frente (sem as canceladas). No
   grupo **FILMES**, os **A PRODUZIR** vêm primeiro e depois os que **JÁ TÊM PROJETO**, cada parte com a exibição mais
@@ -94,11 +94,16 @@ o PROMeiro fora do ar (ou respondendo outra coisa que não a lista), tudo como a
 
 - `extension/regras/configuracao.js`: `webhooksDoProjetista.filmes`, o endereço, na configuração da equipe (o host o
   entrega ao painel no `PADX.searchInfo`).
-- `extension/client/js/attractions.js`: `recentFilms()` baixa (do PROMeiro primeiro, com a chave) e `parseFilms()` lê
-  a resposta.
+- `extension/client/js/attractions.js`: `recentFilms()` baixa (do PROMeiro primeiro, com a chave; a camada `daEquipe`)
+  e `parseFilms()` lê a resposta; a falha do n8n (fora do ar, JSON inválido) é erro, não lista vazia. `cardFilm()` liga
+  o card de filme ao filme.
+- `extension/scripts/test-contrato-dos-webhooks.js`: passa as respostas gravadas no formato real (em
+  `extension/scripts/contrato/`, com valores fictícios) pelo código do painel e do host. Antes de cada envio ao main,
+  `node extension/scripts/conferir-webhooks-reais.js <base dos webhooks>` lê os três webhooks de verdade (só GET) e
+  confere que o formato não mudou.
 - `extension/client/js/promeiro.js`: `films()`, os filmes do PROMeiro (`null` sem a chave ou com ele fora do ar).
 - `extension/client/js/projetista.js`: `loadFilms()` confere as pastas, `pickGroups()` monta o grupo FILMES (e o card de
-  filme, pelo `cardFilm()`) e `filmRow()` desenha cada linha.
+  filme, pelo `cardFilm()` do attractions.js) e `filmRow()` desenha cada linha.
 - `extension/host/project.jsx`: `PADX.projectFilmsParents` converte as pastas das letras; `PADX.projectFilmsDone`
   confere quais filmes já têm pasta (o plano B, sem o Node).
 - `extension/client/js/mock-host.js`: `mockFilmes`, os filmes de exemplo do modo de teste (a rede de mentira do

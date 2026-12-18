@@ -9,8 +9,9 @@ Cada seção da configuração é uma linha da tabela (TABELA, abaixo), que diz:
     chave dentro dele;
   - o padrão (padrao): o valor quando não há nada guardado, ou quando o guardado não se aproveita;
   - a limpeza (limpar): valida e normaliza o valor vindo do painel; lança Error com a mensagem (#PAD_…) quando ele não
-    serve. Na leitura, um valor que não passa na limpeza vira o padrão (lerLimpo, quando existe, é a limpeza mais
-    tolerante usada só na leitura);
+    serve. Na leitura, um valor que não passa na limpeza perde só o que não serve (o campo volta ao padrão, o item
+    da lista sai), com um aviso (#PAD_151) pelo adaptador; lerLimpo, quando existe, é a limpeza mais tolerante usada
+    só na leitura;
   - os códigos de erro (codigos) que a limpeza dela lança, para o painel achar a seção (e a aba) de um erro do host
     (secaoDoErro); o #PAD_098 é do host (host/configuracao.jsx), que confere as produções deste computador com as da equipe;
   - os nomes antigos: as chaves antigas da seção (antigos) e os campos antigos de dentro dela (camposAntigos:
@@ -24,7 +25,8 @@ formato guardado de cada arquivo não muda: o da equipe guarda também o que a t
 regravado inteiro a cada gravação, com todas as seções dele limpas e só elas (gravar, abaixo).
 
 O módulo não acessa disco: recebe um adaptador que lê e grava um documento (um objeto) pelo nome do arquivo:
-  { ler: function (arquivo) → objeto ou null (pode lançar), gravar: function (arquivo, objeto) }
+  { ler: function (arquivo) → objeto ou null (pode lançar), gravar: function (arquivo, objeto),
+    avisar: function (texto) (opcional: o arquivo que não se lê, #PAD_150, e o valor que não serve, #PAD_151) }
 A configuração da equipe fica num arquivo na rede (EQUIPE); a deste computador, em arquivos da pasta de dados do
 usuário (COMPUTADOR, PERSONALIZADO, LINKS_DESTE_COMPUTADOR e
 PROMEIRO_DESTE_COMPUTADOR).
@@ -154,7 +156,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 			var name = trim(row.name);
 			var path = trim(row.templatesPath);
 
-			if (name == '') throw new Error('#PAD_052 - produção ' + (i + 1) + ': preencha o nome.');
+			if (name == '') throw new Error('#PAD_052 - preencha o nome de todas as produções.');
 			if (path == '') throw new Error('#PAD_053 - "' + name + '": preencha a pasta de templates.');
 			if (seen[name.toUpperCase()]) throw new Error('#PAD_054 - "' + name + '": já existe uma produção com esse nome.');
 
@@ -657,7 +659,8 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 	//          lado da configuração da equipe; antes 'csvGlobal', ainda lido) ou off
 	// ---------------------------------------------------------------------------------------------------------
 
-	// o endereço padrão é vazio (o webhook fica só na configuração da equipe): no modo webhook, vazio não envia nada
+	// o endereço padrão é vazio (o webhook fica só na configuração da equipe): sem a seção, nada é enviado. gravar o modo
+	// webhook pede o endereço
 	var PADRAO_REGISTRO = { mode: 'webhook', webhook: '' };
 
 	function limparRegistro(o) {
@@ -670,7 +673,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		clean.webhook = trim(o.webhook);
 
 		// sem aspas, espaços e símbolos do terminal: o endereço vai para a linha de comando do curl
-		if (clean.mode == 'webhook' && clean.webhook && !URL_DO_WEBHOOK.test(clean.webhook)) {
+		if (clean.mode == 'webhook' && !URL_DO_WEBHOOK.test(clean.webhook)) {
 			throw new Error('#PAD_078 - registro de uso: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
@@ -981,7 +984,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		var url = trim(o && o.url);
 
 		if (url && !URL_DO_WEBHOOK.test(url)) {
-			throw new Error('#PAD_129 - telemetria: endereço do webhook do projeto inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
+			throw new Error('#PAD_129 - webhook do projeto: endereço inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
 		}
 
 		return { url: url };
@@ -1004,7 +1007,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		var leitura = o.leitura === undefined ? PADRAO_PROJETOS_RECENTES.leitura : trim(o.leitura);
 
 		if (leitura && !URL_DO_WEBHOOK.test(leitura)) {
-			throw new Error('#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: a lista não aparece).');
+			throw new Error('#PAD_147 - projetos recentes: endereço da leitura inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: a lista não aparece).');
 		}
 
 		return { ligado: o.ligado !== false, leitura: leitura };
@@ -1023,7 +1026,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		var clean = { filmes: trim(o.filmes), sumiu: trim(o.sumiu) };
 
 		if ((clean.filmes && !URL_DO_WEBHOOK.test(clean.filmes)) || (clean.sumiu && !URL_DO_WEBHOOK.test(clean.sumiu))) {
-			throw new Error('#PAD_129 - telemetria: endereço de webhook d\'O PROJETISTA inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: desligado).');
+			throw new Error('#PAD_148 - webhooks d\'O PROJETISTA: endereço inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: desligado).');
 		}
 
 		return clean;
@@ -1047,8 +1050,8 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 			var servidor = trim((list[i] || {}).servidor).replace(/^[\\\/]+|[\\\/]+$/g, '');
 
 			if (pasta == '' && servidor == '') continue;
-			if (pasta == '' || /[\\\/]/.test(pasta)) throw new Error('#PAD_081 - drives: a pasta ' + (i + 1) + ' do servidor pela pasta precisa de um nome, sem barras.');
-			if (servidor == '' || /[\\\/\s]/.test(servidor)) throw new Error('#PAD_081 - drives: "' + pasta + '" precisa do servidor (só o nome, sem barras).');
+			if (pasta == '' || /[\\\/]/.test(pasta)) throw new Error('#PAD_149 - servidor pela pasta: a pasta ' + (i + 1) + ' precisa de um nome, sem barras.');
+			if (servidor == '' || /[\\\/\s]/.test(servidor)) throw new Error('#PAD_149 - servidor pela pasta: "' + pasta + '" precisa do servidor (só o nome, sem barras).');
 
 			clean.push({ pasta: pasta, servidor: servidor });
 		}
@@ -1148,9 +1151,19 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 	ARQUIVOS_ANTIGOS[PERSONALIZADO] = ['personal_config.json'];
 	ARQUIVOS_ANTIGOS[LINKS_DESTE_COMPUTADOR] = ['personal_links.json'];
 
-	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login)
+	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login). os
+	// acentos saem letra a letra: o semEspeciais na sigla inteira troca o ponto e o sublinhado por espaço (ANA.T → ANAT)
 	function limparSigla(value) {
-		return semEspeciais(value == null ? '' : value).replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
+		var s = String(value == null ? '' : value);
+		var out = '';
+
+		for (var i = 0; i < s.length; i++) {
+			var c = s.charAt(i);
+
+			out += /[._-]/.test(c) ? c : semEspeciais(c);
+		}
+
+		return out.replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
 	}
 
 	// uma pasta deste computador: barras normais, sem barra no fim e sem o -1 a -5 de um volume montado de novo
@@ -1283,10 +1296,10 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
 		{ nome: 'tiposDeProjeto', codigos: ['#PAD_089'], onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
 		{ nome: 'webhookDoProjeto', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', reserva: reservaDoWebhook({ url: 'projeto' }), padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
-		{ nome: 'projetosRecentes', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', reserva: reservaDoWebhook({ ligado: true, leitura: 'recentes' }), padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
+		{ nome: 'projetosRecentes', soDaRede: true, codigos: ['#PAD_147'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', reserva: reservaDoWebhook({ ligado: true, leitura: 'recentes' }), padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
 		{ nome: 'promeiro', codigos: ['#PAD_124'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
-		{ nome: 'webhooksDoProjetista', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', reserva: reservaDoWebhook({ filmes: 'filmes', sumiu: 'sumiu' }), padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
-		{ nome: 'servidorPorPasta', soDaRede: true, codigos: ['#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
+		{ nome: 'webhooksDoProjetista', soDaRede: true, codigos: ['#PAD_148'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', reserva: reservaDoWebhook({ filmes: 'filmes', sumiu: 'sumiu' }), padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
+		{ nome: 'servidorPorPasta', soDaRede: true, codigos: ['#PAD_149'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
@@ -1393,6 +1406,8 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		// Sem o arquivo da seção (ou ilegível), procura nos arquivos antigos dele (arquivosAntigos), na mesma chave, um
 		// depois do outro. Com o arquivo novo, os antigos não são mais lidos: ele foi gravado inteiro, com o que se
 		// aproveitou deles, e uma seção que saiu dele (null: de volta ao padrão) não volta do antigo.
+		// O arquivo que existe e não se lê (a rede fora, o JSON quebrado: o adaptador lança) e o valor que não se
+		// aproveita não ficam calados: o aviso vai ao adaptador (avisar, quando ele tem)
 		function ler(adaptador, nome) {
 			var s = secao(nome);
 			var arquivos = [s.arquivo].concat(s.arquivosAntigos || []);
@@ -1403,9 +1418,10 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 					doc = adaptador.ler(arquivos[i]);
 				} catch (err) {
 					doc = null;
+					avisar(adaptador, '#PAD_150 - configuração: ' + arquivos[i] + ' não pôde ser lido (' + mensagemDe(err) + '): o que está nele fica com o padrão.');
 				}
 
-				if (bruto(s, doc) != null) return lerDe(doc, nome);
+				if (bruto(s, doc) != null) return lerDe(doc, nome, adaptador);
 				if (i == 0 && doc && typeof doc == 'object') break;
 			}
 
@@ -1429,20 +1445,81 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 			return out;
 		}
 
-		// a mesma leitura, de um documento já lido
-		function lerDe(doc, nome) {
+		// a mesma leitura, de um documento já lido. O valor que não passa na limpeza perde só o que não serve (o campo
+		// do objeto, o item da lista: aproveitar, abaixo), com o aviso a quem lê (adaptador.avisar, opcional)
+		function lerDe(doc, nome, adaptador) {
 			var s = secao(nome);
 			var valor = bruto(s, doc);
+			var limparLido = function (v) {
+				var limpo = (s.lerLimpo || s.limpar)(copiar(v));
+
+				return s.depoisDeLer ? s.depoisDeLer(limpo, v) : limpo;
+			};
 
 			if (valor == null) return padrao(nome);
 
 			try {
-				var limpo = (s.lerLimpo || s.limpar)(copiar(valor));
-
-				return s.depoisDeLer ? s.depoisDeLer(limpo, valor) : limpo;
+				return limparLido(valor);
 			} catch (err) {
-				return padrao(nome);
+				var r = aproveitar(valor, padrao(nome), limparLido);
+
+				avisar(adaptador, '#PAD_151 - configuração: ' + nome + ' (' + s.chave + ') tem um valor que não serve (' + mensagemDe(err) + '): ' +
+					(r.fora.length ? 'fica o padrão em ' + r.fora.join(', ') + '.' : 'fica o padrão da seção.'));
+
+				return r.limpo;
 			}
+		}
+
+		// O valor que não passou na limpeza, sem o que não serve: num objeto, cada campo é provado sozinho sobre o padrão
+		// (o que falha fica com o padrão); numa lista, cada item sozinho (o que falha sai). Sem nada que se aproveite, ou
+		// quando a soma dos bons ainda falha, o padrão inteiro. → { limpo, fora: [os campos ou itens que saíram] }
+		function aproveitar(valor, base, limparLido) {
+			var bons, fora = [], tentativa, k, i;
+
+			if (isArray(valor)) {
+				bons = [];
+
+				for (i = 0; i < valor.length; i++) {
+					try {
+						limparLido([valor[i]]);
+						bons.push(valor[i]);
+					} catch (err) {
+						fora.push('o item ' + (i + 1));
+					}
+				}
+			} else if (valor && typeof valor == 'object') {
+				bons = base && typeof base == 'object' && !isArray(base) ? copiar(base) : {};
+
+				for (k in valor) {
+					if (!valor.hasOwnProperty(k)) continue;
+
+					tentativa = copiar(bons);
+					tentativa[k] = valor[k];
+
+					try {
+						limparLido(tentativa);
+						bons[k] = valor[k];
+					} catch (err) {
+						fora.push(k);
+					}
+				}
+			}
+
+			if (bons == null || !fora.length) return { limpo: copiar(base), fora: [] };
+
+			try {
+				return { limpo: limparLido(bons), fora: fora };
+			} catch (err) {
+				return { limpo: copiar(base), fora: [] };
+			}
+		}
+
+		function avisar(adaptador, texto) {
+			if (adaptador && typeof adaptador.avisar == 'function') adaptador.avisar(texto);
+		}
+
+		function mensagemDe(err) {
+			return trim(err && err.message ? err.message : err);
 		}
 
 		// um documento novo com as seções de 'valores' ({ nome: valor }) limpas, cada uma só com o nome novo; as

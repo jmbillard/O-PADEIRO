@@ -285,6 +285,25 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		// como no n8n real: o card de filme traz só o id longo e o filme recente só o link curto (sem nada em comum). o
+		// card liga ao filme pelo título na claquete, aparece em NO TRELLO e leva à pasta do filme
+		await check('P10b: o card de filme aparece em NO TRELLO com o link curto no filme (o formato real) e leva ao filme', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await page.waitForTimeout(1500);
+			await page.click('#claq');
+			await page.type('#claq', 'encanto', { delay: 15 });
+			await page.waitForTimeout(1600);
+
+			const texto = await page.$eval('#atr-list', (e) => e.innerText);
+
+			assert.ok(/NO TRELLO/i.test(texto) && /TELA QUENTE ENCANTO 29-11/.test(texto), 'o card de filme não está em NO TRELLO: ' + texto.replace(/\s+/g, ' ').slice(0, 300));
+			await page.locator('#atr-list .combo-item', { hasText: 'TELA QUENTE ENCANTO 29-11' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(/ENCANTO \(2021\)/.test(await page.$eval('#claq-path', (e) => e.title)), 'o card não levou à pasta do filme: ' + await page.$eval('#claq-path', (e) => e.title));
+			await page.context().close();
+		});
+
 		await check('P11: editor: o output acompanha a atração trocada; o escolhido à mão fica', async () => {
 			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
 			const pick = async (p, text) => {

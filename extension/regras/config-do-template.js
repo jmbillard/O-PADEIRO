@@ -18,7 +18,8 @@ espaço, os espaços se juntam e as pontas ficam como estão (-ABC- continua -AB
 
 validar devolve todos os problemas, na ordem dos campos do editor; campo é a chave do _config.json que tem o problema
 (null quando não é um campo só). Quem grava (PADX.saveTemplateConfig) recusa com #PAD_044 e o primeiro texto; o
-editor de config marca os campos.
+editor de config marca os campos. A pasta de import, uma pasta de output
+vazia e os índices do efeito de variações não são conferidos.
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host inclui por #include (index.jsx), o painel carrega
 por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node extension/scripts/test-regras.js.
@@ -176,28 +177,15 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 			}
 		}
 
-		if (!isArray(cfg.outputPath) || cfg.outputPath.length == 0) {
-			erro(null, 'informe ao menos uma pasta de output.');
-		} else {
-			for (var p = 0; p < cfg.outputPath.length; p++) {
-				if (vazio(cfg.outputPath[p])) {
-					erro(null, 'há uma pasta de output vazia.');
-					break;
-				}
-			}
-		}
+		if (!isArray(cfg.outputPath) || cfg.outputPath.length == 0) erro(null, 'informe ao menos uma pasta de output.');
 
-		if (vazio(cfg.importPath)) erro('importPath', 'informe a pasta de import.');
-
-		// o efeito de variações é opcional
+		// o efeito de variações é opcional: com ele, o nome e ao menos um sufixo
 		var fx = cfg.inputFx;
 
 		if (fx != null) {
 			var opcoes = isArray(fx.options) ? fx.options : [];
 
-			if (!ehIndice(fx.layerIndex)) erro('fxLayerIndex', 'variações: índice de layer inválido.');
 			if (vazio(fx.fxName)) erro('fxName', 'variações: informe o nome do efeito.');
-			if (!ehIndice(fx.optionIndex)) erro('fxOptionIndex', 'variações: índice da opção inválido.');
 			if (opcoes.length == 0) erro('fxOptions', 'variações: informe ao menos um sufixo.');
 			if (fx.kind == 'checkbox' && opcoes.length > 2) erro('fxOptions', 'variações: o checkbox tem só 2 sufixos (desligado e ligado).');
 		}
