@@ -3,7 +3,7 @@
    Extensão da linguagem visual de styles.css (tokens, shell,
    botões, status). Vale para todas as janelas: campos, seletores,
    foco, lixeira, avisos, o aviso flutuante (.toast) e o layout
-   das janelas de uma coluna (.fonts, fw-). Nada aqui redefine os tokens.
+   das janelas de uma coluna (fw-page, fw-main e as outras fw-). Nada aqui redefine os tokens.
    ========================================================= */
 
 /* =========================================================
@@ -2035,23 +2035,23 @@ body {
 }
 
 /* =========================================================
-   As janelas de uma coluna (fontes, coletar, etiquetas, arquivista, forminha, versionador): a folha branca, a
+   As janelas de uma coluna (fontes, coletar, etiquetas, arquivista, duplicar, versionador): a folha branca, a
    lista de linhas (fw-row) com o estado em bolinha (fw-state) e o rodapé com o status (fw-bar, fw-status)
    ========================================================= */
 
 html,
-body.fonts-page {
+body.fw-page {
   height: 100%;
 }
 
-body.fonts-page {
+body.fw-page {
   display: block;
   min-height: 0;
   padding: 0;
   background: var(--surface);
 }
 
-.fonts {
+.fw-main {
   display: flex;
   min-height: 100%;
   flex-direction: column;
