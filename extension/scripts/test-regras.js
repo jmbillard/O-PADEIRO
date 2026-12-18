@@ -2252,6 +2252,41 @@ REGRAS.push({
 });
 
 REGRAS.push({
+	arquivo: 'pasta-lixo.js',
+	global: 'PAD_PASTA_LIXO',
+	titulo: 'a pasta que não entra nas listas (autosave, logs, OLD, as sem nome)',
+	casos: function (api) {
+		test('a "X.aep Logs" do After, os logs e o autosave ficam de fora', function () {
+			['ATRACAO TESTE.aep Logs', 'ATRACAO.aet_logs', 'Logs', 'log', 'Adobe After Effects Auto-Save', 'auto_save'].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('o que saiu de uso: OLD, _old, NÃO VALE, nao_vale, NÃO USAR', function () {
+			['OLD', '_old', 'olds', 'NÃO VALE', 'nao_vale', 'NÃO USAR', ' Nao-Usar '].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('as pastas sem nome e os arquivos do Windows que a rede do Mac lista como pasta', function () {
+			['New Folder', 'untitled folder 2', 'Nova pasta (3)', 'Sem título', 'sem titulo', 'Thumbs.db', 'desktop.ini'].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('as pastas do projeto entram', function () {
+			['CHAMADAS', 'VERSOES', 'BLOG', 'ATRACAO TESTE.aep', 'GOLD', 'CATALOGS', '01_PROJETOS', ''].forEach(function (n) {
+				eq(api.ehLixo(n), false, n);
+			});
+		});
+	},
+	es3: function (g) {
+		eq(g.ehLixo('NÃO VALE'), true);
+		eq(g.ehLixo('CHAMADAS'), false);
+	}
+});
+
+REGRAS.push({
 	arquivo: 'nome-de-pasta.js',
 	global: 'PAD_NOME_DE_PASTA',
 	titulo: "o nome da pasta nova (O PROJETISTA: um nível do caminho do projeto ou do output)",

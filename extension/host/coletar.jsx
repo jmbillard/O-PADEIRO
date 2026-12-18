@@ -598,7 +598,7 @@ function padReligarScan(folder, depth, state) {
 		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(list[i].fsName).exists);
 
 		if (isFolder) {
-			if (depth > 0 && !padIsJunkFolder(name)) padReligarScan(new Folder(list[i].fsName), depth - 1, state);
+			if (depth > 0 && !PAD_PASTA_LIXO.ehLixo(name)) padReligarScan(new Folder(list[i].fsName), depth - 1, state);
 			continue;
 		}
 

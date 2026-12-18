@@ -348,7 +348,7 @@ function padAepListInto(folder, sub, depth, out) {
 		// os .aep e os .aet (ext: a lista d'O PROJETISTA mostra os dois; só o .aep do topo conta como nome repetido)
 		if (items[i] instanceof File && /\.ae[pt]$/i.test(name)) {
 			out.push({ name: name.replace(/\.ae[pt]$/i, ''), ext: /\.aet$/i.test(name) ? 'aet' : 'aep', sub: sub, modified: items[i].modified ? items[i].modified.getTime() : 0 });
-		} else if (depth > 0 && items[i] instanceof Folder && !padIsJunkFolder(name)) {
+		} else if (depth > 0 && items[i] instanceof Folder && !PAD_PASTA_LIXO.ehLixo(name)) {
 			padAepListInto(items[i], name, depth - 1, out);
 		}
 	}
@@ -376,7 +376,7 @@ autosave, logs, sem nome (New Folder…) e as escondidas nunca aparecem.
 // as pastas que entram nas listas: sem as escondidas, as de autosave, logs, sem nome… e, fora do output (plain), sem
 // as da estrutura do coletar (skip) e a de projetos
 function padFolderUseful(name, plain, skip) {
-	if (/^\./.test(name) || padIsJunkFolder(name)) return false;
+	if (/^\./.test(name) || PAD_PASTA_LIXO.ehLixo(name)) return false;
 
 	return plain || !(skip[padFolderKey(name)] || padIsProjectsFolderName(name));
 }
@@ -484,7 +484,7 @@ PADX.projectQuadros = function (a) {
 		for (var k = 0; k < items.length; k++) {
 			var n = decodeURI(items[k].name);
 
-			if (items[k] instanceof Folder && !/^\./.test(n) && !padIsJunkFolder(n)) out.push(items[k]);
+			if (items[k] instanceof Folder && !/^\./.test(n) && !PAD_PASTA_LIXO.ehLixo(n)) out.push(items[k]);
 		}
 
 		return out;

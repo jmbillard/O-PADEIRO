@@ -235,7 +235,7 @@ function padMigrateInJunk(rel) {
 	var parts = rel.split('/');
 
 	for (var i = 0; i < parts.length - 1; i++) {
-		if (padIsJunkFolder(parts[i])) return true;
+		if (PAD_PASTA_LIXO.ehLixo(parts[i])) return true;
 	}
 
 	return false;

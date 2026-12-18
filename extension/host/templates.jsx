@@ -133,7 +133,7 @@ PADX.listDir = function (a) {
 		var name = items[i].displayName;
 
 		if (items[i] instanceof Folder) {
-			if (padIsJunkFolder(name)) continue; // autosave e logs ficam fora da lista
+			if (PAD_PASTA_LIXO.ehLixo(name)) continue; // autosave e logs ficam fora da lista
 
 			entries.push({ type: 'folder', name: name, uri: items[i].absoluteURI });
 		} else if (PADX_TEMPLATE_EXT.indexOf(getFileExt(name)) >= 0) {
