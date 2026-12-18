@@ -51,7 +51,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **Projeto novo e volumes:** o plano do projeto novo (`projectPlan`, `padNewProjectPlan`) e a montagem dos volumes
   têm um teste com um Mac de mentira: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-montagem.js`.
 - **Interface:** quando a mudança mexe no layout ou no CSS de uma janela, rodar as checagens de `extension/scripts/`
-  (`check-corners.js`, `check-footers.js`, `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`), com
+  (`check-corners.js`, `check-footers.js`, `check-focus-crop.js`, `check-scroll-corners.js`, `check-overlap.js`, `check-selecao.js`), com
   `NODE_PATH=$(npm root -g)`. Todas passam pelas telas de `ui-states.js` (o `rodarTelas`) e falham também quando uma
   tela não deu para medir (erro na página, passo que falhou). O `check-overlap.js` aceita um filtro do nome da tela
   (`node extension/scripts/check-overlap.js '^projeto'`); sem filtro, roda todas. Mudança só de regra, de dado ou de

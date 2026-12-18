@@ -43,7 +43,12 @@
   --text-tertiary: #8b94a6;
   /* texto sobre o degradê: branco; com cores claras o tema (theme.js) troca por um tom escuro */
   --on-brand: 255 255 255;
+  --on-brand-contra: 24 33 58; /* o oposto da tinta sobre o degradê (o theme.js troca com ela): a letra do texto selecionado */
   --text-on-brand: rgb(var(--on-brand));
+  /* o texto selecionado: nos campos e nas listas, o destaque com transparência; sobre o degradê, a tinta cheia
+     com a letra oposta (o realce do sistema some no azul) */
+  --selecao-fundo: rgb(var(--accent-rgb) / 34%);
+  --selecao-texto: var(--text-primary);
   --text-on-brand-muted: rgb(var(--on-brand) / 78%);
 
   --border: #e5e9f0;
@@ -232,6 +237,19 @@ button,
 input,
 summary {
   font: inherit;
+}
+
+::selection {
+  background: var(--selecao-fundo);
+  color: var(--selecao-texto);
+}
+
+/* sobre o degradê (a busca, o vidro do confeiteiro, o cartão do projeto): a tinta cheia e a letra oposta */
+.picker-search:not(.prods-filter),
+.confeiteiro-glass,
+.org-card {
+  --selecao-fundo: rgb(var(--on-brand));
+  --selecao-texto: rgb(var(--on-brand-contra));
 }
 
 button,
