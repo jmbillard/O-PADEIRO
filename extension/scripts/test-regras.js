@@ -3095,11 +3095,38 @@ REGRAS.push({
 			eq(api.limparNome(null), '');
 		});
 
-		test('limparNome: como o host sempre fez (Ñ vira espaço, sai uma ponta só, î vira I)', function () {
-			eq(api.limparNome('ESPAÑA'), 'ESPA A');
-			eq(api.limparNome('-ABC-'), 'ABC-');
-			eq(api.limparNome('ABC-'), 'ABC');
-			eq(api.limparNome('pîn ïx'), 'pIn Ix');
+		test('limparNome: o que a prévia do painel mostra é o que grava (a letra perde o sinal, as pontas ficam)', function () {
+			eq(api.limparNome('ESPAÑA'), 'ESPANA');
+			eq(api.limparNome('ŠKODA'), 'SKODA');
+			eq(api.limparNome('STRASSE'.replace('SS', 'ß').toUpperCase()), 'STRASSE'); // a prévia põe em maiúsculas antes
+			eq(api.limparNome('straße'), 'stra e');
+			eq(api.limparNome('-ABC-'), '-ABC-');
+			eq(api.limparNome('ABC-'), 'ABC-');
+			eq(api.limparNome('pîn ïx'), 'pin ix');
+			eq(api.limparNome('JOA\u0303O'), 'JOAO'); // o til solto (o nome que veio do Mac)
+			eq(api.limparNome('ØRSTED Ł'), 'RSTED');
+		});
+
+		// a regra de antes, do painel (confeiteiro.js e config-editor.js): o limparNome dá o mesmo em toda letra do BMP
+		function cleanName(str) {
+			return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\s-]/g, ' ').replace(/[\s_]+/g, ' ').trim();
+		}
+
+		test('limparNome: igual à limpeza do painel (NFD sem os sinais) em cada caractere e em frases', function () {
+			const diferentes = [];
+
+			for (let c = 0; c < 0x10000; c++) {
+				if (c >= 0xd800 && c < 0xe000) continue;
+
+				const t = 'A' + String.fromCharCode(c) + 'B';
+
+				if (api.limparNome(t) !== cleanName(t)) diferentes.push(c.toString(16));
+			}
+			eq(diferentes, []);
+			['TARJA - JOÃO D\'ÁVILA', ' Crème Brûlée  _x_ ', 'Ångström — Øre', 'Ação_Especial!!', 'naïve café 2ª ed.'].forEach(function (t) {
+				eq(api.limparNome(t), cleanName(t));
+				eq(api.limparNome(t.toUpperCase()), cleanName(t.toUpperCase()));
+			});
 		});
 
 		test('validar: a config completa passa', function () {
@@ -3155,7 +3182,7 @@ REGRAS.push({
 		});
 	},
 	es3: function (api) {
-		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO O');
+		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO NO');
 		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
 		eq(api.validar({}).length > 0, true);
 	}
