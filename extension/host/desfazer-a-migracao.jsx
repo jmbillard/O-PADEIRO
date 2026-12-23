@@ -19,7 +19,7 @@ PADX.migrateState = function () {
 	if (!file) return { interrupted: false, undo: false };
 
 	var root = new Folder(padColetarRoot(file, padLerSecao('coletar'))).fsName;
-	var hasLog = new File(root + '/' + PAD_MIGRATION_LOG).exists;
+	var hasLog = padMigrationHasLog(root);
 	var hasJournal = new File(root + '/' + PAD_MIGRATION_JOURNAL).exists;
 
 	return { interrupted: hasJournal && !hasLog, undo: hasLog || hasJournal };
@@ -31,26 +31,36 @@ PADX.migrateState = function () {
 // para tentar de novo. → { restored, failed: [nome], religados, naoReligados: [nome do item],
 //   newer: [nome]    (outros projetos salvos de novo depois da migração: ficam como estão, sem o original por cima)
 //   mantidos: [nome] (as cópias dos arquivos de fora, ou o .aep do lugar novo, que ficaram: editados, em uso…) }
+// em padAviso: os projetos da pasta que o registro não conhece (#PAD_165) e os arquivos que sumiram (#PAD_166)
 PADX.migrateUndo = function () {
 	var file = app.project.file;
 
 	if (!file) throw new Error('#PAD_104 - migrar: salve o projeto antes (a migração arruma a pasta onde ele está).');
 
 	var root = new Folder(padColetarRoot(file, padLerSecao('coletar'))).fsName;
-	var log = padMigrationLog(root);
+	var log = null;
+
+	try {
+		log = padMigrationLog(root);
+		padEstragadoVisto = null;
+	} catch (err) {
+		log = padUndoEstragado(root);
+		if (!log) throw err;
+	}
 
 	if (!log) throw new Error('#PAD_108 - migrar: não há um registro de migração nesta pasta para desfazer.');
 
 	padUndoCheckProject(root, log);
 
 	var res = { restored: 0, failed: [], religados: 0, naoReligados: [], newer: [], mantidos: [] };
-	var rest = { version: 1, date: log.date, project: null, moves: [], copies: [], queue: [], backups: [] }; // o que não voltou
+	var rest = { version: 1, date: log.date, project: null, moves: [], copies: [], queue: [], backups: [], aeps: log.aeps, partial: log.partial }; // o que não voltou
 	var map = {};
 	var dirs = {};
 
 	// o que mudou depois da migração, antes de mexer em qualquer coisa
 	var copies = padUndoCopies(root, log);
 	var backups = padUndoBackups(root, log);
+	var fora = padUndoForaDoRegistro(root, log);
 	var back = padUndoMoves(root, log, { res: res, rest: rest, map: map, dirs: dirs, backups: backups });
 
 	padUndoRestoreBackups(root, backups, { res: res, rest: rest, dirs: dirs, back: back });
@@ -59,7 +69,7 @@ PADX.migrateUndo = function () {
 
 	try {
 		for (var c = 0; c < copies.length; c++) {
-			if (!copies[c].keep) map[PAD_CAMINHOS.chave(copies[c].path, padMapaDeDrives())] = copies[c].original;
+			if (copies[c].gone || !copies[c].keep) padMigrateMapear(map, copies[c].path, copies[c].original, padMapaDeDrives());
 		}
 
 		var feito = padMigrateReligar(map);
@@ -71,18 +81,201 @@ PADX.migrateUndo = function () {
 		padUndoEnd();
 	}
 
-	padUndoRemoveCopies(copies, { res: res, dirs: dirs, hold: res.newer.length > 0 });
+	// o projeto é salvo antes de as cópias saírem: parando entre um e outro, sobra uma cópia, nunca um item sem arquivo
 	padUndoSaveProject(root, log, { res: res, rest: rest, back: back });
+	// com um projeto que ficou como está (ele aponta para as cópias), elas ficam; com o registro incompleto também: ele pode
+	// não dizer de um projeto religado
+	padUndoRemoveCopies(copies, { res: res, dirs: dirs, hold: !!log.partial || res.newer.length > 0 || fora.length > 0 || res.mantidos.length > 0 });
 
 	// as pastas que a migração encheu e ficaram vazias saem (as da estrutura, o coletar cria de novo quando precisar)
 	for (var d in dirs) {
 		if (dirs.hasOwnProperty(d)) padRemoveEmpty(new Folder(root + '/' + d));
 	}
 
+	if (rest.aeps) rest.aeps = rest.aeps.concat(padUndoAepsDeVolta(root, back, backups));
 	padUndoCloseLog(root, res.failed.length ? rest : null);
+
+	if (log.partial) padAviso('#PAD_108 - migrar: o registro para desfazer estava incompleto: voltou o que ele diz. veja se ficou algum arquivo no lugar novo e se os outros projetos da pasta abrem sem faltar arquivo.' + (log.partial === true ? '' : ' o registro ficou guardado na pasta como ' + log.partial + '.'));
+	if (fora.length) padAviso('#PAD_165 - migrar: ' + (fora.length == 1 ? 'um projeto da pasta não está' : fora.length + ' projetos da pasta não estão') + ' no registro da migração, ou o arquivo mudou desde ela (' + padListaCurta(fora) + '): o desfazer não mexeu nele' + (fora.length == 1 ? '' : 's') + '. se ao abrir faltar arquivo, religue: ele voltou ao lugar de antes.');
 
 	return res;
 };
+
+// o registro que não se leu na tentativa de antes: { key (o caminho, o tamanho, a data e o texto), at (quando apareceu) }.
+// 'X = X || null': o host recarregado no meio (o código mudou na rede) não recomeça a conta
+var padEstragadoVisto = padEstragadoVisto || null;
+var PAD_ESTRAGADO_MS = 60 * 1000; // o registro sem nenhuma linha que sirva só sai do lugar igual por mais do que isto
+
+// O registro não foi lido. a rede fora do ar, outro computador gravando agora, ou ele está estragado no disco (a gravação
+// dele caiu no meio)? na primeira tentativa, não faz nada. noutra, com o mesmo texto, tamanho e data: o que tem ao menos
+// uma linha inteira vira um registro só com elas (o cortado fica guardado com outro nome); o que não tem nenhuma, só
+// depois de um minuto assim, é guardado com outro nome, e lança. mudou qualquer coisa, ou o relógio andou para trás, a
+// conta recomeça. → o registro | null (vale o erro de antes); lança também enquanto o minuto não passou
+function padUndoEstragado(root) {
+	var paths = [root + '/' + PAD_MIGRATION_LOG, padArquivoDaTroca(root + '/' + PAD_MIGRATION_LOG).fsName, root + '/' + PAD_MIGRATION_JOURNAL];
+	var before = padEstragadoVisto;
+	var bad = [];
+	var log = null;
+	var key = '';
+
+	padEstragadoVisto = null;
+
+	for (var i = 0; i < paths.length; i++) {
+		var file = new File(paths[i]);
+
+		if (!file.exists) continue;
+
+		// daqui em diante, tudo é decidido por este texto: outra leitura pode falhar
+		var text = padLerInteiro(paths[i]);
+		var mark = padFileMark(file);
+
+		if (text === null) {
+			// vazio: só com o .aep aberto respondendo na mesma pasta
+			if (mark[0] != 0 || !padVazioDeVerdade(file, new File(app.project.file.fsName))) return null;
+			text = '';
+		}
+		// sem a data não há como saber se mudou
+		if (!mark[1]) return null;
+		// a rede voltou agora: a próxima tentativa lê
+		if (i == 2 ? padJournalParse(text) : padMigrationParse(text)) return null;
+
+		log = log || padMigrationAproveitar(text);
+		bad.push(paths[i]);
+		key += paths[i] + '|' + mark.join('|') + '|' + text + '|';
+	}
+
+	if (!bad.length) return null;
+
+	var now = new Date().getTime();
+	var same = !!before && before.key === key && now >= before.at;
+
+	padEstragadoVisto = same ? before : { key: key, at: now };
+
+	if (log && !same) return null;
+	if (!log && now - padEstragadoVisto.at <= PAD_ESTRAGADO_MS) throw new Error('#PAD_108 - migrar: o registro para desfazer está na pasta, mas não pôde ser lido inteiro (a rede caiu, ou outro computador está gravando nele?). nada foi mexido: tente desfazer de novo daqui a um minuto.');
+
+	var names = padUndoGuardar(bad);
+
+	if (!names) return null;
+
+	padEstragadoVisto = null;
+
+	if (!log) throw new Error('#PAD_108 - migrar: o registro para desfazer está estragado (a gravação dele foi cortada) e esta migração não tem mais como ser desfeita por aqui: os arquivos ficam onde estão, e nada foi apagado. o registro ficou guardado na pasta como ' + names.join(' e ') + '.' + padUndoUsoDasPastasNovas(root));
+
+	log.partial = names.join(' e ');
+	if (padMigrationGravar(root, log)) return log;
+
+	// sem conseguir gravar, volta tudo para o lugar
+	for (i = 0; i < names.length; i++) padTrocarNome(root + '/' + names[i], padSlash(bad[i]).replace(/^.*\//, ''));
+
+	return null;
+}
+
+// O aviso dos itens do projeto aberto que estão nas pastas da estrutura (as que a migração enche), ou ''
+function padUndoUsoDasPastasNovas(root) {
+	var mapa = padMapaDeDrives();
+	var folders = padStructureFolders(padLerSecao('coletar'));
+	var n = 0;
+
+	for (var i = 1; i <= app.project.numItems; i++) {
+		var item = app.project.item(i);
+		var path = item instanceof FootageItem ? padFootagePath(item) : '';
+		var key = path ? PAD_CAMINHOS.chave(path, mapa) : '';
+
+		for (var f = 0; key && f < folders.length; f++) {
+			if (key.indexOf(PAD_CAMINHOS.chave(root + '/' + folders[f].path, mapa).replace(/\/+$/, '') + '/') != 0) continue;
+
+			n++;
+			break;
+		}
+	}
+
+	if (!n) return '';
+
+	return ' ' + (n == 1 ? '1 item do projeto aberto usa um arquivo' : n + ' itens do projeto aberto usam arquivos') + ' das pastas novas: não tire de lá.';
+}
+
+// Guarda os arquivos com outro nome, na mesma pasta. → os nomes | null (algum não pôde: ficam todos como estavam)
+function padUndoGuardar(paths) {
+	var names = [];
+	var now = new Date().getTime();
+
+	for (var i = 0; i < paths.length; i++) {
+		var folder = padSlash(paths[i]).replace(/[^\/]*$/, '');
+		var name = '_migracao_padeiro.estragado-' + (now + i) + (/\.andamento$/.test(paths[i]) ? '.andamento' : '.json');
+
+		if (!padTrocarNome(paths[i], name)) {
+			while (i--) padTrocarNome(folder + names[i], padSlash(paths[i]).replace(/^.*\//, ''));
+
+			return null;
+		}
+		names.push(name);
+	}
+
+	return names;
+}
+
+// Os projetos da pasta que a migração não conhece, ou que não estão mais como ela os viu (o Salvar como, um projeto novo,
+// um religado que uma tentativa de antes guardou ao lado): podem usar os arquivos no lugar novo, e o desfazer não os abre. → [o caminho na pasta]
+function padUndoForaDoRegistro(root, log) {
+	var state = { files: [], deep: [], until: new Date().getTime() + 5000, partial: false };
+	var known = {};
+	var out = [];
+	var i;
+
+	var know = function (rel) {
+		if (rel) known[String(rel).toLowerCase()] = true;
+	};
+
+	know((log.project || [])[0]);
+	know((log.project || [])[1]);
+
+	for (i = 0; i < log.moves.length; i++) {
+		know(log.moves[i][0]);
+		know(log.moves[i][1]);
+	}
+
+	// os que já estavam no lugar e ninguém salvou depois
+	for (i = 0; log.aeps && i < log.aeps.length; i++) {
+		if (padUnchangedSince(new File(root + '/' + log.aeps[i][0]), log.aeps[i][1], log.aeps[i][2])) know(log.aeps[i][0]);
+	}
+
+	padMigrateScan(new Folder(root), '', PAD_MIGRATION_DEPTH, state);
+
+	for (i = 0; i < state.files.length; i++) {
+		var f = state.files[i];
+
+		if (!/\.aep$/i.test(f.rel) || known[f.rel.toLowerCase()] || PAD_DESTINO_NA_MIGRACAO.naPastaLixo(f.rel)) continue;
+		if (padSamePath(f.path, app.project.file.fsName)) continue;
+		// o registro antigo não tem a lista dos que já estavam lá: só a data da migração
+		if (!log.aeps && log.date && new File(f.path).modified.getTime() < log.date) continue;
+
+		out.push(f.rel);
+	}
+
+	return out;
+}
+
+// Os outros projetos que já voltaram saem dos movidos do registro que fica: a marca de cada um, para a próxima tentativa
+// não os tomar por projetos novos. o que alguém salvou depois (newer) fica de fora: ele ainda usa os arquivos daqui
+function padUndoAepsDeVolta(root, back, backups) {
+	var newer = {};
+	var out = [];
+
+	for (var i = 0; i < backups.length; i++) {
+		if (backups[i].newer) newer[backups[i].row[1]] = true;
+	}
+
+	for (var rel in back) {
+		if (!back.hasOwnProperty(rel) || !/\.aep$/i.test(rel) || newer[rel]) continue;
+
+		var file = new File(root + '/' + back[rel]);
+
+		if (file.exists) out.push([back[rel]].concat(padFileMark(file)));
+	}
+
+	return out;
+}
 
 // O desfazer salva o projeto aberto no lugar de antes do migrado: só com o migrado aberto (outro .aep da pasta passaria
 // por cima dele). o migrado que saiu do lugar novo (alguém o renomeou, ou uma tentativa de antes já o levou de volta)
@@ -95,13 +288,15 @@ function padUndoCheckProject(root, log) {
 	var here = app.project.file.fsName;
 
 	if (!cur.exists || padSamePath(here, cur.fsName)) return;
-	if (padSamePath(here, old.fsName) && padUnchangedSince(old, log.project[2], log.project[3])) return;
+	// o antigo aberto: como era antes da migração, ou já salvo por um desfazer que parou logo depois (project[4])
+	if (padSamePath(here, old.fsName) && (log.project[4] || padUnchangedSince(old, log.project[2], log.project[3]))) return;
 
 	throw new Error('#PAD_161 - migrar: o projeto migrado não é o que está aberto. abra o ' + log.project[1] + ' para desfazer a migração. nada foi mexido.');
 }
 
-// As cópias dos arquivos de fora: [{ path, name, original, keep }]. fica (keep) a que mudou depois de copiada, a sem
-// marca (o registro antigo), a que perdeu o original e, numa sequência, todos os quadros quando um deles fica
+// As cópias dos arquivos de fora: [{ path, name, original, keep, gone }]. fica (keep) a que mudou depois de copiada, a sem
+// marca (o registro antigo), a que perdeu o original, a que tem o original trocado (ela é a versão que o projeto usa) e, numa sequência, todos os quadros quando um deles fica. gone: a
+// que não está mais lá (alguém apagou, ou um desfazer que parou no meio), com o original de volta para o item
 function padUndoCopies(root, log) {
 	var out = [];
 	var group = {};
@@ -111,11 +306,13 @@ function padUndoCopies(root, log) {
 		var row = log.copies[i];
 		var copy = new File(root + '/' + row[1]);
 
-		if (!copy.exists) continue;
+		var gone = !copy.exists;
 
-		var one = { path: copy.fsName, rel: row[1], name: row[1].replace(/^.*\//, ''), original: row[0], key: row[1].replace(/\d+(\.[^.\/]+)$/, '#$1') };
+		if (gone && !new File(row[0]).exists) continue;
 
-		one.keep = !new File(row[0]).exists || !padUnchangedSince(copy, row[2], row[3]);
+		var one = { gone: gone, path: copy.fsName, rel: row[1], name: row[1].replace(/^.*\//, ''), original: row[0], key: row[1].replace(/\d+(\.[^.\/]+)$/, '#$1') };
+
+		one.keep = !gone && (!new File(row[0]).exists || !padUndoCopyIntact(copy, row, log.journal) || !padUndoOriginalIgual(copy, row));
 		if (one.keep) group[one.key] = true;
 		out.push(one);
 	}
@@ -127,7 +324,28 @@ function padUndoCopies(root, log) {
 	return out;
 }
 
-// Os originais guardados dos outros projetos, com o que foi feito do religado: [{ row, newer }]
+// Ninguém mexeu na cópia? a data igual à da marca basta; perto dela (a rede arredonda, ou alguém editou logo em seguida),
+// só se ela ainda é igual ao original
+function padUndoCopyIntact(copy, row, journal) {
+	if (padSameMark(copy, row[2], row[3])) return true;
+
+	// sem marca no diário: a gravação dela caiu junto. a cópia (inteira ou cortada) sai se tudo nela está no original
+	if (!row[3]) return !!journal && padCopiaCortada(copy, new File(row[0]));
+
+	return padUnchangedSince(copy, row[2], row[3]) && padSameFile(copy, new File(row[0]));
+}
+
+// O original de fora ainda é o que foi copiado? com a marca dele como estava, sim; mexido (ou sem marca), só se é igual à cópia
+function padUndoOriginalIgual(copy, row) {
+	var original = new File(row[0]);
+
+	if (!row[3]) return true; // a cópia sem marca já foi comparada com ele
+
+	return (!!row[5] && padSameMark(original, row[4], row[5])) || padSameFile(copy, original);
+}
+
+// Os originais guardados dos outros projetos, com o que foi feito do religado: [{ row, newer, sure }]. sure: o religado
+// é com certeza o que a migração deixou (pode ser apagado); sem a certeza, ele fica ao lado do original
 function padUndoBackups(root, log) {
 	var out = [];
 	var oldPlace = {};
@@ -139,6 +357,7 @@ function padUndoBackups(root, log) {
 		var original = new File(root + '/' + row[0]);
 		var religado = new File(root + '/' + row[1]);
 		var newer = false;
+		var cut = false;
 
 		if (!original.exists) continue;
 
@@ -153,20 +372,29 @@ function padUndoBackups(root, log) {
 			if (row[3]) newer = !padUnchangedSince(religado, row[2], row[3]);
 			else if (row.length > 2) newer = !padSameFile(religado, original);
 			else newer = !!log.date && religado.modified.getTime() > log.date + 10 * 60 * 1000;
+
+			// a rede caiu numa tentativa de antes, com o original pela metade no lugar: não é trabalho de ninguém
+			if (newer && padCopiaCortada(religado, original)) {
+				newer = false;
+				cut = true;
+			}
 		}
 
-		out.push({ row: row, newer: newer });
+		// sem marca e não newer: ou é igual ao original (row.length > 2), ou o registro antigo, que só sabe a data
+		out.push({ row: row, newer: newer, sure: cut || (row[3] ? padSameMark(religado, row[2], row[3]) : row.length > 2) });
 	}
 
 	return out;
 }
 
 // Os arquivos movidos voltam. o diário anota antes de mover: o que já está no lugar de antes (e não no novo) não saiu
-// dele, ou já voltou numa tentativa anterior. → { caminho no lugar novo: o de antes }, dos que estão no lugar de antes
+// dele, ou já voltou numa tentativa anterior. o que não está em nenhum dos dois (alguém apagou ou levou) sai do registro,
+// com um aviso: senão a pasta ficaria presa a ele. o que só não respondeu (a rede) continua nele, para a próxima tentativa. → { caminho no lugar novo: o de antes }, dos que estão no lugar de antes
 function padUndoMoves(root, log, ctx) {
 	var mapa = padMapaDeDrives();
 	var back = {};
 	var saved = {};
+	var lost = [];
 	var i;
 
 	for (i = 0; i < ctx.backups.length; i++) saved[ctx.backups[i].row[1]] = true;
@@ -176,10 +404,15 @@ function padUndoMoves(root, log, ctx) {
 		var from = root + '/' + row[1];
 		var to = root + '/' + row[0];
 
+		padUndoSobraDaRede(from, to);
+
 		if (!new File(from).exists && (new File(to).exists || saved[row[1]])) back[row[1]] = row[0];
 		else if (padMoveFile(from, to)) {
 			back[row[1]] = row[0];
 			ctx.res.restored++;
+		} else if (padSumiu(root, row[1]) && padSumiu(root, row[0])) {
+			lost.push(row[1]);
+			continue;
 		} else {
 			ctx.res.failed.push(row[1]);
 			ctx.rest.moves.unshift(row);
@@ -190,7 +423,45 @@ function padUndoMoves(root, log, ctx) {
 		ctx.dirs[row[1].split('/')[0]] = true;
 	}
 
+	if (lost.length) padAviso('#PAD_166 - migrar: ' + (lost.length == 1 ? '1 arquivo movido na migração sumiu' : lost.length + ' arquivos movidos na migração sumiram') + ' (não está no lugar novo nem no de antes): ' + padListaCurta(lost) + '.');
+
 	return back;
+}
+
+// O arquivo não existe mais? só com a resposta da pasta onde ele estaria (ou, se ela também saiu, da pasta de cima dela), sem
+// ele na lista. a pasta que não responde não diz nada
+function padSumiu(root, rel) {
+	var parts = rel.split('/');
+	var at = root;
+
+	if (new File(root + '/' + rel).exists) return false;
+
+	for (var i = 0; i < parts.length; i++) {
+		var names = padNomesNaPasta(at);
+		var found = false;
+
+		// a raiz tem o registro: vazia, é a rede que não respondeu
+		if (!names || (i == 0 && !names.length)) return false;
+
+		for (var n = 0; n < names.length && !found; n++) found = PAD_CAMINHOS.mesmoNome(names[n], parts[i]);
+		if (!found) return true;
+
+		at += '/' + parts[i];
+	}
+
+	return false;
+}
+
+// O arquivo está nos dois lugares: a rede caiu no meio de levar um para o outro, e ficou uma cópia cortada (ou a cópia
+// inteira, sem apagar o de antes). sai o que está todo no outro; com conteúdos diferentes, ninguém sai
+function padUndoSobraDaRede(from, to) {
+	var here = new File(from);
+	var there = new File(to);
+
+	if (!here.exists || !there.exists) return;
+
+	if (padCopiaCortada(here, there)) padApagar(from);
+	else if (padCopiaCortada(there, here)) padApagar(to);
 }
 
 // O original de cada outro projeto (guardado antes de religar) volta para o lugar de antes, por cima do religado
@@ -208,16 +479,20 @@ function padUndoRestoreBackups(root, backups, ctx) {
 		// salvo de novo depois da migração (alguém trabalhou nele): não passa por cima. ele voltou para o lugar de antes
 		// como está, e o original fica guardado onde estava (nos externos)
 		if (backups[i].newer) {
-			ctx.res.newer.push(decodeURI(place.name));
+			ctx.res.newer.push(padDecodedName(place));
 			continue;
 		}
 
-		try {
-			place.remove();
-		} catch (err) { }
+		// o religado sai do caminho sem ser apagado: só depois de o original entrar, e com a certeza de que é o da migração
+		var side = place.exists ? padGuardarAoLado(place) : null;
 
-		if (padMoveFile(root + '/' + row[0], place.fsName)) ctx.dirs[row[0].split('/')[0]] = true;
-		else {
+		if (!new File(place.fsName).exists && padMoveFile(root + '/' + row[0], place.fsName)) {
+			ctx.dirs[row[0].split('/')[0]] = true;
+
+			if (side && backups[i].sure) padApagar(side.fsName);
+			if (side && side.exists) ctx.res.mantidos.push(padDecodedName(side));
+		} else {
+			if (side) padTrocarNome(side.fsName, padDecodedName(place));
 			ctx.res.failed.push(row[1]);
 			ctx.rest.backups.push(row);
 			ctx.rest.moves.push([ctx.back[row[1]], row[1]]); // o lugar de antes dele, para a próxima tentativa
@@ -265,6 +540,8 @@ function padUndoRemoveCopies(copies, ctx) {
 	}
 
 	for (i = 0; i < copies.length; i++) {
+		if (copies[i].gone) continue;
+
 		if (!group[copies[i].key]) {
 			try {
 				new File(copies[i].path).remove();
@@ -291,21 +568,27 @@ function padUndoSaveProject(root, log, ctx) {
 
 	if (cur && padSamePath(here, cur.fsName) && cur.exists) {
 		if (old.exists && !padUnchangedSince(old, log.project[2], log.project[3])) {
-			app.project.save();
-			ctx.res.failed.push(log.project[1]);
-			ctx.rest.project = log.project;
+			// um desfazer que parou depois de salvar aqui (project[4]), ou o registro do padeiro de antes, que não dizia do .aep
+			// antigo que não saiu (parado desde antes da migração): o que está lá fica ao lado
+			var parado = !log.project[2] && !!log.date && old.modified.getTime() <= log.date;
+			var side = log.project[4] || parado ? padGuardarAoLado(old) : null;
 
-			return;
+			if (!side) {
+				padUndoSalvar(null);
+				ctx.res.failed.push(log.project[1]);
+				ctx.rest.project = log.project;
+
+				return;
+			}
+			ctx.res.mantidos.push(padDecodedName(side));
 		}
 
 		padEnsureFolder(old.parent.fsName);
-		app.project.save(old);
+		padUndoNoteSaving(root, log);
+		padUndoSalvar(old);
 
-		if (new File(old.fsName).exists) {
-			try {
-				cur.remove();
-			} catch (err) { }
-		}
+		if (new File(old.fsName).exists) padApagar(cur.fsName);
+		if (new File(cur.fsName).exists) ctx.res.mantidos.push(padDecodedName(cur));
 
 		return;
 	}
@@ -316,13 +599,32 @@ function padUndoSaveProject(root, log, ctx) {
 	// o aberto é um dos que voltaram: salva no lugar de antes dele, para onde o arquivo foi
 	for (var rel in ctx.back) {
 		if (ctx.back.hasOwnProperty(rel) && padSamePath(here, root + '/' + rel)) {
-			app.project.save(new File(root + '/' + ctx.back[rel]));
+			padUndoSalvar(new File(root + '/' + ctx.back[rel]));
 
 			return;
 		}
 	}
 
-	app.project.save();
+	padUndoSalvar(null);
+}
+
+// Salva o projeto aberto (file: num lugar novo). sem salvar, o desfazer para aqui: o registro e as cópias continuam
+function padUndoSalvar(file) {
+	try {
+		if (file) app.project.save(file);
+		else app.project.save();
+	} catch (err) {
+		throw new Error('#PAD_164 - migrar: o After não salvou o projeto ao desfazer (' + err.message + '). o registro continua na pasta: veja se o arquivo está em uso ou sem permissão e desfaça de novo.');
+	}
+}
+
+// Anota no registro (ou no diário) que o projeto vai ser salvo no lugar de antes: parando entre salvar e apagar o do lugar
+// novo, o próximo desfazer reconhece os dois
+function padUndoNoteSaving(root, log) {
+	log.project = [log.project[0], log.project[1], log.project[2] || 0, log.project[3] || 0, 1];
+
+	if (log.journal) padJournalAdd(root, [['o'].concat(log.project)]);
+	else padMigrationGravar(root, log);
 }
 
 // Tudo voltou: o registro e o diário saem. senão, o registro fica só com o que falta (sem conseguir gravar, ficam os de
@@ -330,7 +632,17 @@ function padUndoSaveProject(root, log, ctx) {
 function padUndoCloseLog(root, rest) {
 	var logPath = root + '/' + PAD_MIGRATION_LOG;
 
-	if (rest && !padGravarAcessorio(logPath, rest, '', true)) return;
-	if (!rest) padApagar(logPath);
+	if (rest && !padMigrationGravar(root, rest)) return;
+
+	// as sobras de uma troca que parou no meio (padGravarTrocando) saem antes do registro: sozinhas, valeriam por ele
+	var list = new Folder(root).getFiles() || [];
+
+	for (var i = 0; i < list.length; i++) {
+		var name = padDecodedName(list[i]);
+
+		if (PAD_MIGRATION_OWN.test(name) && !/\.estragado-/i.test(name) && name != PAD_MIGRATION_LOG && name != PAD_MIGRATION_JOURNAL) padApagar(list[i].fsName);
+	}
+
 	padApagar(root + '/' + PAD_MIGRATION_JOURNAL);
+	if (!rest) padApagar(logPath);
 }

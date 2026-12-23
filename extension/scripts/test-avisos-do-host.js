@@ -120,7 +120,7 @@ function nativeBox(kind) {
 
 const ctx = vm.createContext({
 	File, Folder,
-	TextLayer: function () {}, CompItem: function () {}, FolderItem: function () {}, LightLayer: function () {}, CameraLayer: function () {},
+	TextLayer: function () {}, CompItem: function () {}, FootageItem: function () {}, FolderItem: function () {}, LightLayer: function () {}, CameraLayer: function () {},
 	Shape: function () {}, KeyframeEase: function () {}, ExternalObject: function () {},
 	PREFType: { PREF_Type_MACHINE_INDEPENDENT: 0 },
 	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 1500000, sleep: function () {} },
@@ -199,7 +199,7 @@ test('a cadeia do host/index.jsx carrega sem erro', function () {
 test('o fim do coletar (a barra) com um arquivo ausente: nenhum alert, o aviso volta na resposta', function () {
 	reset();
 
-	const res = run('coletarEnd', { target: PROJ, files: 0, sequences: 0, frames: 0, skipped: [], missing: ['Screenshot 2026-11-23 at 15.39.02.png'] });
+	const res = run('coletarEnd', { coleta: run('coletarBegin').data.coleta, files: 0, sequences: 0, frames: 0, skipped: [], missing: ['Screenshot 2026-11-23 at 15.39.02.png'] });
 
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
 	if (!res.ok) throw new Error('a chamada falhou: ' + res.error);
@@ -219,7 +219,7 @@ test('a lista longa de ausentes: os 5 primeiros nomes e "e mais N"', function ()
 
 	for (let i = 1; i <= 12; i++) names.push('arquivo ' + i + '.png');
 
-	const res = run('coletarEnd', { target: PROJ, files: 0, sequences: 0, frames: 0, skipped: [], missing: names });
+	const res = run('coletarEnd', { coleta: run('coletarBegin').data.coleta, files: 0, sequences: 0, frames: 0, skipped: [], missing: names });
 	const warnings = (res.data || {}).warnings || [];
 
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
@@ -229,7 +229,7 @@ test('a lista longa de ausentes: os 5 primeiros nomes e "e mais N"', function ()
 test('os itens que não puderam ser copiados: aviso na resposta, sem alert', function () {
 	reset();
 
-	const res = run('coletarEnd', { target: PROJ, files: 2, sequences: 0, frames: 0, skipped: ['logo.ai (sem permissão)'], missing: [] });
+	const res = run('coletarEnd', { coleta: run('coletarBegin').data.coleta, files: 2, sequences: 0, frames: 0, skipped: ['logo.ai (sem permissão)'], missing: [] });
 	const warnings = (res.data || {}).warnings || [];
 
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));

@@ -31,6 +31,11 @@ function PADX_call(method, argsJson) {
 
 		if (typeof PADX[method] !== 'function') throw new Error('#PAD_043 - método desconhecido: ' + method);
 
+		// a operação (coletarBegin, coletarStep e coletarEnd são uma só): a pasta que a rede recusou vale dentro dela, e a
+		// mesma, começada de novo, tenta tudo outra vez
+		PAD_OPERACAO = String(method).replace(/(Begin|Step|End|Finish)$/, '');
+		if (!/(Step|End|Finish)$/.test(method) && PAD_PASTA_RECUSADA.operation == PAD_OPERACAO) PAD_PASTA_RECUSADA.above = null;
+
 		padApplyConfig(); // drives e renomear vêm da configuração compartilhada (relida quando o arquivo muda)
 
 		res = { ok: true, data: PADX[method](args) };

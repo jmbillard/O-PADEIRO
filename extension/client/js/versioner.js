@@ -23,6 +23,7 @@ para trás", e valem em qualquer versão do After.
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 
 	var state = { info: null, busy: false, folderFor: '', saved: readStore() };
+	var goTip = ''; // a dica do atalho no Salvar (PAD_KEYS.primary)
 
 	function $(id) {
 		return document.getElementById(id);
@@ -153,7 +154,7 @@ para trás", e valem em qualquer versão do After.
 
 		go.textContent = count ? 'Salvar: ' + count : 'Salvar';
 		go.disabled = state.busy || !count || !(info && info.path);
-		go.title = info && !info.path ? 'salve o projeto uma vez antes (Arquivo > Salvar)' : '';
+		go.title = info && !info.path ? 'salve o projeto uma vez antes (Arquivo > Salvar)' : goTip;
 		if (info && !info.path && !state.busy) status('salve o projeto uma vez (Arquivo > Salvar) para criar as cópias.');
 		else if (info && info.path && /salve o projeto uma vez/.test($('fw-status').textContent)) status('');
 		fitHeight();
@@ -254,6 +255,7 @@ para trás", e valem em qualquer versão do After.
 
 	function init() {
 		PAD_KEYS.primary($('vs-go')); // Cmd/Ctrl+Enter faz o botão principal
+		goTip = $('vs-go').title
 		$('vs-go').addEventListener('click', save);
 		$('vs-save').addEventListener('change', function () {
 			state.saved.save = this.checked;

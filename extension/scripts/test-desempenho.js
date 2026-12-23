@@ -143,6 +143,8 @@ function extendScript(n, style) {
 		fs.readdirSync(p, { withFileTypes: true }).forEach((d) => { if (d.isDirectory()) walk(path.join(p, d.name)); });
 	})(s.tree);
 
+	File.decode = decodeURIComponent;
+
 	return { File, Folder };
 }
 

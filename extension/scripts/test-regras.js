@@ -2166,6 +2166,13 @@ REGRAS.push({
 			eq(api.daRede(''), false);
 		});
 
+		test('mesmoNome: sem contar a caixa nem o acento junto ou separado', function () {
+			eq(api.mesmoNome('PROMO\u00c7\u00c3O', 'promoc\u0327a\u0303o'), true);
+			eq(api.mesmoNome('A\u0301gua', '\u00e1GUA'), true);
+			eq(api.mesmoNome('PROMOCAO', 'PROMO\u00c7\u00c3O'), false);
+			eq(api.mesmoNome('VFX', 'VFX2'), false);
+		});
+
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
@@ -2178,6 +2185,15 @@ REGRAS.push({
 			eq(api.chave('X:\\a', MAPA), 'x:/a/'); // a letra fora do mapa fica como está
 			eq(api.chave('/Users/ana/x'), '/users/ana/x/'); // sem o mapa
 			eq(api.chave(''), '/');
+		});
+
+		test('chave e mesmoNome: o acento junto (NFC, o Windows) e o separado (NFD, o Mac) são o mesmo lugar', function () {
+			const nome = 'PROMOÇÃO É AQUI ÀÁÂÃÄ ÈÉÊË ÌÍÎÏ ÒÓÔÕÖ ÙÚÛÜ Ñ Å';
+
+			eq(api.chave('/Users/a/' + nome.normalize('NFD') + '/x.png'), api.chave('/Users/a/' + nome.normalize('NFC') + '/x.png'));
+			eq(api.mesmoNome(nome.normalize('NFD'), nome.toLowerCase()), true);
+			eq(api.mesmoNome('ação', 'acao'), false); // o acento conta
+			eq(api.mesmoNome('a\u0327b', 'ab'), false); // o que não está na tabela fica como está
 		});
 
 		test('barras: as barras normais e sem a do fim, na caixa e com os espaços de antes', function () {

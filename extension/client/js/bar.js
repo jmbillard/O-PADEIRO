@@ -132,6 +132,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		if (!messages.length && doneText) toast('success', doneText);
 	}
 
+	// os avisos do host embaixo do resultado
+	function notesText(notes) {
+		return notes.map(function (note) {
+			return '\n' + (/^#PAD/.test(note) ? PAD_UTIL.errorText(note) : note);
+		}).join('');
+	}
+
 	// O CATADOR e O TIPÓGRAFO trabalhando: o nome do botão vira a contagem e a linha embaixo enche.
 	// p: 0 a 1 (null: esperando, sem contagem). progressEnd: volta o nome; ok: o brilho verde
 	function progress(key, text, p) {
@@ -273,22 +280,26 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			}
 
 			var installed = 0;
+			var already = 0; // da pasta do projeto, já na pasta de fontes do sistema: o After pode ainda não enxergar
+			var notes = []; // os avisos do host, no resultado
 			var unconfirmed = []; // enviadas ao Windows, que não apareceram na pasta de fontes dele: a conferência do After decide
 
 			// 1. a pasta de fontes do projeto: poucas e perto, a mais rápida
 			progress('fontes', 'projeto', 0.15);
 
 			try {
-				var local = await call('fontsInstall', { from: 'projectFolder' });
+				var local = await callComAvisos('fontsInstall', { from: 'projectFolder' });
 
-				installed += local.installed;
-				unconfirmed = unconfirmed.concat(local.unconfirmed);
+				installed += local.data.installed;
+				already = local.data.already;
+				unconfirmed = unconfirmed.concat(local.data.unconfirmed);
+				notes = notes.concat(local.messages);
 			} catch (err) { }
 
 			// 2. o que ainda falta: do banco (pelo nome PostScript). antes, o After Effects enxerga as recém-instaladas
 			// (e as camadas passam para elas)
-			if (installed || unconfirmed.length) {
-				await PAD_UTIL.syncFonts(call, 8);
+			if (installed || already || unconfirmed.length) {
+				await PAD_UTIL.syncFonts(call, installed || unconfirmed.length ? 8 : 4); // só as já instaladas: não há o que esperar gravar
 				info = await call('fontsProject');
 			}
 
@@ -307,10 +318,11 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 				if (files.length) {
 					try {
-						var res = await call('fontsInstall', { from: 'files', files: files });
+						var res = await callComAvisos('fontsInstall', { from: 'files', files: files });
 
-						installed += res.installed + res.already;
-						unconfirmed = unconfirmed.concat(res.unconfirmed);
+						installed += res.data.installed + res.data.already;
+						unconfirmed = unconfirmed.concat(res.data.unconfirmed);
+						notes = notes.concat(res.messages);
 					} catch (err) { }
 				}
 			}
@@ -327,10 +339,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progressEnd('fontes', !still.length);
 
 			if (still.length) {
-				toast(installed ? 'success' : null, (installed ? 'fontes instaladas. ' : '') + (still.length === 1 ? '1 fonte não foi achada' : still.length + ' fontes não foram achadas') + ' (nem na pasta de fontes do projeto nem no banco): escolha outra na janela de fontes.' + (unconfirmed.length ? ' ' + PAD_UTIL.semConfirmacao(unconfirmed) + '.' : ''));
+				toast(installed ? 'success' : null, (installed ? 'fontes instaladas. ' : '') + (already ? 'já instaladas: ' + already + '. ' : '') + (still.length === 1 ? '1 fonte não foi achada' : still.length + ' fontes não foram achadas') + ' (nem na pasta de fontes do projeto nem no banco): escolha outra na janela de fontes.' + (unconfirmed.length ? ' ' + PAD_UTIL.semConfirmacao(unconfirmed) + '.' : '') + notesText(notes));
 				PAD_BRIDGE.openPanel(FONTS_PANEL_ID);
 			} else {
-				toast('success', missing.length === 1 ? 'a fonte que faltava foi instalada.' : 'as ' + missing.length + ' fontes que faltavam foram instaladas.');
+				toast('success', (missing.length === 1 ? 'a fonte que faltava foi instalada.' : 'as ' + missing.length + ' fontes que faltavam foram instaladas.') + notesText(notes));
 			}
 
 			setTimeout(syncFonts, 300);
@@ -480,23 +492,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progress('coletar', '…', null);
 
 			try {
-				var plan = await call('coletarBegin', { path: path || '' });
-				var total = plan.ids.length;
-				var sum = { target: plan.target, files: 0, sequences: 0, frames: 0, skipped: [], missing: plan.missing };
-
-				for (var i = 0; i < total; i += COLETAR_BATCH) {
-					progress('coletar', Math.min(total, i + 1) + '/' + total, i / total);
-
-					var step = await call('coletarStep', { target: plan.target, ids: plan.ids.slice(i, i + COLETAR_BATCH) });
-
-					sum.files += step.files;
-					sum.sequences += step.sequences;
-					sum.frames += step.frames;
-					sum.skipped = sum.skipped.concat(step.skipped);
-				}
-
-				progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
-				res = await callComAvisos('coletarEnd', sum);
+				res = await PAD_BRIDGE.coletarEmPassos({ path: path, lote: COLETAR_BATCH }, function (item, total) {
+					if (item) progress('coletar', item + '/' + total, (item - 1) / total);
+					else progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
+				});
 				d = res.data || {};
 			} catch (err) {
 				progressEnd('coletar', false);
@@ -1089,6 +1088,33 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			else closeDrawers();
 		}
 	};
+
+	// o clique com o mouse não deixa o foco no botão da barra (nem no puxador da gaveta que abriu): com ele, o Enter do
+	// teclado numérico (a prévia do After, no Mac) clicaria de novo. quem anda pelo teclado mantém o foco, e o clique de
+	// um leitor de tela (sem mouse: detail 0) também
+	var mouseDown = false;
+	var clicked = null; // o botão clicado: as setas partem dele (barNav), sem devolver o foco
+
+	function dropMouseFocus(e) {
+		var focused = document.activeElement;
+		var byMouse = e.type === 'click' ? e.detail > 0 : mouseDown;
+
+		if (!byMouse || !focused || !focused.matches('button') || !$('bar').contains(focused)) return;
+
+		clicked = focused;
+		focused.blur();
+	}
+
+	document.addEventListener('mousedown', function () {
+		mouseDown = true;
+		clicked = null;
+	}, true);
+	document.addEventListener('keydown', function () {
+		mouseDown = false;
+	}, true);
+	document.addEventListener('click', dropMouseFocus);
+	document.addEventListener('contextmenu', dropMouseFocus);
+
 	document.addEventListener('keydown', function (e) {
 		if (e.key === 'Escape' && document.querySelector('.bar-drawer.is-open')) {
 			if (!document.body.classList.contains('is-touring')) rememberDrawer('');
@@ -1953,10 +1979,23 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		setInterval(paintSeason, 60000); // a virada do dia (25 → 26, 31 → 1º)
 
 		// ← → andam pela barra (logo, link e ferramentas)
-		PAD_KEYS.listNav({
+		var barNav = PAD_KEYS.listNav({
 			root: $('bar'),
-			items: '.bar-logo, .bar-icon, .bar-btn',
+			// sem as da gaveta fechada: o foco não entra nelas, e a seta parava ali
+			items: function () {
+				return Array.prototype.filter.call($('bar').querySelectorAll('.bar-logo, .bar-icon, .bar-btn'), function (node) {
+					return getComputedStyle(node).visibility !== 'hidden';
+				});
+			},
 			horizontal: true
+		});
+
+		document.addEventListener('keydown', function (e) {
+			var delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+
+			if (!delta || !clicked || document.activeElement !== document.body) return;
+			if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+			if (barNav.move(clicked, delta)) e.preventDefault();
 		});
 
 		var links = PAD_UTIL.vigiar(loadLinks, 4000); // a lista é da equipe: acompanha quem editar

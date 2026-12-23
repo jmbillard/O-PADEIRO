@@ -570,7 +570,39 @@ painel não sabe se está no teste.
 		}
 	}
 
-	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, poll: poll, pedido: pedido, vigiar: vigiar, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
+	// O coletar em passos (a barra e O CATADOR): cada passo devolve a vez ao After depois de COLETAR_MS, também no meio de
+	// uma sequência longa, e o que falta dele (resta) volta no passo seguinte.
+	// a: { path, ids (opcional: só esses itens), lote (quantos itens por passo; sem ele, quantos couberem no tempo) }
+	// onProgress(item, total): o item que está sendo copiado, de 1 até o total. → { messages, data } do coletarEnd
+	var COLETAR_MS = 2000;
+
+	async function coletarEmPassos(a, onProgress) {
+		var bridge = window.PAD_BRIDGE; // no modo de teste, o call é o do host de mentira
+		var plan = await bridge.call('coletarBegin', { path: a.path || '', ids: a.ids });
+		var left = plan.ids.slice();
+		var total = left.length;
+		var sum = { coleta: plan.coleta, target: plan.target, files: 0, sequences: 0, frames: 0, skipped: [], missing: plan.missing };
+
+		while (left.length) {
+			onProgress(total - left.length + 1, total);
+
+			var now = left.splice(0, a.lote || left.length);
+			var step = await bridge.call('coletarStep', { coleta: plan.coleta, ids: now, ms: COLETAR_MS });
+
+			sum.files += step.files;
+			sum.sequences += step.sequences;
+			sum.frames += step.frames;
+			sum.skipped = sum.skipped.concat(step.skipped);
+			sum.missing = sum.missing.concat(step.missing || []); // o arquivo que saiu do lugar no meio
+			left = (step.resta || []).concat(left);
+		}
+
+		onProgress(0, total);
+
+		return bridge.callComAvisos('coletarEnd', sum);
+	}
+
+	window.PAD_BRIDGE = { coletarEmPassos: coletarEmPassos, mountedPath: startFolder, call: call, callComAvisos: callComAvisos, poll: poll, pedido: pedido, vigiar: vigiar, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
 })();
 
 (function () {

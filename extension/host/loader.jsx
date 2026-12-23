@@ -28,7 +28,7 @@ function PADX_codeFiles(folder, rel, out) {
 	var items = folder.getFiles() || [];
 
 	for (var i = 0; i < items.length; i++) {
-		var name = decodeURI(items[i].name);
+		var name = File.decode(items[i].name);
 
 		if (items[i] instanceof Folder) PADX_codeFiles(items[i], rel + '/' + name, out);
 		else if (/\.(jsx|js)$/i.test(name)) out.push(rel + '/' + name + ':' + Math.floor(items[i].modified.getTime() / 1000));
