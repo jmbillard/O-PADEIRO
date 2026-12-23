@@ -974,6 +974,28 @@ test('o mesmo .aep revertido no meio: o passo e o fim dizem (#PAD_167), e o desf
 	eq(project._items.length, antes, 'os itens do designer');
 });
 
+test('voltar e desfazer: o item do designer com o id de um que o preenchimento criou e já saiu não é tirado', function () {
+	newProject();
+	comp('MINHA', '');
+	preencher(CARTELA, 'ANA\n\nBIA');
+
+	// uma comp do preenchimento apagada, e o id dela numa comp do designer (o After reaproveita os ids ao reabrir)
+	const saiu = project._items.filter(function (i) { return i instanceof CompItem && ctx.PADX_run.created[i.id]; })[0];
+	const id = saiu.id;
+
+	saiu.remove();
+
+	const trabalho = comp('TRABALHO', '');
+
+	trabalho.id = id;
+
+	const res = call('fillUndo');
+
+	ok(res.ok, 'desfazer: ' + res.error);
+	ok(project._items.indexOf(trabalho) >= 0, 'a comp do designer saiu: ' + names());
+	eq(names(), ['MINHA', 'TRABALHO'], 'o que ficou');
+});
+
 test('o template sem a comp TEMPLATE: o erro (#PAD_145) e o que a importação trouxe sai do projeto', function () {
 	newProject();
 
