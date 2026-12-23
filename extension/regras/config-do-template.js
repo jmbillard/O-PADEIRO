@@ -16,7 +16,8 @@ da comp e a validação antes de gravar.
   validar(cfg)                          → [{ campo: 'configName', texto: 'preencha o que é.' }, …]  ([] = pode gravar)
 
 blocos divide o input nas linhas vazias, também a que só tem espaço ou tab (o que vem colado de uma planilha ou do Word).
-Um bloco nunca é vazio. O número do botão, a prévia e o que o host cria saem daqui, n'A FORMA e n'A FORMINHA. As quebras
+Decisão do usuário: até aqui, n'A FORMA, a linha só com espaço não separava e deixava vazio um layer do meio da versão; para
+isso ficou o separador do template ('ANA| |SP'). Um bloco nunca é vazio. O número do botão, a prévia e o que o host cria saem daqui, n'A FORMA e n'A FORMINHA. As quebras
 voltam todas como \n. Uma quebra só no começo não separa: é o primeiro campo vazio ('\nCARGO' esconde o 1º layer).
 
 campos divide um bloco pelo separador do template, que é texto literal ('|', '.' e '(' valem por eles mesmos), sem

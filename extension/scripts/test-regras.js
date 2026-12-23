@@ -3587,6 +3587,20 @@ REGRAS.push({
 			eq(api.blocos(null), []);
 		});
 
+		// decisão do usuário: a linha só com espaço ou tab separa também n'A FORMA, onde antes ela era o jeito de deixar um
+		// layer vazio no meio da versão. as duas janelas contam igual; o layer vazio se faz com o separador do template
+		test('a linha só com um espaço, n\'A FORMA: separa versões; o layer vazio do meio vem do separador', function () {
+			const campos = function (texto, sep) { return api.blocos(texto).map(function (b) { return api.campos(b, sep); }); };
+
+			eq(campos('ANA\n \nSP', '\n'), [['ANA'], ['SP']]); // antes: 1 versão, com o 2º de 3 layers vazio
+			eq(campos('TÍTULO\n \nTEXTO', ''), [['TÍTULO'], ['TEXTO']]); // antes: 1 versão, com um respiro entre os parágrafos
+			eq(campos('ANA\n---\n \n---\nSP', '---'), [['ANA\n', ''], ['', '\nSP']]); // antes: 1 versão, com a parte do meio vazia
+			eq(campos('ANA| |SP', '|'), [['ANA', ' ', 'SP']]); // na mesma linha: como antes
+			// as saídas para o layer vazio do meio
+			eq(campos('ANA||SP', '|'), [['ANA', '', 'SP']]);
+			eq(campos('ANA\n---\n---\nSP', '---'), [['ANA\n', '\n', '\nSP']]);
+		});
+
 		test('versoes: os mesmos blocos, uma linha por layer; com 1 layer, o bloco inteiro', function () {
 			const T = 'ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA';
 
