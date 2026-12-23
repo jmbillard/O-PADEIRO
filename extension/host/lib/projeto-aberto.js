@@ -279,6 +279,64 @@ function padProjectFilePath() {
 	}
 }
 
+// A guarda do projeto: os fluxos em passos (preencher, coletar, migrar) e o Salvar d'O PROJETISTA guardam no começo
+// qual é o projeto aberto e conferem em cada passo e no fim: entre um passo e outro o After responde, e o designer pode
+// abrir outro. o que diz que é o mesmo: o caminho do .aep (sem a letra do drive nem o sufixo do volume) ou, se ele mudou
+// (o primeiro salvar, o Salvar como), um dos itens de antes ainda vivo: a referência ao item de um projeto fechado não
+// se lê mais. os ids sozinhos não servem: repetem de um projeto para o outro.
+var PAD_GUARDA_ITENS = 40; // quantos itens lembrar (o designer pode apagar alguns no meio)
+
+function padGuardarProjeto() {
+	var guarda = { path: padProjectFilePath(), itens: [], vazio: app.project.numItems == 0 };
+
+	for (var i = 1; i <= app.project.numItems && guarda.itens.length < PAD_GUARDA_ITENS; i++) {
+		var item = app.project.item(i);
+
+		guarda.itens.push({ id: item.id, item: item });
+	}
+
+	return guarda;
+}
+
+function padMesmoProjeto(guarda) {
+	var path = padProjectFilePath();
+	var mapa = padMapaDeDrives();
+
+	if (!guarda) return true; // o fluxo começou sem guarda (o host de antes): segue como antes
+	if (guarda.path && path && PAD_CAMINHOS.chave(guarda.path, mapa) == PAD_CAMINHOS.chave(path, mapa)) return true;
+	if (guarda.vazio) return !guarda.path && !path; // sem itens para conferir: o nunca salvo, enquanto não for salvo
+
+	for (var i = 0; i < guarda.itens.length; i++) {
+		if (padItemVivo(guarda.itens[i])) return true;
+	}
+
+	return false;
+}
+
+// o item guardado ainda é um item do projeto aberto?
+function padItemVivo(rec) {
+	try {
+		if (typeof isValid == 'function' && !isValid(rec.item)) return false;
+
+		var now = app.project.itemByID(rec.id);
+
+		return !!now && rec.item.id == rec.id && rec.item.name == now.name;
+	} catch (err) {
+		return false;
+	}
+}
+
+// Recusa (#PAD_160) se o projeto aberto não é o da guarda. fluxo: 'coletar'…; saida: o que fazer, depois de "abra o X.aep"
+function padConferirProjeto(guarda, fluxo, saida) {
+	if (padMesmoProjeto(guarda)) return;
+
+	throw new Error('#PAD_160 - ' + fluxo + ': outro projeto foi aberto no meio, e nada foi mexido nele. ' + padAbraOProjeto(guarda) + ' ' + saida);
+}
+
+function padAbraOProjeto(guarda) {
+	return guarda.path ? 'abra o ' + padSlash(guarda.path).replace(/^.*\//, '') : 'volte ao projeto de antes (ele não estava salvo)';
+}
+
 // Os itens que entraram no projeto depois do retrato 'snapshot' (padProjectSnapshot) → [item]
 function padNewItems(snapshot) {
 	var out = [];

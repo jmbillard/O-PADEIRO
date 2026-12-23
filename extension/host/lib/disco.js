@@ -260,13 +260,12 @@ function padFreeFile(folderPath, fileName, src) {
 	return dest;
 }
 
-// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e, depois, a mesma data de
-// modificação ou, com datas diferentes (a cópia pode ganhar a data de agora), os mesmos bytes em três trechos de 64 KB
-// (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). na dúvida (não deu para ler), não é o mesmo.
+// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes em três
+// trechos de 64 KB (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). a data não entra na conta: a cópia pode
+// ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na dúvida (não deu para ler), não é o mesmo.
 function padSameFile(dest, src) {
 	try {
 		if (!dest.exists || dest.length != src.length) return false;
-		if (dest.modified.getTime() == src.modified.getTime()) return true;
 	} catch (err) {
 		return false;
 	}
@@ -312,6 +311,26 @@ function padSameBytes(a, b) {
 	}
 
 	return same;
+}
+
+// A marca de um arquivo, para saber depois se alguém mexeu nele: [tamanho, data de modificação em ms]
+function padFileMark(file) {
+	try {
+		var now = new File(file.fsName); // o File de antes pode guardar o tamanho e a data que já leu
+
+		return [now.length, now.modified.getTime()];
+	} catch (err) {
+		return [0, 0];
+	}
+}
+
+// O arquivo está como na marca (tamanho e data)? a rede pode arredondar a data: até 2 s vale como a mesma
+function padUnchangedSince(file, length, time) {
+	if (!time || !file.exists) return false;
+
+	var now = padFileMark(file);
+
+	return now[0] == length && Math.abs(now[1] - time) <= 2000;
 }
 
 function padSlash(path) {
