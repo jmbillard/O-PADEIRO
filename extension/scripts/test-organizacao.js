@@ -191,6 +191,11 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.deepStrictEqual([await campo.inputValue(), await abertas()], [escolhida, 0], 'o Enter seguinte trocou a fonte');
 			await page.keyboard.press('ArrowDown');
 			assert.strictEqual(await abertas(), 1, 'a seta não abriu a lista');
+			await page.locator('.fw-items button').nth(1).hover();
+			await page.keyboard.press('Escape');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(300);
+			assert.strictEqual(await campo.inputValue(), escolhida, 'com a lista fechada pelo Esc, o Enter trocou a fonte');
 			await page.context().close();
 		});
 

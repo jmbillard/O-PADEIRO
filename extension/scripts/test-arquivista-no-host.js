@@ -672,6 +672,21 @@ async function acaso(modo, cena) {
 		}
 	});
 
+	await test('a pasta de uma sequência some no meio (a leitura devolve null): só ela não muda, sem erro inesperado', async () => {
+		limparDisco();
+		['a', 'b'].forEach((d) => por(PASTA + '/' + d, 'd'));
+		for (let i = 1; i < 5; i++) por(PASTA + '/b/_seq_000' + i + '.png', 'f');
+		por(PASTA + '/a/_foto 1.png', 'f');
+
+		const p = projeto([PASTA + '/a/_foto 1.png']);
+		const J = await janela(noLote(1, () => naRede().filter((n) => /\/P\/b/.test(n.path)).forEach((n) => disco.nos.delete(chave(n.path)))));
+
+		await J.load(PASTA);
+		await J.rename();
+		assert.ok(/ 1 religado .* não muda.*: _seq\.png \(não está mais na pasta\)$/.test(J.tela.texto), J.tela.texto);
+		assert.deepStrictEqual([soltos(p).length, !!J.state.undo], [0, true]);
+	});
+
 	await test('só a caixa muda e a rede cai entre as duas trocas: o nome provisório fica no registro e volta', async () => {
 		for (let ida = 1; ida < 14; ida++) {
 			limparDisco();
