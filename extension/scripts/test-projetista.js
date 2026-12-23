@@ -2067,7 +2067,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.deepStrictEqual(await gravou(p), ['projectSave'], mock);
 				await p.context().close();
 			}
-			for (const acao of [(p) => p.keyboard.press('Control+Enter'), (p) => p.click('#ed-save')]) {
+			// de fora do editor, o Tab até o campo e o Enter
+			const peloTab = async (p) => {
+				await p.evaluate(() => document.activeElement.blur());
+				for (let i = 0; i < 12 && await foco2(p) !== 'ed-what'; i++) await p.keyboard.press('Tab');
+				await p.keyboard.press('Enter');
+			};
+
+			for (const acao of [peloTab, (p) => p.keyboard.press('Control+Enter'), (p) => p.click('#ed-save')]) {
 				const p = await open(browser, 'projetista.html?mock=created', buscaDeTeste);
 
 				await acao(p);

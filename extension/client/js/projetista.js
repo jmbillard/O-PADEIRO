@@ -5477,6 +5477,10 @@ projetos com o nome certo).
 				if (tipo !== 'keydown' || !/^(Enter|Shift|Control|Alt|Meta|CapsLock)$/.test(e.key)) state.edInteragiu = true;
 			}, true);
 		});
+		// o Tab que entra no editor sai de fora dele
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Tab' && state.screen === 'editor') state.edInteragiu = true;
+		});
 		// a atração: digitar busca (a escolhida sai)
 		$('ed-atracao').addEventListener('input', function () {
 			state.edTyped = false;
