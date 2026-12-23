@@ -1354,6 +1354,27 @@ REGRAS.push({
 			eq(m.doc(EQUIPE), { OUTRA: 1, PRODUCTIONS: [{ name: 'A', icon: '', templatesPath: '//a/b' }], TIPOS_DE_PROJETO: { tipos: [{ name: 'NOVELA', path: '/n', output: '', file: '', icon: '' }] } });
 		});
 
+		test('exportar: só as seções da equipe, com os nomes de agora; o que a tabela não conhece (uma chave de acesso, por exemplo) fica de fora e é dito', function () {
+			const doc = {
+				PRODUCTIONS: [{ name: 'A', templatesPath: '//a/b' }],
+				PROMEIRO: { url: 'https://promeiro.exemplo.com', chave: 'segredo' },
+				PROJECT: { categories: [{ name: 'novela', path: '/n/' }] },
+				SEARCH: { url: 'https://n8n.exemplo.com/webhook/busca' },
+				CHAVE: 'segredo',
+				localMode: true
+			};
+			const antes = JSON.stringify(doc);
+			const r = api.paraExportar(doc);
+
+			eq(Object.keys(r.doc).sort(), ['PRODUCTIONS', 'PROMEIRO', 'SEARCH', 'TIPOS_DE_PROJETO']); // sem os webhooks da reserva: o arquivo não os tem
+			eq(r.doc.PROMEIRO, { url: 'https://promeiro.exemplo.com' });
+			eq(r.doc.TIPOS_DE_PROJETO.tipos[0].name, 'NOVELA');
+			eq(r.fora, ['CHAVE', 'localMode']);
+			assert.ok(JSON.stringify(r).indexOf('segredo') < 0);
+			eq(JSON.stringify(doc), antes);
+			lancaErro(function () { api.paraExportar(null); }, /#PAD_188/);
+		});
+
 		test('a aparência e a barra deste computador: gravar uma não apaga a outra; null volta à da equipe (sai do arquivo)', function () {
 			const aparencia = api.limpar('aparencia', { mode: 'dark', accent: '#111111', gradientStart: '#222222', gradientEnd: '#333333' });
 			const m = memoria({ [PERSONALIZADO]: { APPEARANCE: aparencia } });

@@ -897,6 +897,17 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, registroDeUso: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), projetosRecentes: mockLer('projetosRecentes'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };
 		},
 
+		// o arquivo exportado fica no localStorage (a mesma regra do host)
+		exportarConfiguracaoDaEquipe: async function (a) {
+			await wait(delay);
+
+			var r = window.PAD_CONFIGURACAO.paraExportar(mockAdaptador.ler(window.PAD_CONFIGURACAO.EQUIPE));
+
+			localStorage.setItem('pad.mock.exportada', JSON.stringify(r.doc));
+
+			return { path: a.path, fora: r.fora };
+		},
+
 		// TARJA DUPLA tem duas fontes faltando (até "instalar")
 		templateFonts: async function (a) {
 			await wait(120);

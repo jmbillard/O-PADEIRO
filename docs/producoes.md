@@ -64,7 +64,8 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 - **buscar** (a barra no topo da aba) → mostra só as produções com o termo no nome ou no caminho.
 - **carregar de um arquivo / salvar uma cópia** (os botões com setas, ao lado da busca) → a seta para baixo carrega a lista de produções de um arquivo (no formato da configuração da equipe; clique no disquete para salvar); a seta para cima salva uma cópia da lista completa, com os ícones, em outro arquivo.
 - **recarregar** → lê a configuração de novo, descartando o que não foi salvo.
-- **⋯** → ajuda (esta página) e recarregar o painel.
+- **⋯** → exportar a configuração da equipe, ajuda (esta página) e recarregar o painel.
+- **exportar a configuração da equipe** (no **⋯**) → grava num arquivo `.json` tudo o que está salvo na rede agora (todas as abas da equipe, no mesmo formato do arquivo dela). o que é deste computador, as chaves de acesso e as alterações não salvas ficam de fora. o arquivo leva os endereços dos webhooks: guarde só na rede da equipe.
 
 > 🚩 *obs:*\
 > • a ordem da lista é a do seletor de produção (no rodapé do painel de templates): arraste pelos pontinhos à esquerda de cada produção para reordenar (com o filtro ativo, o arraste fica escondido).\

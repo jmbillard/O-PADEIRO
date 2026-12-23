@@ -151,6 +151,39 @@ PADX.writeProducoesFile = function (a) {
 	return { path: a.path };
 };
 
+// Um arquivo que o padeiro usa como configuração (a da equipe, a de outra equipe, a das versões antigas, a cópia da
+// versão anterior ou a deste computador)? Exportar por cima de um deles trocaria a configuração de alguém.
+function padEhArquivoDeConfiguracao(path) {
+	var p = padSlash(path).toLowerCase();
+
+	return /(^|\/)o_padeiro_(global_)?config(\.[^\/]*)?\.json$/.test(p) || p == padSlash(padConfigCopyFile().fsName).toLowerCase();
+}
+
+// Exporta a configuração da equipe, como está na rede agora, para um arquivo no mesmo formato (PAD_CONFIGURACAO.paraExportar:
+// só as seções da equipe; a chave de acesso deste computador nunca esteve nela). a: { path } → { path, fora }
+PADX.exportarConfiguracaoDaEquipe = function (a) {
+	var dest = new File(a.path);
+	var file = padConfigFile();
+	var doc = null;
+
+	if (padEhArquivoDeConfiguracao(dest.fsName)) throw new Error('#PAD_189 - exportar: este é um arquivo de configuração em uso. escolha outro nome.');
+	if (!file || padLocalMode()) throw new Error('#PAD_188 - sem a rede, a configuração da equipe não pôde ser lida: nada foi exportado.');
+
+	try {
+		doc = padConfigArquivo(file).ler();
+	} catch (err) { }
+
+	var r = PAD_CONFIGURACAO.paraExportar(doc);
+
+	try {
+		padGravarJson(dest, r.doc, '\t');
+	} catch (err) {
+		throw new Error('#PAD_187 - exportar: não foi possível gravar o arquivo (' + padSemCodigo(err.message) + ').');
+	}
+
+	return { path: dest.fsName, fora: r.fora };
+};
+
 // Caminho no formato de rede neutro ('//servidor/share/...'), como as listas existentes guardam.
 PADX.canonicalPath = function (a) {
 	return { path: PAD_CAMINHOS.paraWin(a.path, padMapaDeDrives()) };

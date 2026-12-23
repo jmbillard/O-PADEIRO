@@ -533,6 +533,59 @@ test('o arquivo de outra equipe (o caminho mudou) não herda a leitura do anteri
 	eq(lista(abre()), '', 'as produções');
 });
 
+console.log('\nexportar');
+
+const EXPORTADA = '/desk/O_PADEIRO_config_2026-12-23.json';
+
+function exporta(path) {
+	return run('exportarConfiguracaoDaEquipe', { path: path || EXPORTADA });
+}
+
+test('exportar: o que está na rede agora, sem o que a tabela não conhece nem a chave deste computador, e sem mexer no da equipe', function () {
+	abre();
+	put(DADOS + '/computador_promeiro.json', JSON.stringify({ CHAVE: { chave: 'segredo' } }));
+	put(EQUIPE, doc(['UM', 'DA OUTRA'])); // outra pessoa salvou agora
+
+	const antes = disk.files[EQUIPE].data;
+	const res = exporta();
+
+	ok(res.ok, res.error);
+	eq(JSON.parse(disk.files[EXPORTADA].data).PRODUCTIONS.map(function (p) { return p.name; }), ['UM', 'DA OUTRA'], 'as produções');
+	eq(res.data.fora, ['CHAVE_NOVA'], 'o que ficou de fora');
+	ok(!/segredo|CHAVE_NOVA/.test(disk.files[EXPORTADA].data), 'vazou: ' + disk.files[EXPORTADA].data);
+	eq(disk.files[EQUIPE].data, antes, 'o da equipe');
+	eq(sobras('/desk'), [EXPORTADA], 'sobras');
+
+	const lida = run('readProducoesFile', { path: EXPORTADA });
+
+	ok(lida.ok && lida.data.productions.length === 2, 'o arquivo tem o formato do da equipe');
+});
+
+test('exportar por cima da configuração da equipe, da cópia dela ou da de outra equipe: #PAD_189, sem gravar', function () {
+	abre();
+	[EQUIPE, COPIA, ANTIGO, EQUIPE.toLowerCase(), '/Volumes/VFX/outra/O_PADEIRO_GLOBAL_config.json', COPIA_DAQUI].forEach(function (p) {
+		const antes = JSON.stringify(disk.files);
+		const res = exporta(p);
+
+		ok(!res.ok && /^#PAD_189/.test(res.error), p + ': ' + JSON.stringify(res).slice(0, 200));
+		eq(JSON.stringify(disk.files), antes, p);
+	});
+});
+
+test('exportar sem a rede ou com o arquivo ilegível: #PAD_188; sem permissão no destino: #PAD_187', function () {
+	abre();
+	disk.semEscrita = /^\/desk\//;
+	ok(/^#PAD_187/.test(exporta().error || ''), 'sem permissão');
+	disk.semEscrita = null;
+	put(EQUIPE, '{ "PRO');
+	ok(/^#PAD_188/.test(exporta().error || ''), 'ilegível');
+	disk.some = /^\/Volumes\//;
+	delete disk.folders[REDE];
+	espera();
+	ok(/^#PAD_188/.test(exporta().error || ''), 'sem a rede');
+	ok(!disk.files[EXPORTADA], 'gravou assim mesmo');
+});
+
 console.log('\nduas pessoas');
 
 test('recarregar logo depois de outra pessoa salvar: vem a lista nova, e a mudança dela não se perde', function () {

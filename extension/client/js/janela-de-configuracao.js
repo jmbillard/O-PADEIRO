@@ -155,8 +155,8 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		});
 	}
 
-	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'toast', kind, text);
+	function toast(kind, text, ms) {
+		PAD_UTIL.toast($('toast'), 'toast', kind, text, ms);
 	}
 
 	/* =========================================================
@@ -569,6 +569,29 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		}
 	}
 
+	// a configuração da equipe inteira, como está na rede, num arquivo no mesmo formato. o que não foi salvo não sai
+	async function exportar() {
+		var d = new Date();
+		var two = function (n) {
+			return (n < 10 ? '0' : '') + n;
+		};
+		var file = PAD_BRIDGE.pickSaveFile('Exportar a configuração da equipe', 'O_PADEIRO_config_' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.json', ['json']);
+
+		if (!file) return;
+
+		try {
+			var res = await call('exportarConfiguracaoDaEquipe', { path: file });
+			var text = 'configuração da equipe exportada: ' + String(res.path).replace(/^.*[\\\/]/, '') + '.';
+
+			if (state.available && currentSnapshot() !== state.snapshot) text += ' as alterações não salvas ficaram de fora.';
+			if (res.fora.length) text += ' ficou de fora o que o padeiro não conhece: ' + res.fora.join(', ') + '.';
+
+			toast('success', text + ' leva os endereços dos webhooks: guarde só na rede da equipe.', 9000);
+		} catch (err) {
+			toast('error', err.message);
+		}
+	}
+
 	function clearFilter() {
 		$('filter').value = '';
 		$('filter-clear').hidden = true;
@@ -652,6 +675,8 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		$('menu-team').addEventListener('click', function () {
 			C.setEditTeam(!state.editTeam);
 		});
+
+		$('menu-exportar').addEventListener('click', exportar);
 
 		$('btn-reload').addEventListener('click', function () {
 			confirmDiscard(load);

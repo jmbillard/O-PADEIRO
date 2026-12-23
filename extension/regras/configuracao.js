@@ -1518,6 +1518,38 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 			return out;
 		}
 
+		// o documento da equipe para exportar: só as seções da equipe que o arquivo tem (sem as da reserva), limpas e com o
+		// nome de agora, no formato do arquivo da equipe. O que a tabela não conhece (uma chave de fora, um campo a mais
+		// dentro de uma seção) não sai: pode ser um segredo. → { doc, fora: [as chaves que ficaram de fora] }
+		function paraExportar(doc) {
+			var out = {};
+			var fora = [];
+			var conhecidas = [];
+			var chaves, i, j, k;
+
+			if (!doc || typeof doc != 'object' || isArray(doc)) throw new Error('#PAD_188 - a configuração da equipe não pôde ser lida agora: nada foi exportado.');
+
+			for (i = 0; i < tabela.length; i++) {
+				if (tabela[i].onde != 'equipe') continue;
+
+				chaves = [tabela[i].chave].concat(tabela[i].antigos || []);
+				conhecidas = conhecidas.concat(chaves);
+
+				for (j = 0; j < chaves.length; j++) {
+					if (doc[chaves[j]] == null) continue;
+
+					out[tabela[i].chave] = lerDe(doc, tabela[i].nome);
+					break;
+				}
+			}
+
+			for (k in doc) {
+				if (doc.hasOwnProperty(k) && indexOf(conhecidas, k) < 0) fora.push(k);
+			}
+
+			return { doc: out, fora: fora };
+		}
+
 		// o documento inteiro de um arquivo deste computador: todas as seções da tabela que moram nele, cada uma com o
 		// valor enviado (já limpo) ou, sem ele, o lido (limpo e completo, com os nomes antigos já lidos). As sem valor
 		// (padrão null e nada guardado, ou enviadas null) ficam de fora; as chaves que a tabela não conhece saem.
@@ -1587,7 +1619,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 		}
 
 		return {
-			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, naoConfiguradas: naoConfiguradas, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
+			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, naoConfiguradas: naoConfiguradas, aplicar: aplicar, paraExportar: paraExportar, gravar: gravar, criar: criar, paraLer: paraLer,
 			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
