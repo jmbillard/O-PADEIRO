@@ -1313,7 +1313,7 @@ body.is-org-dragging * {
   stroke-width: 1.7;
 }
 
-/* ícone escolhido: um ↺ no canto volta para o favicon */
+/* ícone escolhido: a seta de desfazer no canto volta para o favicon */
 .link-reset {
   position: absolute;
   top: -6px;
@@ -1328,8 +1328,16 @@ body.is-org-dragging * {
   background: var(--surface);
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 0.6rem;
-  line-height: 1;
+}
+
+.link-reset svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
 }
 
 .link-reset:hover {

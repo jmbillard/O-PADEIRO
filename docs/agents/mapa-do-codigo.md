@@ -70,6 +70,7 @@ guarda o último `stamp` visto.
 | `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts` |
 | `dropdown`, `sortable`, `keys`, `tooltip`, `motion` | seletor, arrastar, teclado, dicas, animação do `hidden` |
 | `theme.js` | a aparência, relida a cada 5 s em toda janela |
+| `setas.js` | os desenhos de voltar (reta) e de desfazer (curva), os mesmos em toda janela |
 | `attractions.js` | atrações, tipos, filmes e projetos recentes para O PROJETISTA e O CONFEITEIRO; índice lido pelo Node |
 | `search-index.js`, `local-index.js` | o índice da busca (equipe, cópia) e o índice local |
 | `fontbank.js` | conferir e copiar fontes pelo Node |

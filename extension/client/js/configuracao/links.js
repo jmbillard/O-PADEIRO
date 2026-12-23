@@ -115,9 +115,10 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 			}
 
 			if (link.icon) {
-				var reset = el('button', 'link-reset', '↺');
+				var reset = el('button', 'link-reset');
 
 				reset.type = 'button';
+				reset.innerHTML = PAD_SETAS.desfazer;
 				reset.title = 'voltar para o ícone do site';
 				reset.setAttribute('aria-label', 'voltar para o ícone do site');
 				reset.addEventListener('click', function () {
