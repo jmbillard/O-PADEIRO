@@ -69,3 +69,29 @@ O caminho que sai é o do tipo preenchido (`{ano}` do projeto), com a pasta do p
 | editor (projeto aberto), chip do tipo | o mesmo do item 2 | o mesmo do item 2 | como no item 2 | pastas, ou recolhe em F9 e F10 |
 | filme (lista ou card) | o nome do filme | a pasta do tipo FILME, com a letra e o ano de produção | o que ainda não existe | recolhe |
 | projeto sem tipo… | o nome digitado ou o da pasta | a pasta escolhida no navegador | não | recolhe |
+
+## 4 · o Enter no campo, sem a barra
+
+A regra é `PAD_BUSCA_DA_ATRACAO.enter` (`extension/regras/busca-da-atracao.js`), pela lista que a busca já mostra. **Parecida** é toda linha do grupo ATRAÇÕES; os filmes e os cards não contam. A primeira linha da tabela que servir é a que vale.
+
+| o digitado | o primeiro Enter | outro Enter |
+| --- | --- | --- |
+| o nome igual ao de uma só (sem olhar o acento e a caixa) | entra nela | |
+| um tipo no começo (`vt reunião`) | cria direto no tipo | |
+| com parecida na lista (também duas de nome igual) | marca a primeira linha de ATRAÇÕES e avisa que ela já existe | entra nela; a do índice sem tipo abre os tipos, com o nome dela |
+| nada parecido | realça o primeiro tipo | cria nele |
+
+Para a atração nova com parecida na lista: `↓` até o tipo e Enter, ou o clique nele. A nova leva a parecida com ela (`attr.parecida`), e o aviso fica até criar, com a volta (**usar a que existe**). O tipo fixo não avisa: o nome vira um quadro, não uma atração.
+
+O segundo Enter nunca entra em algo que a pessoa não viu marcado:
+
+- **a lista ainda não chegou** (rede lenta) → o Enter espera por ela até 15 s e só marca, por mais que se repita; o que vem nos primeiros 250 ms da marca não vale. Outra tecla, outro texto ou o campo recolhido cancelam a espera. Depois de 300 ms, a lista mostra *procurando as pastas…*;
+- **a lista mudou** (os filmes ou os recentes chegaram) → a marca segue a mesma opção, pelo nome e pelo caminho; se ela saiu, nada fica marcado e o Enter começa de novo;
+- **o texto mudou** → a marca sai na hora, antes de a lista nova chegar;
+- **a tecla presa** → não é outro Enter, e o que fecha a composição de um acento também não;
+- **a parecida chega depois de o Enter abrir os tipos** (a lista estava sem atrações) → a marca passa do tipo para ela, e os 250 ms valem de novo. O tipo marcado pela seta fica;
+- **a busca falhou, ou não respondeu em 15 s** → o Enter não decide nada: mostra o erro (`#PAD_058`) e, de novo, procura outra vez.
+
+Com a barra e a atração já escolhida, sem nada digitado depois da barra, o Enter recolhe na hora: não espera a leitura das pastas. A busca que falha (ou não responde em 3 s) também não segura quem já escolheu a atração: o Enter segue, com o erro à vista se ela falhou. Na que existe, as pastas vêm do disco; a nova que segue pelo Enter fica sem destino (o Criar projeto desligado) até a busca responder; recolhida com o Esc ou com o clique fora, ela já pode ser criada. O Enter, o Esc e o clique fora procuram de novo por trás. Quando a busca responde, a nova escolhida sem ela é conferida (`conferirNova`): se já existe uma de nome igual, a nova sai, o Criar projeto desliga e o campo, ao abrir, mostra a que existe marcada; se há só parecida, aparece o cartão. O foco e o o que é ficam como estão. O Tab antes de a lista chegar espera do mesmo jeito que o Enter.
+
+No editor, o Enter com a lista aberta continua ficando com o digitado. Com ela fechada, só salva se a pessoa já mexeu (`state.edInteragiu`, zerado a cada projeto) e a busca sozinha já terminou (`state.edAuto`); com Ctrl ou Cmd, sempre. O foco só vai ao editor quando a janela abre nele ou a pessoa pede (`refresh(force, foco)`).

@@ -1453,6 +1453,141 @@ body.project-page {
   opacity: 1;
 }
 
+/* a atração parecida que já existe: a linha marcada pelo Enter (a nota diz o que o Enter de novo faz, só enquanto a
+   marca está nela), o aviso embaixo dos tipos e o cartão da atração nova, que fica até criar */
+.combo-meta.is-aviso {
+  color: var(--waiting);
+}
+
+.combo-item.is-hover .combo-meta.is-aviso {
+  color: var(--text-secondary);
+}
+
+/* a nota inteira: o tipo, o aviso e a tecla. sem lugar, ela passa para duas linhas antes de cortar o nome */
+.combo-meta.is-aviso {
+  max-width: none;
+  flex-shrink: 20;
+  text-align: right;
+  white-space: normal;
+}
+
+.combo-meta-tecla {
+  white-space: nowrap;
+}
+
+.combo-item:not(.is-hover) .combo-meta-tecla {
+  display: none;
+}
+
+/* o aviso e o caminho do tipo com o mouse nele ocupam o mesmo lugar: a lista não pula */
+.tipo-linha {
+  display: grid;
+}
+
+.tipo-linha > * {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+
+.tipo-linha > .tipo-path,
+.tipo-linha.is-caminho > .tipo-aviso {
+  visibility: hidden;
+}
+
+.tipo-linha.is-caminho > .tipo-path {
+  visibility: visible;
+}
+
+.tipo-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 14px 7px;
+  color: var(--waiting);
+  font-size: 0.66rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.tipo-aviso span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tipo-aviso svg,
+.parecida > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  fill: none;
+  stroke: var(--waiting);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.parecida {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 26px; /* concêntrico: o raio do botão (14) + respiro (11) + borda (1) */
+  background: var(--waiting-bg);
+}
+
+.parecida[hidden],
+#sc-claquete.is-choosing .parecida {
+  display: none;
+}
+
+.parecida > svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 0;
+}
+
+.parecida-texto {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 1px;
+  color: var(--text-primary);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.parecida-texto b {
+  font-size: 0.72rem;
+}
+
+.parecida button {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.parecida button:hover {
+  border-color: var(--blue-200);
+  color: var(--blue-500);
+}
+
 /* um card novo no Trello, numa linha: o ícone num quadrado, a claquete e quando entrou */
 .combo-item.card-row {
   gap: 10px;

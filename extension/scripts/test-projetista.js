@@ -79,6 +79,14 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
     recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
     resposta sem o mapa), o login; o metadado do projeto não muda;
+  - EN1 a EN23: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
+    a primeira linha de ATRAÇÕES, o segundo entra nela; a nova pede a seta ou o clique no tipo, e o aviso fica, com a
+    volta a um clique; sem parecida, com o nome igual e com o tipo no começo, nada muda; na rede lenta, o Enter espera a
+    lista e só marca; a lista que muda entre os dois Enter, o texto que muda e a tecla presa nunca entram no que a pessoa
+    não viu marcado; na janela mínima, a marcada fica à vista; a busca que falha ou não responde mostra o erro e não abre
+    os tipos; a atração já escolhida não espera as pastas; usar a que existe mantém as pastas digitadas;
+  - ED1 a ED4: no editor, o Enter só salva depois de a pessoa mexer e de a busca sozinha terminar; o projeto que troca
+    sozinho não leva o foco nem o Enter, e o Enter a mais depois de criar não salva;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -1332,7 +1340,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
-		await check('RF: ao abrir, o foco já está no campo da busca (a lista abre quando os recentes chegam, RC9); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
+		await check('RF: ao abrir, o foco já está no campo da busca (a lista abre quando os recentes chegam, RC9); no editor, no da atração; o pedido da gaveta devolve o foco', async () => {
 			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
 			const page = await open(browser, 'projetista.html?mock');
@@ -1346,15 +1354,48 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await foco(page), 'claq', 'a janela voltou à frente e o foco não voltou ao campo');
 			await page.context().close();
 
-			// o editor (projeto aberto) não tem esse campo à vista: nada de foco roubado
+			// o editor (projeto aberto): o foco no campo da atração, com o cursor no fim, sem abrir a lista (guia de UI: toda
+			// janela abre com o foco no primeiro campo)
+			for (const mock of ['created', 'saved', 'outside', 'converted']) {
+				const p = await open(browser, 'projetista.html?mock=' + mock);
+
+				await p.waitForTimeout(700);
+				assert.strictEqual(await tela2(p), 'editor', mock);
+				assert.strictEqual(await foco(p), 'ed-atracao', mock + ': o editor abriu sem o foco no campo');
+				assert.strictEqual(await p.$eval('#ed-atracao', (e) => e.selectionStart === e.value.length), true, mock + ': o cursor não está no fim');
+				assert.strictEqual(await hidden(p, 'ed-atr-list'), true, mock + ': a lista abriu sozinha');
+				await p.context().close();
+			}
+
+			// quem já está num campo do editor quando ele abre fica nele
+			const jaNoCampo = await open(browser, 'projetista.html?mock=created', { fn: () => {
+				document.addEventListener('DOMContentLoaded', () => new MutationObserver((_, o) => {
+					if (document.getElementById('sc-editor').hidden) return;
+					o.disconnect();
+					document.getElementById('ed-what').focus();
+				}).observe(document.getElementById('sc-editor'), { attributes: true }));
+			} });
+
+			assert.strictEqual(await foco(jaNoCampo), 'ed-what', 'a abertura tirou o foco do campo em que a pessoa já estava');
+			// a troca de projeto que vem do relógio não põe o foco no editor (ED3: nem salva)
+			await jaNoCampo.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+			await jaNoCampo.waitForTimeout(2500);
+			assert.strictEqual(await tela2(jaNoCampo), 'claquete');
+			await jaNoCampo.evaluate(() => {
+				window.PAD_MOCK_CUR = { oQueE: 'VT', designer: 'A', output: '', editores: [], atracao: 'TELA QUENTE', root: '/V/TQ', file: '/V/TQ/01 PROJETOS/TELA QUENTE VT.aep' };
+			});
+			await jaNoCampo.waitForTimeout(2500);
+			assert.strictEqual(await tela2(jaNoCampo), 'editor');
+			assert.ok(!/^ed-/.test(await foco(jaNoCampo)), 'a troca de projeto pôs o foco no editor');
+			await jaNoCampo.context().close();
+
 			const ed = await open(browser, 'projetista.html?mock=created');
 
-			assert.strictEqual(await tela2(ed), 'editor');
-			assert.notStrictEqual(await foco(ed), 'claq', 'o foco foi para o campo escondido');
-			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'o editor roubou o foco');
+			// quem já foi para outro campo fica nele: a atualização de fundo e a janela que volta à frente não mexem no foco
+			await ed.click('#ed-what');
 			await ed.evaluate(() => window.dispatchEvent(new Event('focus')));
-			await ed.waitForTimeout(300);
-			assert.strictEqual(await ed.evaluate(() => document.activeElement === document.body), true, 'a janela à frente roubou o foco no editor');
+			await ed.waitForTimeout(2000);
+			assert.strictEqual(await foco(ed), 'ed-what', 'o editor roubou o foco de outro campo');
 
 			// o botão da gaveta (modo fluxo) abre o projeto novo e o foco vai ao campo
 			await ed.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
@@ -1362,6 +1403,1013 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await tela2(ed), 'claquete');
 			assert.strictEqual(await foco(ed), 'claq', 'o pedido da gaveta não deu foco ao campo');
 			await ed.context().close();
+		});
+
+		// ---- o Enter com uma atração parecida na lista ----
+
+		const foco2 = (p) => p.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+
+		// a lista e o aviso, como a pessoa vê
+		const lista = (p) => p.evaluate(() => {
+			const visivel = (e) => !!e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
+			const texto = (e) => (visivel(e) ? e.innerText.trim() : '');
+			const m = [...document.querySelectorAll('#atr-list .is-hover')].filter(visivel);
+
+			return {
+				campo: document.getElementById('claq').value,
+				marcadas: m.map((e) => (e.querySelector('.combo-title') || e).textContent.trim()),
+				card: m.some((e) => e.matches('.card-row')),
+				chip: m.some((e) => e.matches('.tipo-chip')),
+				nota: m.map((e) => texto(e.querySelector('.combo-meta'))).join('').replace(/\s+/g, ' '),
+				aviso: texto(document.querySelector('#atr-list .tipo-aviso')),
+				parecida: texto(document.getElementById('parecida')).replace(/\s+/g, ' ')
+			};
+		});
+		// a tecla como o teclado de composição manda (o acento) e a presa
+		const tecla = (p, id, o) => p.evaluate((a) => {
+			document.getElementById(a.id).dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: 'Enter', bubbles: true, cancelable: true }, a.o)));
+		}, { id: id, o: o });
+		const digita = async (p, texto) => {
+			await p.click('#claq');
+			await p.fill('#claq', '');
+			await p.type('#claq', texto, { delay: 15 });
+		};
+		const enter = async (p, espera) => {
+			await p.press('#claq', 'Enter');
+			await p.waitForTimeout(espera == null ? 500 : espera);
+		};
+		// a busca com a demora, as atrações e a falha que o teste manda (window.BUSCA: { ms, muda(matches), erro, nunca }; as
+		// pastas com a demora pastasMs, o criar com a criarMs; presa: a busca espera window.SOLTA_BUSCA()), as chamadas que gravam (window.GRAVOU) e os filmes recentes
+		// presos até window.SOLTA_FILMES() (quando chegam, a janela busca de novo: a lista muda sozinha)
+		const buscaDeTeste = {
+			fn: () => {
+				let host;
+				let atr;
+
+				window.BUSCA = { ms: 0, muda: null, erro: false, nunca: false, pastasMs: 0, criarMs: 0, presa: false };
+				window.GRAVOU = [];
+				Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => host, set: (v) => {
+					const call = v.call;
+
+					v.call = async function (method, args) {
+						const B = Object.assign({}, window.BUSCA);
+
+						if (/^project(Save|Create)$/.test(method)) window.GRAVOU.push(method);
+						if (method === 'projectCreate' && B.criarMs) await new Promise((ok) => setTimeout(ok, B.criarMs));
+						if (method === 'projectFolders' && B.pastasMs) await new Promise((ok) => setTimeout(ok, B.pastasMs));
+						if (method === 'projectLookup' && B.nunca) return new Promise(() => {});
+
+						const r = await call.apply(this, arguments);
+
+						if (method !== 'projectLookup') return r;
+						if (B.ms) await new Promise((ok) => setTimeout(ok, B.ms));
+						if (B.presa) await new Promise((ok) => { window.SOLTA_BUSCA = ok; });
+						if (B.erro) throw new Error('#PAD_058 - não foi possível carregar o índice das atrações. verifique a conexão e o workflow.');
+
+						return window.BUSCA.muda ? Object.assign({}, r, { matches: window.BUSCA.muda(r.matches) }) : r;
+					};
+					host = v;
+				} });
+				Object.defineProperty(window, 'PAD_ATTRACTIONS', { configurable: true, get: () => atr, set: (v) => {
+					const ler = v.recentFilms;
+
+					v.recentFilms = () => new Promise((ok) => {
+						window.SOLTA_FILMES = () => ler().then(ok);
+					});
+					atr = v;
+				} });
+			}
+		};
+
+		await check('EN1: com uma atração parecida, o primeiro Enter marca a primeira linha de ATRAÇÕES e o segundo entra nela', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.marcadas, t.aviso], [[], ''], 'antes do Enter, a lista é a de sempre');
+			await enter(page);
+			t = await lista(page);
+			assert.deepStrictEqual(t.marcadas, ['DOMINGÃO COM HUCK']);
+			assert.strictEqual(t.card, false, 'marcou o card de outra pessoa');
+			assert.strictEqual(t.nota, 'já existe · Enter entra nela');
+			assert.strictEqual(t.aviso, 'já existe DOMINGÃO COM HUCK. é outra atração? escolha o tipo e DOMINGAO nasce ao lado dela.');
+			assert.strictEqual(t.campo, 'domingao', 'o texto digitado sumiu');
+			await enter(page, 1500);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/');
+			assert.strictEqual(t.parecida, '');
+			await page.context().close();
+		});
+
+		await check('EN2: a seta até o tipo (ou o clique) cria a nova ao lado; o aviso fica, e a volta é um clique', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			await page.press('#claq', 'ArrowDown');
+
+			let t = await lista(page);
+
+			assert.ok(t.chip, 'a seta não chegou ao tipo: ' + t.marcadas);
+			assert.ok(t.aviso, 'o aviso sumiu com a seta');
+			assert.strictEqual((await page.locator('#atr-list .is-parecida .combo-meta').innerText()).replace(/\s+/g, ' '), 'já existe', 'a linha sem a marca ainda promete o Enter');
+			await enter(page, 1800);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGAO');
+			assert.strictEqual(t.parecida, 'DOMINGAO é uma atração nova já existe DOMINGÃO COM HUCK usar a que existe');
+			// o o que é digitado e o ano trocado não tiram o aviso
+			await page.fill('#arq-what', 'chamada');
+			await page.locator('#claq-rules button').first().click();
+			await page.waitForTimeout(1000);
+			assert.ok((await lista(page)).parecida, 'o aviso sumiu antes de criar');
+			await page.click('#parecida button');
+			await page.waitForTimeout(1500);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK'); // recolhido: a pasta do ano que vem ainda não tem nada dentro
+			assert.ok((await page.$eval('#claq-path', (e) => e.title)).indexOf('DOMINGAO COM HUCK/' + (new Date().getFullYear() + 1)) > 0, 'a volta perdeu o ano trocado');
+			assert.strictEqual(t.parecida, '');
+			assert.strictEqual(await page.inputValue('#arq-what'), 'chamada', 'o o que é se perdeu na volta');
+
+			// o clique direto no tipo, sem Enter, também avisa
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1500);
+			assert.ok((await lista(page)).parecida, 'o clique no tipo não avisou');
+			// outro nome no campo: o aviso era da outra
+			await digita(page, 'festa da lua');
+			await page.waitForTimeout(1300);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).parecida], ['FESTA DA LUA', '']);
+			await page.context().close();
+		});
+
+		await check('EN3: sem parecida, com o nome igual, com o tipo no começo e só com o card de outra pessoa, o Enter é o de antes', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			for (const texto of ['festa da lua', 'summer']) {
+				await digita(page, texto);
+				await page.waitForTimeout(1300);
+				await enter(page);
+
+				const t = await lista(page);
+
+				assert.deepStrictEqual([t.marcadas, t.chip, t.aviso], [['PROGRAMAS'], true, ''], texto);
+			}
+			await enter(page, 1500); // o segundo cria no tipo em realce, sem aviso
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).parecida], ['SUMMER', '']);
+
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/', 'o nome igual não entrou');
+
+			await digita(page, 'programas domingao');
+			await page.waitForTimeout(1300);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'PROGRAMAS DOMINGAO', 'o tipo no começo não foi direto');
+			await page.context().close();
+		});
+
+		await check('EN4: rede lenta: o Enter espera a lista e só marca, por mais que se repita; o que a marca traz entra só depois de vista', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await page.evaluate(() => {
+				window.BUSCA.ms = 3800; // mais que os 3 s de antes
+			});
+			await digita(page, 'domingao');
+			await enter(page, 700);
+			await enter(page, 700);
+			await enter(page, 100);
+			assert.deepStrictEqual((await lista(page)).marcadas, [], 'decidiu sem a lista');
+			// no instante em que a marca aparece, um Enter dado sem ver
+			await page.evaluate(() => new Promise((ok) => {
+				const olha = () => {
+					if (!document.querySelector('#atr-list .is-hover')) return setTimeout(olha, 5);
+					document.getElementById('claq').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+					ok();
+				};
+
+				olha();
+			}));
+			await page.waitForTimeout(500);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', ['DOMINGÃO COM HUCK']]);
+			await page.evaluate(() => {
+				window.BUSCA.ms = 0;
+			});
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/');
+
+			// sem parecida, o mesmo com o tipo em realce: um Enter dado sem ver não cria nele
+			await page.evaluate(() => {
+				window.BUSCA.ms = 1500;
+			});
+			await digita(page, 'festa da lua');
+			await enter(page, 0);
+			await page.waitForFunction(() => document.querySelector('#atr-list .tipo-chip.is-hover'), null, { polling: 5 });
+			await tecla(page, 'claq', {});
+			await page.waitForTimeout(500);
+			t = await lista(page);
+			assert.deepStrictEqual([t.campo, t.chip], ['festa da lua', true]);
+
+			// o texto que continua depois do Enter: o Enter era do texto de antes
+			await page.evaluate(() => {
+				window.BUSCA.ms = 1200;
+			});
+			await digita(page, 'domin');
+			await enter(page, 100);
+			await page.type('#claq', 'gao', { delay: 15 });
+			await page.waitForTimeout(2600);
+			t = await lista(page);
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', []]);
+			await page.context().close();
+		});
+
+		await check('EN5: a lista que muda entre os dois Enter: a marca segue a mesma atração ou some; o segundo nunca entra em outra', async () => {
+			const NOVA = { name: 'DOMINGAO DA GENTE', path: '/Volumes/VFX/PROGRAMAS/DOMINGAO DA GENTE', out: '', display: '/Volumes/VFX/PROGRAMAS/DOMINGAO DA GENTE', film: false, isFilm: false, tipo: '', score: 9, trello: null, patterns: [] };
+			const cena = async (some) => {
+				const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await digita(page, 'domingao');
+				await page.waitForTimeout(1300);
+				await enter(page);
+				assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
+				await page.evaluate((a) => {
+					window.BUSCA.muda = (ms) => [a.nova].concat(a.some ? [] : ms);
+					window.SOLTA_FILMES();
+				}, { nova: NOVA, some: some });
+				await page.waitForTimeout(1800);
+				assert.ok(await page.locator('#atr-list .combo-item', { hasText: 'DOMINGAO DA GENTE' }).count(), 'a lista não mudou');
+
+				return page;
+			};
+			// uma nova por cima: a marca continua na mesma
+			let page = await cena(false);
+
+			assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/');
+			await page.context().close();
+
+			// a marcada saiu: nada marcado, e o Enter só marca a que está lá agora
+			page = await cena(true);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.marcadas, t.aviso], [[], '']);
+			await enter(page);
+			t = await lista(page);
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', ['DOMINGAO DA GENTE']]);
+			await page.context().close();
+		});
+
+		await check('EN6: a tecla presa não é o segundo Enter; digitar tira a marca na hora', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await page.evaluate(() => {
+				for (let i = 0; i < 6; i++) document.getElementById('claq').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: i > 0, bubbles: true, cancelable: true }));
+			});
+			await page.waitForTimeout(500);
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).marcadas], ['domingao', ['DOMINGÃO COM HUCK']]);
+			// a lista ainda é a de antes, mas o texto já é outro: o Enter não entra na que estava marcada
+			await page.type('#claq', 'x');
+			assert.deepStrictEqual((await lista(page)).marcadas, []);
+			await enter(page, 1300);
+
+			const t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.chip], ['domingaox', true]);
+			await page.context().close();
+		});
+
+		await check('EN7: a lista redesenhada com o mesmo texto não perde a marca das setas', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			await page.press('#claq', 'ArrowDown');
+			await page.press('#claq', 'ArrowDown');
+
+			const antes = (await lista(page)).marcadas;
+
+			await page.evaluate(() => window.SOLTA_FILMES());
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, antes);
+			await page.context().close();
+		});
+
+		await check('EN8: na janela mínima (380 × 580), a marcada fica inteira à vista, acima do rodapé', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await page.setViewportSize({ width: 380, height: 580 });
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+
+			const r = await page.evaluate(() => {
+				const m = document.querySelector('#atr-list .is-hover').getBoundingClientRect();
+
+				return { topo: m.top, base: m.bottom, rodape: document.querySelector('#sc-claquete .wz-foot').getBoundingClientRect().top };
+			});
+
+			assert.ok(r.topo >= 0 && r.base <= r.rodape, JSON.stringify(r));
+			await page.context().close();
+		});
+
+		await check('EN9: com o mouse num tipo, o caminho dele aparece no lugar do aviso, sem a lista pular; saindo, o aviso volta', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+
+			const altura = () => page.$eval('#atr-list', (e) => e.offsetHeight);
+			const antes = await altura();
+
+			await page.locator('#atr-list .tipo-chip').first().hover();
+			await page.waitForTimeout(300);
+			assert.strictEqual((await lista(page)).aviso, '');
+			assert.ok(/PROGRAMAS.*DOMINGAO/.test(await page.locator('#atr-list .tipo-path').innerText()));
+			assert.strictEqual(await altura(), antes, 'a lista pulou');
+			await page.locator('#atr-list .combo-item').first().hover();
+			await page.waitForTimeout(300);
+			assert.ok((await lista(page)).aviso);
+			await page.context().close();
+		});
+
+		const rodape = (p) => p.locator('#proj-status').innerText();
+		const busca = (p, o) => p.evaluate((x) => {
+			Object.assign(window.BUSCA, x);
+		}, o);
+		const soAtracoes = (p, nomes) => p.evaluate((l) => {
+			window.BUSCA.muda = () => l.map((x, i) => ({ name: x[0], path: x[1], display: x[1], out: '', tipo: x[2] || '', noBase: !!x[3], score: 9 - i, patterns: [] }));
+		}, nomes);
+
+		await check('EN10: a parecida que chega depois de o Enter abrir os tipos: a marca passa para ela, e o Enter seguinte entra', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await soAtracoes(page, []);
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			assert.ok((await lista(page)).chip, 'sem atrações, o Enter abre os tipos');
+			await page.evaluate(() => {
+				window.BUSCA.muda = null;
+				window.SOLTA_FILMES();
+			});
+			// um Enter no instante em que ela chega ainda não vale
+			await page.waitForFunction(() => document.querySelector('#atr-list .is-parecida.is-hover'));
+			await tecla(page, 'claq', {});
+			await page.waitForTimeout(500);
+
+			const t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.marcadas, !!t.aviso], ['domingao', ['DOMINGÃO COM HUCK'], true]);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/');
+			await page.context().close();
+
+			// o tipo escolhido pela seta é da pessoa: a lista nova não tira a marca dele
+			const p2 = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await soAtracoes(p2, []);
+			await digita(p2, 'domingao');
+			await p2.waitForTimeout(1300);
+			await enter(p2);
+			await p2.press('#claq', 'ArrowDown');
+			assert.deepStrictEqual((await lista(p2)).marcadas, ['FILME']);
+			await p2.evaluate(() => {
+				window.BUSCA.muda = null;
+				window.SOLTA_FILMES();
+			});
+			await p2.waitForTimeout(1500);
+			assert.deepStrictEqual((await lista(p2)).marcadas, ['FILME']);
+			await p2.context().close();
+		});
+
+		await check('EN11: com a atração já escolhida, o Enter recolhe na hora, sem esperar as pastas; o o que é não cai no caminho', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await busca(page, { pastasMs: 1500 });
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			await enter(page, 400);
+			await enter(page, 100);
+			await page.keyboard.type('chamada', { delay: 60 });
+			await page.waitForTimeout(3500);
+			assert.deepStrictEqual([(await lista(page)).campo, await page.inputValue('#arq-what'), await foco2(page)], ['DOMINGÃO COM HUCK/', 'chamada', 'arq-what']);
+			assert.strictEqual(await page.isDisabled('#criar-go'), false, 'as pastas chegaram e o destino não apareceu');
+			await page.context().close();
+		});
+
+		await check('EN12: a tecla presa e o Enter que fecha a composição do acento não contam, em nenhum campo', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			for (const o of [{ isComposing: true }, { keyCode: 229 }]) {
+				await tecla(page, 'claq', o);
+				await page.waitForTimeout(400);
+				assert.strictEqual((await lista(page)).campo, 'domingao com huck', JSON.stringify(o));
+			}
+			// preso: entra na atração e fica nela
+			await tecla(page, 'claq', {});
+			for (let i = 0; i < 10; i++) {
+				await tecla(page, await foco2(page), { repeat: true });
+				await page.waitForTimeout(100);
+			}
+			assert.deepStrictEqual([(await lista(page)).campo, await foco2(page), await page.evaluate(() => window.GRAVOU)], ['DOMINGÃO COM HUCK/', 'claq', []]);
+
+			// com a parecida marcada
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			await tecla(page, 'claq', { isComposing: true, keyCode: 229 });
+			await page.waitForTimeout(500);
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).marcadas], ['domingao', ['DOMINGÃO COM HUCK']]);
+			await page.context().close();
+		});
+
+		await check('EN13: a busca que falha: o Enter não abre os tipos nem cria, o erro aparece, e o Enter de novo procura de novo', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await busca(page, { erro: true });
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), await rodape(page));
+			await enter(page, 900);
+			await enter(page, 900);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', []]);
+			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), 'o erro sumiu');
+			await busca(page, { erro: false });
+			await enter(page, 1000);
+			t = await lista(page);
+			assert.deepStrictEqual([t.marcadas, await rodape(page)], [['DOMINGÃO COM HUCK'], '']);
+			await page.context().close();
+		});
+
+		await check('EN20: a busca falha com a atração já escolhida: o Enter segue para o o que é, também com pastas digitadas', async () => {
+			const procurando = (p) => p.locator('#atr-list .combo-group', { hasText: 'procurando' }).filter({ visible: true }).count();
+			const segue = async (p, campo) => {
+				assert.strictEqual(await procurando(p), 0, 'o "procurando" ficou na tela');
+				await enter(p, 700);
+				await p.keyboard.type('vt');
+				assert.deepStrictEqual([(await lista(p)).campo.toUpperCase().replace(/\/$/, ''), await foco2(p), await p.inputValue('#arq-what')], [campo, 'arq-what', 'vt']);
+				await p.waitForTimeout(700);
+				assert.strictEqual(await p.isDisabled('#criar-go'), false, campo + ': sem destino');
+				await p.fill('#arq-what', '');
+			};
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			// a que já existe, e a rede cai depois
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			await busca(page, { erro: true });
+			await enter(page, 1200);
+			await segue(page, 'DOMINGÃO COM HUCK');
+			// a pasta pela metade
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.keyboard.type('danca', { delay: 15 });
+			await page.waitForTimeout(1000);
+			await segue(page, 'DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS');
+
+			// a nova no tipo, sem rede desde o começo
+			await digita(page, 'festa da lua');
+			await page.waitForTimeout(1000);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1200);
+			assert.strictEqual(await procurando(page), 0, 'o "procurando" ficou na tela');
+			await enter(page, 700);
+			await page.keyboard.type('vt');
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual([(await lista(page)).campo, await foco2(page), await page.inputValue('#arq-what')], ['FESTA DA LUA/', 'arq-what', 'vt']);
+			assert.strictEqual(await page.isDisabled('#criar-go'), true, 'criaria a nova sem saber se ela já existe');
+			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), 'o erro sumiu');
+			// a rede volta: o Enter no campo procura de novo e o destino aparece
+			await busca(page, { erro: false });
+			await page.click('#claq');
+			await enter(page, 1300);
+			assert.deepStrictEqual([await foco2(page), await page.isDisabled('#criar-go')], ['arq-what', false]);
+			await page.context().close();
+
+			// a busca que não responde: as pastas digitadas não esperam os 15 s
+			const p2 = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(p2, 'domingao com huck');
+			await p2.waitForTimeout(1300);
+			await enter(p2, 1200);
+			await busca(p2, { nunca: true });
+			await p2.keyboard.type('danca', { delay: 15 });
+			await enter(p2, 8000);
+			assert.deepStrictEqual([(await lista(p2)).campo, await foco2(p2)], ['DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS', 'arq-what']);
+			await p2.context().close();
+
+			// as pastas é que não respondem: ao desistir, o Enter fica com o digitado, nunca com a pasta da leitura de antes
+			const p3 = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(p3, 'domingao com huck');
+			await p3.waitForTimeout(1300);
+			await enter(p3, 1200);
+			await busca(p3, { pastasMs: 60000, ms: 60000 });
+			await p3.keyboard.type('danca dos famosos/zzz', { delay: 5 });
+			await enter(p3, 15800);
+			await enter(p3, 500);
+			assert.deepStrictEqual([(await lista(p3)).campo, await foco2(p3)], ['DOMINGÃO COM HUCK/danca dos famosos/zzz', 'arq-what']);
+			await p3.context().close();
+		});
+
+		await check('EN21: a nova escolhida com a busca falhando é conferida quando ela responde: a que já existe não vira outra', async () => {
+			const cena = async (texto) => {
+				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await busca(p, { erro: true });
+				await digita(p, texto);
+				await p.waitForTimeout(900);
+				await p.locator('#atr-list .tipo-chip').first().click();
+				await p.waitForTimeout(900);
+				await busca(p, { erro: false, ms: 800 });
+
+				return p;
+			};
+			const estado = async (p) => [await foco2(p), await p.inputValue('#arq-what'), await p.isDisabled('#criar-go')];
+			const gravou = (p) => p.evaluate(() => window.GRAVOU);
+			const existe = async (p, campo) => {
+				assert.deepStrictEqual(await estado(p), ['arq-what', 'chamada', true]);
+				await p.keyboard.press('Enter'); // não cria: abre o campo com a que existe marcada
+				await tecla(p, 'claq', {}); // sem ver, não vale
+				await p.waitForTimeout(500);
+
+				const t = await lista(p);
+
+				assert.deepStrictEqual([t.marcadas, /já existe · Enter entra nela$/.test(t.nota), await gravou(p)], [['DOMINGÃO COM HUCK'], true, []]);
+				await enter(p, 2500);
+				assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), campo);
+				assert.deepStrictEqual([await p.inputValue('#arq-what'), await p.isDisabled('#criar-go'), await gravou(p)], ['chamada', false, []]);
+				assert.ok(!(await lista(p)).parecida);
+			};
+
+			// de nome igual, pelo Enter
+			let p = await cena('domingao com huck');
+
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK');
+			await p.context().close();
+
+			// com uma pasta digitada: ela continua
+			p = await cena('domingao com huck');
+			await busca(p, { erro: true, ms: 0 });
+			await p.press('#claq', 'End');
+			await p.keyboard.type('teste');
+			await p.waitForTimeout(900);
+			await busca(p, { erro: false });
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK/teste');
+			await p.context().close();
+
+			// recolhida com o Esc
+			p = await cena('domingao com huck');
+			await p.press('#claq', 'Escape');
+			await p.click('#arq-what');
+			await p.keyboard.type('chamada');
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK');
+			await p.context().close();
+
+			// só parecida: segue nova, com o cartão
+			p = await cena('domingao');
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			assert.deepStrictEqual(await estado(p), ['arq-what', 'chamada', false]);
+			assert.strictEqual((await lista(p)).parecida, 'DOMINGAO é uma atração nova já existe DOMINGÃO COM HUCK usar a que existe');
+			await p.context().close();
+		});
+
+		await check('EN22: a resposta que chega com o criar no ar, ou depois dele, não põe o PAD_090; o posto sai quando a pessoa entra na que existe', async () => {
+			const nova = async (ms, presa) => {
+				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await busca(p, { erro: true });
+				await digita(p, 'domingao com huck');
+				await p.waitForTimeout(900);
+				await p.locator('#atr-list .tipo-chip').first().click();
+				await p.waitForTimeout(900);
+				await busca(p, { erro: false, ms, criarMs: 900, presa });
+				// tudo o que passou pelo rodapé
+				await p.evaluate(() => {
+					const s = document.getElementById('proj-status');
+
+					window.RODAPE = [];
+					new MutationObserver(() => window.RODAPE.push(s.textContent)).observe(s, { childList: true, characterData: true, subtree: true });
+				});
+				await p.press('#claq', 'Escape');
+				await p.click('#arq-what');
+				await p.keyboard.type('vt');
+
+				return p;
+			};
+
+			// 1500: com o criar no ar; 8000: já criado, com a janela no editor
+			for (const ms of [1500, 8000]) {
+				const p = await nova(ms);
+
+				await p.waitForTimeout(500);
+				await p.press('#arq-what', 'Enter');
+				await p.waitForTimeout(ms + 1500);
+
+				const passou = await p.evaluate(() => window.RODAPE);
+
+				assert.deepStrictEqual(await p.evaluate(() => window.GRAVOU), ['projectCreate'], ms + ': o cenário não criou');
+				assert.ok(passou.some((t) => /projeto criado/.test(t)), ms + ': ' + passou.join(' | '));
+				assert.ok(!passou.some((t) => /PAD_090/.test(t)), ms + ': o PAD_090 apareceu: ' + passou.join(' | '));
+				if (ms === 8000) assert.strictEqual(await p.isVisible('#sc-editor'), true, 'o cenário não chegou ao editor');
+				await p.context().close();
+			}
+
+			// com o Criar já apertado, esperando o plano: nada é criado, com o mesmo aviso
+			let p = await nova(0, true);
+
+			await p.waitForTimeout(600);
+			await p.evaluate(() => {
+				document.querySelector('#claq-rules button').click(); // o ano trocado: o plano é outro
+				document.getElementById('criar-go').click();
+				window.SOLTA_BUSCA();
+			});
+			await p.waitForTimeout(900);
+			assert.deepStrictEqual([await p.evaluate(() => window.GRAVOU), await rodape(p)], [[], 'escolha a atração do projeto · PAD_090']);
+			await busca(p, { presa: false });
+			await p.click('#claq');
+			await p.waitForTimeout(600);
+			await enter(p, 1500);
+			assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), 'DOMINGÃO COM HUCK');
+			assert.strictEqual(await rodape(p), '');
+			await p.context().close();
+
+			// antes do criar: o aviso aparece, e sai com a que existe escolhida
+			p = await nova(300);
+			await p.waitForTimeout(1200);
+			assert.ok(/PAD_090/.test(await rodape(p)), 'sem o aviso: ' + await rodape(p));
+			await p.click('#claq');
+			await p.waitForTimeout(600);
+			await enter(p, 1500);
+			assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), 'DOMINGÃO COM HUCK');
+			assert.strictEqual(await rodape(p), '');
+			await p.context().close();
+		});
+
+		await check('EN23: a atração nova do card com a busca falhando também é conferida quando ela responde', async () => {
+			const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await busca(p, { erro: true });
+			await p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recEN23', claq: 'DOMINGÃO COM HUCK VT', atr: '', card: 'cardEN23', filme: '' } }));
+			await p.waitForSelector('#card-nova-name', { state: 'visible', timeout: 15000 });
+			await p.fill('#card-nova-name', 'Domingão com Huck');
+			await p.waitForTimeout(500);
+			await p.locator('#card-nova .tipo-chip').first().click();
+			await p.waitForTimeout(1200);
+			assert.strictEqual((await lista(p)).campo, 'DOMINGAO COM HUCK/', 'o cenário não escolheu a nova');
+			await busca(p, { erro: false });
+			await p.click('#claq');
+			await p.waitForTimeout(300);
+			await p.press('#claq', 'Escape');
+			await p.waitForTimeout(1200);
+			assert.deepStrictEqual([await p.isDisabled('#criar-go'), /PAD_090/.test(await rodape(p))], [true, true], 'a nova de nome igual continuou valendo');
+			await p.context().close();
+		});
+
+		await check('EN14: a busca que não responde: o Enter mostra que está procurando e, ao desistir, o erro; outra tecla cancela', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+			const procurando = () => page.locator('#atr-list .combo-group', { hasText: 'procurando' }).count();
+
+			await busca(page, { nunca: true });
+			await digita(page, 'domingao');
+			await enter(page, 800);
+			assert.strictEqual(await procurando(), 1, 'nada diz que o Enter espera');
+			await page.press('#claq', 'End');
+			await page.waitForTimeout(200);
+			assert.strictEqual(await procurando(), 0, 'outra tecla cancela a espera');
+			await enter(page, 15800);
+			assert.strictEqual(await procurando(), 0);
+			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), await rodape(page));
+			assert.deepStrictEqual((await lista(page)).marcadas, []);
+			// a rede voltou: o Enter seguinte procura de novo, não fica na busca que não respondeu
+			await busca(page, { nunca: false });
+			await enter(page, 1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
+
+			// a tecla no meio da espera: a lista que chega não traz a marca
+			await busca(page, { nunca: false, ms: 1200 });
+			await digita(page, 'domingao');
+			await enter(page, 100);
+			await page.press('#claq', 'End');
+			await page.waitForTimeout(2200);
+			assert.deepStrictEqual((await lista(page)).marcadas, [], 'o Enter cancelado marcou');
+			// o clique fora também: o campo fica recolhido
+			await digita(page, 'domingao');
+			await enter(page, 100);
+			await page.mouse.click(430, 830);
+			await page.waitForTimeout(2200);
+			assert.strictEqual(await hidden(page, 'atr-list'), true, 'a lista reabriu depois do clique fora');
+			await page.context().close();
+		});
+
+		await check('EN15: o Tab na rede lenta espera a lista do texto de agora, nunca completa com a de antes', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await busca(page, { ms: 4200 });
+			await page.press('#claq', 'Control+A');
+			await page.type('#claq', 'chef', { delay: 15 });
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(3700);
+			assert.strictEqual((await lista(page)).campo, 'chef', 'completou com a lista do texto de antes');
+			await enter(page, 100); // o Enter no lugar do Tab: vale o Enter
+			assert.strictEqual((await lista(page)).campo, 'chef');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, ['CHEF DE ALTO NÍVEL']);
+			await digita(page, 'chef');
+			await page.press('#claq', 'Tab');
+			await page.waitForTimeout(6500);
+			assert.ok(/^CHEF DE ALTO NÍVEL/.test((await lista(page)).campo), (await lista(page)).campo);
+			await page.context().close();
+		});
+
+		await check('EN16: usar a que existe mantém as pastas digitadas, o ano trocado e o o que é', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+			const nova = async (texto) => {
+				await digita(page, texto);
+				await page.waitForTimeout(1300);
+				await page.locator('#atr-list .tipo-chip').first().click();
+				await page.waitForTimeout(1300);
+			};
+
+			await nova('domingao');
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.keyboard.type('/danca dos famosos', { delay: 15 });
+			await page.waitForTimeout(1300);
+			await enter(page, 800);
+			assert.ok((await lista(page)).parecida);
+			await page.click('#parecida-usar');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual([(await lista(page)).campo.toUpperCase(), await foco2(page)], ['DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS', 'arq-what']);
+			assert.ok(/DAN.A DOS FAMOSOS\/01 PROJETOS$/i.test(await page.$eval('#claq-path', (e) => e.title)), await page.$eval('#claq-path', (e) => e.title));
+
+			// o tipo fixo com o ano no caminho: a volta leva o ano trocado
+			await nova('mood');
+			assert.ok(/MOOD MENSAL/.test((await lista(page)).parecida));
+			await page.locator('#claq-rules button').first().click();
+			await page.waitForTimeout(1000);
+			await page.click('#parecida-usar');
+			await page.waitForTimeout(1500);
+			assert.ok((await page.$eval('#claq-path', (e) => e.title)).includes('/' + (new Date().getFullYear() + 1)), 'a volta perdeu o ano: ' + await page.$eval('#claq-path', (e) => e.title));
+
+			// duas de nome igual: continua a que o aviso mostrava, sem perguntar qual
+			await page.evaluate(() => {
+				window.BUSCA.muda = (ms) => ms.concat(ms.map((x) => Object.assign({}, x, { path: x.path.replace('PROGRAMAS', 'SHOWS') })));
+			});
+			await nova('domingao');
+			await page.locator('#claq-rules button').last().click();
+			await page.waitForTimeout(1000);
+			await page.click('#parecida-usar');
+			await page.waitForTimeout(1500);
+			assert.ok(/PROGRAMAS\/DOMINGAO COM HUCK\//.test(await page.$eval('#claq-path', (e) => e.title)), 'perguntou qual das duas');
+
+			// a do índice sem tipo: o tipo escolhido leva as pastas junto
+			await soAtracoes(page, [['BBB 26', '', '', true]]);
+			await nova('bbb');
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.keyboard.type('/teste novo', { delay: 15 });
+			await page.waitForTimeout(1300);
+			await enter(page, 800);
+			await page.click('#parecida-usar');
+			await page.waitForTimeout(1300);
+			assert.strictEqual((await lista(page)).campo, 'BBB 26');
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'BBB 26/TESTE NOVO');
+			await page.context().close();
+		});
+
+		await check('EN17: a marca não passa para outra linha igual, a nota leva o tipo, e a marcada longe da vista rola até aparecer', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await soAtracoes(page, [['BBB', '/V/BBB', 'PROGRAMAS'], ['BBB', '/V/BBB', 'SHOWS']]);
+			await digita(page, 'bbb');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			assert.strictEqual((await lista(page)).nota, 'PROGRAMAS · já existe · Enter entra nela');
+			await page.press('#claq', 'ArrowDown');
+			await page.evaluate(() => {
+				const muda = window.BUSCA.muda;
+
+				window.BUSCA.muda = () => muda().concat([{ name: 'BBB DOIS', path: '/V/DOIS', display: '/V/DOIS', out: '', tipo: '', score: 1, patterns: [] }]);
+				window.SOLTA_FILMES();
+			});
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, [], 'a marca foi para a outra BBB');
+
+			await page.setViewportSize({ width: 380, height: 400 });
+			await digita(page, 'festa');
+			await soAtracoes(page, [['FESTA UM', '/V/FESTA UM', 'PROGRAMAS']]);
+			await page.waitForTimeout(1300);
+			await digita(page, 'festa');
+			await page.waitForTimeout(1300);
+			await enter(page);
+
+			const r = await page.evaluate(() => {
+				const m = document.querySelector('#atr-list .is-hover').getBoundingClientRect();
+
+				return { topo: m.top, base: m.bottom, rodape: document.querySelector('#sc-claquete .wz-foot').getBoundingClientRect().top };
+			});
+
+			assert.ok(r.topo >= 0 && r.base <= r.rodape, JSON.stringify(r));
+			await page.context().close();
+		});
+
+		await check('EN18: recolhido sem pastas dentro, o campo não fica esperando; e o projeto novo de novo começa sem a marca de antes', async () => {
+			let page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(page, 'premio rede globo');
+			await page.waitForTimeout(1300);
+			await enter(page, 1300);
+			assert.strictEqual(await foco2(page), 'arq-what');
+			await page.click('#claq');
+			await busca(page, { ms: 60000 }); // só uma busca nova demoraria
+			await page.waitForTimeout(300);
+			await tecla(page, 'claq', { key: 'x' });
+			assert.strictEqual(await page.locator('#atr-list .combo-group', { hasText: 'procurando' }).count(), 0);
+			await busca(page, { ms: 0 });
+			await enter(page, 1300);
+			assert.strictEqual(await foco2(page), 'arq-what', 'o Enter ficou esperando uma busca que já acabou');
+			await page.context().close();
+
+			page = await open(browser, 'projetista.html?mock=created', buscaDeTeste);
+			await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+			await page.waitForTimeout(2500);
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			assert.ok((await lista(page)).aviso);
+			await page.click('#claq-back');
+			await page.waitForTimeout(1500);
+			await page.fill('#ed-atracao', 'domingao');
+			await page.waitForTimeout(1300);
+			await page.locator('#ed-atr-list .combo-item', { hasText: 'começar projeto novo' }).click();
+			await page.waitForTimeout(1500);
+
+			const t = await lista(page);
+
+			assert.deepStrictEqual([t.campo.toLowerCase(), t.marcadas, t.aviso], ['domingao', [], ''], 'a marca de antes voltou');
+			await page.context().close();
+		});
+
+		// ---- o Enter no editor: só salva o que a pessoa viu e mexeu ----
+
+		const outroProjeto = (p, nome) => p.evaluate((n) => {
+			window.PAD_MOCK_CUR = { oQueE: 'VT', designer: 'TMOTA', output: '', editores: [], atracao: n, root: '/V/PROGRAMAS/' + n, file: '/V/PROGRAMAS/' + n + '/01 PROJETOS/' + n + ' VT.aep' };
+		}, nome);
+		const gravou = (p) => p.evaluate(() => window.GRAVOU);
+
+		await check('ED1: o Enter logo na abertura não salva; depois de mexer (ou com Ctrl, ou no botão), salva', async () => {
+			for (const mock of ['created', 'saved', 'outside', 'converted']) {
+				const p = await open(browser, 'projetista.html?mock=' + mock, buscaDeTeste);
+
+				await p.keyboard.press('Enter');
+				await p.waitForTimeout(500);
+				assert.deepStrictEqual(await gravou(p), [], mock);
+				await p.press('#ed-atracao', 'End');
+				await tecla(p, 'ed-atracao', { isComposing: true, keyCode: 229 });
+				await p.waitForTimeout(300);
+				assert.deepStrictEqual(await gravou(p), [], mock + ': a composição do acento');
+				await p.keyboard.press('Enter');
+				await p.waitForTimeout(700);
+				assert.deepStrictEqual(await gravou(p), ['projectSave'], mock);
+				await p.context().close();
+			}
+			// de fora do editor, o Tab até o campo e o Enter
+			const peloTab = async (p) => {
+				await p.evaluate(() => document.activeElement.blur());
+				for (let i = 0; i < 12 && await foco2(p) !== 'ed-what'; i++) await p.keyboard.press('Tab');
+				await p.keyboard.press('Enter');
+			};
+
+			for (const acao of [peloTab, (p) => p.keyboard.press('Control+Enter'), (p) => p.click('#ed-save')]) {
+				const p = await open(browser, 'projetista.html?mock=created', buscaDeTeste);
+
+				await acao(p);
+				await p.waitForTimeout(700);
+				assert.deepStrictEqual(await gravou(p), ['projectSave']);
+				await p.context().close();
+			}
+		});
+
+		await check('ED2: a busca sozinha do projeto sem os dados: o Enter não salva antes dela, e ela não cai no projeto seguinte', async () => {
+			const lenta = async () => {
+				const p = await open(browser, 'projetista.html?mock=saved', { fn: new Function('(' + buscaDeTeste.fn + ')(); window.BUSCA.ms = 4000; window.BUSCA.muda = () => [{ name: "A Clínica", path: "/V/A CLINICA", display: "", out: "", tipo: "", score: 1009, patterns: [] }];') });
+
+				await p.press('#ed-atracao', 'End'); // mexeu, mas a atração ainda não apareceu
+
+				return p;
+			};
+			let p = await lenta();
+
+			await p.keyboard.press('Enter');
+			await p.click('#ed-what');
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(300);
+			assert.deepStrictEqual(await gravou(p), [], 'salvou com o nome do arquivo no lugar da atração');
+			await p.waitForTimeout(4000);
+			assert.strictEqual(await p.inputValue('#ed-atracao'), 'A CLÍNICA');
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(700);
+			assert.deepStrictEqual(await gravou(p), ['projectSave']);
+			await p.context().close();
+
+			p = await lenta();
+			await outroProjeto(p, 'TELA QUENTE');
+			await p.waitForTimeout(5000);
+			assert.strictEqual(await p.inputValue('#ed-atracao'), 'TELA QUENTE', 'a busca do projeto de antes entrou neste');
+			await p.press('#ed-atracao', 'End');
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(700);
+			assert.deepStrictEqual(await gravou(p), ['projectSave'], 'o editor ficou esperando a busca do outro');
+			await p.context().close();
+		});
+
+		await check('ED3: outro projeto termina de abrir com a pessoa digitando: o foco não vai ao editor e o Enter não salva', async () => {
+			// do projeto novo para o editor
+			let p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await p.click('#claq');
+			await outroProjeto(p, 'TELA QUENTE');
+			await p.keyboard.type('festa da lua cheia do sertao', { delay: 110 });
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(600);
+			assert.strictEqual(await tela2(p), 'editor');
+			assert.ok(!/^ed-/.test(await foco2(p)), 'o foco caiu no editor: ' + await foco2(p));
+			assert.deepStrictEqual([await p.inputValue('#ed-atracao'), await gravou(p)], ['TELA QUENTE', []]);
+			// o pedido da pessoa (o clique direito) com a janela no projeto novo põe o foco
+			await p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'fluxo' } }));
+			await p.waitForTimeout(2500);
+			assert.strictEqual(await tela2(p), 'claquete');
+			await p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projetista', dados: { modo: 'alterar' } }));
+			await p.waitForTimeout(2500);
+			assert.deepStrictEqual([await tela2(p), await foco2(p)], ['editor', 'ed-atracao']);
+
+			// de um projeto para outro, com o foco já no campo
+			await p.type('#ed-atracao', ' da tar', { delay: 15 });
+			await outroProjeto(p, 'MAIS VOCE');
+			await p.waitForFunction(() => document.getElementById('ed-atracao').value === 'MAIS VOCE');
+			await p.keyboard.type('de');
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(600);
+			assert.deepStrictEqual([await p.inputValue('#ed-atracao'), await gravou(p)], ['MAIS VOCE', []]);
+			// voltando ao campo (o Tab, sem digitar) o Enter também não é do projeto de antes
+			await p.evaluate(() => document.getElementById('ed-atracao').focus());
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(500);
+			assert.deepStrictEqual(await gravou(p), []);
+			await p.context().close();
+		});
+
+		await check('ED4: a janela que não fecha depois de criar: um Enter a mais não salva de novo', async () => {
+			const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(p, 'domingao com huck');
+			await p.waitForTimeout(1300);
+			await enter(p, 800);
+			await enter(p, 800);
+			await p.keyboard.type('chamada');
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(4000);
+			assert.strictEqual(await tela2(p), 'editor');
+			await p.keyboard.press('Enter');
+			await p.evaluate(() => document.getElementById('ed-what').focus());
+			await p.keyboard.press('Enter');
+			await p.waitForTimeout(700);
+			assert.deepStrictEqual(await gravou(p), ['projectCreate']);
+			await p.context().close();
 		});
 
 		// ---- a 2ª revisão do fluxo do Projetista ----
@@ -1427,6 +2475,35 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(sent, 'o criar não chegou ao host');
 			assert.strictEqual(sent.atracaoNova, false, 'cadastrou a atração que já existe (nome do card)');
 			await page0.context().close();
+		});
+
+		await check('EN19: o nome do card trocado com uma busca no ar: ninguém espera por ela; e, com o card, o aviso da parecida não aparece', async () => {
+			const page = await open(browser, 'projetista.html?mock', { fn: new Function('t', '(' + buscaDeTeste.fn + ')(); localStorage.setItem("pad.mock.tiposDeProjeto", JSON.stringify(t));'), arg: TIPOS_REAIS });
+
+			await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recEN19', claq: 'DOMINGAO ESPECIAL VT', atr: '', card: 'cardEN19', filme: '' } }));
+			await page.waitForTimeout(5000);
+			await page.locator('#card-nova .tipo-chip', { hasText: 'FIM DE ANO' }).first().click();
+			await page.waitForTimeout(100);
+			await busca(page, { ms: 60000 });
+			await page.waitForTimeout(500); // a busca do chip saiu e não volta
+			await busca(page, { ms: 0 });
+			await page.fill('#card-nova-name', 'domingao');
+			await page.waitForTimeout(1500);
+			await page.click('#claq');
+			await enter(page, 1000);
+			assert.deepStrictEqual((await lista(page)).marcadas, ['FIM DE ANO'], 'o Enter ficou esperando a busca que não vale mais');
+
+			// a lista do campo, ainda com o card: o tipo escolhido nela não oferece a volta (ela largaria o card)
+			await soAtracoes(page, [['DOMINGAO DA GENTE', '/V/DOMINGAO DA GENTE', 'PROGRAMAS']]);
+			await page.press('#claq', 'End');
+			await page.type('#claq', ' ');
+			await page.waitForTimeout(1300);
+			assert.strictEqual(await page.locator('#atr-list .combo-item', { hasText: 'DOMINGAO DA GENTE' }).count(), 1);
+			await page.locator('#atr-list .tipo-chip', { hasText: 'FIM DE ANO' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.strictEqual(await page.isVisible('#card-info'), true, 'o card saiu');
+			assert.strictEqual((await lista(page)).parecida, '');
+			await page.context().close();
 		});
 
 		await check('N3: tipo com {atracao}, o nome igual ao tipo: não cria a atração; o texto fica e o campo espera o nome', async () => {

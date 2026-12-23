@@ -105,6 +105,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `juntar-secoes` | o que gravar, o que fica da rede e o que é conflito quando duas pessoas salvam | O PRODUTOR (`juntar.js`), `janela-de-configuracao.jsx` |
 | `caminhos` | o lugar de um caminho (rede ou este computador), a chave para comparar, a conversão Mac e Windows e os lugares onde o arquivo que falta pode estar | host inteiro, religar e bolinha do coletar (`coletar.jsx`), O ADAPTADOR |
 | `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
+| `busca-da-atracao` | a atração pela claquete; o que o Enter faz e a parecida (`enter`, `parecida`) | busca (`attractions.js`), O PROJETISTA, `project.jsx` |
 | `entrada-no-tipo` | o que o nome digitado vira no tipo | O PROJETISTA |
 | `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
 | `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |

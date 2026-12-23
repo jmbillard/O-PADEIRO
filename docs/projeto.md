@@ -6,7 +6,7 @@ a janela de projeto, **O PROJETISTA**, cria um projeto novo a partir da **atraç
 
 > 🚩 *coletar os arquivos é do botão **coletar** da barra ([abaixo](#-coletar-os-arquivos)).*
 
-abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre sempre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele), de qualquer tela em que a janela estiver: com ou sem os dados do padeiro, salvo ou nunca salvo. o que der vem preenchido; o que faltar fica vazio para você preencher. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica.
+abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre sempre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele), de qualquer tela em que a janela estiver: com ou sem os dados do padeiro, salvo ou nunca salvo. o que der vem preenchido; o que faltar fica vazio para você preencher. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica. o editor abre com o foco no campo da atração, com o cursor no fim.
 
 <p align="center"><img src="images/anim/claquete.webp" alt="O PROJETISTA: a atração pela busca, o que é e o nome do .aep" width="480"></p>
 
@@ -28,7 +28,7 @@ abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esq
 
 tudo numa tela só, em três passos: **qual atração?** (o campo e a lista), **onde?** (a pasta do projeto, com as regras em chips) e **abrir ou criar?** (o **JÁ NA PASTA**, o **o que é** e o botão). quem acha a atração faz: digitar → `Tab` (completa com a primeira linha) → (as pastas, se quiser) → `Enter` → digitar o que é → `Enter`. a janela abre com 440 × 840 px (cabe a tela inteira, com a lista do output aberta) e não encolhe abaixo de 380 × 580; o que não couber rola, e o botão fica no rodapé. *(os tamanhos vêm do manifest: valem depois de rodar o instalador de novo.)*
 
-> 🚩 *teclado:* nas listas, `↓` / `↑` andam pelas opções e `Enter` escolhe a marcada; `Tab` completa com a marcada ou, sem nenhuma, com a primeira linha da lista (o seu card, o filme ou a atração; com a barra, a pasta do nível). o card de outra pessoa fica de fora do `Tab`: a atração dele aparece também em **atrações**, e o card só entra com o clique (criar ou salvar com ele põe você no card). o `Tab` logo depois de digitar espera a busca responder antes de completar; sem nada achado, o foco passa para a primeira opção da lista (o primeiro chip da **nova atração**, e `Enter` cria nele). a opção marcada pelas setas sobe quando fica atrás do rodapé.
+> 🚩 *teclado:* nas listas, `↓` / `↑` andam pelas opções e `Enter` escolhe a marcada; `Tab` completa com a marcada ou, sem nenhuma, com a primeira linha da lista (o seu card, o filme ou a atração; com a barra, a pasta do nível). o card de outra pessoa fica de fora do `Tab`: a atração dele aparece também em **atrações**, e o card só entra com o clique (criar ou salvar com ele põe você no card). o `Tab` logo depois de digitar espera a busca responder antes de completar; sem nada achado, o foco passa para a primeira opção da lista (o primeiro chip da **nova atração**, e `Enter` cria nele). o `Enter` com uma **atração parecida** na lista marca a que já existe, e outro `Enter` entra nela ([abaixo](#a-atração-parecida)); dado antes de a lista chegar, ele espera por ela. a tecla presa não conta como outro `Enter`. a opção marcada pelas setas sobe quando fica atrás do rodapé.
 
 ### 1 · qual atração?
 
@@ -57,6 +57,17 @@ com menos de 3 letras não vale, e só o primeiro nome não basta (nomes repetem
 
 - **como acha** → pelo nome completo (o nome ou um *pattern* da atração é o começo do que foi digitado: *MAIS VOCE* para `MAIS VOCE 30 10`) ou pelo nome em parte, palavra a palavra (cada palavra digitada é uma palavra do nome, na ordem; só a última, ou a que vem antes de um número, pode estar pela metade: `la na minha` → *Lá na Minha Terra*; `GREP 6 11` → *G REPORTER*), a partir de 3 letras. quando a completa acha, as parciais ficam de fora.
 - **data na claquete** → a barra entre dois números não separa pastas: `QUEM AMA 17/11` fica junto, como uma atração só.
+
+#### a atração parecida
+
+para `domingao` e `Enter` duas vezes não criar uma DOMINGAO ao lado de DOMINGÃO COM HUCK, o primeiro `Enter` com alguma atração na lista **marca a primeira linha de ATRAÇÕES** (*PROGRAMAS · já existe · Enter entra nela*) e avisa embaixo dos tipos; o segundo entra nela.
+
+- **é outra atração mesmo** → `↓` até o tipo e `Enter`, ou o clique no tipo. o aviso *DOMINGAO é uma atração nova · já existe DOMINGÃO COM HUCK* fica embaixo do campo até criar, com o botão **usar a que existe** (as pastas digitadas depois da barra, o o que é e o ano escolhidos ficam).
+- **o que não muda** → o `Tab`; o nome igual (entra na atração); o tipo escrito no começo (`vt reunião` vai direto no tipo, e o aviso aparece se há uma parecida); nada parecido na lista (o primeiro tipo em realce). o card de outra pessoa nunca é marcado, e um filme parecido, sozinho, também não.
+- **a lista que muda sozinha** (os filmes ou os recentes que chegam) → a marca segue a mesma linha; se a linha saiu, nada fica marcado e o `Enter` começa de novo. se a lista estava sem atrações e uma parecida chega depois de o `Enter` abrir os tipos, a marca passa do tipo para ela.
+- **a rede lenta** → o `Enter` e o `Tab` esperam a lista do texto digitado (*procurando as pastas…*). se a busca falha ou não responde em 15 s, aparece o erro `PAD_058`, nada é criado, e o `Enter` de novo procura outra vez.
+
+a tabela das teclas está em [projetista-fluxo.md](projetista-fluxo.md#4--o-enter-no-campo-sem-a-barra).
 
 #### 🕘 projetos recentes
 
@@ -151,7 +162,7 @@ ao abrir a janela com um projeto criado por ela:
 
 **não achou a atração no editor?** → digitando a atração, a lista termina em '*começar projeto novo*': abre o fluxo do projeto novo com o nome digitado (a nova atração, o tipo e a pasta, como num projeto do zero). o botão redondo de **voltar** (a seta, no rodapé) volta para o editor sem mudar nada.
 
-no editor, `Enter` na atração com a lista aberta fica com o **nome digitado** (para usar uma atração da lista, clique nela ou use o `Tab`, que põe a barra e deixa a lista das pastas aberta); `Enter` de novo salva.
+no editor, `Enter` na atração com a lista aberta fica com o **nome digitado** (para usar uma atração da lista, clique nela ou use o `Tab`, que põe a barra e deixa a lista das pastas aberta); `Enter` de novo salva. o `Enter` só salva depois de a pessoa mexer em algum campo (ou passar por ele) e de a busca sozinha do projeto sem os dados terminar; `Ctrl` + `Enter` e o botão **Salvar** valem sempre. o campo recebe o foco quando a janela abre no editor ou quando você pede; se outro projeto termina de abrir no After com você digitando, o foco sai do campo e o `Enter` não salva.
 
 **um card no editor** → a lista da atração mostra os cards do Trello, como no projeto novo. escolhido um card e salvo, com o [webhook do projeto](webhook-projeto.md) na configuração, o padeiro avisa o n8n em segundo plano para pôr você no card (a linha de baixo mostra o resultado). escolher o card sem salvar, ou trocar depois a atração do campo por outra, não envia nada. o card não vai para o projeto. o editor nunca cadastra a atração no banco das atrações, nem a do card sem atração: só liga o projeto ao card (o cadastro é só ao criar o projeto).
 

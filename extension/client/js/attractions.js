@@ -136,7 +136,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		try {
 			if (!text) text = fs.readFileSync(file, 'utf8');
 		} catch (err) {
-			throw new Error('#PAD_058 - não foi possível carregar o índice das atrações. verifique a conexão e o workflow.');
+			throw new Error(SEM_INDICE);
 		}
 
 		var data = SEARCH_INDEX.unwrap(JSON.parse(text));
@@ -1046,6 +1046,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		file: '<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>'
 	};
 	var LIST_MAX = 4;
+	// sem a cópia do índice, ou a busca que não respondeu a tempo
+	var SEM_INDICE = '#PAD_058 - não foi possível carregar o índice das atrações. verifique a conexão e o workflow.';
 	var LOOKUP_MS = 120;
 	var PREF_BASE = 'pad.project.base'; // o último tipo de uma atração nova (o mesmo da janela de projeto)
 
@@ -1451,6 +1453,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,
+		SEM_INDICE: SEM_INDICE,
 		PREF_BASE: PREF_BASE,
 		pref: pref,
 		row: comboRow,
