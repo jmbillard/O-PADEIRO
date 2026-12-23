@@ -26,15 +26,10 @@ const { rodarTelas } = require('./ui-states');
 
 // as sobreposições conhecidas (veja o começo): a tela → os trechos do problema. Achadas quando a checagem passou a
 // olhar todas as telas, sem filtro:
-// - O CONFEITEIRO: um li (a lista dos passos) por cima do título, da dica e das linhas do formulário;
-// - O ARQUIVISTA: o rodapé (o #fw-status e o botão #fl-go) por cima da última linha da lista (#fl-new-10);
-// - A FORMINHA em 360 × 380: a tabela rola, e o nome da segunda versão, cortado pela rolagem, cairia atrás do botão.
+// - O CONFEITEIRO: um li (a lista dos passos) por cima do título, da dica e das linhas do formulário.
 const EXCECOES = {
 	criador: ['li por cima de '],
-	'criador: caixa de texto aberta': ['li por cima de '],
-	arquivista: ['por cima de #fl-new-10'],
-	'arquivista: confirmar': ['por cima de #fl-new-10'],
-	'forminha: sobra uma linha (360 × 380)': ['#lt-go por cima de input.fl-new']
+	'criador: caixa de texto aberta': ['li por cima de ']
 };
 
 // roda na página
@@ -66,16 +61,11 @@ function findOverlaps() {
 			return c.nodeType === 3 && c.textContent.trim();
 		});
 	};
-	// a caixa do texto, sem o que ela corta (overflow hidden) nem o que está fora da janela
-	const textBox = function (n) {
-		const range = document.createRange();
-
-		range.selectNodeContents(n);
-
-		const r = range.getBoundingClientRect();
+	// o que aparece de uma caixa: sem o que o elemento (ou um de cima) corta ou rola para fora. o caminho cortado pelo começo
+	// não está por baixo do rótulo, e a linha que a lista rolou não está atrás do rodapé
+	const cut = function (r, n) {
 		const box = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
 
-		// o que a caixa (ou uma de cima) corta não aparece: o caminho cortado pelo começo não está por baixo do rótulo
 		for (let up = n; up && up !== document.body; up = up.parentElement) {
 			const cs = getComputedStyle(up);
 
@@ -90,6 +80,14 @@ function findOverlaps() {
 		}
 
 		return box;
+	};
+	// a caixa do texto
+	const textBox = function (n) {
+		const range = document.createRange();
+
+		range.selectNodeContents(n);
+
+		return cut(range.getBoundingClientRect(), n);
 	};
 	const texts = [];
 	const fields = [];
@@ -122,7 +120,7 @@ function findOverlaps() {
 			if (o === t || o.contains(t) || t.contains(o)) return;
 			if (fields.indexOf(o) < 0 && texts.indexOf(o) < texts.indexOf(t)) return; // cada par de textos uma vez
 
-			const b = fields.indexOf(o) >= 0 ? o.getBoundingClientRect() : textBox(o);
+			const b = fields.indexOf(o) >= 0 ? cut(o.getBoundingClientRect(), o) : textBox(o);
 
 			if (hit(a, b)) out.push(name(t) + ' por cima de ' + name(o) + ': "' + t.textContent.trim().slice(0, 40) + '"');
 		});
