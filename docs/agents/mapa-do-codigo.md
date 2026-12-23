@@ -104,7 +104,9 @@ Todas entram no host; a coluna diz quem usa de fato.
 `padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
 computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
 Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica no `.troca.json`, que
-`padSharedConfigFile` sabe ler. A versão anterior fica no `.bak.json`. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
+`padSharedConfigFile` sabe ler (`padArquivoOuTroca` nos outros). Tirar o arquivo do lugar é a trava entre dois computadores: nada apaga o que está no lugar, e o
+`antes` ({ texto, data }) recusa com `#PAD_065` se outra pessoa gravou. A versão anterior fica no `.bak.json`. Para religar e para comparar outputs, a chave é a
+`PAD_CAMINHOS.chaveDoLugar` (com o servidor e o disco); a `chave` junta servidores e serve para saber se algo está dentro da pasta do projeto. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
 
 **Deste computador:** `Folder.userData/O PADEIRO script` (`~/Library/Application Support` no Mac, `%APPDATA%` no Windows;
 a constante é `scriptPreferencesPath`):

@@ -34,7 +34,7 @@ function padTemplateFiles(projectFile) {
 		preview: new File(base + '_preview.png'),
 		// vídeo de preview (opcional): '_preview.webm' ou '_preview.mp4'; sem vídeo, vale o png
 		videos: [new File(base + '_preview.webm'), new File(base + '_preview.mp4')],
-		config: new File(base + '_config.json'),
+		config: new File(base + '_config.json'), // para ler: padArquivoOuTroca
 		script: new File(base + '_script.js')
 	};
 }
@@ -112,7 +112,7 @@ PADX.openFolder = function (a) {
 // A atração gravada no '_config.json' do template ('' sem config ou sem atração): o Preencher templates da janela
 // PROMeiro filtra a lista por ela (#65)
 function padTemplateAtracao(projectFile) {
-	var config = padTemplateFiles(projectFile).config;
+	var config = padTemplateFiles(projectFile).config; // sem procurar a troca: roda para cada template da lista
 
 	var cfg = padLerJson(config, {});
 
@@ -213,6 +213,9 @@ PADX.templateInfo = function (a) {
 	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
 
 	var files = padTemplateFiles(projectFile);
+
+	files.config = padArquivoOuTroca(files.config); // quem salvava pode ter caído no meio da troca
+
 	var info = {
 		uri: projectFile.absoluteURI,
 		name: deleteFileExt(projectFile.displayName),
