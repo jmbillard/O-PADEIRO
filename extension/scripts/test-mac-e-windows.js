@@ -197,6 +197,21 @@ function novoHost({ os: system, sys, rawName }) {
 
 	class FolderItem extends Item {
 		create() { add(this._path, true); return true; }
+		// leva o que está dentro junto
+		rename(name) {
+			const from = key(this._path);
+			const target = parentOf(this._path).replace(/\/$/, '') + '/' + name;
+
+			if (!this.exists || disk.has(key(target))) return false;
+			[...disk.values()].filter((d) => key(d.path) === from || key(d.path).indexOf(from + '/') === 0).forEach((d) => {
+				disk.delete(key(d.path));
+				d.path = target + d.path.slice(this._path.length);
+				disk.set(key(d.path), d);
+			});
+			this._path = target;
+
+			return true;
+		}
 		// mask: com o * e o ?, sobre o nome como está no disco
 		getFiles(mask) {
 			const me = key(this._path);
@@ -799,8 +814,8 @@ SISTEMAS.forEach((sistema) => test(sistema + ': o coletar com uma pasta "A%20B" 
 	const root = coletar(host, top + '/A%20B').begin.data.target;
 	const used = host.files().filter((f) => f.indexOf(top + '/') === 0).map((f) => f.split(top + '/')[1].split('/')[0]);
 
-	assert.deepStrictEqual([...new Set(used)], ['A B']);
-	assert.strictEqual(root.replace(/\\/g, '/'), top + '/A B');
+	assert.deepStrictEqual([...new Set(used)], ['A%20B']); // a que existe
+	assert.strictEqual(root.replace(/\\/g, '/'), top + '/A%20B');
 }));
 
 SISTEMAS.forEach((sistema) => test(sistema + ': a rede que recusa criar pastas para o coletar e o salvar por 10 s, não por minutos', () => {
@@ -1725,6 +1740,63 @@ test('EM MASSA: o arquivo com o acento separado (NFD), usado no projeto, aparece
 	assert.ok(res.ok, res.error);
 	assert.deepStrictEqual(res.data.items.map((x) => x.use), [true]);
 });
+
+test('EM MASSA: a sequência com o acento separado (NFD), usada no projeto, aparece em uso', () => {
+	const host = novoHost({ os: 'Mac' });
+	const folder = '/Volumes/VFX/ARTE/PROMOC\u0327A\u0303O';
+	const frames = ['0001', '0002', '0003', '0004'].map((n) => folder + '/abertura\u0301_' + n + '.png');
+
+	frames.forEach((f) => host.addFile(f));
+	host.ctx.FootageItem = function () {};
+	host.project.item = () => Object.assign(new host.ctx.FootageItem(), { file: new host.ctx.File({ fsName: frames[0].normalize('NFC') }) });
+	host.project.numItems = 1;
+
+	const res = host.run('filesList', { path: folder });
+
+	assert.ok(res.ok, res.error);
+	assert.deepStrictEqual(res.data.items.map((x) => [x.kind, x.use]), [['seq', true]]);
+});
+
+SISTEMAS.forEach((sistema) => ['A%20B', 'A%2520B'].forEach((name) => test(sistema + ': EM MASSA na pasta "' + name + '" de verdade: lista, renomeia, religa e desfaz nela, sem tocar na do lado', () => {
+	const host = novoHost({ os: sistema });
+	const top = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/M/';
+	const folder = top + name;
+	const beside = top + decodeURIComponent(name);
+	const own = ['x%41.png', 'xA.png', 's_0001.png', 's_0002.png', 's_0003.png', 'd%20d/a%20a.png'];
+
+	[folder, beside].forEach((f) => own.forEach((n) => host.addFile(f + '/' + n, (f === folder ? 'minha ' : 'vizinha ') + n)));
+
+	host.addFile(beside + '/só a vizinha tem.png');
+
+	const before = host.files().filter((f) => f.indexOf(top) === 0).sort();
+	const FootageItem = host.ctx.FootageItem = function () {};
+	const item = Object.assign(new FootageItem(), { name: 'a', mainSource: { isStill: true }, file: new host.ctx.File({ fsName: folder + '/d%20d/a%20a.png' }), replace(f) { this.file = f; } });
+
+	host.project.item = () => item;
+	host.project.numItems = 1;
+
+	const list = host.run('filesList', { path: folder, sub: true });
+
+	assert.ok(list.ok, list.error);
+	assert.strictEqual(list.data.items.length, 5, JSON.stringify(list.data.items));
+
+	const to = { 'x%41': 'um%41', xA: 'dois', s: 't%20t', 'a%20a': 'b%20b', 'd%20d': 'D%20D' };
+	const res = host.run('filesRename', { path: folder, items: list.data.items.map((x) => Object.assign({}, x, { to: to[x.name] })) });
+
+	assert.ok(res.ok, res.error);
+	assert.deepStrictEqual([res.data.errors, res.data.count, res.data.religados], [[], 5, 1]);
+	assert.strictEqual(host.text(folder + '/um%41.png'), 'minha x%41.png');
+	assert.strictEqual(host.text(folder + '/dois.png'), 'minha xA.png');
+	assert.strictEqual(host.text(folder + '/t%20t_0002.png'), 'minha s_0002.png');
+	assert.strictEqual(host.text(item.file.fsName), 'minha d%20d/a%20a.png');
+
+	const undo = host.run('filesUndo');
+
+	assert.ok(undo.ok, undo.error);
+	assert.deepStrictEqual([undo.data.errors, undo.data.religados], [[], 1]);
+	assert.deepStrictEqual(host.files().filter((f) => f.indexOf(top) === 0).sort(), before);
+	own.forEach((n) => assert.deepStrictEqual([host.text(folder + '/' + n), host.text(beside + '/' + n)], ['minha ' + n, 'vizinha ' + n]));
+})));
 
 SISTEMAS.forEach((sistema) => test(sistema + ': as pastas de output "A%20B" e "A B", as duas de verdade, são dois outputs', () => {
 	const host = novoHost({ os: sistema });

@@ -98,7 +98,7 @@ function padPathOnDisk(path) {
 	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;
 }
 
-// O caminho para um fluxo que o relê em texto a cada passo (o projeto novo, o coletar): a leitura do new Folder, a mesma do
+// O caminho para um fluxo que o relê em texto a cada passo (o projeto novo): a leitura do new Folder, a mesma do
 // começo ao fim. sem %XX no texto, ele mesmo
 function padDecodedPath(path) {
 	return padLiteralPath(path) == String(path) ? path : new Folder(path).fsName;

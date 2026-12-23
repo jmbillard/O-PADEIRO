@@ -18,9 +18,9 @@ PADX.migrateState = function () {
 
 	if (!file) return { interrupted: false, undo: false };
 
-	var root = new Folder(padColetarRoot(file, padLerSecao('coletar'))).fsName;
+	var root = new Folder(padLiteralPath(padColetarRoot(file, padLerSecao('coletar')))).fsName;
 	var hasLog = padMigrationHasLog(root);
-	var hasJournal = new File(root + '/' + PAD_MIGRATION_JOURNAL).exists;
+	var hasJournal = padLiteralFile(root + '/' + PAD_MIGRATION_JOURNAL).exists;
 
 	return { interrupted: hasJournal && !hasLog, undo: hasLog || hasJournal };
 };
@@ -37,7 +37,7 @@ PADX.migrateUndo = function () {
 
 	if (!file) throw new Error('#PAD_104 - migrar: salve o projeto antes (a migração arruma a pasta onde ele está).');
 
-	var root = new Folder(padColetarRoot(file, padLerSecao('coletar'))).fsName;
+	var root = new Folder(padLiteralPath(padColetarRoot(file, padLerSecao('coletar')))).fsName;
 	var log = null;
 
 	try {
@@ -89,7 +89,7 @@ PADX.migrateUndo = function () {
 
 	// as pastas que a migração encheu e ficaram vazias saem (as da estrutura, o coletar cria de novo quando precisar)
 	for (var d in dirs) {
-		if (dirs.hasOwnProperty(d)) padRemoveEmpty(new Folder(root + '/' + d));
+		if (dirs.hasOwnProperty(d)) padRemoveEmpty(new Folder(padLiteralPath(root + '/' + d)));
 	}
 
 	if (rest.aeps) rest.aeps = rest.aeps.concat(padUndoAepsDeVolta(root, back, backups));
@@ -129,7 +129,7 @@ function padUndoEstragado(root) {
 	padEstragadoVisto = null;
 
 	for (var i = 0; i < paths.length; i++) {
-		var file = new File(paths[i]);
+		var file = padLiteralFile(paths[i]);
 
 		if (!file.exists) continue;
 
@@ -139,7 +139,7 @@ function padUndoEstragado(root) {
 
 		if (text === null) {
 			// vazio: só com o .aep aberto respondendo na mesma pasta
-			if (mark[0] != 0 || !padVazioDeVerdade(file, new File(app.project.file.fsName))) return null;
+			if (mark[0] != 0 || !padVazioDeVerdade(file, padLiteralFile(app.project.file.fsName))) return null;
 			text = '';
 		}
 		// sem a data não há como saber se mudou
@@ -226,7 +226,7 @@ function padUndoCopiarAoLado(paths) {
 		var folder = padSlash(paths[i]).replace(/[^\/]*$/, '');
 		var name = padUndoNomeEstragado(paths[i], i);
 
-		if (!padCopiarInteiro(new File(paths[i]), new File(folder + name)).ok) {
+		if (!padCopiarInteiro(padLiteralFile(paths[i]), padLiteralFile(folder + name)).ok) {
 			while (i--) padApagar(folder + names[i]);
 
 			return null;
@@ -284,10 +284,10 @@ function padUndoForaDoRegistro(root, log) {
 
 	// os que já estavam no lugar e ninguém salvou depois
 	for (i = 0; log.aeps && i < log.aeps.length; i++) {
-		if (padUnchangedSince(new File(root + '/' + log.aeps[i][0]), log.aeps[i][1], log.aeps[i][2])) know(log.aeps[i][0]);
+		if (padUnchangedSince(padLiteralFile(root + '/' + log.aeps[i][0]), log.aeps[i][1], log.aeps[i][2])) know(log.aeps[i][0]);
 	}
 
-	padMigrateScan(new Folder(root), '', PAD_MIGRATION_DEPTH, state);
+	padMigrateScan(new Folder(padLiteralPath(root)), '', PAD_MIGRATION_DEPTH, state);
 
 	for (i = 0; i < state.files.length; i++) {
 		var f = state.files[i];
@@ -295,7 +295,7 @@ function padUndoForaDoRegistro(root, log) {
 		if (!/\.aep$/i.test(f.rel) || known[f.rel.toLowerCase()] || PAD_DESTINO_NA_MIGRACAO.naPastaLixo(f.rel)) continue;
 		if (padSamePath(f.path, app.project.file.fsName)) continue;
 		// o registro antigo não tem a lista dos que já estavam lá: só a data da migração
-		if (!log.aeps && log.date && new File(f.path).modified.getTime() < log.date) continue;
+		if (!log.aeps && log.date && padLiteralFile(f.path).modified.getTime() < log.date) continue;
 
 		out.push(f.rel);
 	}
@@ -316,7 +316,7 @@ function padUndoAepsDeVolta(root, back, backups) {
 	for (var rel in back) {
 		if (!back.hasOwnProperty(rel) || !/\.aep$/i.test(rel) || newer[rel]) continue;
 
-		var file = new File(root + '/' + back[rel]);
+		var file = padLiteralFile(root + '/' + back[rel]);
 
 		if (file.exists) out.push([back[rel]].concat(padFileMark(file)));
 	}
@@ -330,8 +330,8 @@ function padUndoAepsDeVolta(root, back, backups) {
 function padUndoCheckProject(root, log) {
 	if (!log.project) return;
 
-	var cur = new File(root + '/' + log.project[1]);
-	var old = new File(root + '/' + log.project[0]);
+	var cur = padLiteralFile(root + '/' + log.project[1]);
+	var old = padLiteralFile(root + '/' + log.project[0]);
 	var here = app.project.file.fsName;
 
 	if (!cur.exists || padSamePath(here, cur.fsName)) return;
@@ -351,15 +351,15 @@ function padUndoCopies(root, log) {
 
 	for (i = 0; i < (log.copies || []).length; i++) {
 		var row = log.copies[i];
-		var copy = new File(root + '/' + row[1]);
+		var copy = padLiteralFile(root + '/' + row[1]);
 
 		var gone = !copy.exists;
 
-		if (gone && !new File(row[0]).exists) continue;
+		if (gone && !padLiteralFile(row[0]).exists) continue;
 
 		var one = { gone: gone, path: copy.fsName, rel: row[1], name: row[1].replace(/^.*\//, ''), original: row[0], key: row[1].replace(/\d+(\.[^.\/]+)$/, '#$1') };
 
-		one.keep = !gone && (!new File(row[0]).exists || !padUndoCopyIntact(copy, row, log.journal) || !padUndoOriginalIgual(copy, row));
+		one.keep = !gone && (!padLiteralFile(row[0]).exists || !padUndoCopyIntact(copy, row, log.journal) || !padUndoOriginalIgual(copy, row));
 		if (one.keep) group[one.key] = true;
 		out.push(one);
 	}
@@ -377,14 +377,14 @@ function padUndoCopyIntact(copy, row, journal) {
 	if (padSameMark(copy, row[2], row[3])) return true;
 
 	// sem marca no diário: a gravação dela caiu junto. a cópia (inteira ou cortada) sai se tudo nela está no original
-	if (!row[3]) return !!journal && padCopiaCortada(copy, new File(row[0]));
+	if (!row[3]) return !!journal && padCopiaCortada(copy, padLiteralFile(row[0]));
 
-	return padUnchangedSince(copy, row[2], row[3]) && padSameFile(copy, new File(row[0]));
+	return padUnchangedSince(copy, row[2], row[3]) && padSameFile(copy, padLiteralFile(row[0]));
 }
 
 // O original de fora ainda é o que foi copiado? com a marca dele como estava, sim; mexido (ou sem marca), só se é igual à cópia
 function padUndoOriginalIgual(copy, row) {
-	var original = new File(row[0]);
+	var original = padLiteralFile(row[0]);
 
 	if (!row[3]) return true; // a cópia sem marca já foi comparada com ele
 
@@ -401,15 +401,15 @@ function padUndoBackups(root, log) {
 
 	for (var i = 0; i < (log.backups || []).length; i++) {
 		var row = log.backups[i];
-		var original = new File(root + '/' + row[0]);
-		var religado = new File(root + '/' + row[1]);
+		var original = padLiteralFile(root + '/' + row[0]);
+		var religado = padLiteralFile(root + '/' + row[1]);
 		var newer = false;
 		var cut = false;
 
 		if (!original.exists) continue;
 
 		// o religado que não está no lugar novo (uma tentativa de antes parou no meio): o que está no lugar de antes dele
-		if (!religado.exists && oldPlace[row[1]]) religado = new File(root + '/' + oldPlace[row[1]]);
+		if (!religado.exists && oldPlace[row[1]]) religado = padLiteralFile(root + '/' + oldPlace[row[1]]);
 
 		// o que está aberto agora também fica: ele é salvo no fim
 		if (padSamePath(app.project.file.fsName, religado.fsName)) newer = true;
@@ -453,7 +453,7 @@ function padUndoMoves(root, log, ctx) {
 
 		padUndoSobraDaRede(from, to);
 
-		if (!new File(from).exists && (new File(to).exists || saved[row[1]])) back[row[1]] = row[0];
+		if (!padLiteralFile(from).exists && (padLiteralFile(to).exists || saved[row[1]])) back[row[1]] = row[0];
 		else if (padMoveFile(from, to)) {
 			back[row[1]] = row[0];
 			ctx.res.restored++;
@@ -481,7 +481,7 @@ function padSumiu(root, rel) {
 	var parts = rel.split('/');
 	var at = root;
 
-	if (new File(root + '/' + rel).exists) return false;
+	if (padLiteralFile(root + '/' + rel).exists) return false;
 
 	for (var i = 0; i < parts.length; i++) {
 		var names = padNomesNaPasta(at);
@@ -502,8 +502,8 @@ function padSumiu(root, rel) {
 // O arquivo está nos dois lugares: a rede caiu no meio de levar um para o outro, e ficou uma cópia cortada (ou a cópia
 // inteira, sem apagar o de antes). sai o que está todo no outro; com conteúdos diferentes, ninguém sai
 function padUndoSobraDaRede(from, to) {
-	var here = new File(from);
-	var there = new File(to);
+	var here = padLiteralFile(from);
+	var there = padLiteralFile(to);
 
 	if (!here.exists || !there.exists) return;
 
@@ -515,7 +515,7 @@ function padUndoSobraDaRede(from, to) {
 function padUndoRestoreBackups(root, backups, ctx) {
 	for (var i = 0; i < backups.length; i++) {
 		var row = backups[i].row;
-		var place = new File(root + '/' + (ctx.back[row[1]] || ''));
+		var place = padLiteralFile(root + '/' + (ctx.back[row[1]] || ''));
 
 		// o religado não voltou (está nas falhas): o original espera a próxima tentativa
 		if (!ctx.back[row[1]]) {
@@ -533,7 +533,7 @@ function padUndoRestoreBackups(root, backups, ctx) {
 		// o religado sai do caminho sem ser apagado: só depois de o original entrar, e com a certeza de que é o da migração
 		var side = place.exists ? padGuardarAoLado(place) : null;
 
-		if (!new File(place.fsName).exists && padMoveFile(root + '/' + row[0], place.fsName)) {
+		if (!padLiteralFile(place.fsName).exists && padMoveFile(root + '/' + row[0], place.fsName)) {
 			ctx.dirs[row[0].split('/')[0]] = true;
 
 			if (side && backups[i].sure) padApagar(side.fsName);
@@ -558,7 +558,7 @@ function padUndoQueue(log) {
 				try {
 					var om = rq.outputModule(m);
 
-					if (om.file && PAD_CAMINHOS.chave(om.file.fsName, mapa) == PAD_CAMINHOS.chave(log.queue[i][1], mapa)) om.file = new File(log.queue[i][0]);
+					if (om.file && PAD_CAMINHOS.chave(om.file.fsName, mapa) == PAD_CAMINHOS.chave(log.queue[i][1], mapa)) om.file = padLiteralFile(log.queue[i][0]);
 				} catch (err) { }
 			}
 		}
@@ -591,11 +591,11 @@ function padUndoRemoveCopies(copies, ctx) {
 
 		if (!group[copies[i].key]) {
 			try {
-				new File(copies[i].path).remove();
+				padLiteralFile(copies[i].path).remove();
 			} catch (err) { }
 		}
 
-		if (new File(copies[i].path).exists) ctx.res.mantidos.push(copies[i].name);
+		if (padLiteralFile(copies[i].path).exists) ctx.res.mantidos.push(copies[i].name);
 		else {
 			ctx.res.restored++;
 			ctx.dirs[copies[i].rel.split('/')[0]] = true;
@@ -607,8 +607,8 @@ function padUndoRemoveCopies(copies, ctx) {
 // arquivo deles está agora
 function padUndoSaveProject(root, log, ctx) {
 	var here = app.project.file.fsName;
-	var cur = log.project ? new File(root + '/' + log.project[1]) : null;
-	var old = log.project ? new File(root + '/' + log.project[0]) : null;
+	var cur = log.project ? padLiteralFile(root + '/' + log.project[1]) : null;
+	var old = log.project ? padLiteralFile(root + '/' + log.project[0]) : null;
 
 	// o projeto que já estava no lugar certo: a migração só o religou
 	if (cur && log.project[0] == log.project[1]) cur = null;
@@ -630,12 +630,12 @@ function padUndoSaveProject(root, log, ctx) {
 			ctx.res.mantidos.push(padDecodedName(side));
 		}
 
-		padEnsureFolder(old.parent.fsName);
+		padCreateFolder(old.parent);
 		padUndoNoteSaving(root, log);
 		padUndoSalvar(old);
 
-		if (new File(old.fsName).exists) padApagar(cur.fsName);
-		if (new File(cur.fsName).exists) ctx.res.mantidos.push(padDecodedName(cur));
+		if (padLiteralFile(old.fsName).exists) padApagar(cur.fsName);
+		if (padLiteralFile(cur.fsName).exists) ctx.res.mantidos.push(padDecodedName(cur));
 
 		return;
 	}
@@ -646,7 +646,7 @@ function padUndoSaveProject(root, log, ctx) {
 	// o aberto é um dos que voltaram: salva no lugar de antes dele, para onde o arquivo foi
 	for (var rel in ctx.back) {
 		if (ctx.back.hasOwnProperty(rel) && padSamePath(here, root + '/' + rel)) {
-			padUndoSalvar(new File(root + '/' + ctx.back[rel]));
+			padUndoSalvar(padLiteralFile(root + '/' + ctx.back[rel]));
 
 			return;
 		}
@@ -702,7 +702,7 @@ function padUndoCloseLog(root, rest) {
 	if (rest && !padMigrationGravar(root, rest)) return;
 
 	// as sobras de uma troca que parou no meio (padGravarTrocando) saem antes do registro: sozinhas, valeriam por ele
-	var list = new Folder(root).getFiles() || [];
+	var list = new Folder(padLiteralPath(root)).getFiles() || [];
 
 	for (var i = 0; i < list.length; i++) {
 		var name = padDecodedName(list[i]);

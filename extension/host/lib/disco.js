@@ -176,7 +176,7 @@ function padLerInteiro(path) {
 		if (i) $.sleep(150);
 
 		try {
-			var file = new File(path);
+			var file = padLiteralFile(path);
 			var size = file.length;
 			var bytes = '';
 
@@ -187,7 +187,7 @@ function padLerInteiro(path) {
 				file.close();
 			}
 
-			var text = bytes.length == size && size > 0 ? readFileContent(new File(path)) : '';
+			var text = bytes.length == size && size > 0 ? readFileContent(padLiteralFile(path)) : '';
 
 			if (text && clean(text) === clean(bytes)) return text;
 		} catch (err) { }
@@ -748,14 +748,14 @@ function padWaitFolder(place, ms) {
 // 'path' existe e é o mesmo arquivo (mesmo(dest, src), ou o padSameFile)? Senão, um nome livre (_2, _3...). null: o
 // 'mesmo' parou no meio (também devolve null), chame de novo
 function padFreeFile(folderPath, fileName, src, mesmo) {
-	var dest = new File(folderPath + '/' + fileName);
+	var dest = padLiteralFile(folderPath + '/' + fileName);
 
 	for (var n = 2; dest.exists; n++) {
 		var same = (mesmo || padSameFile)(dest, src);
 
 		if (same === null) return null;
 		if (same) break;
-		dest = new File(folderPath + '/' + fileName.replace(/(\.[^.]+)?$/, '_' + n + '$1'));
+		dest = padLiteralFile(folderPath + '/' + fileName.replace(/(\.[^.]+)?$/, '_' + n + '$1'));
 	}
 
 	return dest;
@@ -929,7 +929,7 @@ function padGuardarAoLado(file) {
 	var n = 2;
 
 	do {
-		side = new File(path.replace(/(\.[^.\/]+)?$/, '_' + n++ + '$1'));
+		side = padLiteralFile(path.replace(/(\.[^.\/]+)?$/, '_' + n++ + '$1'));
 	} while (side.exists);
 
 	return padTrocarNome(file.fsName, padSlash(side.fsName).replace(/^.*\//, '')) ? side : null;
@@ -940,7 +940,7 @@ function padNomesNaPasta(path) {
 	var names = [];
 
 	try {
-		var folder = new Folder(path);
+		var folder = new Folder(padLiteralPath(path));
 
 		if (!folder.exists) return null;
 
@@ -1019,7 +1019,7 @@ function padCopiarInteiro(src, dest) {
 	var gravando = false;
 
 	for (var i = 0; i < 2; i++) {
-		var copied = src.copy(dest.fsName);
+		var copied = src.copy(dest);
 		var there = padFileMark(dest);
 		var now = padFileMark(src);
 
@@ -1041,12 +1041,12 @@ function padSlash(path) {
 // Move um arquivo: pelo sistema (na mesma unidade é só trocar o nome: instantâneo, mesmo com vídeo grande); se não
 // der, copia, confere o tamanho e apaga o original. → true se o arquivo está no lugar novo e saiu do antigo
 function padMoveFile(from, to) {
-	var src = new File(from);
-	var dst = new File(to);
+	var src = padLiteralFile(from);
+	var dst = padLiteralFile(to);
 
 	if (!src.exists || dst.exists) return false;
 
-	padEnsureFolder(dst.parent.fsName);
+	padCreateFolder(dst.parent);
 
 	try {
 		system.callSystem(appOs == 'Win'
@@ -1054,8 +1054,8 @@ function padMoveFile(from, to) {
 			: 'mv -n ' + psShellQuote(src.fsName) + ' ' + psShellQuote(dst.fsName) + ' 2>&1');
 	} catch (err) { }
 
-	src = new File(from);
-	dst = new File(to);
+	src = padLiteralFile(from);
+	dst = padLiteralFile(to);
 
 	if (dst.exists && !src.exists) return true;
 	if (dst.exists) return false; // os dois existem: algo no meio do caminho; não apaga nada
@@ -1086,7 +1086,7 @@ function padRemoveEmpty(folder) {
 
 		if (list[i] instanceof Folder) {
 			removed += padRemoveEmpty(list[i]);
-			if (new Folder(list[i].fsName).exists) left++;
+			if (new Folder(padLiteralPath(list[i].fsName)).exists) left++;
 		} else if (!/^(\.DS_Store|\._.*|Thumbs\.db|desktop\.ini)$/i.test(name)) left++;
 	}
 
