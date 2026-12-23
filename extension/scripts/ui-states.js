@@ -181,6 +181,11 @@ const CHECKS = [
 		await p.setViewportSize({ width: 86, height: 720 });
 		await p.waitForTimeout(500);
 	}],
+	// o 1º passo da configuração do tour (o texto numa linha só)
+	['tour: configuração da equipe', 'bar.html?mock=nosetup', async (p) => {
+		await p.keyboard.press('Enter');
+		await p.waitForTimeout(700);
+	}],
 	// as gavetas abertas (Projeto e Templates), nos dois sentidos
 	['barra: gaveta projeto, horizontal 86 px', 'bar.html?mock=localfiles', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });

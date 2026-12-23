@@ -57,7 +57,7 @@ e mais: **[O PRODUTOR](docs/producoes.md)**, a configuração, e o **[instalador
 
 | janela | abre com (o padrão) | mínimo |
 | --- | --- | --- |
-| a barra | 800 × 84 | 86 × 56 (o After Effects não deixa um painel mais estreito que 86) |
+| a barra | 1400 × 86 | 86 × 86 (o After Effects não deixa um painel mais estreito que 86; o menor lado da barra é sempre 86) |
 | Templates (A FORMA) | 1100 × 1160 | 340 × 480 (uma coluna, com o rodapé preso) |
 | Criar template (O CONFEITEIRO) | 1260 × 960 | 1150 × 820 |
 | Projeto (O PROJETISTA) | 440 × 840 | 380 × 580 |
@@ -150,6 +150,8 @@ o padeiro lê e grava arquivos na rede (templates, lista de produções, fontes)
 
 a barra se adapta ao tamanho do painel: horizontal, com os nomes embaixo dos ícones, ou vertical, com os nomes ao lado (bem estreita, só os ícones, com os links um embaixo do outro).
 
+**a barra abre do tamanho que precisa**: 1400 × 86 cabe todas as ferramentas, o logo com a versão e uns 12 links (da equipe e seus), nos dois temas, com folga para monitores 4K; o tamanho padrão e o mínimo ficam no `manifest.xml` e só valem depois de rodar o instalador de novo. quem já tem a barra aberta mantém o tamanho que o After Effects guardou; se for menor que o conteúdo, a barra rola pelo eixo dela (roda do mouse, Tab), como sempre.
+
 ![barra principal, com as partes numeradas](docs/images/barra.webp)
 
 | | | |
@@ -196,6 +198,8 @@ sem a configuração da equipe (nem na rede, nem a cópia deste computador), a b
 1. **onde fica a configuração da equipe?** → **achar na rede** (escolha o `O_PADEIRO_GLOBAL_config.json`; o caminho fica gravado, como faz o instalador) · **criar uma nova** (numa pasta da rede, com os padrões; se já houver uma lá, vale ela) · **só aqui** (modo local, com os padrões).
 2. **quem é você?** → a sigla do designer (a mesma de configuração > deste computador).
 3. **a turma** → cada ferramenta acende, com o nome e o que fazem os dois cliques (as de dentro das gavetas também: a gaveta abre sozinha). experimente `◖` e `◗` na ferramenta acesa: durante o tour, os cliques só acendem a linha do clique, não rodam nada.
+
+`Esc` sai do passo como o botão discreto dele (**agora não**, **pular**, **sair**) e, no último, fecha o tour; nos passos sem esse botão (a configuração e "as ferramentas esperam por ela"), não faz nada. na barra deitada o texto do passo fica numa linha, com reticências quando não cabe; a segunda linha dos passos das ferramentas (o clique direito) só aparece na barra em pé.
 
 `◗` no pãozinho refaz o tour da turma a qualquer hora.
 
