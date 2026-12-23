@@ -578,14 +578,15 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			var fromProject = state.fonts.some(function (f) {
 				return f.missing;
 			}) ? await call('fontsInstall', { from: 'projectFolder' }).catch(function () {
-				return { none: true, installed: 0, unconfirmed: [] };
-			}) : { none: true, installed: 0, unconfirmed: [] };
+				return { none: true, installed: 0, already: 0, unconfirmed: [] };
+			}) : { none: true, installed: 0, already: 0, unconfirmed: [] };
 
-			if (fromProject.installed || fromProject.unconfirmed.length) {
+			if (fromProject.installed || fromProject.already || fromProject.unconfirmed.length) {
 				if (fromProject.installed) parts.push(fromProject.installed + (fromProject.installed === 1 ? ' fonte instalada da pasta do projeto' : ' fontes instaladas da pasta do projeto'));
+				if (fromProject.already) parts.push('já instaladas: ' + fromProject.already);
 				if (fromProject.unconfirmed.length) parts.push(PAD_UTIL.semConfirmacao(fromProject.unconfirmed));
 				status('esperando o After Effects enxergar as fontes…');
-				await PAD_UTIL.syncFonts(call, 8);
+				await PAD_UTIL.syncFonts(call, fromProject.installed || fromProject.unconfirmed.length ? 8 : 4); // só as já instaladas: não há o que esperar gravar
 
 				var after = await call('fontsProject');
 				var nowOk = {};

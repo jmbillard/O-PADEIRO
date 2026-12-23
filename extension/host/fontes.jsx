@@ -231,7 +231,7 @@ function padEachInstalledFont(fn) {
 //   'template'      → a pasta FONTS do template a.uri, e confere de novo → o do templateFonts (o que não instalou vai nas notas
 //                     da chamada)
 //   'project'       → as fontes coletadas do projeto ou, sem elas, as da pasta FONTS de cada template que o preencheu
-//                     (padeiro:templates) → null (o resumo de cada pasta vai nas notas da chamada)
+//                     (padeiro:templates) → null (o resumo vai nas notas da chamada)
 PADX.fontsInstall = function (a) {
 	var from = a && a.from;
 
@@ -247,7 +247,7 @@ PADX.fontsInstall = function (a) {
 function padInstallFontFiles(files) {
 	if (!files.length) throw new Error('#PAD_074 - banco de fontes: nenhum arquivo para instalar (o banco está acessível?).');
 
-	var res = appOs == 'Win' ? installWinFonts(files) : installMacFonts(files);
+	var res = installFontFiles(files);
 
 	return { installed: res.installed, already: res.already, errors: res.errors, unconfirmed: res.unconfirmed };
 }
@@ -256,7 +256,7 @@ function padExistingFiles(paths) {
 	var files = [];
 
 	for (var i = 0; i < (paths || []).length; i++) {
-		var file = new File(paths[i]);
+		var file = new File(padLiteralPath(paths[i])); // o caminho do Node, como está no disco
 
 		if (file.exists) files.push(file);
 	}
@@ -463,20 +463,21 @@ function padInstallProjectFonts() {
 	if (!folders.length && !list.length) throw new Error('#PAD_005 - esse projeto não tem fontes coletadas nem foi preenchido pelo padeiro...');
 	if (!folders.length) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
 
-	var installedSome = false;
+	var files = [];
 	var failed = null;
 
-	// uma pasta sem fontes não impede as outras
+	// uma pasta sem fontes não impede as outras. todas de uma vez: no Windows, um PowerShell e uma espera só
 	for (var f = 0; f < folders.length; f++) {
 		try {
-			padAviso(installFontsMessage(installFonts(folders[f])));
-			installedSome = true;
+			files = files.concat(padFolderFontFiles(folders[f]));
 		} catch (err) {
 			failed = failed || err;
 		}
 	}
 
-	if (!installedSome && failed) throw failed;
+	if (!files.length) throw failed;
+
+	padAviso(installFontsMessage(installFontFiles(files)));
 
 	return null; // Windows ou macOS, sem janelas
 }
