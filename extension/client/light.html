@@ -27,8 +27,8 @@
 
 		<div class="lt-head" id="lt-head">
 			<label class="cfg-title" for="lt-input">INPUT</label>
-			<!-- com 2 layers ou mais: a linha que separa o texto de cada layer (vazio: uma linha por layer) -->
-			<label class="lt-sep" id="lt-sep-box" title="a linha que separa o texto de cada layer num bloco (vazio: uma linha por layer)" hidden>separador<input type="text" id="lt-sep" spellcheck="false" autocomplete="off" maxlength="12" aria-label="Separador"></label>
+			<!-- com 2 layers ou mais: a linha que separa o texto de cada layer (vazio, o padrão: uma linha por layer) -->
+			<label class="lt-sep" id="lt-sep-box" title="a linha que separa o texto de cada layer num bloco (vazio: uma linha por layer)" hidden>separador<input type="text" id="lt-sep" spellcheck="false" autocomplete="off" maxlength="12" placeholder="linha" aria-label="Separador"></label>
 			<div class="lt-cases" role="group" aria-label="Caixa do texto">
 				<button type="button" class="lt-case" data-case="upper" title="todo o texto em CAIXA ALTA" aria-label="caixa alta">AA</button>
 				<button type="button" class="lt-case" data-case="lower" title="todo o texto em caixa baixa" aria-label="caixa baixa">aa</button>
@@ -49,6 +49,9 @@
 			</div>
 		</div>
 
+		<!-- a dica fixa: a linha que sobra ou falta no input; no fim, o que não deu certo, por extenso -->
+		<p class="lt-dica" id="lt-dica" role="status" hidden></p>
+
 		<!-- as comps novas: como a tabela do ARQUIVISTA (o título das colunas fica fora da rolagem) -->
 		<div class="fl-table lt-table" id="lt-table" hidden>
 			<div class="fl-head"><span>VERSÃO</span><span></span><span>NOME DA COMP</span><span></span><span></span></div>
@@ -58,7 +61,7 @@
 		</div>
 
 		<div class="action-bar is-anchored fw-bar">
-			<button type="button" class="io-button rq-undo" id="lt-back" title="voltar para um novo preenchimento" aria-label="voltar para um novo preenchimento" hidden><svg viewBox="0 0 24 24"><path class="undo-arrow" d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" /></svg></button>
+			<button type="button" class="io-button" id="lt-back" title="novo preenchimento" aria-label="novo preenchimento" hidden><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></svg></button>
 			<button type="button" class="io-button" id="lt-reread" title="ler de novo a comp aberta e os layers selecionados" aria-label="ler de novo a comp aberta e os layers selecionados"><svg viewBox="0 0 24 24" class="anim-refresh"><path d="M4.5 11.5a7.5 7.5 0 0 1 12.9-5.2l2.1 2.2" /><path d="M19.5 4v4.5H15" /><path d="M19.5 12.5a7.5 7.5 0 0 1-12.9 5.2l-2.1-2.2" /><path d="M4.5 20v-4.5H9" /></svg></button>
 			<details class="actions-menu fw-menu" id="app-menu">
 				<summary class="icon-button is-light" title="Mais opções" aria-label="Mais opções"><svg viewBox="0 0 24 24" class="anim-dots"><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></svg></summary>
@@ -70,6 +73,8 @@
 			</details>
 			<span class="fw-status" id="fw-status" aria-live="polite"></span>
 			<button type="button" class="button button-primary" id="lt-go" disabled>Duplicar</button>
+			<!-- feito: tira do projeto as comps que este lote criou (em uso, pede o segundo clique). sem atalho: só no clique -->
+			<button type="button" class="button button-secondary" id="lt-undo" hidden>Desfazer</button>
 		</div>
 	</main>
 
@@ -81,6 +86,7 @@
 	<script src="icons/_snapshot.js"></script>
 	<script src="js/util.js"></script>
 	<script src="js/keys.js"></script>
+	<script src="../regras/config-do-template.js"></script>
 	<script src="js/duplicar.js"></script>
 </body>
 

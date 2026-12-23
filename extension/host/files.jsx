@@ -103,7 +103,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	};
 
 	for (i = 0; i < entries.length; i++) {
-		var name = decodeURI(entries[i].name);
+		var name = padDecodedName(entries[i]);
 
 		names.push(name);
 		if (PAD_FILES_SKIP_NAME.test(name)) continue;
@@ -236,7 +236,7 @@ PADX.filesList = function (a) {
 
 	padFilesRead(folder, '', a.sub === true, padFilesUsed(), out, state);
 
-	return { path: padDisplayPath(folder.fsName), name: decodeURI(folder.name), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo() };
+	return { path: padDisplayPath(folder.fsName), name: padDecodedName(folder), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo() };
 };
 
 // o que dá para desfazer: { count, folder, when } ou null
@@ -259,7 +259,7 @@ function padFilesUndoInfo() {
 // renomeia um arquivo ou uma pasta para o nome novo, na mesma pasta. só a caixa muda (a → A): passa por um nome
 // provisório, porque nos discos que não diferenciam a caixa o nome novo "já existe". devolve '' ou o motivo
 function padFilesMove(ref, parentPath, newName, isFolder) {
-	var oldName = decodeURI(ref.name);
+	var oldName = padDecodedName(ref);
 
 	if (oldName == newName) return '';
 
@@ -409,7 +409,7 @@ PADX.filesRename = function (a) {
 			for (var f = 0; f < frames.length && !why; f++) {
 				if (!(frames[f] instanceof File)) continue;
 
-				var fname = decodeURI(frames[f].name);
+				var fname = padDecodedName(frames[f]);
 				var fp = padFilesSplit(fname, false);
 				var fm = /^(.*?)([\s._\-]*)(\d{3,})$/.exec(fp.base);
 

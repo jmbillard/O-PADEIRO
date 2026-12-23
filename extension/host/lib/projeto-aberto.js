@@ -131,13 +131,13 @@ function padLayerComp(layer) {
 var PAD_IMAGE_EXT = /\.(png|jpe?g|tiff?|exr|dpx|tga|bmp|psd|cin|hdr|sgi|webp|gif|heic|ai|eps|pdf|svg|cr2|dng|arw|nef)$/i;
 
 function padItemExt(item) {
-	return getFileExt(decodeURI(item.file.name));
+	return getFileExt(padDecodedName(item.file));
 }
 
 // Sequência de imagens: não é still, com extensão de imagem e um número no fim do nome.
 function padIsSequence(item) {
 	try {
-		return !item.mainSource.isStill && PAD_IMAGE_EXT.test(item.file.name) && /\d+\.[^.]+$/.test(decodeURI(item.file.name));
+		return !item.mainSource.isStill && PAD_IMAGE_EXT.test(item.file.name) && /\d+\.[^.]+$/.test(padDecodedName(item.file));
 	} catch (err) {
 		return false;
 	}
@@ -150,7 +150,7 @@ function padRegExpEscape(text) {
 // Os quadros da sequência na pasta dela: { base, files: [File], first: File }.
 // Só o trecho usado (do primeiro quadro, pela duração do item), quando a duração é conhecida.
 function padSequenceFrames(item) {
-	var name = decodeURI(item.file.name);
+	var name = padDecodedName(item.file);
 	var m = /^(.*?)(\d+)(\.[^.]+)$/.exec(name);
 	var re = new RegExp('^' + padRegExpEscape(m[1]) + '(\\d+)' + padRegExpEscape(m[3]) + '$', 'i');
 	var start = parseInt(m[2], 10);
@@ -162,11 +162,15 @@ function padSequenceFrames(item) {
 
 	var all = item.file.parent.getFiles();
 	var frames = [];
+	var at = {}; // { número: onde ele está em frames }
+	var exact = function (fm, file) {
+		return padDecodedName(file) === m[1] + fm + m[3];
+	};
 
 	for (var i = 0; i < all.length; i++) {
 		if (!(all[i] instanceof File)) continue;
 
-		var fm = re.exec(decodeURI(all[i].name));
+		var fm = re.exec(padDecodedName(all[i]));
 
 		if (!fm) continue;
 
@@ -174,11 +178,18 @@ function padSequenceFrames(item) {
 
 		if (n < start || (count > 0 && n >= start + count)) continue;
 
+		// num disco que diferencia maiúsculas, o mesmo número em SEQ_ e em seq_: vale o do nome do item
+		if (at.hasOwnProperty(n)) {
+			if (exact(fm[1], all[i])) frames[at[n]] = all[i];
+			continue;
+		}
+
+		at[n] = frames.length;
 		frames.push(all[i]);
 	}
 
 	// nome da subpasta: o começo do nome, sem separadores no fim (render_0001.png → render)
-	var base = m[1].replace(/[\s._\-]+$/, '') || decodeURI(item.file.parent.name);
+	var base = m[1].replace(/[\s._\-]+$/, '') || padDecodedName(item.file.parent);
 
 	return { base: PAD_REGRA_DO_RENOMEAR.fileName(base), files: frames, first: item.file };
 }
@@ -287,7 +298,7 @@ function padProjectFilePath() {
 var PAD_GUARDA_ITENS = 40; // quantos itens lembrar (o designer pode apagar alguns no meio)
 
 function padGuardarProjeto() {
-	var guarda = { path: padProjectFilePath(), itens: [], vazio: app.project.numItems == 0 };
+	var guarda = { path: padProjectFilePath(), itens: [], vazio: app.project.numItems == 0, raiz: app.project.rootFolder };
 
 	for (var i = 1; i <= app.project.numItems && guarda.itens.length < PAD_GUARDA_ITENS; i++) {
 		var item = app.project.item(i);
@@ -304,13 +315,26 @@ function padMesmoProjeto(guarda) {
 
 	if (!guarda) return true; // o fluxo começou sem guarda (o host de antes): segue como antes
 	if (guarda.path && path && PAD_CAMINHOS.chave(guarda.path, mapa) == PAD_CAMINHOS.chave(path, mapa)) return true;
-	if (guarda.vazio) return !guarda.path && !path; // sem itens para conferir: o nunca salvo, enquanto não for salvo
+	// sem itens para conferir: o nunca salvo, enquanto não for salvo e a pasta raiz dele ainda se ler
+	if (guarda.vazio) return !guarda.path && !path && padRaizViva(guarda.raiz);
 
 	for (var i = 0; i < guarda.itens.length; i++) {
 		if (padItemVivo(guarda.itens[i])) return true;
 	}
 
 	return false;
+}
+
+// a pasta raiz guardada é de um projeto ainda aberto? (a de um projeto fechado não se lê mais, como os itens)
+function padRaizViva(raiz) {
+	try {
+		if (!raiz) return true;
+		if (typeof isValid == 'function' && !isValid(raiz)) return false;
+
+		return raiz.numItems >= 0 || raiz.numItems === undefined;
+	} catch (err) {
+		return false;
+	}
 }
 
 // o item guardado ainda é um item do projeto aberto?
@@ -331,6 +355,47 @@ function padConferirProjeto(guarda, fluxo, saida) {
 	if (padMesmoProjeto(guarda)) return;
 
 	throw new Error('#PAD_160 - ' + fluxo + ': outro projeto foi aberto no meio, e nada foi mexido nele. ' + padAbraOProjeto(guarda) + ' ' + saida);
+}
+
+// Os fluxos em passos que mais de uma janela pode ter ao mesmo tempo (o coletar da barra e o d'O CATADOR, o religar): cada
+// um com o seu número, devolvido no começo e pedido em cada passo e no fim. um fluxo não apaga a guarda do outro.
+// 'X = X || {}': o host recarregado no meio não perde os que estão andando
+var PAD_FLUXOS_MAX = 20; // a janela fechada no meio deixa o dela: ficam os mais novos
+var padFluxos = padFluxos || { ultimo: 0, lista: {} };
+
+// Começa um fluxo com o projeto aberto agora. → o número dele
+function padFluxoNovo(dados) {
+	dados.guarda = padGuardarProjeto();
+	padFluxos.ultimo = Math.max(padFluxos.ultimo + 1, new Date().getTime());
+	padFluxos.lista[padFluxos.ultimo] = dados;
+
+	var ids = [];
+
+	for (var id in padFluxos.lista) {
+		if (padFluxos.lista.hasOwnProperty(id)) ids.push(Number(id));
+	}
+	ids.sort(function (a, b) {
+		return b - a;
+	});
+	for (var i = PAD_FLUXOS_MAX; i < ids.length; i++) delete padFluxos.lista[ids[i]];
+
+	return padFluxos.ultimo;
+}
+
+// O fluxo do número, conferido: com outro projeto aberto, ou sem ele (a janela é de antes de o padeiro ser atualizado, ou o
+// fluxo já terminou), recusa (#PAD_160) sem mexer em nada
+function padFluxoDe(numero, nome, saida) {
+	var fluxo = numero && padFluxos.lista.hasOwnProperty(numero) ? padFluxos.lista[numero] : null;
+
+	if (!fluxo) throw new Error('#PAD_160 - ' + nome + ': não deu para conferir se o projeto aberto é o do começo, e nada foi mexido nele. feche e abra a janela e tente de novo.');
+
+	padConferirProjeto(fluxo.guarda, nome, saida);
+
+	return fluxo;
+}
+
+function padFluxoFim(numero) {
+	delete padFluxos.lista[numero];
 }
 
 function padAbraOProjeto(guarda) {

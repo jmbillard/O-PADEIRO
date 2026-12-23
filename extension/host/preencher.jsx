@@ -213,11 +213,26 @@ function padRestoreProjectSettings(settings) {
 function padFillConferir(run) {
 	padConferirProjeto(run.guarda, 'preencher', 'e preencha de novo (n\'A FORMA, Desfazer tira antes o que já foi criado nele).');
 
+	// o mesmo .aep, revertido ou reaberto do disco: o que o preenchimento criou não está mais nele
+	if (!padFillTemItens(run)) throw new Error('#PAD_167 - preencher: o projeto foi revertido ou reaberto no meio, e o que já tinha sido preenchido não está mais nele. preencha de novo.');
+
 	var news = padNewItems(run.snapshot);
 
 	for (var i = 0; run.created && i < news.length; i++) {
 		if (!run.created[news[i].id]) run.snapshot.ids[news[i].id] = true;
 	}
+}
+
+// Algum item que o preenchimento criou ainda está no projeto? pela referência viva, não só pelo id: os ids se repetem
+// quando o .aep é revertido. (o run de antes desta conferência não guardou as referências: vale)
+function padFillTemItens(run) {
+	if (!run.vivos) return true;
+
+	for (var id in run.vivos) {
+		if (run.vivos.hasOwnProperty(id) && padItemVivo(run.vivos[id])) return true;
+	}
+
+	return false;
 }
 
 // Tira do projeto os itens da lista: primeiro os que não são pasta, depois as pastas (o After apaga a pasta com o que
@@ -344,10 +359,10 @@ function padPrecompsReadingMain(main) {
 
 // A versão ganha as suas precomps (as de 'precomps', padPrecompsReadingMain): cada uma duplicada com o nome
 // "PRECOMP (VERSÃO)", as layers da versão e das precomps dela passam a usar as novas (replaceSource) e as expressões
-// que citam a principal ou essas precomps passam a citar a versão e as dela. → [as precomps criadas]
-function padSplitPrecomps(versao, main, precomps) {
+// que citam a principal ou essas precomps passam a citar a versão e as dela. made: a lista que recebe cada precomp assim
+// que ela nasce (com um erro no meio, quem chamou tira as que já existem)
+function padSplitPrecomps(versao, main, precomps, made) {
 	var map = {};
-	var made = [];
 	var byId = {};
 	var i;
 
@@ -379,8 +394,6 @@ function padSplitPrecomps(versao, main, precomps) {
 
 		padRewriteCompRefs(comps[i], map);
 	}
-
-	return made;
 }
 
 // No fim do preenchimento: as precomps de antes (as que cada versão ganhou as suas) saem quando ninguém mais as usa
@@ -564,7 +577,7 @@ PADX.fillStep = function (a) {
 			template.name = padUniqueName(template.name, padFillTaken([template.id, run.templateComp.id]));
 
 			// as precomps que leem a principal pelo nome: a versão ganha as suas, lendo a versão
-			made = padSplitPrecomps(template, run.templateComp, run.precompsDaVersao || []);
+			padSplitPrecomps(template, run.templateComp, run.precompsDaVersao || [], made);
 
 			template.openInViewer(); // Abre a composição preenchida
 			template.time = templateData.refTime; // move a agulha da timeline para o tempo de referência
@@ -577,10 +590,7 @@ PADX.fillStep = function (a) {
 			return { name: template.name };
 		} catch (err) {
 			// não deixa uma comp pela metade no projeto
-			try {
-				for (var m = 0; m < made.length; m++) made[m].remove();
-				if (template) template.remove();
-			} catch (e) { }
+			padRemoveItems(template ? [template].concat(made) : made);
 
 			throw err;
 		}
@@ -621,7 +631,7 @@ PADX.fillFinish = function () {
 
 		// os dados do padeiro: o template (as fontes saem da pasta dele), a produção e o que faltar
 		try {
-			padRegisterTemplateUse({ name: run.templateData.configName || decodeURI(run.projectFile.parent.name), path: decodeURI(run.projectFile.path), producao: run.production || '', output: (run.templateData.outputPath || [])[0] });
+			padRegisterTemplateUse({ name: run.templateData.configName || padDecodedName(run.projectFile.parent), path: File.decode(run.projectFile.path), producao: run.production || '', output: (run.templateData.outputPath || [])[0] });
 		} catch (err) {
 			warnings.push('metadados: ' + err.message);
 		}
@@ -675,10 +685,16 @@ PADX.fillFinish = function () {
 function padNoteCreatedItems(run) {
 	var news = padNewItems(run.snapshot);
 
-	if (!run.created) run.created = {};
+	if (!run.created) {
+		run.created = {};
+		run.vivos = {}; // { id: { id, item } }, para o padItemVivo
+	}
 
 	for (var i = 0; i < news.length; i++) {
-		if (!run.created[news[i].id]) run.created[news[i].id] = padItemKind(news[i]);
+		if (run.created[news[i].id]) continue;
+
+		run.created[news[i].id] = padItemKind(news[i]);
+		if (run.vivos) run.vivos[news[i].id] = { id: news[i].id, item: news[i] };
 	}
 
 	run.guarda = padGuardarProjeto(); // com os itens de agora (e o caminho, se o projeto foi salvo)
@@ -692,10 +708,10 @@ function padItemKind(item) {
 }
 
 // O projeto aberto é o mesmo do preenchimento? tem de ser o da guarda e, dos itens que o preenchimento criou, os
-// que ainda existem têm de ser do mesmo tipo, com pelo menos um ainda lá (o que separa dois projetos não salvos,
-// cujos ids podem coincidir).
+// que ainda existem têm de ser do mesmo tipo, com pelo menos um ainda lá pela referência (o que separa dois projetos
+// não salvos, ou o mesmo .aep revertido, cujos ids podem coincidir).
 function padSameProjectAsRun(run) {
-	if (!padMesmoProjeto(run.guarda)) return false;
+	if (!padMesmoProjeto(run.guarda) || !padFillTemItens(run)) return false;
 
 	var found = 0;
 
@@ -710,6 +726,11 @@ function padSameProjectAsRun(run) {
 	}
 
 	return found > 0;
+}
+
+// o item é um dos que o preenchimento criou?
+function padFillCriou(run, item) {
+	return !!run.created[item.id] && (!run.vivos || padItemVivo(run.vivos[item.id]));
 }
 
 function padItemByID(id) {
@@ -768,7 +789,7 @@ PADX.fillUndo = function () {
 		for (var i = p.numItems; i >= 1; i--) {
 			var a = p.item(i);
 
-			if (run.created[a.id] && !keep[a.id] && !(a instanceof FolderItem)) {
+			if (padFillCriou(run, a) && !keep[a.id] && !(a instanceof FolderItem)) {
 				a.remove();
 				removed++;
 			}
@@ -782,7 +803,7 @@ PADX.fillUndo = function () {
 			for (var f = p.numItems; f >= 1; f--) {
 				var folder = p.item(f);
 
-				if (folder instanceof FolderItem && run.created[folder.id] && !keep[folder.id] && folder.numItems === 0) {
+				if (folder instanceof FolderItem && padFillCriou(run, folder) && !keep[folder.id] && folder.numItems === 0) {
 					folder.remove();
 					removed++;
 					again = true;

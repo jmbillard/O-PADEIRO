@@ -669,7 +669,7 @@ function padSetupSummary() {
 // Usa a configuração escolhida. a: { path } → resumo
 PADX.setupUseConfig = function (a) {
 	var file = new File(a.path);
-	var name = decodeURI(file.name);
+	var name = padDecodedName(file);
 
 	if (!file.exists) throw new Error('#PAD_101 - primeira vez: o arquivo não foi encontrado.');
 	if (name != PAD_CONFIG_NAME && name != PAD_CONFIG_OLD_NAME) throw new Error('#PAD_101 - primeira vez: escolha o ' + PAD_CONFIG_NAME + ' (a configuração da equipe).');

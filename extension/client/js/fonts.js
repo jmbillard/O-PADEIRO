@@ -580,19 +580,30 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 		try {
 			var parts = [];
+			// os avisos do host (a que não foi instalada, a que o Windows trocou) vão no resultado
+			var install = async function (args) {
+				var res = await callComAvisos('fontsInstall', args);
+
+				parts = parts.concat(res.messages.map(function (note) {
+					return /^#PAD/.test(note) ? PAD_UTIL.errorText(note) : note;
+				}));
+
+				return res.data;
+			};
 
 			// primeiro a pasta de fontes do projeto (poucas e perto); o banco só para o que ainda faltar
 			var fromProject = state.fonts.some(function (f) {
 				return f.missing;
-			}) ? await call('fontsInstall', { from: 'projectFolder' }).catch(function () {
-				return { none: true, installed: 0, unconfirmed: [] };
-			}) : { none: true, installed: 0, unconfirmed: [] };
+			}) ? await install({ from: 'projectFolder' }).catch(function () {
+				return { none: true, installed: 0, already: 0, unconfirmed: [] };
+			}) : { none: true, installed: 0, already: 0, unconfirmed: [] };
 
-			if (fromProject.installed || fromProject.unconfirmed.length) {
+			if (fromProject.installed || fromProject.already || fromProject.unconfirmed.length) {
 				if (fromProject.installed) parts.push(fromProject.installed + (fromProject.installed === 1 ? ' fonte instalada da pasta do projeto' : ' fontes instaladas da pasta do projeto'));
+				if (fromProject.already) parts.push('já instaladas: ' + fromProject.already);
 				if (fromProject.unconfirmed.length) parts.push(PAD_UTIL.semConfirmacao(fromProject.unconfirmed));
 				status('esperando o After Effects enxergar as fontes…');
-				await PAD_UTIL.syncFonts(call, 8);
+				await PAD_UTIL.syncFonts(call, fromProject.installed || fromProject.unconfirmed.length ? 8 : 4); // só as já instaladas: não há o que esperar gravar
 
 				var after = await call('fontsProject');
 				var nowOk = {};
@@ -619,7 +630,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 				setMoving(going, 'down');
 
-				var inst = await call('fontsInstall', { from: 'files', files: p.install });
+				var inst = await install({ from: 'files', files: p.install });
 
 				setMoving(going, null);
 

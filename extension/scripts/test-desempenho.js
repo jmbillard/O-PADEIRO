@@ -146,6 +146,8 @@ function extendScript(n, style) {
 		fs.readdirSync(p, { withFileTypes: true }).forEach((d) => { if (d.isDirectory()) walk(path.join(p, d.name)); });
 	})(s.tree);
 
+	File.decode = decodeURIComponent;
+
 	return { File, Folder };
 }
 
@@ -502,6 +504,13 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await w.PAD_BRIDGE.call('migrateOthersEnd');
 			assert.strictEqual(await again(), 1, 'acabou');
 		});
+		await test('com versões do lote d\'A FORMINHA por fazer não recarrega; feito o lote, sim', async () => {
+			await win(true).PAD_BRIDGE.call('duplicar');
+			run('var PADX_duplicarLote = { aberto: true }');
+			assert.strictEqual(await again(), 0);
+			run('PADX_duplicarLote.aberto = false');
+			assert.strictEqual(await again(), 1);
+		});
 		await test('a janela que achou o host ocupado confere de novo sozinha, um minuto depois', async () => {
 			const w = win(true, true);
 
@@ -615,7 +624,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const templates = read('host/templates.jsx');
 		const source = [
 			read('regras/pasta-lixo.js'), pick('host/lib/functions/file system lib.js', 'getFileExt'), pick('host/lib/functions/string lib.js', 'deleteFileExt'),
-			pick('host/lib/disco.js', 'padLerJson'), 'var PADX = {}; function padPath(p) { return p; } function padDisplayPath(p) { return p; }',
+			pick('host/lib/disco.js', 'padLerJson'), pick('host/lib/functions/file system lib.js', 'padLiteralPath'), 'var PADX = {}; function padPath(p) { return p; } function padDisplayPath(p) { return p; }',
 			"var PADX_TEMPLATE_EXT = ['.aep', '.aet'];", pick('host/templates.jsx', 'padTemplateFiles'), pick('host/templates.jsx', 'padTemplateAtracao'),
 			templates.slice(templates.indexOf('PADX.listDir = '), templates.indexOf('\n};', templates.indexOf('PADX.listDir = ')) + 3)
 		].join('\n');
@@ -761,7 +770,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const reads = { fonts: 0 };
 		const fonts = [{ font: { postScriptName: 'Globo-Bold', familyName: 'Globo', styleName: 'Bold', location: '', isSubstitute: false }, usedAt: [1] }];
 		const project = { numItems: 3, file: null, item: () => ({ id: project.first, name: 'COMP' }), first: 1, get usedFonts() { reads.fonts++; return fonts; } };
-		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
+		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padDecodedName: (f) => f.name, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
 
 		vm.runInContext(src, ctx);
 		vm.runInContext('padLerSecao = function (s) { return s == "bancoDeFontes" ? JSON.parse(JSON.stringify(cfg)) : true; }; padFontsSupported = function () { return true; }; padProjectFontsPlace = function () { return null; };', ctx);

@@ -908,8 +908,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// as quatro origens (from: files, projectFolder, template, project), como no host
 		fontsInstall: async function (a, avisos) {
-			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [], unconfirmed: [] };
-			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], unconfirmed: [], none: true };
+			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [], others: [], unconfirmed: [] };
+			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true };
 
 			if (a.from == 'template') {
 				await wait(delay * 2);
@@ -2068,9 +2068,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			var still = [{ id: 18, name: 'vinheta_2019.mov' }];
 
-			if (mode === 'fail' || window.PAD_MOCK_RELIGADOS) return { found: [], still: window.PAD_MOCK_RELIGADOS ? still : still.concat([{ id: 15, name: 'arte_antiga.psd' }]), partial: false };
+			if (mode === 'fail' || window.PAD_MOCK_RELIGADOS) return { busca: 1, found: [], still: window.PAD_MOCK_RELIGADOS ? still : still.concat([{ id: 15, name: 'arte_antiga.psd' }]), partial: false };
 
-			return { found: [{ id: 15, name: 'arte_antiga.psd', from: '/Volumes/VFX/ANTIGO/02 ARQUIVOS/arte_antiga.psd', to: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/02 ARQUIVOS/IMAGENS/arte_antiga.psd', how: 'busca', more: 1 }], still: still, partial: false };
+			return { busca: 1, found: [{ id: 15, name: 'arte_antiga.psd', from: '/Volumes/VFX/ANTIGO/02 ARQUIVOS/arte_antiga.psd', to: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/02 ARQUIVOS/IMAGENS/arte_antiga.psd', how: 'busca', more: 1 }], still: still, partial: false };
 		},
 
 		coletarReligar: async function () {
@@ -2086,8 +2086,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		// o coletar da barra, em partes (O CATADOR conta um a um)
-		coletarBegin: function () {
-			return { target: '/Volumes/VFX/PROGRAMAS/DOMINGAO COM HUCK/2026', ids: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], missing: [] };
+		coletarBegin: function (a) {
+			if (mode === 'unsaved' && !(a && a.path)) throw new Error('#PAD_095 - salve o projeto antes de coletar (os arquivos vão para a pasta dele), ou use o clique direito para escolher a pasta.');
+
+			return { coleta: 1, target: '/Volumes/VFX/PROGRAMAS/DOMINGAO COM HUCK/2026', ids: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], missing: [] };
 		},
 
 		coletarStep: async function (a) {
@@ -2095,7 +2097,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				setTimeout(r, 350);
 			});
 
-			return { files: a.ids.length, sequences: 0, frames: 0, skipped: [] };
+			return { files: a.ids.length, sequences: 0, frames: 0, skipped: [], missing: [], resta: [] };
 		},
 
 		coletarEnd: async function (a) {
@@ -2187,7 +2189,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			};
 		},
 
+		// window.PAD_MOCK_DUPLICAR_ERROS: { 'JOÃO': 'o erro' } a versão com essa primeira linha não é criada;
+		// PAD_MOCK_DUPLICAR_LAYER: { 'JOÃO': { name, error } } é criada, mas um layer não recebe o texto
 		duplicar: function (a) {
+			var first = (a.versions[0] || [])[0];
+			var erro = (window.PAD_MOCK_DUPLICAR_ERROS || {})[first];
+			var layer = (window.PAD_MOCK_DUPLICAR_LAYER || {})[first];
+
+			if (erro) throw new Error(erro);
+
 			var plan = this.duplicarPlan(a);
 			var names = (a.versions || []).map(function (lines, i) {
 				return a.names[i] || plan.names[i].name || 'RDP - ' + lines.join(' ').toUpperCase();
@@ -2195,9 +2205,43 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			window.PAD_MOCK_DUPLICAR = (window.PAD_MOCK_DUPLICAR || []).concat(names);
 
+			// o lote (o clique em Duplicar), para o duplicarDesfazer
+			if (!window.PAD_MOCK_LOTE || window.PAD_MOCK_LOTE.id !== a.lote) window.PAD_MOCK_LOTE = { id: a.lote, names: [], ids: {} };
+			window.PAD_MOCK_LOTE.names = window.PAD_MOCK_LOTE.names.concat(names);
+
 			return { count: names.length, names: names, ids: names.map(function (n, i) {
-				return 100 + window.PAD_MOCK_DUPLICAR.length + i;
-			}), errors: [] };
+				return (window.PAD_MOCK_LOTE.ids[n] = 100 + window.PAD_MOCK_DUPLICAR.length + i);
+			}), errors: layer ? [layer] : [] };
+		},
+
+		// ?mock=emuso e ?mock=mudaram (ou window.PAD_MOCK_DUPLICAR_AVISO): as versões já em uso, ou mexidas depois de criadas,
+		// pedem o segundo clique; PAD_MOCK_OUTRO_PROJETO: outro projeto aberto; PAD_MOCK_DUPLICAR_SAIRAM: o designer já tinha
+		// apagado todas; PAD_MOCK_DUPLICAR_FICAM: { 'RDP - JOAO': 'o erro' } a que não sai
+		duplicarDesfazer: function (a) {
+			var lote = window.PAD_MOCK_LOTE;
+			var aviso = window.PAD_MOCK_DUPLICAR_AVISO || ({
+				emuso: { versoes: 2, comps: ['ABERTURA'], naFila: false, mudaram: 0, chave: '101>7 102>7' },
+				mudaram: { versoes: 0, comps: [], naFila: false, mudaram: 2, chave: '101~1 102~1' }
+			})[mode];
+
+			if (!lote || lote.id !== a.lote) throw new Error('#PAD_175 - a forminha: este lote não dá mais para desfazer por aqui. use o ' + PAD_UTIL.undoKey + ' do After, uma versão por vez.');
+			if (window.PAD_MOCK_OUTRO_PROJETO) throw new Error('#PAD_160 - a forminha: outro projeto foi aberto no meio, e nada foi mexido nele. abra o SERVICO_JOAO.aep e clique em Desfazer de novo.');
+			if (aviso && a.confirmado !== aviso.chave) return { desfeitas: 0, total: lote.names.length, falhas: [], aviso: aviso };
+
+			var n = window.PAD_MOCK_DUPLICAR_SAIRAM ? 0 : lote.names.length;
+			var ficam = window.PAD_MOCK_DUPLICAR_FICAM || {};
+			var falhas = lote.names.filter(function (name) {
+				return ficam[name];
+			});
+
+			window.PAD_MOCK_DUPLICAR = window.PAD_MOCK_DUPLICAR.filter(function (name) {
+				return ficam[name] || lote.names.indexOf(name) < 0;
+			});
+			lote.names = falhas;
+
+			return { desfeitas: n - falhas.length, total: n, falhas: falhas.map(function (name) {
+				return { id: lote.ids[name], name: name, error: ficam[name] };
+			}) };
 		},
 
 		duplicarOpen: function () {

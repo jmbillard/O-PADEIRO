@@ -670,7 +670,7 @@
 
 	// as fontes enviadas ao Windows que não apareceram na pasta de fontes dele (o PowerShell não diz se deu certo)
 	function semConfirmacao(names) {
-		return 'enviadas, sem confirmação do Windows: ' + names.join(', ') + ' (confira na pasta Fontes)';
+		return 'enviadas, sem confirmação do Windows: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' e mais ' + (names.length - 3) : '') + ' (confira na pasta Fontes)';
 	}
 
 	// o After Effects sem acesso à rede e aos arquivos: o erro, com o caminho das preferências de cada sistema

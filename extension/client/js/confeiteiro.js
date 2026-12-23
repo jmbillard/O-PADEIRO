@@ -299,7 +299,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		// o separador preenchido (ex: ---, |): cada um na sua linha, entre os textos (o preenchimento tira as quebras em
 		// volta). sem separador (ou um layer só): o texto vai inteiro, uma informação por linha
 		var join = oneLine ? sep : typed.trim() && state.layers.length > 1 ? '\n' + typed.trim() + '\n' : '\n';
-		var example = parts.join(join).replace(/\n{2,}/g, '\n'); // linha vazia separaria versões
+		var example = parts.join(join).replace(/\n(?:[^\S\n]*\n)+/g, '\n'); // a linha vazia, ou só com espaço, separaria versões
 
 		$('f-example').value = example;
 		$('f-example').dispatchEvent(new Event('input'));

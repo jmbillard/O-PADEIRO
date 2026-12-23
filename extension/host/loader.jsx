@@ -23,15 +23,15 @@ ele não é recarregado: a janela usa o de agora e confere de novo depois ('ocup
 // um fluxo sem nenhum sinal há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo.
 // o coletar encadeia os lotes sozinho; no preencher, a pessoa pode demorar para decidir o render, mas a janela que o
 // começou dá sinal a cada minuto (fillSignal), escondida ou não, até ele terminar; na migração, ela lê o plano entre uma etapa
-// e outra
-var PADX_FLOW_MS = { preencher: 5 * 60 * 1000, migrar: 30 * 60 * 1000, coletar: 60 * 1000 };
+// e outra. fluxo novo em PADX_inFlow ganha o prazo aqui
+var PADX_FLOW_MS = { preencher: 5 * 60 * 1000, migrar: 30 * 60 * 1000, coletar: 60 * 1000, duplicar: 30 * 60 * 1000 };
 
 // Os arquivos de código de uma pasta e das subpastas, com a data em segundos: ['host/env.jsx:1700000000', …]
 function PADX_codeFiles(folder, rel, out) {
 	var items = folder.getFiles() || [];
 
 	for (var i = 0; i < items.length; i++) {
-		var name = decodeURI(items[i].name);
+		var name = File.decode(items[i].name);
 
 		if (items[i] instanceof Folder) PADX_codeFiles(items[i], rel + '/' + name, out);
 		else if (/\.(jsx|js)$/i.test(name)) out.push(rel + '/' + name + ':' + Math.floor(items[i].modified.getTime() / 1000));
@@ -80,6 +80,7 @@ function PADX_flowOf(method) {
 	if (/^(fill|queue)[A-Z]|^runEnd$/.test(method)) return 'preencher';
 	if (/^migrate(Read|Others)?(Begin|Step|End)$/.test(method)) return 'migrar';
 	if (/^coletar(Begin|Step|End)$/.test(method)) return 'coletar';
+	if (method == 'duplicar') return 'duplicar';
 
 	return '';
 }
@@ -99,7 +100,8 @@ function PADX_inFlow() {
 	var open = {
 		preencher: typeof PADX_run != 'undefined' && PADX_run,
 		migrar: (typeof padMigration != 'undefined' && padMigration) || (typeof padMigrationRead != 'undefined' && padMigrationRead) || (typeof padMigrationRest != 'undefined' && padMigrationRest),
-		coletar: flows.coletar && !flows.coletar.over
+		coletar: flows.coletar && !flows.coletar.over,
+		duplicar: typeof PADX_duplicarLote != 'undefined' && PADX_duplicarLote && PADX_duplicarLote.aberto // faltam versões do lote
 	};
 
 	for (var name in open) {
