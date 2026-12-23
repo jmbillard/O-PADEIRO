@@ -143,6 +143,18 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		return nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0] || '';
 	}
 
+	// mostra a primeira aba dos campos, se a aberta não é uma delas
+	function mostrarAbaDe(campos) {
+		var abas = campos.map(function (campo) {
+			return ABA_DO_CAMPO[campo];
+		});
+		var primeira = Array.prototype.filter.call($('tabs').querySelectorAll('.tab'), function (tab) {
+			return abas.indexOf(tab.getAttribute('data-tab')) >= 0;
+		})[0];
+
+		if (primeira && abas.indexOf(state.tab) < 0) C.showTab(primeira.getAttribute('data-tab'));
+	}
+
 	/* ---------- salvar ---------- */
 
 	function camposParaSalvar() {
@@ -233,7 +245,7 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 
 	// 'às 14:40', 'ontem, às 14:40', 'em 22/12, às 14:40'
 	function quandoMudou(ms) {
-		if (!ms) return '';
+		if (!ms || ms < 1e11) return ''; // sem a data do arquivo
 
 		var d = new Date(ms);
 		var hoje = new Date();
@@ -269,7 +281,7 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 			key: ['conflito', aba, c.versao, escolhida, c.quando].join('|'),
 			className: 'sec-aviso is-warn',
 			icon: ICON_ATENCAO,
-			forte: nomeDaAba(aba) + ' mudou na rede' + (c.quando ? ' ' + quandoMudou(c.quando) : ''),
+			forte: nomeDaAba(aba) + ' mudou na rede' + (' ' + quandoMudou(c.quando)).replace(/ $/, ''),
 			texto: escolhida ? ', depois que você abriu. salve de novo para valer a versão que está na tela' : ', depois que você abriu. escolha a versão e salve de novo',
 			botoes: function (box) {
 				var group = el('span', 'sec-escolha');
@@ -350,7 +362,6 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 	}
 
 	Object.assign(C, {
-		ABA_DO_CAMPO: ABA_DO_CAMPO,
 		manterFoco: manterFoco,
 		digitandoEm: digitandoEm,
 		mesmoValor: mesmoValor,
@@ -360,6 +371,7 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		marcarConflito: marcarConflito,
 		aplicarSalvo: aplicarSalvo,
 		nomesDasAbas: nomesDasAbas,
+		mostrarAbaDe: mostrarAbaDe,
 		botaoDaFaixa: botaoDaFaixa,
 		renderAvisoDaSecao: renderAvisoDaSecao
 	});

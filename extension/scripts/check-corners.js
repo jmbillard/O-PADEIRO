@@ -155,11 +155,22 @@ function findCorners(opts) {
 	return Array.from(new Set(out));
 }
 
+// exceção conhecida: o × do aviso flutuante (.toast, em componentes.css), igual em todas as janelas. o raio do aviso (14)
+// não é concêntrico com o do × (11 + 10 de respiro): acertar muda o aviso do padeiro inteiro
+const X_DO_AVISO = ['⊃ button.toast-close'];
+const EXCECOES = {
+	'configuração: exportada': X_DO_AVISO,
+	'configuração: rascunho recuperado': X_DO_AVISO,
+	'configuração: conflito': X_DO_AVISO,
+	'configuração: salvar sem a rede': X_DO_AVISO
+};
+
 rodarTelas(async (page) => {
 	await page.evaluate(settleAnimations, SETTLE_MS);
 
 	return page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
 }, {
+	excecoes: EXCECOES,
 	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
 	resumo: { achou: (n) => n + ' canto(s) fora da conta.', nada: 'todos os cantos concêntricos.' }
 });

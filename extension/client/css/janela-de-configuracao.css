@@ -827,7 +827,7 @@ body.cfg-page {
 .rename-head,
 .rename-row {
   display: grid;
-  grid-template-columns: 22px 96px minmax(110px, 1fr) minmax(0, 2fr);
+  grid-template-columns: 22px 118px minmax(110px, 1fr) minmax(0, 2fr); /* 118: CONFRONTO inteiro no prefixo */
   align-items: center;
   gap: 8px;
 }

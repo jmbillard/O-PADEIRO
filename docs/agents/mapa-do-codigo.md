@@ -158,7 +158,9 @@ Formato: função do painel → método do host.
 - **Busca de caminhos** (`finder.js`): `loadPaths` → `searchInfo`, depois a cópia pelo Node ou `searchCopy`, e o download
   pelo Node ou `searchDownload`. **Busca nos textos:** `loadTexts` → `textCompList`, `textIndexChunk`.
 - **Configuração** (`productions.js`): `save` → `saveConfiguracaoDaEquipe` com só as seções mudadas e a base de cada uma
-  (`configuracao/juntar.js`; no host, `padSalvarPorSecao` lê, junta e grava, e tenta de novo se outra pessoa gravou no meio), `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`.
+  (`configuracao/juntar.js`; no host, `padSalvarPorSecao` lê, junta e grava, e tenta de novo se outra pessoa gravou no meio), `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`. O que não foi salvo fica no
+  localStorage, um rascunho por janela e por arquivo da equipe (`configuracao/rascunho.js`; o arquivo é o `equipe` da resposta de
+  `configuracaoDaEquipe`).
 
 ## Mac e Windows
 

@@ -530,6 +530,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_170` | não foi possível gravar um arquivo (sem permissão, disco cheio, rede fora, arquivo em uso): o de antes continua valendo |
 | `#PAD_171` | PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela fica guardada com outro nome, na pasta de dados |
 | `#PAD_185` | configuração: sem a rede (ou o arquivo da equipe sumiu na hora): nada foi salvo na equipe. o que você mudou continua na janela |
+| `#PAD_186` | configuração: o rascunho do que não foi salvo não pôde ser guardado neste computador (sem espaço, armazenamento bloqueado): salve antes de fechar a janela |
 | `#PAD_187` | configuração: exportar não conseguiu gravar o arquivo escolhido (sem permissão, disco cheio, rede fora) |
 | `#PAD_188` | configuração: sem a rede (ou com o arquivo ilegível), a configuração da equipe não pôde ser lida: nada foi exportado |
 | `#PAD_189` | configuração: o arquivo escolhido para exportar é um arquivo de configuração em uso (o da equipe, a cópia dele): escolha outro nome |

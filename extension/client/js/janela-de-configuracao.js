@@ -28,7 +28,6 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		rows: [], // { id, name, icon, path, exists: null | true | false, error }
 		nextId: 1,
 		stamp: 0,
-		discardTimer: null,
 		saving: false,
 		registroDeUso: { mode: 'webhook', webhook: '' }, // onde cada preenchimento é registrado
 		drives: { drives: [], shares: [], defaultServer: '' }, // mapa de drives da rede (aba REDE)
@@ -356,6 +355,8 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 		var dirty = C.camposMudados().length > 0 || desteComputadorDirty();
 
+		C.guardarLogo();
+
 		$('btn-save').classList.toggle('is-dirty', dirty); // o disquete ganha um ponto com alterações não salvas
 		C.renderScope();
 
@@ -366,26 +367,32 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 	   Carregar / salvar
 	   ========================================================= */
 
-	async function load() {
+	// descartar (true): a pessoa mandou recarregar por cima do que não salvou. sem ele, o que está por salvar vira rascunho
+	async function load(descartar) {
 		// ler no meio de um salvar misturaria a resposta dele com a leitura: espera ele acabar
-		if (state.saving) return setTimeout(load, 200);
+		if (state.saving) {
+			return setTimeout(function () {
+				load(descartar);
+			}, 200);
+		}
 
 		state.loading = true;
 
 		try {
-			await lerConfiguracao();
+			await lerConfiguracao(descartar === true ? C.descartarDaJanela : C.soltarRascunho);
 		} finally {
 			state.loading = false;
 		}
 	}
 
-	async function lerConfiguracao() {
+	async function lerConfiguracao(guardarAntes) {
 		C.loadLinksDesteComputador(); // os pessoais não dependem da rede
 		$('list').classList.remove('is-settled'); // ao ler a lista, as linhas entram animadas de novo
 
 		try {
 			var res = await call('configuracaoDaEquipe', {});
 
+			guardarAntes(); // só agora a tela é trocada pelo que veio
 			C.showFileInfo(res);
 
 			if (!res.shared) {
@@ -405,12 +412,14 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			state.stamp = res.stamp;
 			state.rows = res.productions.map(C.newRow);
 			C.guardarBases(res);
+			C.abrirRascunho(res);
 			state.fromCopy = !!res.fromCopy;
 			C.renderDesteComputador();
 
 			if (res.error) toast('error', res.error);
 			else if (res.fromCopy && !res.localForced) toast('error', 'sem a rede: o padeiro entrou no modo local (a configuração da equipe é a cópia deste computador, só para ler).');
 		} catch (err) {
+			guardarAntes();
 			state.rows = [];
 			C.guardarBases(null);
 			C.setAvailable(false);
@@ -501,7 +510,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 		// só falta escolher a versão: nada vai à rede (e os pessoais já salvam sozinhos)
 		if (!Object.keys(partes.secoes).length) {
-			C.showTab(C.ABA_DO_CAMPO[partes.faltam[0]]);
+			C.mostrarAbaDe(partes.faltam);
 			return toast(null, 'falta escolher a versão de ' + C.nomesDasAbas(partes.faltam) + '.');
 		}
 
@@ -514,6 +523,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 			state.stamp = res.stamp;
 			C.aplicarSalvo(res, partes.enviados);
+			C.guardarRascunho(); // o que foi salvo sai do rascunho na hora
 			updateDirty();
 
 			var mine = false;
@@ -537,8 +547,11 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 			toast(salvas ? 'success' : null, (salvas ? 'salvo: ' + salvas + '. ' : '') + 'falta escolher a versão de ' + C.nomesDasAbas(faltam) + '.');
 		} catch (err) {
+			// a gravação falhou (a rede, a pasta): o que a pessoa mudou continua na janela e, se coube, no rascunho
+			var naoGravou = /^#PAD_(055|065|143|185)\b/.test(err.message);
+
 			C.showErrorTab(err.message, 'equipe');
-			toast('error', err.message);
+			toast('error', err.message + (naoGravou && C.guardarRascunho() ? ' o rascunho ficou neste computador.' : ''));
 		} finally {
 			state.saving = false;
 			$('btn-save').disabled = false;
@@ -547,18 +560,30 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		}
 	}
 
-	// Descartar alterações pede um segundo clique (sem o confirm() nativo, pouco confiável no CEP).
-	function confirmDiscard(action) {
-		if (!updateDirty() || state.discardTimer) {
-			clearTimeout(state.discardTimer);
-			state.discardTimer = null;
-			return action();
+	// O que descarta algo pede um segundo clique (sem o confirm() nativo, pouco confiável no CEP). acao: o que está sendo
+	// confirmado: o segundo clique de uma não confirma outra; nem o de um clique duplo
+	var CONFIRMA_MS = 3500;
+	var CLIQUE_DUPLO_MS = 350;
+	var confirmando = { acao: '', em: 0 };
+
+	function confirmar(acao, texto, fn) {
+		var passou = Date.now() - confirmando.em;
+
+		if (confirmando.acao === acao && passou < CONFIRMA_MS) {
+			if (passou < CLIQUE_DUPLO_MS) return;
+
+			confirmando = { acao: '', em: 0 };
+			return fn();
 		}
 
-		toast(null, 'há alterações não salvas: clique de novo para descartar.');
-		state.discardTimer = setTimeout(function () {
-			state.discardTimer = null;
-		}, 3500);
+		confirmando = { acao: acao, em: Date.now() };
+		toast(null, texto);
+	}
+
+	function confirmDiscard(action) {
+		if (!updateDirty()) return action();
+
+		confirmar('recarregar', 'há alterações não salvas: clique de novo para descartar.', action);
 	}
 
 	// carregar a lista de produções de um arquivo (no formato do arquivo da equipe): só a lista, salva no disquete
@@ -698,7 +723,11 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		state.newBtn = $('btn-new'); // a lista é redesenhada: o botão é guardado e reposto no fim dela
 		state.newBtn.addEventListener('click', addRow);
 		$('btn-save').addEventListener('click', save);
-		$('btn-carregar').addEventListener('click', carregarLista);
+		$('btn-carregar').addEventListener('click', function () {
+			if (C.camposMudados().indexOf('productions') < 0) return carregarLista();
+
+			confirmar('carregar', 'a lista tem alterações não salvas: clique de novo para trocar por outra.', carregarLista);
+		});
 		$('btn-salvar-copia').addEventListener('click', salvarCopia);
 		PAD_UTIL.bindMenu($('app-menu'), DOCS_URL);
 		$('menu-team').addEventListener('click', function () {
@@ -708,7 +737,9 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		$('menu-exportar').addEventListener('click', exportar);
 
 		$('btn-reload').addEventListener('click', function () {
-			confirmDiscard(load);
+			confirmDiscard(function () {
+				load(true);
+			});
 		});
 
 		var filter = $('filter');
@@ -777,6 +808,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 	Object.assign(C, {
 		registrarAba: registrarAba,
 		CAMPOS: CAMPOS,
+		confirmar: confirmar,
 		valorDoCampo: valorDoCampo,
 		porNoCampo: porNoCampo,
 		$: $,

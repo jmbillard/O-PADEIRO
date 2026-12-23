@@ -419,6 +419,15 @@ PADX.savePrefsPersonalizadas = function (a) {
 };
 
 // Lista de produções (nome, pasta de templates e ícone).
+// De que arquivo da equipe é a configuração aberta: o da rede, também quando o que se lê agora é a cópia deste computador
+// ou o de antes, no meio da troca de quem está salvando (o rascunho do editor só vale para o arquivo em que nasceu)
+function padArquivoDaEquipe(file) {
+	if (/\.troca(-\d+)?\.json$/i.test(file.fsName)) return file.parent.fsName + '/' + PAD_CONFIG_NAME;
+	if (file.fsName == padConfigCopyFile().fsName) return padSharedConfigPath();
+
+	return file.fsName;
+}
+
 PADX.configuracaoDaEquipe = function () {
 	var configFile = padConfigFile();
 	var list;
@@ -460,6 +469,7 @@ PADX.configuracaoDaEquipe = function () {
 
 	var res = {
 		configPath: configFile.fsName,
+		equipe: padArquivoDaEquipe(configFile),
 		shared: true,
 		stamp: padConfigStamp(),
 		productions: productions,

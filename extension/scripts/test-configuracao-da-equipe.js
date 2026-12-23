@@ -682,6 +682,23 @@ test('modo local ligado: salvar por seção continua recusado com o #PAD_096', f
 	ok(/^#PAD_096/.test(salvaSecoes(lido, { links: links('minha') }).error || ''));
 });
 
+test('de que arquivo é a configuração aberta: o mesmo com a rede, pela cópia deste computador e no meio da troca', function () {
+	eq(abre().equipe, EQUIPE, 'com a rede');
+
+	disk.files[EQUIPE.replace('.json', '.troca.json')] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	outroComputador();
+	eq(abre().equipe, EQUIPE, 'no meio da troca');
+
+	disk.some = /^\/Volumes\//;
+	delete disk.folders[REDE];
+	outroComputador();
+
+	const copia = abre();
+
+	eq([copia.fromCopy, copia.equipe], [true, EQUIPE], 'pela cópia');
+});
+
 console.log('\nexportar');
 
 const EXPORTADA = '/desk/O_PADEIRO_config_2026-12-23.json';

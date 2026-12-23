@@ -700,6 +700,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			return {
 				configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json',
+				equipe: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json',
 				shared: true,
 				stamp: window.PAD_MOCK_LIST.stamp,
 				error: null,
