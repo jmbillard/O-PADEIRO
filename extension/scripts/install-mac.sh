@@ -33,9 +33,11 @@ else
 	echo "link criado: $dest -> $src"
 fi
 
-# lista de produções compartilhada: 'O_PADEIRO_config.json' na pasta do padeiro (a que contém a pasta
-# da extensão). O caminho é gravado para a extensão achar o arquivo mesmo rodando de uma cópia local.
-config="$(cd "$src/.." && pwd)/O_PADEIRO_config.json"
+# configuração da equipe: 'O_PADEIRO_GLOBAL_config.json' (ou, sem ele, o nome antigo) na pasta do padeiro (a que contém
+# a pasta da extensão). O caminho é gravado para a extensão achar o arquivo mesmo rodando de uma cópia local.
+root="$(cd "$src/.." && pwd)"
+config="$root/O_PADEIRO_GLOBAL_config.json"
+if [[ ! -f "$config" && -f "$root/O_PADEIRO_config.json" ]]; then config="$root/O_PADEIRO_config.json"; fi
 prefs="$HOME/Library/Application Support/O PADEIRO script"
 
 if [[ -f "$config" ]]; then

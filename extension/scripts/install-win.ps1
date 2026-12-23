@@ -8,7 +8,8 @@ param([switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
 
-$src = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# ProviderPath: numa pasta de rede, o .Path traz o prefixo do provedor (Microsoft.PowerShell.Core\FileSystem::\\servidor\…)
+$src = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
 $dest = Join-Path $env:APPDATA 'Adobe\CEP\extensions\com.jmbillard.opadeiro.panel'
 
 if ($Uninstall) {
@@ -29,9 +30,11 @@ Copy-Item $src $dest -Recurse
 Remove-Item (Join-Path $dest 'scripts') -Recurse -Force
 
 Write-Host "copiado para: $dest"
-# lista de produções compartilhada: 'O_PADEIRO_config.json' na pasta do padeiro (a que contém a pasta
-# da extensão). O caminho é gravado para a extensão achar o arquivo mesmo rodando da cópia local.
-$config = Join-Path (Split-Path $src -Parent) 'O_PADEIRO_config.json'
+# configuração da equipe: 'O_PADEIRO_GLOBAL_config.json' (ou, sem ele, o nome antigo) na pasta do padeiro (a que contém
+# a pasta da extensão). O caminho é gravado para a extensão achar o arquivo mesmo rodando da cópia local.
+$config = Join-Path (Split-Path $src -Parent) 'O_PADEIRO_GLOBAL_config.json'
+$oldConfig = Join-Path (Split-Path $src -Parent) 'O_PADEIRO_config.json'
+if (-not (Test-Path -LiteralPath $config) -and (Test-Path -LiteralPath $oldConfig)) { $config = $oldConfig }
 $prefs = Join-Path $env:APPDATA 'O PADEIRO script'
 
 if (Test-Path $config) {
