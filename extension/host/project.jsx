@@ -437,7 +437,10 @@ PADX.projectFolders = function (a) {
 		for (i = 0; i < items.length; i++) {
 			name = padDecodedName(items[i]);
 
-			if (!(items[i] instanceof Folder || new Folder(items[i].fsName).exists) || !padFolderUseful(name, !!a.plain, skip)) continue;
+			if (!padFolderUseful(name, !!a.plain, skip)) continue;
+			// o atalho de pasta vem do getFiles como File: só o nome sem extensão pergunta ao disco (como no coletar), e uma
+			// pasta com milhares de arquivos não prende o After
+			if (!(items[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(items[i].fsName).exists))) continue;
 
 			folders.push({ name: name, path: padDisplayPath(items[i].fsName) });
 		}

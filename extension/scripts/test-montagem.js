@@ -94,7 +94,7 @@ function Folder(p) {
 	this.displayName = this.name;
 	this.path = parentOf(this.fsName);
 }
-Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
+Object.defineProperty(Folder.prototype, 'exists', { configurable: true, get() { return disk.folders.hasOwnProperty(this.fsName); } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
 Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
 Folder.prototype.getFiles = function () {
@@ -271,6 +271,30 @@ test('com o Node do painel, o host não lê pastas: as de um nível (list: false
 	if (lista.folders.map(function (f) { return f.name; }).join() !== 'ESTREIA,FINAL') throw new Error('lista: ' + JSON.stringify(lista.folders));
 	if (quadros.listed !== false || quadros.rootFs !== '/Volumes/share_exemplo/PROJETOS/SUMMER BEATS' || quadros.hereFs !== SP) throw new Error('quadros: ' + JSON.stringify(quadros));
 	if (uteis.names.join() !== '2025') throw new Error('úteis: ' + JSON.stringify(uteis));
+});
+
+test('sem o Node, a pasta com muitos arquivos é listada sem perguntar ao disco por arquivo; o atalho de pasta entra', function () {
+	const real = Folder.prototype.getFiles;
+	const exists = Object.getOwnPropertyDescriptor(Folder.prototype, 'exists');
+	const probed = [];
+	let lista;
+
+	Object.defineProperty(Folder.prototype, 'exists', { configurable: true, get() { probed.push(this.fsName); return /ATALHO$/.test(this.fsName) || exists.get.call(this); } });
+	Folder.prototype.getFiles = function () {
+		const out = [new Folder(SP + '/ESTREIA'), new Folder(SP + '/VT.2026'), new File(SP + '/ATALHO'), new File(SP + '/LEIAME')];
+
+		for (let i = 0; i < 3000; i++) out.push(new File(SP + '/quadro_' + i + '.png'));
+
+		return out;
+	};
+	try {
+		lista = run('projectFolders', { path: SP }).data;
+	} finally {
+		Folder.prototype.getFiles = real;
+		Object.defineProperty(Folder.prototype, 'exists', exists);
+	}
+	if (lista.folders.map(function (f) { return f.name; }).join() !== 'ATALHO,ESTREIA,VT.2026') throw new Error('lista: ' + JSON.stringify(lista.folders));
+	if (probed.some(function (p) { return /quadro_/.test(p); })) throw new Error('perguntou ao disco por arquivo: ' + probed.length);
 });
 
 test('abrir uma pasta com o servidor fora: testa uma vez, não monta e diz qual servidor', function () {
