@@ -20,6 +20,8 @@ Os cenários:
     aberto ele recusa sem mexer em nada;
   - outro projeto aberto no meio (entre as versões, no fim, na fila de render ou no script): recusa (#PAD_160) sem mexer
     nele; o Salvar como e o primeiro salvar passam; o que o designer põe no projeto entre os passos continua dele;
+  - um erro no meio de uma versão tira também as precomps dela; o mesmo .aep revertido no meio é dito (#PAD_167), e o
+    voltar e desfazer não confunde os itens que ganharam os mesmos ids;
   - o template sem a comp TEMPLATE: o que a importação trouxe sai e as configurações do projeto voltam;
   - o _script.js que abre um grupo de desfazer e não fecha: fechado no fim; o alert dele vira aviso só na chamada;
   - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
@@ -904,6 +906,94 @@ test('voltar e desfazer com outro projeto não salvo aberto: recusa e não tira 
 	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
 	eq(names(), antes, 'o outro projeto não mudou');
 	ctx.PADX_run = null;
+});
+
+test('um erro no meio de uma versão (o replaceSource): as precomps dela saem com ela, e o desfazer não deixa nada', function () {
+	newProject();
+	comp('MINHA', '');
+
+	const antes = project._items.map(function (i) { return i.name; });
+	const replaceSource = AVLayer.prototype.replaceSource;
+
+	ctx.PADX.fillBegin({ uri: CARTELA, text: 'ANA\n\nBIA', quiet: true });
+	ctx.PADX.fillStep({ index: 0 });
+
+	const umaVersao = project._items.length;
+	let erro = '';
+
+	AVLayer.prototype.replaceSource = function () { throw new Error('o After recusou'); };
+
+	try {
+		ctx.PADX.fillStep({ index: 1 });
+	} catch (err) {
+		erro = err.message;
+	} finally {
+		AVLayer.prototype.replaceSource = replaceSource;
+	}
+
+	eq(erro, 'o After recusou', 'o erro');
+	eq(project._items.length, umaVersao, 'o que sobrou da versão');
+	ctx.PADX.fillFinish();
+	ctx.PADX.fillUndo();
+	eq(project._items.map(function (i) { return i.name; }), antes, 'depois do desfazer');
+});
+
+test('o mesmo .aep revertido no meio: o passo e o fim dizem (#PAD_167), e o desfazer não tira os itens que ganharam os mesmos ids', function () {
+	const abrir = function () {
+		newProject();
+		project.file = new File('/p/A.aep');
+		comp('MINHA', '');
+	};
+	const recusa = function (method, args, code) {
+		const res = JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {})));
+
+		ok(!res.ok && res.error.indexOf('#' + code) === 0, method + ': ' + JSON.stringify(res));
+	};
+
+	abrir();
+	ctx.PADX.fillBegin({ uri: CARTELA, text: 'ANA\n\nBIA', quiet: true });
+	ctx.PADX.fillStep({ index: 0 });
+	abrir();
+	recusa('fillStep', { index: 1 }, 'PAD_167');
+	recusa('fillFinish', {}, 'PAD_167');
+
+	abrir();
+	preencher(CARTELA, 'ANA');
+
+	const criados = ctx.PADX_run.created;
+
+	abrir();
+	Object.keys(criados).forEach(function (id) {
+		if (criados[id] === 'comp') comp('TRABALHO ' + id, '').id = Number(id);
+	});
+
+	const antes = project._items.length;
+
+	ok(antes > 2, 'nenhuma comp com o mesmo id');
+	recusa('fillUndo', {}, 'PAD_140');
+	eq(project._items.length, antes, 'os itens do designer');
+});
+
+test('voltar e desfazer: o item do designer com o id de um que o preenchimento criou e já saiu não é tirado', function () {
+	newProject();
+	comp('MINHA', '');
+	preencher(CARTELA, 'ANA\n\nBIA');
+
+	// uma comp do preenchimento apagada, e o id dela numa comp do designer (o After reaproveita os ids ao reabrir)
+	const saiu = project._items.filter(function (i) { return i instanceof CompItem && ctx.PADX_run.created[i.id]; })[0];
+	const id = saiu.id;
+
+	saiu.remove();
+
+	const trabalho = comp('TRABALHO', '');
+
+	trabalho.id = id;
+
+	const res = call('fillUndo');
+
+	ok(res.ok, 'desfazer: ' + res.error);
+	ok(project._items.indexOf(trabalho) >= 0, 'a comp do designer saiu: ' + names());
+	eq(names(), ['MINHA', 'TRABALHO'], 'o que ficou');
 });
 
 test('o template sem a comp TEMPLATE: o erro (#PAD_145) e o que a importação trouxe sai do projeto', function () {

@@ -50,14 +50,14 @@ function padRenderNextVersion(folder, base) {
 		list = new Folder(padLiteralPath(folder)).getFiles() || [];
 	} catch (err) { }
 
-	for (i = 0; i < list.length; i++) names.push(decodeURI(list[i].name));
+	for (i = 0; i < list.length; i++) names.push(padDecodedName(list[i]));
 
 	for (i = 1; i <= app.project.renderQueue.numItems; i++) {
 		var item = app.project.renderQueue.item(i);
 
 		for (var m = 1; m <= item.numOutputModules; m++) {
 			try {
-				if (item.outputModule(m).file) names.push(decodeURI(item.outputModule(m).file.name));
+				if (item.outputModule(m).file) names.push(padDecodedName(item.outputModule(m).file));
 			} catch (err) { }
 		}
 	}

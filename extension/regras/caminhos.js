@@ -30,7 +30,9 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
   chave(path, mapa) → a chave de comparação, a mesma no Windows e no Mac: o que está na rede vira 'rede:share/resto/'
     (sem o servidor, que muda de nome curto para completo), vindo de \\servidor\share\…, de uma letra do mapa
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
-    Minúsculas, barras normais e com barra no fim
+    Minúsculas, barras normais, com barra no fim e o acento sempre junto (o Mac o guarda separado da letra)
+
+  mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o jeito do acento?
 
   mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o acento junto (NFC) ou separado (NFD)
 
@@ -229,7 +231,7 @@ node extension/scripts/test-regras.js.
 		if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
 		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
 
-		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+		return acentoJunto(p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase()) + '/';
 	}
 
 	function daRede(path, mapa, montados) {

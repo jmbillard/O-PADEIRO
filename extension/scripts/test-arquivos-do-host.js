@@ -236,17 +236,32 @@ test('coletar: o arquivo grande que só muda no meio também vai para o _2', fun
 test('coletar: a sequência com um quadro de mesmo nome e outro conteúdo vai para a subpasta livre (_2)', function () {
 	put('/origem/seq/render_0001.png', 'A1', 5000);
 	put('/origem/seq/render_0002.png', 'A2', 5000);
+	disk.folders['/projeto/IMAGENS'] = true;
 	disk.folders['/projeto/IMAGENS/render'] = true;
 	put('/projeto/IMAGENS/render/render_0001.png', 'B1', 9000);
 
-	const seq = '{ base: "render", files: [new File("/origem/seq/render_0001.png"), new File("/origem/seq/render_0002.png")] }';
-	const got = vm.runInContext('padFreeSequenceFolder("/projeto/IMAGENS", ' + seq + ')', ctx);
+	const it = new ctx.FootageItem();
+
+	// copia a sequência do item → a pasta para onde ele foi
+	const coleta = function () {
+		it.id = 1;
+		it.file = new File('/origem/seq/render_0001.png');
+		it.duration = 2;
+		it.frameRate = 1;
+		it.mainSource = {};
+		it.replaceWithSequence = function (f) { it.file = f; };
+		ctx.itemDoTeste = it;
+		ok(vm.runInContext('padCopySequence(itemDoTeste, "/projeto/IMAGENS", padColetarMemoria(), 0)', ctx).ok, 'não copiou');
+
+		return it.file.fsName.replace(/\/[^\/]*$/, '');
+	};
+	const got = coleta();
 
 	ok(got === '/projeto/IMAGENS/render_2', 'veio ' + got);
 
 	// a mesma sequência já coletada antes (o mesmo conteúdo): a subpasta de antes
 	put('/projeto/IMAGENS/render/render_0001.png', 'A1', 9000);
-	ok(vm.runInContext('padFreeSequenceFolder("/projeto/IMAGENS", ' + seq + ')', ctx) === '/projeto/IMAGENS/render', 'devia reaproveitar');
+	ok(coleta() === '/projeto/IMAGENS/render', 'devia reaproveitar');
 });
 
 // O ARQUIVISTA: o projeto aponta para a mesma pasta por outro caminho (a letra do mapa de drives, o /Volumes/VFX-1)

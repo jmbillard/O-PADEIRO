@@ -54,7 +54,7 @@ function getProjectFonts() {
 // ('.../CoreSync/plugins/livetype/.r/.34534.otf'): nesse caso (ou sem extensão de fonte), o arquivo leva
 // o nome PostScript da fonte e a extensão do formato de verdade (lido no começo do arquivo).
 function fontCopyName(file, postScriptName) {
-	var name = File.decode(file.name);
+	var name = padDecodedName(file);
 	var path = file.fsName.replace(/\\/g, '/');
 
 	if (!/^\./.test(name) && !/\/CoreSync\/plugins\/livetype\//i.test(path) && /\.(ttf|otf|ttc|otc)$/i.test(name)) return name;

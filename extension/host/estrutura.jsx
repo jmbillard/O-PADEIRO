@@ -105,7 +105,7 @@ function padChildFolder(parent, name, isProjects) {
 	var items = new Folder(parent).exists ? new Folder(parent).getFiles() || [] : [];
 
 	for (var i = 0; i < items.length; i++) {
-		var other = decodeURI(items[i].name);
+		var other = padDecodedName(items[i]);
 
 		// pela lista (na rede, uma pasta pode vir como File: confere pelo caminho)
 		if (padFolderKey(other) != key && !(isProjects && padIsProjectsFolderName(other))) continue;
@@ -118,14 +118,14 @@ function padChildFolder(parent, name, isProjects) {
 	var alike = [];
 
 	for (var k = 0; k < items.length; k++) {
-		if (padFolderLoose(decodeURI(items[k].name)) != loose) continue;
+		if (padFolderLoose(padDecodedName(items[k])) != loose) continue;
 		if (items[k] instanceof Folder || new Folder(items[k].fsName).exists) alike.push(items[k]);
 	}
 
 	if (alike.length) {
 		alike.sort(function (x, y) {
-			var nx = decodeURI(x.name).toUpperCase();
-			var ny = decodeURI(y.name).toUpperCase();
+			var nx = padDecodedName(x).toUpperCase();
+			var ny = padDecodedName(y).toUpperCase();
 
 			if (nx < ny) return -1;
 			if (nx > ny) return 1;
@@ -231,7 +231,7 @@ function padColetarRoot(file, settings) {
 	var cur = folder;
 
 	for (var i = parts.length - 1; i >= 0; i--) {
-		var name = cur ? decodeURI(cur.name) : '';
+		var name = cur ? padDecodedName(cur) : '';
 		var ok = (i == parts.length - 1 && padIsProjectsFolderName(name)) || padFolderAlike(name, parts[i]);
 
 		if (!cur || !ok) return folder.fsName;
@@ -330,6 +330,13 @@ function padColetarKind(item) {
 }
 
 var PAD_MIGRATION_LOG = '_migracao_padeiro.json';
+
+// A pasta tem o registro de uma migração terminada (no lugar ou no arquivo da troca)? só confere, sem ler
+function padMigrationHasLog(root) {
+	var path = root + '/' + PAD_MIGRATION_LOG;
+
+	return new File(path).exists || padArquivoDaTroca(path).exists;
+}
 
 // O tipo pelo caminho, para o arquivo que falta (sem o arquivo, item.file pode não existir).
 function padPathKind(item, path) {

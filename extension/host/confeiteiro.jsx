@@ -401,8 +401,8 @@ PADX.confeiteiroSave = function (a) {
 
 		if (target) {
 			// a extensão uma vez só (a janela pode repetir: '.aet.aet'); sem nenhuma, .aet
-			var targetName = File.decode(target.name).replace(/(\.ae[pt])+$/i, '');
-			var targetExt = (File.decode(target.name).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
+			var targetName = padDecodedName(target).replace(/(\.ae[pt])+$/i, '');
+			var targetExt = (padDecodedName(target).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
 
 			target = new File(padLiteralPath(target.parent.fsName + '/' + targetName + targetExt));
 			app.project.save(target);
