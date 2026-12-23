@@ -60,11 +60,12 @@ com menos de 3 letras não vale, e só o primeiro nome não basta (nomes repetem
 
 #### a atração parecida
 
-para `domingao` e `Enter` duas vezes não criar uma DOMINGAO ao lado de DOMINGÃO COM HUCK, o primeiro `Enter` com alguma atração na lista **marca a primeira linha de ATRAÇÕES** (*já existe · Enter entra nela*) e avisa embaixo dos tipos; o segundo entra nela.
+para `domingao` e `Enter` duas vezes não criar uma DOMINGAO ao lado de DOMINGÃO COM HUCK, o primeiro `Enter` com alguma atração na lista **marca a primeira linha de ATRAÇÕES** (*PROGRAMAS · já existe · Enter entra nela*) e avisa embaixo dos tipos; o segundo entra nela.
 
-- **é outra atração mesmo** → `↓` até o tipo e `Enter`, ou o clique no tipo. o aviso *DOMINGAO é uma atração nova · já existe DOMINGÃO COM HUCK* fica embaixo do campo até criar, com o botão **usar a que existe** (o o que é e o ano escolhidos ficam).
+- **é outra atração mesmo** → `↓` até o tipo e `Enter`, ou o clique no tipo. o aviso *DOMINGAO é uma atração nova · já existe DOMINGÃO COM HUCK* fica embaixo do campo até criar, com o botão **usar a que existe** (as pastas digitadas depois da barra, o o que é e o ano escolhidos ficam).
 - **o que não muda** → o `Tab`; o nome igual (entra na atração); o tipo escrito no começo (`vt reunião` vai direto no tipo, e o aviso aparece se há uma parecida); nada parecido na lista (o primeiro tipo em realce). o card de outra pessoa nunca é marcado, e um filme parecido, sozinho, também não.
-- **a lista que muda sozinha** (os filmes ou os recentes que chegam) → a marca segue a mesma linha; se a linha saiu, nada fica marcado e o `Enter` começa de novo.
+- **a lista que muda sozinha** (os filmes ou os recentes que chegam) → a marca segue a mesma linha; se a linha saiu, nada fica marcado e o `Enter` começa de novo. se a lista estava sem atrações e uma parecida chega depois de o `Enter` abrir os tipos, a marca passa do tipo para ela.
+- **a rede lenta** → o `Enter` e o `Tab` esperam a lista do texto digitado (*procurando as pastas…*). se a busca falha ou não responde em 15 s, aparece o erro `PAD_058`, nada é criado, e o `Enter` de novo procura outra vez.
 
 a tabela das teclas está em [projetista-fluxo.md](projetista-fluxo.md#4--o-enter-no-campo-sem-a-barra).
 
@@ -161,7 +162,7 @@ ao abrir a janela com um projeto criado por ela:
 
 **não achou a atração no editor?** → digitando a atração, a lista termina em '*começar projeto novo*': abre o fluxo do projeto novo com o nome digitado (a nova atração, o tipo e a pasta, como num projeto do zero). o botão redondo de **voltar** (a seta, no rodapé) volta para o editor sem mudar nada.
 
-no editor, `Enter` na atração com a lista aberta fica com o **nome digitado** (para usar uma atração da lista, clique nela ou use o `Tab`, que põe a barra e deixa a lista das pastas aberta); `Enter` de novo salva.
+no editor, `Enter` na atração com a lista aberta fica com o **nome digitado** (para usar uma atração da lista, clique nela ou use o `Tab`, que põe a barra e deixa a lista das pastas aberta); `Enter` de novo salva. o `Enter` só salva depois de a pessoa mexer em algum campo (ou passar por ele) e de a busca sozinha do projeto sem os dados terminar; `Ctrl` + `Enter` e o botão **Salvar** valem sempre. o campo recebe o foco quando a janela abre no editor ou quando você pede; se outro projeto termina de abrir no After com você digitando, o foco sai do campo e o `Enter` não salva.
 
 **um card no editor** → a lista da atração mostra os cards do Trello, como no projeto novo. escolhido um card e salvo, com o [webhook do projeto](webhook-projeto.md) na configuração, o padeiro avisa o n8n em segundo plano para pôr você no card (a linha de baixo mostra o resultado). escolher o card sem salvar, ou trocar depois a atração do campo por outra, não envia nada. o card não vai para o projeto. o editor nunca cadastra a atração no banco das atrações, nem a do card sem atração: só liga o projeto ao card (o cadastro é só ao criar o projeto).
 

@@ -85,9 +85,13 @@ Para a atração nova com parecida na lista: `↓` até o tipo e Enter, ou o cli
 
 O segundo Enter nunca entra em algo que a pessoa não viu marcado:
 
-- **a lista ainda não chegou** (rede lenta) → o Enter espera por ela até 15 s e só marca, por mais que se repita; o que vem nos primeiros 250 ms da marca não vale. Outra tecla, outro texto ou o campo recolhido cancelam a espera;
+- **a lista ainda não chegou** (rede lenta) → o Enter espera por ela até 15 s e só marca, por mais que se repita; o que vem nos primeiros 250 ms da marca não vale. Outra tecla, outro texto ou o campo recolhido cancelam a espera. Depois de 300 ms, a lista mostra *procurando as pastas…*;
 - **a lista mudou** (os filmes ou os recentes chegaram) → a marca segue a mesma opção, pelo nome e pelo caminho; se ela saiu, nada fica marcado e o Enter começa de novo;
 - **o texto mudou** → a marca sai na hora, antes de a lista nova chegar;
-- **a tecla presa** → não é outro Enter.
+- **a tecla presa** → não é outro Enter, e o que fecha a composição de um acento também não;
+- **a parecida chega depois de o Enter abrir os tipos** (a lista estava sem atrações) → a marca passa do tipo para ela, e os 250 ms valem de novo. O tipo marcado pela seta fica;
+- **a busca falhou, ou não respondeu em 15 s** → o Enter não decide nada: mostra o erro (`#PAD_058`) e, de novo, procura outra vez.
 
-No editor, o Enter com a lista aberta continua ficando com o digitado.
+Com a barra e a atração já escolhida, sem nada digitado depois da barra, o Enter recolhe na hora: não espera a leitura das pastas. O Tab antes de a lista chegar espera do mesmo jeito que o Enter.
+
+No editor, o Enter com a lista aberta continua ficando com o digitado. Com ela fechada, só salva se a pessoa já mexeu (`state.edInteragiu`, zerado a cada projeto) e a busca sozinha já terminou (`state.edAuto`); com Ctrl ou Cmd, sempre. O foco só vai ao editor quando a janela abre nele ou a pessoa pede (`refresh(force, foco)`).

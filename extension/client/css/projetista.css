@@ -1467,6 +1467,18 @@ body.project-page {
   color: var(--text-secondary);
 }
 
+/* a nota inteira: o tipo, o aviso e a tecla. sem lugar, ela passa para duas linhas antes de cortar o nome */
+.combo-meta.is-aviso {
+  max-width: none;
+  flex-shrink: 20;
+  text-align: right;
+  white-space: normal;
+}
+
+.combo-meta-tecla {
+  white-space: nowrap;
+}
+
 .combo-item:not(.is-hover) .combo-meta-tecla {
   display: none;
 }
@@ -1547,7 +1559,7 @@ body.project-page {
   min-width: 0;
   flex: 1 1 auto;
   gap: 1px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 0.66rem;
   font-weight: 600;
   line-height: 1.4;
@@ -1555,7 +1567,6 @@ body.project-page {
 }
 
 .parecida-texto b {
-  color: var(--text-primary);
   font-size: 0.72rem;
 }
 
