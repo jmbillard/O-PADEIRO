@@ -696,6 +696,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			updateDirty();
 		});
 
+		$('btn-save').title = 'Salvar (' + PAD_KEYS.modLabel + '+S)';
 		PAD_KEYS.shortcuts({
 			save: save,
 			find: function () {

@@ -25,10 +25,11 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 
 	var MAC = /^Mac/.test(navigator.platform);
 
-	// códigos virtuais de tecla: macOS (kVK_*) e Windows (VK_*)
+	// códigos virtuais de tecla: macOS (kVK_*) e Windows (VK_*). numEnter: o Enter do teclado numérico, que no Windows é o
+	// mesmo código do outro
 	var CODES = MAC
 		? {
-			up: 126, down: 125, left: 123, right: 124, enter: 36, esc: 53, tab: 48, space: 49, back: 51, del: 117, home: 115, end: 119, pgup: 116, pgdn: 121,
+			up: 126, down: 125, left: 123, right: 124, enter: 36, numEnter: 76, esc: 53, tab: 48, space: 49, back: 51, del: 117, home: 115, end: 119, pgup: 116, pgdn: 121,
 			a: 0, b: 11, c: 8, d: 2, e: 14, f: 3, g: 5, h: 4, i: 34, j: 38, k: 40, l: 37, m: 46, n: 45, o: 31, p: 35, q: 12, r: 15, s: 1, t: 17, u: 32, v: 9, w: 13, x: 7, y: 16, z: 6,
 			n0: 29, n1: 18, n2: 19, n3: 20, n4: 21, n5: 23, n6: 22, n7: 26, n8: 28, n9: 25, minus: 27, equal: 24, slash: 44, backslash: 42, period: 47, comma: 43, semicolon: 41, quote: 39, lbracket: 33, rbracket: 30, grave: 50
 		}
@@ -61,7 +62,9 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 		});
 
 		// atalhos com Ctrl/Cmd: editar texto, buscar, salvar, preencher (Enter) e desfazer
-		['a', 'c', 'v', 'x', 'z', 'y', 'f', 's', 'enter'].forEach(function (name) {
+		['a', 'c', 'v', 'x', 'z', 'y', 'f', 's', 'enter', 'numEnter'].forEach(function (name) {
+			if (!(name in CODES)) return;
+
 			var item = { keyCode: CODES[name] };
 			var withShift = { keyCode: CODES[name], shiftKey: true };
 
