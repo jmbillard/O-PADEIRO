@@ -178,7 +178,7 @@ para trás", e valem em qualquer versão do After.
 			state.info = info;
 			if (changed) render();
 		} catch (err) {
-			status(err.message, 'error');
+			if (!err.semResposta) status(err.message, 'error');
 		}
 	}
 

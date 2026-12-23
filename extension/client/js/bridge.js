@@ -88,6 +88,7 @@ painel não sabe se está no teste.
 
 	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
 	var pending = {};
+	var POLL_MS = 60000; // sem resposta até aqui, a consulta é largada (uma resposta que se perde não para o relógio)
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
 	// depois dela não aproveita uma resposta de antes (poll)
@@ -108,7 +109,15 @@ painel não sabe se está no teste.
 		var key = method + '\n' + JSON.stringify(args || {});
 
 		if (!pending[key]) {
-			var p = send(method, args);
+			var timer = null;
+			var p = Promise.race([send(method, args), new Promise(function (resolve, reject) {
+				timer = setTimeout(function () {
+					var err = new Error('o After Effects não respondeu.');
+
+					err.semResposta = true; // o relógio só tenta na volta seguinte: nada a mostrar
+					reject(err);
+				}, POLL_MS);
+			})]);
 			var done = function () {
 				if (pending[key] === p) delete pending[key];
 			};
