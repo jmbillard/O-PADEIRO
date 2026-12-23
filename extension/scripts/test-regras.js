@@ -3559,7 +3559,7 @@ REGRAS.push({
 
 		test('parecida: a que já existe e fica no aviso da atração nova', function () {
 			eq(api.parecida('DOMINGAO', [{ name: 'DOMINGÃO COM HUCK' }, { name: 'DOMINGO NA TV' }]), 0);
-			eq(api.parecida('BBB', [{ name: 'BBB' }]), 0); // o mesmo nome em outro tipo também é duplicata
+			eq(api.parecida('BBB', [{ name: 'BBB' }]), 0); // a de mesmo nome em outro tipo também avisa
 			eq(api.parecida('BBB', [{ name: 'BBB', noBase: true }]), -1); // a do índice sem tipo: escolher o tipo é entrar nela
 			eq(api.parecida('BBB', [{ name: 'BBB', noBase: true }, { name: 'BBB 26' }]), 1);
 			eq(api.parecida('BBB', []), -1);

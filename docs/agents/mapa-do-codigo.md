@@ -89,6 +89,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `caminhos` | do caminho guardado para os lugares onde o arquivo pode estar hoje | religar (`coletar.jsx`) |
 | `lugar-do-arquivo` | neste computador ou na rede | bolinha e lista do coletar |
 | `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
+| `busca-da-atracao` | a atração pela claquete; o que o Enter faz e a parecida (`enter`, `parecida`) | busca (`attractions.js`), O PROJETISTA, `project.jsx` |
 | `entrada-no-tipo` | o que o nome digitado vira no tipo | O PROJETISTA |
 | `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
 | `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |
