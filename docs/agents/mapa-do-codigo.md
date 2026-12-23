@@ -41,7 +41,7 @@ Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`
 
 | janela | id | página | script principal | css próprio | host | documento |
 | --- | --- | --- | --- | --- | --- | --- |
-| barra (O PADEIRO) | `bar` | `bar.html` | `bar.js`, `bar-rolagem.js` (a seta na ponta da barra que não cabe), `copiar-output.js`, `tour.js` | `bar`, `tour`, `icons` | quase todos | `README.md` |
+| barra (O PADEIRO) | `bar` | `bar.html` | `bar.js`, `copiar-output.js`, `tour.js` | `bar`, `tour`, `icons` | quase todos | `README.md` |
 | A FORMA (preencher) | `panel` | `index.html` | `app.js`, `config-editor.js` | `loader` | `api.jsx` | `docs/templates.md` |
 | A FORMINHA (duplicar) | `light` | `light.html` | `light.js` | `light`, `files` | `light.jsx` | `docs/templates.md` |
 | O CONFEITEIRO (criar template) | `confeiteiro` | `confeiteiro.html` | `confeiteiro.js` | `confeiteiro` | `confeiteiro.jsx` | `docs/criador.md` |

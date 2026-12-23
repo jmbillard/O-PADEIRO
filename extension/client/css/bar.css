@@ -866,67 +866,32 @@ body.bar-page {
   border-radius: calc(var(--drawer-r) - 3px); /* concêntrico: o raio da gaveta menos o respiro (2 de folga e 1 do contorno) */
 }
 
-/* a barra deitada que não cabe aperta os espaços antes de pôr a seta (o bar-rolagem.js liga o aperto pela medida, não pela
-   largura da janela: se cabe apertada a 894 px, cabe a 920) */
-body.aperto-1 .bar,
-body.aperto-1 .bar-main {
-  gap: 6px;
-}
+@media (min-aspect-ratio: 1001/1000) and (max-width: 919px) {
+  .bar,
+  .bar-main {
+    gap: 6px;
+  }
 
-body.aperto-1 .bar {
-  padding-inline: 8px;
-}
+  .bar {
+    padding-inline: 8px;
+  }
 
-body.aperto-1 .bar-main::before {
-  margin-right: -6px;
-}
+  .bar-main::before {
+    margin-right: -6px;
+  }
 
-body.aperto-1 .bar-main::after {
-  margin-left: -6px;
-}
+  .bar-main::after {
+    margin-left: -6px;
+  }
 
-body.aperto-1 .bar-btn {
-  min-width: 54px;
-  padding-inline: 3px;
-}
+  .bar-btn {
+    min-width: 54px;
+    padding-inline: 3px;
+  }
 
-body.aperto-1 .bar-version {
-  display: none;
-}
-
-/* mais apertada: os grupos também chegam mais perto */
-body.aperto-2 .bar,
-body.aperto-2 .bar-main {
-  gap: 3px;
-}
-
-body.aperto-2 .bar {
-  padding-inline: 5px;
-}
-
-body.aperto-2 .bar-main::before {
-  margin-right: -3px;
-}
-
-body.aperto-2 .bar-main::after {
-  margin-left: -3px;
-}
-
-body.aperto-2 .bar-btn {
-  min-width: 54px;
-  padding-inline: 2px;
-}
-
-body.aperto-2 .bar-version {
-  display: none;
-}
-
-body.aperto-2 .bar-group {
-  gap: 4px;
-}
-
-body.aperto-2 .bar-tools {
-  gap: 3px;
+  .bar-version {
+    display: none;
+  }
 }
 
 /* painel estreito (mais alto que largo): vira uma coluna */
@@ -1371,151 +1336,5 @@ body.aperto-2 .bar-tools {
     left: 4px;
     padding: 6px 7px 8px;
     font-size: 0.62rem;
-  }
-}
-
-/* =========================================================
-   a barra que não cabe: o que sai da tela some num degradê e a seta, na ponta que tem mais, rola até lá
-   (o bar-rolagem.js põe tem-mais-ini / tem-mais-fim no body e mostra as setas; só aparecem quando algo não cabe, e
-   mede tudo: --seta e --margem (a seta), --ini-v / --fim-v (a faixa apagada, que não recebe clique) e
-   --ini-g / --fim-g (o degradê). sem o js, nada disso aparece)
-   ========================================================= */
-
-body.bar-page {
-  position: relative;
-  --rolar-dir: to right;
-}
-
-.bar-rolar {
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  display: grid;
-  width: var(--seta, 34px);
-  height: var(--seta, 34px);
-  padding: 0;
-  border: 1px solid rgb(var(--on-brand) / 55%);
-  border-radius: 50%;
-  background: transparent;
-  color: rgb(var(--on-brand));
-  cursor: pointer;
-  place-items: center;
-  transform: translateY(-50%);
-}
-
-.bar-rolar[hidden],
-body.is-touring .bar-rolar {
-  display: none;
-}
-
-.bar-rolar.is-fim {
-  right: var(--margem, 8px);
-}
-
-.bar-rolar.is-ini {
-  left: var(--margem, 8px);
-}
-
-.bar-rolar:hover {
-  background: rgb(var(--on-brand) / 14%);
-}
-
-.bar-rolar:focus-visible {
-  outline: 1px solid rgb(var(--on-brand) / 80%);
-  outline-offset: 2px;
-}
-
-.bar-rolar svg {
-  width: calc(var(--seta, 34px) / 2);
-  height: calc(var(--seta, 34px) / 2);
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.9;
-}
-
-/* o degradê: a faixa apagada (a da seta) e, depois dela, o degradê até o botão aparecer inteiro; sem o tour (o botão que
-   ele acende tem de estar à vista) */
-body.tem-mais-ini .bar,
-body.tem-mais-fim .bar {
-  -webkit-mask-image: linear-gradient(var(--rolar-dir), transparent var(--ini-v, 0px), #000 calc(var(--ini-v, 0px) + var(--ini-g, 0px)), #000 calc(100% - var(--fim-v, 0px) - var(--fim-g, 0px)), transparent calc(100% - var(--fim-v, 0px)));
-  mask-image: linear-gradient(var(--rolar-dir), transparent var(--ini-v, 0px), #000 calc(var(--ini-v, 0px) + var(--ini-g, 0px)), #000 calc(100% - var(--fim-v, 0px) - var(--fim-g, 0px)), transparent calc(100% - var(--fim-v, 0px)));
-}
-
-body.is-touring .bar {
-  -webkit-mask-image: none !important;
-  mask-image: none !important;
-}
-
-/* a faixa apagada não recebe clique nem mouse: o botão que não se vê não pode ser acionado. a meio-visível (no degradê) continua clicável */
-body.tem-mais-ini::before,
-body.tem-mais-fim::after {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  bottom: 0;
-  content: "";
-}
-
-body.tem-mais-ini::before {
-  left: 0;
-  width: var(--ini-v, 0px);
-}
-
-body.tem-mais-fim::after {
-  right: 0;
-  width: var(--fim-v, 0px);
-}
-
-body.is-touring::before,
-body.is-touring::after {
-  display: none;
-}
-
-/* em pé: a seta fica embaixo (a de cima, no começo) e o degradê corre na vertical */
-@media (max-aspect-ratio: 1/1) {
-  body.bar-page {
-    --rolar-dir: to bottom;
-  }
-
-  .bar-rolar {
-    right: auto;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  .bar-rolar.is-fim {
-    top: auto;
-    right: auto;
-    bottom: var(--margem, 8px);
-  }
-
-  .bar-rolar.is-ini {
-    top: var(--margem, 8px);
-    left: 50%;
-  }
-
-  .bar-rolar svg {
-    transform: rotate(90deg);
-  }
-
-  body.tem-mais-ini::before,
-  body.tem-mais-fim::after {
-    right: 0;
-    bottom: auto;
-    left: 0;
-    width: auto;
-  }
-
-  body.tem-mais-ini::before {
-    top: 0;
-    height: var(--ini-v, 0px);
-  }
-
-  body.tem-mais-fim::after {
-    top: auto;
-    bottom: 0;
-    height: var(--fim-v, 0px);
   }
 }

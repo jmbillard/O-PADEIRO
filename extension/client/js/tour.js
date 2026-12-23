@@ -182,8 +182,6 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 		return window.innerHeight > window.innerWidth;
 	}
 
-	var spotTimers = [];
-
 	function spot(id) {
 		Array.prototype.forEach.call(bar.querySelectorAll('.is-spot'), function (n) {
 			n.classList.remove('is-spot');
@@ -192,25 +190,9 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 		// a ferramenta dentro de uma gaveta: abre a gaveta dela (e fecha as outras)
 		if (window.PAD_BAR) PAD_BAR.showTool(id);
 
-		spotTimers.forEach(clearTimeout);
-		spotTimers = [];
-
 		if (id && $(id)) {
 			$(id).classList.add('is-spot');
 			if ($(id).scrollIntoView) $(id).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-
-			// a gaveta ainda está abrindo (empurra o que vem depois): quando ela assenta, a ferramenta acesa volta à vista
-			// (duas vezes: a primeira quando a animação acaba, a segunda para uma janela devagar)
-			[650, 1100].forEach(function (ms) {
-				spotTimers.push(setTimeout(function () {
-					var n = state.on && $(id);
-
-					if (!n || !n.classList.contains('is-spot')) return;
-
-					n.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-					relayout();
-				}, ms));
-			});
 		}
 	}
 
