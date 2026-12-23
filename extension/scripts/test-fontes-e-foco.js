@@ -165,6 +165,33 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 			await page.context().close();
 		});
 
+		await check('a do banco: já no sistema, o After confere de novo; o aviso do host fica no resultado', async () => {
+			const page = await open(browser, 'bar.html?mock', 900, 120);
+
+			await fakeFonts(page, { answer: { none: true }, seen: true });
+			await page.evaluate(() => {
+				const before = window.PAD_MOCK_HOST.callComAvisos;
+
+				window.PAD_FONTBANK.available = () => true;
+				window.PAD_FONTBANK.check = async (info) => ({ fonts: info.fonts.map((f) => Object.assign({ state: 'install', installFile: '/BANCO/X.ttf' }, f)) });
+				window.PAD_MOCK_HOST.callComAvisos = async (method, args) => {
+					if (method === 'fontsInstall' && args.from === 'files') return { messages: ['o Windows trocou a fonte X'], data: { installed: 0, already: 1, errors: [], unconfirmed: [] } };
+
+					const res = await before(method, args);
+
+					if (method === 'fontsProject') res.data.bank = '/BANCO';
+
+					return res;
+				};
+				window.PAD_MOCK_HOST.call = async (method, args) => (await window.PAD_MOCK_HOST.callComAvisos(method, args)).data;
+				document.getElementById('btn-fontes').click();
+			});
+			await page.waitForFunction(() => /fonte/.test((document.querySelector('#toast:not([hidden]) .toast-text') || {}).textContent || ''), null, { timeout: 8000 });
+			assert.ok(await syncs(page) >= 1, 'não chamou o fontsSync');
+			assert.ok(/instalada\.\no Windows trocou a fonte X$/.test(await aviso(page)), await aviso(page));
+			await page.context().close();
+		});
+
 		console.log('\nas fontes na janela (fonts.js)');
 
 		await check('a que já está no sistema e a sem confirmação: o After procura de novo, e o rodapé diz', async () => {
@@ -218,6 +245,44 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 
 			await page.keyboard.press('Enter');
 			assert.strictEqual(await focado(page), id);
+			await page.context().close();
+		});
+
+		await check('depois do clique do mouse, as setas partem do botão clicado', async () => {
+			const page = await open(browser, 'bar.html?mock', 1400, 120);
+			const next = async (key, prepare) => {
+				await prepare();
+				await page.keyboard.press(key);
+
+				return focado(page);
+			};
+			const ids = {};
+
+			for (const key of ['ArrowRight', 'ArrowLeft']) {
+				ids[key] = await next(key, () => page.focus('#btn-pastas'));
+				assert.strictEqual(await next(key, () => page.click('#btn-pastas')), ids[key]);
+			}
+			assert.notStrictEqual(ids.ArrowRight, ids.ArrowLeft);
+
+			// um clique fora da barra esquece o botão
+			await page.click('#btn-pastas');
+			await page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+			await page.keyboard.press('ArrowRight');
+			assert.strictEqual(await focado(page), '');
+			await page.context().close();
+		});
+
+		await check('o clique de um leitor de tela (sem mouse) mantém o foco, também depois de um do mouse', async () => {
+			const page = await open(browser, 'bar.html?mock', 1400, 120);
+
+			await page.click('#btn-pastas');
+			await page.evaluate(() => {
+				const button = document.getElementById('btn-pastas');
+
+				button.focus();
+				button.click();
+			});
+			assert.strictEqual(await focado(page), 'btn-pastas');
 			await page.context().close();
 		});
 

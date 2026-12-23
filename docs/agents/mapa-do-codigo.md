@@ -179,12 +179,12 @@ O sistema: `appOs` (`'Mac'` / `'Win'`) no host, `process.platform` no Node, `nav
 
 | onde | Mac | Windows | cuidado |
 | --- | --- | --- | --- |
-| `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | o já montado vale antes (`psMountedSharePath`, com o servidor pelo `psMesmoServidor`); servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
+| `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | o já montado vale antes (`psMountedSharePath`, o servidor de nome exato primeiro; sem ele, o `psMesmoServidor`; na dúvida, nenhum); servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
 | `psMountedSharePath`, `padLugarDoArquivoContexto` | `/sbin/mount` | `net use` | saída do Windows no idioma e na página de código dele |
 | `openFolder` (`file system lib.js`) | `open` | `explorer` | caminho entre aspas, menos a raiz do drive (`L:\`); o `fsName` não passa pelo decode |
 | `copyToClipboard` (idem) | `pbcopy` com `LANG` UTF-8 | PowerShell `Set-Clipboard` | texto por arquivo temporário; BOM no Windows |
 | `peloSistema` (`copiar-output.js`) | `osascript` JXA, `client/scripts/copiar-mac.js` | PowerShell, `copiar-win.ps1` | script copiado para o temporário; argumentos por `execFile` |
-| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows; texto do PowerShell por `padPowerShellText`; só conta como instalada a que aparece em `padSystemFontFolders` (`unconfirmed`: as outras). Já instalada = o mesmo nome e o mesmo tamanho (`padFontFileInSystem`): a de mesmo nome que é outra fonte entra ao lado (`Bold_2.ttf` no Mac) |
+| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows; texto do PowerShell por `padPowerShellText`; só conta como instalada a que aparece em `padSystemFontFolders` (`unconfirmed`: as outras). Já instalada = o mesmo nome; com outro tamanho, só entra se for a que falta no projeto (`padFontsToSend`), uma vez por sessão no Windows: a de mesmo nome que é outra fonte entra ao lado (`Bold_2.ttf` no Mac) |
 | `padEnsureFolder`, `padStageFolder` (`coletar.jsx`) | `mkdir`, `mv -n`, `cp -R`, `rm -rf` | `mkdir`, `move`, `xcopy`, `rmdir` | criadas à parte e movidas, por causa do "não existe" lembrado |
 | `stageDir` (`fontbank.js`) | `mv -n`, `cp -R`, `rm -rf` | `robocopy` | pelo `PAD_NODE.exec` (`execFile`): o caminho vai como argumento |
 | `padMoveFile` (`migrate.jsx`) | `mv -n` | `move /Y` | confere que o destino não existe antes |
@@ -260,6 +260,6 @@ As telas de documentação saem de `doc-media.js`.
   classe, um token `rgb(var(--x-rgb) / n%)` ou um `@supports not`. O `<button>` do 88 não estica: pede `align-items: stretch` e, com `inset: 0`,
   largura e altura. Para ver uma tela nele: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com o snapshot 827102
   (`storage.googleapis.com/chromium-browser-snapshots/Linux_x64/827102/chrome-linux.zip`).
-- **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O `fsName` e o digitado passam pelo `padLiteralPath` (`file system lib.js`).
+- **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O `fsName` passa pelo `padLiteralPath` e o caminho digitado, colado ou gravado, pelo `padFolderFromText` (ao pé da letra e, se não existe, decodificado), os dois em `file system lib.js`. O `padEnsureFolder` já protege o caminho por dentro.
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
 - **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.
