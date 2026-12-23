@@ -721,19 +721,41 @@ function padReligarPlaces(path) {
 	return out;
 }
 
+// O caminho guardado foi codificado (encodeURI)? só com caracteres de URI, e sem um código que nenhuma codificação faz:
+// as letras, os números e o - . _ ~ ficam como são ('x%41.png' é um nome, não o 'xA.png')
+function padCaminhoCodificado(path) {
+	return padLiteralPath(path) != String(path) && !/[^\x21-\x7e]|%(3\d|[46][1-9a-f]|[57][\da]|2[de]|5f|7e)/i.test(path);
+}
+
+// O arquivo num dos lugares: ao pé da letra ou, com o caminho guardado codificado, decodificado. com a pasta ao pé da letra
+// no disco, não: o arquivo é que sumiu dela. → o File que existe, ou null
+function padReligarFile(path, codificado) {
+	var file = padLiteralFile(path);
+
+	if (file.exists) return file;
+	if (!codificado) return null;
+
+	var above = String(path).replace(/[\\\/][^\\\/]*$/, '');
+
+	if (padLiteralPath(above) != above && new Folder(padLiteralPath(above)).exists) return null;
+	file = new File(path);
+
+	return file.exists ? file : null;
+}
+
 // Onde o arquivo que falta está agora: o primeiro dos lugares de hoje que existe (no volume que tem o caminho:
 // VFX, VFX-1 … VFX-5) e, no macOS, montando o share quando nenhum volume tem (só os lugares tirados do caminho e do
 // mapa de drives, uma vez por share: 'tried').
 // → o File que existe, ou null
 function padReligarCandidate(path, tried) {
 	var places = padReligarPlaces(path);
+	var codificado = padCaminhoCodificado(path);
 	var file;
 	var i;
 
 	for (i = 0; i < places.length; i++) {
-		file = padLiteralFile(places[i].path);
-
-		if (file.exists) return file;
+		file = padReligarFile(places[i].path, codificado);
+		if (file) return file;
 	}
 
 	if (appOs != 'Mac') return null;
@@ -746,9 +768,8 @@ function padReligarCandidate(path, tried) {
 		if (!share || tried[share[0]]) continue;
 
 		tried[share[0]] = true;
-		file = padLiteralFile(padMountedPath(places[i].path));
-
-		if (file.exists) return file;
+		file = padReligarFile(padMountedPath(places[i].path), codificado);
+		if (file) return file;
 	}
 
 	return null;
@@ -866,7 +887,7 @@ function padReligarAncestorOf(path) {
 	else if (/^\/\//.test(clean)) base = 4;
 
 	for (var up = 1; up <= 6 && parts.length - up >= base + 2; up++) {
-		var folder = new Folder(padLiteralPath(parts.slice(0, parts.length - up).join('/')));
+		var folder = padFolderFromText(parts.slice(0, parts.length - up).join('/'));
 
 		if (folder.exists) return folder;
 	}

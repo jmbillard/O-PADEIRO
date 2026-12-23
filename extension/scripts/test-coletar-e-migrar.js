@@ -1786,6 +1786,59 @@ test('religar: o arquivo achado com %XX de verdade no nome é o que entra', func
 	c.confere('religado');
 });
 
+// um item faltando com o caminho que o After guardou; discos: os arquivos que há. → o que a busca acha, [caminho, como]
+function achados(guardado, discos) {
+	reset();
+	discos.forEach(function (f) { put(f, f); });
+
+	const p = projetoA();
+	const it = p.add('faltando', '/nada');
+
+	it.file = null;
+	Object.defineProperty(it, 'footageMissing', { get() { return !this.file; } });
+	it.mainSource.missingFootagePath = guardado;
+
+	const f = does('coletarReligarFind');
+	const res = f.found.map(function (x) { return [x.to, x.how]; });
+
+	// sem o 'to', o religar procura de novo pelo mesmo caminho
+	eq(does('coletarReligar', { busca: f.busca }).religados, res.filter(function (x) { return x[1] === 'volume'; }).length, guardado + ': o religar');
+
+	return res;
+}
+
+test('religar: o caminho guardado puro ou codificado acha o arquivo dele, e o que sumiu não vira o vizinho', function () {
+	const P = '/Users/d/T/';
+	const codifica = function (t) { return encodeURI(t).replace(/&/g, '%26').replace(/#/g, '%23'); };
+
+	['A B/logo.png', 'FOGO & FUMAÇA/ação #1.png', 'T/logo 2.png', 'A%20B/x%41.png', 'T/x%41.png', '100% FLU/50%.png'].forEach(function (f) {
+		const vizinhos = [P + 'A B/xA.png', P + 'T/xA.png'];
+
+		eq(achados(P + f, vizinhos.concat(P + f)), [[P + f, 'volume']], f + ', puro');
+		eq(achados(P + codifica(f), vizinhos.concat(P + f)), [[P + f, 'volume']], f + ', codificado');
+	});
+	eq(achados(P + 'T/x%41.png', [P + 'T/xA.png']), [], 'sumiu da pasta, com o xA.png ao lado');
+	eq(achados(P + 'x%41/logo.png', [P + 'xA/logo.png', P + 'x%41/outro.png']).filter(function (x) { return x[1] === 'volume'; }), [], 'sumiu da x%41');
+	eq(achados(P + 'A%20B/logo%202.png', [P + 'A B/logo 2.png', P + 'A%20B/outro.png']), [], 'sumiu da A%20B, que existe');
+	eq(achados(P + 'A%20B/ação%202.png', [P + 'A B/ação 2.png']), [], 'com um acento, não é uma URI');
+	eq(achados('/Users/d/T/U/A%20B/velha/k.png', ['/Users/d/T/U/A B/nova/k.png']), [['/Users/d/T/U/A B/nova/k.png', 'busca']], 'a busca parte da pasta de cima, também codificada');
+});
+
+test('religar: no Mac, o compartilhamento que só monta agora também acha o caminho puro e o codificado', function () {
+	[['A B/logo 2.png', 'A%20B/logo%202.png'], ['A%20B/x%41.png', 'A%20B/x%41.png']].forEach(function (c) {
+		reset();
+
+		const monta = vm.runInContext('padMountedPath', ctx);
+
+		ctx.padMountedPath = function (p) { put('/Volumes/NOVO/arte/' + c[0], 'certo'); return p; };
+		try {
+			eq(vm.runInContext('padReligarCandidate(' + JSON.stringify('/Volumes/NOVO/arte/' + c[1]) + ', {})', ctx).fsName, '/Volumes/NOVO/arte/' + c[0]);
+		} finally {
+			ctx.padMountedPath = monta;
+		}
+	});
+});
+
 test('o item com o acento separado (NFD) e a pasta com ele junto (NFC): o arquivo movido religa', function () {
 	const p = projetoA();
 
