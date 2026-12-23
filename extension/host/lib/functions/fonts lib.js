@@ -92,7 +92,7 @@ function fontCopyTo(savePath, fails) {
 	var copiedFiles = {};
 	var failArray = [];
 
-	if (!saveFolder.exists && !saveFolder.create()) padEnsureFolder(saveFolder.fsName); // na rede: com os planos B e C do padeiro
+	if (!saveFolder.exists) padEnsureFolder(saveFolder.fsName); // na rede: com os planos B e C do padeiro
 
 	for (var f = 0; f < fonts.length; f++) {
 		var fontSrcFile = new File(fonts[f].location);
@@ -157,7 +157,7 @@ function installFontFiles(fontFiles) {
 
 // Os arquivos de fonte de uma pasta (e das subpastas); lança sem a pasta ou sem nenhum
 function padFolderFontFiles(fontsPath) {
-	var srcFolder = new Folder(fontsPath);
+	var srcFolder = padFolderFromText(fontsPath);
 
 	if (!srcFolder.exists) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
 
@@ -194,10 +194,11 @@ function padSystemFontFolders() {
 }
 
 // O arquivo de fonte já está numa das pastas de fontes do sistema? → 'igual' (o mesmo nome e o mesmo tamanho), 'outra' (o
-// nome é de outro arquivo: o Bold.ttf de outra família, ou outra versão) ou '' (não está). o sistema (ou o padeiro, no
-// Mac) guarda a segunda de mesmo nome com um número: Bold_0.ttf
+// nome é de outro arquivo: o Bold.ttf de outra família, ou outra versão) ou '' (não está). o Windows guarda a segunda de
+// mesmo nome com um número (Bold_0.ttf), e o padeiro faz o mesmo no Mac (Bold_2.ttf, na pasta do usuário)
 function padFontFileInSystem(file) {
-	var folders = padSystemFontFolders();
+	var win = appOs == 'Win';
+	var folders = win ? padSystemFontFolders() : ['~/Library/Fonts'];
 	var name = file.displayName;
 	var there = padFontsWithName(name);
 
@@ -205,9 +206,10 @@ function padFontFileInSystem(file) {
 		if (padSameFontSize(there[i], file)) return 'igual';
 	}
 
-	if (!there.length) return '';
+	// no Windows, o número só vem com outra de mesmo nome lá; no Mac, a outra pode ter saído depois
+	if (!there.length && win) return '';
 
-	for (var n = 0; n < 10; n++) {
+	for (var n = win ? 0 : 2; n < 10; n++) {
 		for (var f = 0; f < folders.length; f++) {
 			var numbered = new File(folders[f] + '/' + padLiteralPath(padNumberedName(name, n)));
 
@@ -215,7 +217,138 @@ function padFontFileInSystem(file) {
 		}
 	}
 
-	return 'outra';
+	return there.length ? 'outra' : '';
+}
+
+// As que o Windows já recebeu nesta sessão do After com o nome de outra instalada: { 'bold.ttf|tamanho': true }. não vão de
+// novo: ele recusou, ou trocou e outra voltou para o lugar (duas Bold.ttf ficariam se trocando)
+var PAD_FONTES_REPETIDAS = PAD_FONTES_REPETIDAS || {};
+
+function padFontKeyOfFile(file) {
+	return file.displayName.toLowerCase() + '|' + file.length;
+}
+
+// Separa o que instalar: { send: [{ file, places }], already, kept, repeated }
+//   a de mesmo nome que outra já instalada (ou que outra desta vez) só vai se for a fonte que falta no projeto: a versão
+//   antiga do projeto não entra ao lado da nova do sistema. para as outras, o nome basta. places: onde está a de antes
+//   kept: a que já foi nesta sessão (PAD_FONTES_REPETIDAS); repeated: a mesma fonte na pasta de dois templates
+function padFontsToSend(fontFiles) {
+	var out = { send: [], already: 0, kept: [], repeated: [] };
+	var seen = {};
+	var names = {};
+	var missing = null;
+
+	for (var i = 0; i < fontFiles.length; i++) {
+		var file = fontFiles[i];
+		var key = padFontKeyOfFile(file);
+		var name = file.displayName.toLowerCase();
+
+		if (seen[key]) {
+			out.repeated.push(key);
+			continue;
+		}
+
+		var there = padFontFileInSystem(file);
+
+		if (there != 'igual' && (there == 'outra' || names[name])) {
+			missing = missing || padMissingFonts();
+			there = padFontIsMissing(file, missing) ? 'outra' : 'igual';
+		}
+
+		if (there == 'igual') {
+			out.already++;
+			continue;
+		}
+
+		seen[key] = true;
+
+		if (there == 'outra' && PAD_FONTES_REPETIDAS[key]) {
+			out.kept.push(file);
+			continue;
+		}
+
+		names[name] = true;
+		out.send.push({ file: file, places: there == 'outra' ? padFontsWithName(file.displayName) : null });
+	}
+
+	return out;
+}
+
+// Os nomes PostScript (em minúsculas) das fontes que faltam no projeto aberto; vazio no After sem essa lista (antes do 2024)
+function padMissingFonts() {
+	var names = {};
+
+	try {
+		var used = app.project.usedFonts || [];
+
+		for (var i = 0; i < used.length; i++) {
+			if (used[i].font && used[i].font.isSubstitute) names[String(used[i].font.postScriptName).toLowerCase()] = true;
+		}
+	} catch (err) { }
+
+	return names;
+}
+
+function padFontIsMissing(file, missing) {
+	var any = false;
+
+	for (var m in missing) {
+		if (missing.hasOwnProperty(m)) any = true;
+	}
+	if (!any) return false;
+
+	var names = padPostScriptNames(file);
+
+	for (var i = 0; i < names.length; i++) {
+		if (missing.hasOwnProperty(names[i].toLowerCase())) return true;
+	}
+
+	return false;
+}
+
+// Os nomes PostScript de dentro de um .ttf ou .otf (a tabela 'name', nameID 6), como o postScriptNames do fontbank.js;
+// vazio se não deu para ler
+function padPostScriptNames(file) {
+	var names = [];
+	var u16 = function (text, at) {
+		return (text.charCodeAt(at) & 255) * 256 + (text.charCodeAt(at + 1) & 255);
+	};
+	var u32 = function (text, at) {
+		return u16(text, at) * 65536 + u16(text, at + 2);
+	};
+
+	try {
+		file.encoding = 'BINARY';
+		if (!file.open('r')) return names;
+
+		var tables = u16(file.read(12), 4);
+		var dir = file.read(16 * tables);
+
+		for (var t = 0; t < tables; t++) {
+			if (dir.substr(16 * t, 4) != 'name') continue;
+
+			file.seek(u32(dir, 16 * t + 8), 0);
+
+			var table = file.read(u32(dir, 16 * t + 12));
+			var count = u16(table, 2);
+			var strings = u16(table, 4);
+
+			for (var r = 0; r < count; r++) {
+				var rec = 6 + 12 * r;
+
+				if (u16(table, rec + 6) != 6) continue;
+
+				// o nome é só ASCII: o UTF-16 vem com um zero antes de cada letra
+				names.push(table.substr(strings + u16(table, rec + 10), u16(table, rec + 8)).split(String.fromCharCode(0)).join(''));
+			}
+		}
+	} catch (err) { }
+
+	try {
+		file.close();
+	} catch (err2) { }
+
+	return names;
 }
 
 // O mesmo tamanho? sem dar para ler um dos dois, vale o nome
@@ -238,36 +371,32 @@ function padPowerShellText(text) {
 // O comando vai num arquivo .ps1 temporário: na linha do cmd ele estoura o limite de tamanho
 // quando há muitas fontes. A que já está instalada não vai de novo (o Windows pode abrir uma janela perguntando, atrás do
 // After). O PowerShell não diz se deu certo: só conta como instalada a que apareceu numa pasta de fontes do sistema; a
-// que não apareceu vai em 'unconfirmed' (bloqueada pela empresa, ou o Windows gravou com outro nome). A que tem o nome de
-// outra já instalada vai do mesmo jeito; se o Windows trocar a de antes por ela, um aviso diz.
+// que não apareceu vai em 'unconfirmed' (bloqueada pela empresa, ou o Windows gravou com outro nome). A que falta no
+// projeto e tem o nome de outra já instalada vai uma vez por sessão; se o Windows trocar a de antes por ela, um aviso diz.
 function installWinFonts(fontFiles) {
 	var ps = [
 		"Write-Host '------------- O PADEIRO -------------' -ForegroundColor white -BackgroundColor DarkRed",
 		'$fonts = (New-Object -ComObject Shell.Application).Namespace(0x14)'
 	];
-	var res = { total: fontFiles.length, installed: 0, already: 0, errors: [], unconfirmed: [] };
+	var plan = padFontsToSend(fontFiles);
+	var res = { total: fontFiles.length, installed: 0, already: plan.already, errors: [], unconfirmed: [] };
 	var sent = [];
-	var sentKeys = {}; // a mesma fonte na pasta de dois templates vai uma vez
 	var others = [];
 
-	for (var i = 0; i < fontFiles.length; i++) {
-		var there = padFontFileInSystem(fontFiles[i]);
-		var key = fontFiles[i].displayName.toLowerCase() + '|' + fontFiles[i].length;
+	for (var i = 0; i < plan.send.length; i++) {
+		var file = plan.send[i].file;
 
-		if (there == 'igual' || sentKeys[key]) {
-			res.already++;
-			continue;
+		sent.push(file);
+		if (plan.send[i].places) {
+			others.push(plan.send[i]);
+			PAD_FONTES_REPETIDAS[padFontKeyOfFile(file)] = true;
 		}
-
-		sentKeys[key] = true;
-		sent.push(fontFiles[i]);
-		if (there == 'outra') others.push({ file: fontFiles[i], places: padFontsWithName(fontFiles[i].displayName) });
-		ps.push("Write-Host '> instalando " + padPowerShellText(fontFiles[i].displayName) + "...'");
+		ps.push("Write-Host '> instalando " + padPowerShellText(file.displayName) + "...'");
 		// 4 = sem janela de progresso, 16 = 'sim para todos' (fonte já instalada)
-		ps.push("$fonts.CopyHere('" + padPowerShellText(fontFiles[i].fsName) + "', 0x14)");
+		ps.push("$fonts.CopyHere('" + padPowerShellText(file.fsName) + "', 0x14)");
 	}
 
-	if (!sent.length) return res;
+	if (!sent.length) return padCountFonts(res, plan, plan.kept);
 
 	var scriptFile = new File(tempPath + '/install_fonts.ps1');
 
@@ -280,8 +409,10 @@ function installWinFonts(fontFiles) {
 		scriptFile.remove();
 	} catch (err) { }
 
-	res.unconfirmed = padFontsNotInSystem(sent, 2000);
-	res.installed = sent.length - res.unconfirmed.length;
+	var refused = padFontsNotInSystem(sent, 2000);
+
+	res.installed = sent.length - refused.length;
+	padCountFonts(res, plan, plan.kept.concat(refused));
 
 	var swapped = [];
 
@@ -302,7 +433,22 @@ function installWinFonts(fontFiles) {
 	return res;
 }
 
-// Dos arquivos, os nomes dos que não estão nas pastas de fontes do sistema (o Windows pode levar um instante para gravar:
+// Fecha a conta: os nomes das sem confirmação, e a repetida (noutro template) já instalada só se a primeira entrou
+function padCountFonts(res, plan, refused) {
+	var out = {};
+
+	for (var i = 0; i < refused.length; i++) {
+		res.unconfirmed.push(refused[i].displayName);
+		out[padFontKeyOfFile(refused[i])] = true;
+	}
+	for (var r = 0; r < plan.repeated.length; r++) {
+		if (!out[plan.repeated[r]]) res.already++;
+	}
+
+	return res;
+}
+
+// Dos arquivos, os que não estão nas pastas de fontes do sistema (o Windows pode levar um instante para gravar:
 // espera até ms, ao todo).
 function padFontsNotInSystem(files, ms) {
 	var limit = new Date().getTime() + ms;
@@ -322,11 +468,7 @@ function padFontsNotInSystem(files, ms) {
 		$.sleep(250);
 	}
 
-	var names = [];
-
-	for (var n = 0; n < missing.length; n++) names.push(missing[n].displayName);
-
-	return names;
+	return missing;
 }
 
 // Onde há um arquivo com este nome nas pastas de fontes do sistema: [File]
@@ -343,33 +485,31 @@ function padFontsWithName(name) {
 	return out;
 }
 
-// macOS: copia para ~/Library/Fonts (pasta do usuário, sem pedir senha). A que tem o nome de outra já instalada entra ao
-// lado, com um número (Bold_2.ttf): a de antes fica.
+// macOS: copia para ~/Library/Fonts (pasta do usuário, sem pedir senha). A que falta no projeto e tem o nome de outra já
+// instalada entra ao lado, com um número (Bold_2.ttf): a de antes fica.
 function installMacFonts(fontFiles) {
 	var destFolder = new Folder('~/Library/Fonts');
 
 	if (!destFolder.exists) destFolder.create();
 
 	var installed = 0;
-	var alreadyInstalled = 0;
+	var plan = padFontsToSend(fontFiles);
+	var failed = [];
 	var errors = [];
 	var copied = [];
 
-	for (var i = 0; i < fontFiles.length; i++) {
-		if (padFontFileInSystem(fontFiles[i]) == 'igual') {
-			alreadyInstalled++;
-			continue;
-		}
+	for (var i = 0; i < plan.send.length; i++) {
+		var file = plan.send[i].file;
+		var destFile = new File(destFolder.fsName + '/' + padLiteralPath(file.displayName));
 
-		var destFile = new File(destFolder.fsName + '/' + padLiteralPath(fontFiles[i].displayName));
+		for (var n = 2; destFile.exists && n < 10; n++) destFile = new File(destFolder.fsName + '/' + padLiteralPath(padNumberedName(file.displayName, n)));
 
-		for (var n = 2; destFile.exists && n < 10; n++) destFile = new File(destFolder.fsName + '/' + padLiteralPath(padNumberedName(fontFiles[i].displayName, n)));
-
-		if (!destFile.exists && fontFiles[i].copy(destFile)) {
+		if (!destFile.exists && file.copy(destFile)) {
 			installed++;
 			copied.push(destFile.fsName);
 		} else {
-			errors.push(fontFiles[i].displayName);
+			failed.push(file);
+			errors.push(file.displayName);
 		}
 	}
 
@@ -378,7 +518,11 @@ function installMacFonts(fontFiles) {
 	// -shutdown', que apagavam o cache de fontes do usuário e só voltavam ao normal reiniciando ou relogando)
 	if (copied.length) padRegisterMacFonts(copied);
 
-	return { total: fontFiles.length, installed: installed, already: alreadyInstalled, errors: errors, unconfirmed: [] };
+	var res = padCountFonts({ total: fontFiles.length, installed: installed, already: plan.already, errors: errors, unconfirmed: [] }, plan, failed);
+
+	res.unconfirmed = []; // o 'unconfirmed' é do Windows; aqui a que falhou vai em 'errors'
+
+	return res;
 }
 
 // macOS: CTFontManagerRegisterFontsForURL (CoreText) por um JavaScript for Automation (osascript), escopo 2: o do

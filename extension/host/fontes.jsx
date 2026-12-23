@@ -393,7 +393,7 @@ function padFontFileInstalled(installed, fileName) {
 }
 
 function padTemplateFontsFolder(uri) {
-	return new Folder(new File(uri).parent.fsName + '/FONTS');
+	return new Folder(padLiteralPath(new File(uri).parent.fsName + '/FONTS'));
 }
 
 // Fontes da pasta FONTS do template que não estão instaladas. a: { uri }
@@ -447,7 +447,7 @@ function padInstallProjectFonts() {
 	var list = padTemplatesList(m.templates);
 
 	if (root && sub) {
-		var collected = new Folder(root + '/' + sub);
+		var collected = padFolderFromText(root + '/' + sub);
 
 		if (collected.exists && getFontFiles(collected, []).length) folders.push(collected.fsName);
 	}
@@ -455,7 +455,7 @@ function padInstallProjectFonts() {
 	var own = folders.length > 0;
 
 	for (var i = 0; !own && i < list.length; i++) {
-		var tpl = new Folder(padPath(list[i].path) + '/FONTS');
+		var tpl = padFolderFromText(padPath(list[i].path) + '/FONTS');
 
 		if (tpl.exists) folders.push(tpl.fsName);
 	}
