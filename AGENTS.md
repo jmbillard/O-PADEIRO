@@ -59,6 +59,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **Painel (Node):** o vigia periódico (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave
   do Padeiro e a fila do `mock-host.js` têm um teste sem navegador: antes de enviar uma mudança nesses pedaços do
   painel, rodar `node extension/scripts/test-painel.js`.
+- **Mac e Windows:** o que muda de um sistema para o outro (a linha do `system.callSystem`, o caminho com símbolos, as
+  fontes no Windows, o CSS no Chromium 88, os atalhos) tem um teste com o sistema trocado: antes de enviar uma mudança
+  nisso, rodar `node extension/scripts/test-mac-e-windows.js`; caso novo de um dos dois sistemas entra nele.
 - **Só o que a mudança toca:** cada checagem acima vale para a parte que ela cobre; não se roda a bateria inteira.
   Mudou `extension/regras/`: `test-regras.js` e `check-ternary.js`. Mudou o host ou um `call('…')`: as checagens do
   host, e o teste de scripts de template, de preenchimento ou de montagem só se mexeu nesse fluxo. Mudou uma janela do
