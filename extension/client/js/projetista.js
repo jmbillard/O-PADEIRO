@@ -534,6 +534,30 @@ projetos com o nome certo).
 		return { first: parts[0].trim(), deep: parts.length > 1, levels: parts.slice(1, -1), last: parts[parts.length - 1].trim(), parts: parts };
 	}
 
+	// a atração do caminho já foi escolhida: a busca que falha não impede de seguir
+	function atracaoEscolhida(p) {
+		return p.deep && !!flow.attr && aepName(flow.attr.name) === aepName(p.first);
+	}
+
+	// a busca do lookup. com uma atração que existe já escolhida, a que falha ou não responde em 3 s não segura as pastas
+	// dela (vêm do disco): → null. a nova fica sem destino até a busca responder: sem ela, não dá para saber se já existe
+	async function buscaDoCampo(p, seq) {
+		if (!atracaoEscolhida(p) || flow.attr.isNewAttr) return searchAll(p.first);
+
+		try {
+			return await Promise.race([searchAll(p.first), new Promise(function (resolve) {
+				setTimeout(resolve, 3000, null);
+			})]);
+		} catch (err) {
+			if (seq === state.lookupSeq) {
+				state.buscaFalhou = true;
+				status(err.message, 'error');
+			}
+
+			return null;
+		}
+	}
+
 	function lookup() {
 		clearTimeout(state.lookupTimer);
 		showShape();
@@ -571,14 +595,16 @@ projetos com o nome certo).
 			state.lookupTimer = null;
 
 			try {
-				var res = await searchAll(p.first);
+				var res = await buscaDoCampo(p, seq);
 
 				if (seq !== state.lookupSeq) return;
 
-				flow.matches = res.matches;
-				flow.cards = res.cards;
-				if (state.buscaFalhou) status(''); // chegou depois de o Enter desistir
-				state.buscaFalhou = false;
+				flow.matches = res ? res.matches : [];
+				if (res) {
+					flow.cards = res.cards;
+					if (state.buscaFalhou) status(''); // chegou depois de o Enter desistir
+					state.buscaFalhou = false;
+				}
 
 				if (p.deep) {
 					// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
@@ -589,7 +615,7 @@ projetos com o nome certo).
 					// a outra pasta (do navegador) fica enquanto o começo do campo for o nome dela
 					var custom = flow.attr && (flow.attr.isCustom || flow.attr.isNewAttr || flow.attr.isFixed) && aepName(flow.attr.name) === aepName(p.first);
 
-					if (!custom && (!flow.attr || !flow.matches.some(function (m) {
+					if (res && !custom && (!flow.attr || !flow.matches.some(function (m) {
 						return m.path === flow.attr.path;
 					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
 					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
@@ -1781,8 +1807,8 @@ projetos com o nome certo).
 						collapseClaq(true);
 					}, flow.attr.display));
 					list.appendChild(ATR.sep());
-					if (!flow.walk) list.appendChild(ATR.group('procurando as pastas…'));
-					else hint = levelRows(list, flow.walk, p.last, enterLevel, enterLevel);
+					if (!flow.walk && !state.buscaFalhou) list.appendChild(ATR.group('procurando as pastas…'));
+					else if (flow.walk) hint = levelRows(list, flow.walk, p.last, enterLevel, enterLevel);
 				}
 				return;
 			}
@@ -2663,17 +2689,22 @@ projetos com o nome certo).
 		var p = claqParts();
 
 		if (!flow.claquete) return;
-		if (state.buscaFalhou) {
+
+		var escolhida = atracaoEscolhida(p);
+
+		if (state.buscaFalhou && !escolhida) {
 			if (tarde) return; // a busca que ele esperava falhou: o aviso já está no rodapé
 			lookup();
 
 			return enterComALista();
 		}
 
-		// a atração já escolhida e nada depois da barra: as pastas que ainda não chegaram não mudam nada
-		var escolhida = p.deep && !p.last && !!flow.attr && aepName(flow.attr.name) === aepName(p.first);
+		var falhou = state.buscaFalhou;
 
-		if (state.lookupBusy && !escolhida) return enterComALista();
+		// segue sem o destino: procura de novo por trás, e ele aparece quando a busca responder
+		if (falhou && !flow.walk) lookup();
+		// a atração já escolhida e nada depois da barra (ou a busca que falhou): as pastas que ainda não chegaram não mudam nada
+		else if (state.lookupBusy && !(escolhida && (!p.last || falhou))) return enterComALista();
 
 		if (p.deep) {
 			if (!flow.attr) return; // escolher a atração na lista
@@ -2741,6 +2772,7 @@ projetos com o nome certo).
 				// não respondeu: como a busca que falhou (o Enter de novo procura de novo). se ela ainda chegar, a lista entra
 				state.buscaFalhou = true;
 				flow.matches = [];
+				flow.walk = null; // era do texto de antes
 				renderAttractions();
 				status(ATR.SEM_INDICE, 'error');
 			}
@@ -5175,7 +5207,7 @@ projetos com o nome certo).
 			// digitou e deu Tab antes de a busca responder: espera a resposta, como o Enter, e completa com o que ela achar
 			if (state.lookupBusy) {
 				enterComALista(function () {
-					if (state.buscaFalhou || !claqComplete()) $('claq').focus(); // nada para completar: o foco fica no campo
+					if ((state.buscaFalhou && !atracaoEscolhida(claqParts())) || !claqComplete()) $('claq').focus(); // nada para completar: o foco fica no campo
 				});
 
 				return true;

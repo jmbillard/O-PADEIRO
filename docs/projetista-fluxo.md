@@ -92,6 +92,6 @@ O segundo Enter nunca entra em algo que a pessoa não viu marcado:
 - **a parecida chega depois de o Enter abrir os tipos** (a lista estava sem atrações) → a marca passa do tipo para ela, e os 250 ms valem de novo. O tipo marcado pela seta fica;
 - **a busca falhou, ou não respondeu em 15 s** → o Enter não decide nada: mostra o erro (`#PAD_058`) e, de novo, procura outra vez.
 
-Com a barra e a atração já escolhida, sem nada digitado depois da barra, o Enter recolhe na hora: não espera a leitura das pastas. O Tab antes de a lista chegar espera do mesmo jeito que o Enter.
+Com a barra e a atração já escolhida, sem nada digitado depois da barra, o Enter recolhe na hora: não espera a leitura das pastas. A busca que falha (ou não responde em 3 s) também não segura quem já escolheu a atração: o Enter segue, com o erro à vista se ela falhou. Na que existe, as pastas vêm do disco; a nova fica sem destino (o Criar projeto desligado) até a busca responder, e o Enter no campo procura de novo. O Tab antes de a lista chegar espera do mesmo jeito que o Enter.
 
 No editor, o Enter com a lista aberta continua ficando com o digitado. Com ela fechada, só salva se a pessoa já mexeu (`state.edInteragiu`, zerado a cada projeto) e a busca sozinha já terminou (`state.edAuto`); com Ctrl ou Cmd, sempre. O foco só vai ao editor quando a janela abre nele ou a pessoa pede (`refresh(force, foco)`).

@@ -79,7 +79,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
     recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
     resposta sem o mapa), o login; o metadado do projeto não muda;
-  - EN1 a EN19: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
+  - EN1 a EN20: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
     a primeira linha de ATRAÇÕES, o segundo entra nela; a nova pede a seta ou o clique no tipo, e o aviso fica, com a
     volta a um clique; sem parecida, com o nome igual e com o tipo no começo, nada muda; na rede lenta, o Enter espera a
     lista e só marca; a lista que muda entre os dois Enter, o texto que muda e a tecla presa nunca entram no que a pessoa
@@ -1860,6 +1860,64 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		await check('EN20: a busca falha com a atração já escolhida: o Enter segue para o o que é, também com pastas digitadas', async () => {
+			const procurando = (p) => p.locator('#atr-list .combo-group', { hasText: 'procurando' }).filter({ visible: true }).count();
+			const segue = async (p, campo) => {
+				assert.strictEqual(await procurando(p), 0, 'o "procurando" ficou na tela');
+				await enter(p, 700);
+				await p.keyboard.type('vt');
+				assert.deepStrictEqual([(await lista(p)).campo.toUpperCase().replace(/\/$/, ''), await foco2(p), await p.inputValue('#arq-what')], [campo, 'arq-what', 'vt']);
+				await p.waitForTimeout(700);
+				assert.strictEqual(await p.isDisabled('#criar-go'), false, campo + ': sem destino');
+				await p.fill('#arq-what', '');
+			};
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			// a que já existe, e a rede cai depois
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			await busca(page, { erro: true });
+			await enter(page, 1200);
+			await segue(page, 'DOMINGÃO COM HUCK');
+			// a pasta pela metade
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.keyboard.type('danca', { delay: 15 });
+			await page.waitForTimeout(1000);
+			await segue(page, 'DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS');
+
+			// a nova no tipo, sem rede desde o começo
+			await digita(page, 'festa da lua');
+			await page.waitForTimeout(1000);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1200);
+			assert.strictEqual(await procurando(page), 0, 'o "procurando" ficou na tela');
+			await enter(page, 700);
+			await page.keyboard.type('vt');
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual([(await lista(page)).campo, await foco2(page), await page.inputValue('#arq-what')], ['FESTA DA LUA/', 'arq-what', 'vt']);
+			assert.strictEqual(await page.isDisabled('#criar-go'), true, 'criaria a nova sem saber se ela já existe');
+			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), 'o erro sumiu');
+			// a rede volta: o Enter no campo procura de novo e o destino aparece
+			await busca(page, { erro: false });
+			await page.click('#claq');
+			await enter(page, 1300);
+			assert.deepStrictEqual([await foco2(page), await page.isDisabled('#criar-go')], ['arq-what', false]);
+			await page.context().close();
+
+			// a busca que não responde: as pastas digitadas não esperam os 15 s
+			const p2 = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(p2, 'domingao com huck');
+			await p2.waitForTimeout(1300);
+			await enter(p2, 1200);
+			await busca(p2, { nunca: true });
+			await p2.keyboard.type('danca', { delay: 15 });
+			await enter(p2, 8000);
+			assert.deepStrictEqual([(await lista(p2)).campo, await foco2(p2)], ['DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS', 'arq-what']);
+			await p2.context().close();
+		});
+
 		await check('EN14: a busca que não responde: o Enter mostra que está procurando e, ao desistir, o erro; outra tecla cancela', async () => {
 			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
 			const procurando = () => page.locator('#atr-list .combo-group', { hasText: 'procurando' }).count();
@@ -1875,6 +1933,10 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await procurando(), 0);
 			assert.ok(/não foi possível carregar o índice/.test(await rodape(page)), await rodape(page));
 			assert.deepStrictEqual((await lista(page)).marcadas, []);
+			// a rede voltou: o Enter seguinte procura de novo, não fica na busca que não respondeu
+			await busca(page, { nunca: false });
+			await enter(page, 1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
 
 			// a tecla no meio da espera: a lista que chega não traz a marca
 			await busca(page, { nunca: false, ms: 1200 });
