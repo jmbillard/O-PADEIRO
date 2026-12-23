@@ -93,7 +93,8 @@ PADX.migrateUndo = function () {
 	}
 
 	if (rest.aeps) rest.aeps = rest.aeps.concat(padUndoAepsDeVolta(root, back, backups));
-	padUndoCloseLog(root, res.failed.length ? rest : null);
+	if (padUndoJournalIgual(root, log)) padUndoCloseLog(root, res.failed.length ? rest : null);
+	else padAviso('#PAD_108 - migrar: o registro para desfazer não é mais o que foi lido no começo (ele não tinha vindo inteiro da rede, ou outro computador está migrando esta pasta): ele continua na pasta, e pode faltar arquivo para voltar. desfaça de novo.');
 
 	if (log.partial) padAviso('#PAD_108 - migrar: o registro para desfazer estava incompleto: voltou o que ele diz. veja se ficou algum arquivo no lugar novo e se os outros projetos da pasta abrem sem faltar arquivo.' + (log.partial === true ? '' : ' o registro ficou guardado na pasta como ' + log.partial + '.'));
 	if (fora.length) padAviso('#PAD_165 - migrar: ' + (fora.length == 1 ? 'um projeto da pasta não está' : fora.length + ' projetos da pasta não estão') + ' no registro da migração, ou o arquivo mudou desde ela (' + padListaCurta(fora) + '): o desfazer não mexeu nele' + (fora.length == 1 ? '' : 's') + '. se ao abrir faltar arquivo, religue: ele voltou ao lugar de antes.');
@@ -154,21 +155,31 @@ function padUndoEstragado(root) {
 	if (log && !same) return null;
 	if (!log && now - padEstragadoVisto.at <= PAD_ESTRAGADO_MS) throw new Error('#PAD_108 - migrar: o registro para desfazer está na pasta, mas não pôde ser lido inteiro (a rede caiu, ou outro computador está gravando nele?). nada foi mexido: tente desfazer de novo daqui a um minuto.');
 
+	// com o que aproveitar: o registro novo entra no lugar do cortado (padGravarTrocando), que antes é copiado. a pasta
+	// nunca fica sem um dos dois, nem com o After caindo no meio
+	if (log) {
+		var copies = padUndoCopiarAoLado(bad);
+
+		if (!copies) return null;
+
+		log.partial = copies.join(' e ');
+		if (padMigrationGravar(root, log)) {
+			padEstragadoVisto = null;
+
+			return log;
+		}
+		for (i = 0; i < copies.length; i++) padApagar(root + '/' + copies[i]);
+
+		return null;
+	}
+
 	var names = padUndoGuardar(bad);
 
 	if (!names) return null;
 
 	padEstragadoVisto = null;
 
-	if (!log) throw new Error('#PAD_108 - migrar: o registro para desfazer está estragado (a gravação dele foi cortada) e esta migração não tem mais como ser desfeita por aqui: os arquivos ficam onde estão, e nada foi apagado. o registro ficou guardado na pasta como ' + names.join(' e ') + '.' + padUndoUsoDasPastasNovas(root));
-
-	log.partial = names.join(' e ');
-	if (padMigrationGravar(root, log)) return log;
-
-	// sem conseguir gravar, volta tudo para o lugar
-	for (i = 0; i < names.length; i++) padTrocarNome(root + '/' + names[i], padSlash(bad[i]).replace(/^.*\//, ''));
-
-	return null;
+	throw new Error('#PAD_108 - migrar: o registro para desfazer está estragado (a gravação dele foi cortada) e esta migração não tem mais como ser desfeita por aqui: os arquivos ficam onde estão, e nada foi apagado. o registro ficou guardado na pasta como ' + names.join(' e ') + '.' + padUndoUsoDasPastasNovas(root));
 }
 
 // O aviso dos itens do projeto aberto que estão nas pastas da estrutura (as que a migração enche), ou ''
@@ -195,17 +206,46 @@ function padUndoUsoDasPastasNovas(root) {
 	return ' ' + (n == 1 ? '1 item do projeto aberto usa um arquivo' : n + ' itens do projeto aberto usam arquivos') + ' das pastas novas: não tire de lá.';
 }
 
-// Guarda os arquivos com outro nome, na mesma pasta. → os nomes | null (algum não pôde: ficam todos como estavam)
-function padUndoGuardar(paths) {
+// O nome com que o registro estragado é guardado, na mesma pasta. n: o número dele, se são mais de um
+function padUndoNomeEstragado(path, n) {
+	return '_migracao_padeiro.estragado-' + (new Date().getTime() + n) + (/\.andamento$/.test(path) ? '.andamento' : '.json');
+}
+
+// Copia os arquivos para o nome dos estragados. → os nomes | null (algum não pôde: não fica nenhuma cópia)
+function padUndoCopiarAoLado(paths) {
 	var names = [];
-	var now = new Date().getTime();
 
 	for (var i = 0; i < paths.length; i++) {
 		var folder = padSlash(paths[i]).replace(/[^\/]*$/, '');
-		var name = '_migracao_padeiro.estragado-' + (now + i) + (/\.andamento$/.test(paths[i]) ? '.andamento' : '.json');
+		var name = padUndoNomeEstragado(paths[i], i);
+
+		if (!padCopiarInteiro(new File(paths[i]), new File(folder + name)).ok) {
+			while (i--) padApagar(folder + names[i]);
+
+			return null;
+		}
+		names.push(name);
+	}
+
+	return names;
+}
+
+// Guarda os arquivos com outro nome, na mesma pasta. → os nomes | null (algum não pôde: ficam todos como estavam). lança
+// se algum que já tinha saído não pôde voltar: a mensagem diz o nome em que ele ficou
+function padUndoGuardar(paths) {
+	var names = [];
+
+	for (var i = 0; i < paths.length; i++) {
+		var folder = padSlash(paths[i]).replace(/[^\/]*$/, '');
+		var name = padUndoNomeEstragado(paths[i], i);
 
 		if (!padTrocarNome(paths[i], name)) {
-			while (i--) padTrocarNome(folder + names[i], padSlash(paths[i]).replace(/^.*\//, ''));
+			var stuck = [];
+
+			while (i--) {
+				if (!padTrocarNome(folder + names[i], padSlash(paths[i]).replace(/^.*\//, ''))) stuck.push(names[i]);
+			}
+			if (stuck.length) throw new Error('#PAD_108 - migrar: o registro para desfazer está estragado, e a rede caiu ao guardar ele com outro nome: ele ficou na pasta como ' + stuck.join(' e ') + '. os arquivos ficam onde estão, e nada foi apagado.');
 
 			return null;
 		}
@@ -623,8 +663,27 @@ function padUndoSalvar(file) {
 function padUndoNoteSaving(root, log) {
 	log.project = [log.project[0], log.project[1], log.project[2] || 0, log.project[3] || 0, 1];
 
-	if (log.journal) padJournalAdd(root, [['o'].concat(log.project)]);
+	if (log.journal) padUndoJournalAdd(root, log, ['o'].concat(log.project));
 	else padMigrationGravar(root, log);
+}
+
+// Acrescenta uma linha ao diário que está sendo desfeito, também no texto lido. → true se gravou
+function padUndoJournalAdd(root, log, row) {
+	log.text += JSON.stringify(row) + '\n';
+
+	return padJournalAdd(root, [row]);
+}
+
+// O diário ainda é o que foi lido? o que veio curto da rede, com o tamanho também curto, passa por inteiro: apagar ele
+// perderia o resto. uma linha a mais (o 'x', que ninguém lê) faz a rede olhar o arquivo de novo, em vez de repetir o que
+// guardou. sem conseguir gravar ou ler, não é. a quebra de linha não entra na conta (o Windows grava duas letras)
+function padUndoJournalIgual(root, log) {
+	if (!log.journal) return true;
+	if (!padUndoJournalAdd(root, log, ['x'])) return false;
+
+	var text = padLerInteiro(root + '/' + PAD_MIGRATION_JOURNAL);
+
+	return text !== null && text.replace(/[\r\n]/g, '') === log.text.replace(/[\r\n]/g, '');
 }
 
 // Tudo voltou: o registro e o diário saem. senão, o registro fica só com o que falta (sem conseguir gravar, ficam os de
