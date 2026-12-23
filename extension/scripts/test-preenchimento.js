@@ -1461,6 +1461,11 @@ test('desfazer o lote: o que se lia e não se lê mais é mudança, e a layer qu
 	pega.call(c, 1).inPoint = undefined;
 	Object.defineProperty(pega.call(c, 1), 'enabled', { get: function () { throw new Error('x'); } });
 	eq(chamar('duplicarDesfazer', { lote: 'L1' }).aviso.mudaram, 1, 'legível → ilegível');
+
+	// um campo que não se lê não esconde os outros da mesma layer
+	ctx.PADX_duplicarLote.itens[0].retrato = ctx.padDuplicarRetrato(c);
+	pega.call(c, 1).outPoint = 8;
+	eq(chamar('duplicarDesfazer', { lote: 'L1' }).aviso.mudaram, 1, 'outro campo da mesma layer');
 });
 
 test('desfazer o lote: sem nenhuma ação no projeto desde o fim dele, não lê nada; com uma, em qualquer hora, lê', function () {
