@@ -182,6 +182,36 @@ function presetStates() {
 	return out;
 }
 
+// O PRODUTOR com duas abas mudadas e não salvas (BUSCAR e RENOMEAR, a que fica aberta)
+async function mudarDuasAbas(p) {
+	await p.click('.tab[data-tab="search"]');
+	await p.fill('#search-webhook', 'https://n8n.exemplo.com/webhook/buscar-novo');
+	await p.click('.tab[data-tab="rename"]');
+	await p.fill('#rename-sep', ' + ');
+}
+
+// O PRODUTOR reaberto com o rascunho das duas abas, das 14:32. sai do disco do navegador: não aparece nas outras telas
+async function rascunhoGuardado(p) {
+	await mudarDuasAbas(p);
+	await p.waitForTimeout(500);
+
+	const texto = await p.evaluate(() => {
+		const chave = Object.keys(localStorage).filter((k) => /^pad\.configuracao\.rascunho\./.test(k))[0];
+
+		return JSON.stringify(Object.assign(JSON.parse(localStorage.getItem(chave)), { em: new Date().setHours(14, 32, 0, 0) }));
+	});
+
+	// posto de novo ao abrir: o Chromium novo às vezes perde o localStorage do file:// ao recarregar
+	await p.addInitScript((t) => {
+		Object.keys(localStorage).filter((k) => /^pad\.configuracao\.rascunho\./.test(k)).forEach((k) => localStorage.removeItem(k));
+		localStorage.setItem('pad.configuracao.rascunho.tela', t);
+	}, texto);
+	await p.reload();
+	await p.waitForSelector('#sec-aviso:not([hidden])');
+	await p.evaluate(() => localStorage.removeItem('pad.configuracao.rascunho.tela'));
+	await p.waitForTimeout(400);
+}
+
 // as abas da configuração, lidas do HTML (os .tab[data-tab] do productions.html): aba nova entra sozinha
 function configTabs() {
 	const html = fs.readFileSync(path.resolve(__dirname, '../client/productions.html'), 'utf8');
@@ -647,6 +677,45 @@ const CHECKS = [
 		await p.waitForSelector('.tipo-categorias');
 		await p.waitForTimeout(400);
 	}],
+	// O PRODUTOR: exportar (o menu e o aviso), o conflito por seção (outra pessoa mudou o RENOMEAR) e salvar sem a rede
+	['configuração: menu exportar', 'productions.html?mock', async (p) => {
+		await p.click('#app-menu summary');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: exportada', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			PAD_BRIDGE.pickSaveFile = (title, name) => '/Users/designer/Desktop/' + name;
+		});
+		await p.click('#app-menu summary');
+		await p.click('#menu-exportar');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	// o rascunho do que não foi salvo: a faixa ao abrir, e recuperado
+	['configuração: rascunho', 'productions.html?mock', async (p) => {
+		await rascunhoGuardado(p);
+	}],
+	['configuração: rascunho recuperado', 'productions.html?mock', async (p) => {
+		await rascunhoGuardado(p);
+		await p.click('#sec-aviso .is-principal');
+		await p.waitForTimeout(400);
+	}],
+	['configuração: conflito', 'productions.html?mock=conflict', async (p) => {
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#sec-aviso.is-warn:not([hidden])');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: salvar sem a rede', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_MOCK_SEM_REDE = true;
+		});
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#toast.is-error:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
 	['editor de config', 'index.html?mock', async (p) => {
 		await openTemplate(p);
 		await clickOne(p, '#btn-edit-config');
@@ -713,6 +782,7 @@ async function rodarTelas(medir, opcoes) {
 
 			try {
 				if (prepare) await prepare(page);
+				if (o.css && prepare) await page.addStyleTag({ content: o.css }); // o passo que recarrega a página perde o estilo
 			} catch (err) {
 				falhas.push('passo: ' + err.message.split('\n')[0]);
 			}

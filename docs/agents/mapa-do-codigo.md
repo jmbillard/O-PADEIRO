@@ -90,6 +90,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | regra | decide | usada por |
 | --- | --- | --- |
 | `configuracao` | a tabela de seções: arquivo, padrão, limpeza e nomes antigos de cada chave | host inteiro, janelas que editam ou buscam |
+| `juntar-secoes` | o que gravar, o que fica da rede e o que é conflito quando duas pessoas salvam | O PRODUTOR (`juntar.js`), `janela-de-configuracao.jsx` |
 | `caminhos` | do caminho guardado para os lugares onde o arquivo pode estar hoje | religar (`coletar.jsx`) |
 | `lugar-do-arquivo` | neste computador ou na rede | bolinha e lista do coletar |
 | `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
@@ -170,7 +171,10 @@ Formato: função do painel → método do host.
   `fontsInstall` instalam; `fontsReplace` troca; `padFontsSync` faz o After reler.
 - **Busca de caminhos** (`finder.js`): `loadPaths` → `searchInfo`, depois a cópia pelo Node ou `searchCopy`, e o download
   pelo Node ou `searchDownload`. **Busca nos textos:** `loadTexts` → `textCompList`, `textIndexChunk`.
-- **Configuração** (`productions.js`): `save` → `saveProductions`, `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`.
+- **Configuração** (`productions.js`): `save` → `saveConfiguracaoDaEquipe` com só as seções mudadas e a base de cada uma
+  (`configuracao/juntar.js`; no host, `padSalvarPorSecao` lê, junta e grava, e tenta de novo se outra pessoa gravou no meio), `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`. O que não foi salvo fica no
+  localStorage, um rascunho por janela e por arquivo da equipe (`configuracao/rascunho.js`; o arquivo é o `equipe` da resposta de
+  `configuracaoDaEquipe`).
 
 ## Mac e Windows
 
@@ -256,6 +260,8 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-desempenho` | 15 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
+| `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
+| `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
 | `test-forminha` | 2 min | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
 | `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta`, `test-barra` | não medido | janelas no navegador com o mock |
 | `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |

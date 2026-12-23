@@ -698,6 +698,432 @@ test('o arquivo de outra equipe (o caminho mudou) não herda a leitura do anteri
 	eq(lista(abre()), '', 'as produções');
 });
 
+console.log('\nduas pessoas, por seção');
+
+// salva só o que mudou, com a base de cada seção (o que o editor leu)
+function salvaSecoes(lido, minhas, quem) {
+	const base = {};
+
+	Object.keys(minhas).forEach(function (k) { base[k] = lido[k]; });
+
+	return run('saveConfiguracaoDaEquipe', { secoes: minhas, base: base }, quem);
+}
+
+function links(nome) {
+	return [{ name: nome, url: 'https://' + nome + '.exemplo.com', icon: '' }];
+}
+
+function naRede() { return JSON.parse(disk.files[EQUIPE].data); }
+
+test('cada uma mudou uma seção: as duas ficam, sem o #PAD_065', function () {
+	const lido = abre();
+
+	ok(salvaSecoes(JSON.parse(JSON.stringify(lido)), { links: links('dela') }, aOutra()).ok, 'a outra');
+
+	const res = salvaSecoes(lido, { productions: producoes(['UM', 'DOIS', 'MINHA']) });
+
+	ok(res.ok, res.error);
+	eq([res.data.gravadas, res.data.conflitos], [['productions'], []], 'a resposta');
+	eq([nomes(disk.files[EQUIPE].data), naRede().LINKS[0].name, naRede().CHAVE_NOVA], ['UM,DOIS,MINHA', 'dela', 1], 'na rede');
+	eq(res.data.links[0].name, 'dela', 'o editor recebe a dela');
+	eq(res.data.stamp, disk.files[EQUIPE].mtime, 'o stamp');
+	eq(sobras(REDE), [], 'sobras');
+});
+
+test('as duas mudaram a mesma: a da rede fica, vem com a hora em que mudou, e as outras seções são salvas', function () {
+	const lido = abre();
+
+	ok(salvaSecoes(lido, { links: links('dela') }, aOutra()).ok, 'a outra');
+
+	const quando = disk.files[EQUIPE].mtime;
+	const res = salvaSecoes(lido, { links: links('minha'), promeiro: { url: 'https://promeiro.exemplo.com' } });
+
+	ok(res.ok, res.error);
+	eq([res.data.gravadas, res.data.conflitos, res.data.redeEm], [['promeiro'], ['links'], quando], 'a resposta');
+	eq([naRede().LINKS[0].name, naRede().PROMEIRO.url], ['dela', 'https://promeiro.exemplo.com'], 'na rede');
+
+	// escolheu a dela: a base é a da rede que ela viu
+	const escolha = salvaSecoes(res.data, { links: links('minha') });
+
+	ok(escolha.ok && escolha.data.gravadas[0] === 'links', JSON.stringify(escolha).slice(0, 200));
+	eq(naRede().LINKS[0].name, 'minha', 'na rede, depois da escolha');
+});
+
+test('só conflito: nada é gravado (nem o .bak.json)', function () {
+	const lido = abre();
+
+	ok(salvaSecoes(lido, { links: links('dela') }, aOutra()).ok, 'a outra');
+
+	const antes = JSON.stringify([disk.files[EQUIPE], disk.files[COPIA]]);
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(res.ok && !res.data.gravadas.length && res.data.conflitos[0] === 'links', JSON.stringify(res).slice(0, 200));
+	eq(JSON.stringify([disk.files[EQUIPE], disk.files[COPIA]]), antes, 'os arquivos');
+});
+
+test('a outra salva em cada passo de disco deste: nenhuma mudança se perde, e a mesma seção vira conflito', function () {
+	// quantos passos tem um salvar
+	const conta = abre();
+	let passos = 0;
+
+	disk.noPasso = function () { passos++; };
+	ok(salvaSecoes(conta, { productions: producoes(['UM', 'X']) }).ok, 'o salvar sozinho');
+	disk.noPasso = null;
+	ok(passos > 5, 'os passos: ' + passos);
+
+	for (let n = 1; n <= passos; n++) {
+		novoDisco();
+
+		const lido = abre();
+		const outra = aOutra();
+		const lidoDela = run('configuracaoDaEquipe', {}, outra).data;
+		let i = 0;
+		let dela = null;
+
+		disk.noPasso = function () {
+			if (++i !== n) return;
+
+			disk.noPasso = null;
+			dela = salvaSecoes(lidoDela, { links: links('dela') }, outra);
+		};
+
+		const res = salvaSecoes(lido, { productions: producoes(['UM', 'X']) });
+
+		disk.noPasso = null;
+		ok(dela, 'passo ' + n + ': a outra não salvou');
+		ok(disk.files[EQUIPE], 'passo ' + n + ': sem o arquivo na rede');
+		if (res.ok) eq(nomes(disk.files[EQUIPE].data), 'UM,X', 'passo ' + n + ': a minha, com "salvo"');
+		if (dela.ok) eq((naRede().LINKS || [{}])[0].name, 'dela', 'passo ' + n + ': a dela, com "salvo"');
+		ok(res.ok || dela.ok, 'passo ' + n + ': nenhuma salvou: ' + res.error + ' / ' + dela.error);
+	}
+});
+
+test('a rede cai entre abrir e salvar por seção: #PAD_185, e nada é gravado em lugar nenhum', function () {
+	const lido = abre();
+	const antes = disk.files[COPIA_DAQUI].data;
+
+	disk.some = /^\/Volumes\//;
+	delete disk.folders[REDE];
+	espera();
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(!res.ok && /^#PAD_185/.test(res.error), JSON.stringify(res).slice(0, 200));
+	eq(disk.files[COPIA_DAQUI].data, antes, 'a cópia deste computador');
+});
+
+test('o arquivo da equipe some, ou não se lê, ao salvar por seção: não nasce um só com o que a pessoa mudou', function () {
+	const lido = abre();
+
+	delete disk.files[EQUIPE];
+	ok(!salvaSecoes(lido, { links: links('minha') }).ok, 'sumiu');
+	ok(!disk.files[EQUIPE], 'criou um arquivo novo: ' + JSON.stringify(disk.files[EQUIPE]));
+
+	put(EQUIPE, '{ "PRODUC');
+	espera();
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(/^#PAD_143/.test(res.error || ''), 'ilegível: ' + JSON.stringify(res).slice(0, 200));
+	eq(disk.files[EQUIPE].data, '{ "PRODUC', 'o arquivo');
+});
+
+test('por seção: o valor que não serve não grava nada, e o que não pôde ser gravado diz #PAD_055', function () {
+	const lido = abre();
+	const antes = disk.files[EQUIPE].data;
+
+	ok(/^#PAD_051/.test(salvaSecoes(lido, { productions: [], links: links('minha') }).error || ''), 'a limpeza');
+	eq(disk.files[EQUIPE].data, antes, 'o arquivo');
+	disk.semEscrita = /^\/Volumes\//;
+	ok(/^#PAD_055/.test(salvaSecoes(lido, { links: links('minha') }).error || ''), 'sem permissão');
+	eq(disk.files[EQUIPE].data, antes, 'o arquivo');
+});
+
+test('modo local ligado: salvar por seção continua recusado com o #PAD_096', function () {
+	const lido = abre();
+
+	put(DADOS + '/computador_config.json', JSON.stringify({ localMode: true }));
+	outroComputador();
+	ok(/^#PAD_096/.test(salvaSecoes(lido, { links: links('minha') }).error || ''));
+});
+
+test('de que arquivo é a configuração aberta: o mesmo com a rede, pela cópia deste computador e no meio da troca', function () {
+	eq(abre().equipe, EQUIPE, 'com a rede');
+
+	disk.files[EQUIPE.replace('.json', '.troca.json')] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	outroComputador();
+	eq(abre().equipe, EQUIPE, 'no meio da troca');
+
+	disk.some = /^\/Volumes\//;
+	delete disk.folders[REDE];
+	outroComputador();
+
+	const copia = abre();
+
+	eq([copia.fromCopy, copia.equipe], [true, EQUIPE], 'pela cópia');
+});
+
+test('por seção, no meio da troca de outra pessoa: espera ela acabar; se ela caiu, o arquivo de antes volta e a minha entra', function () {
+	const lido = abre();
+
+	disk.files[TROCA] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(res.ok, res.error);
+	eq([naRede().LINKS[0].name, nomes(disk.files[EQUIPE].data), sobras(REDE)], ['minha', 'UM,DOIS', []], 'na rede');
+});
+
+test('por seção, outra pessoa grava bem na hora da troca: tenta de novo e junta; gravando sem parar, #PAD_065 e nada sai', function () {
+	[1, 99].forEach(function (vezes) {
+		novoDisco();
+
+		const lido = abre();
+		const gravar = ctx.padGravarTrocando;
+		let n = 0;
+
+		ctx.padGravarTrocando = function (file) {
+			if (file.fsName === EQUIPE && n++ < vezes) put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://p' + n + '.exemplo.com' } })));
+
+			return gravar.apply(this, arguments);
+		};
+
+		const res = salvaSecoes(lido, { links: links('minha') });
+
+		ctx.padGravarTrocando = gravar;
+		eq([n, naRede().PROMEIRO.url], vezes === 1 ? [2, 'https://p1.exemplo.com'] : [4, 'https://p4.exemplo.com'], 'as tentativas');
+		if (vezes === 1) eq([res.ok, res.data && res.data.gravadas, naRede().LINKS[0].name], [true, ['links'], 'minha'], 'juntou');
+		else eq([/^#PAD_065/.test(res.error || ''), naRede().LINKS], [true, undefined], 'recusou');
+	});
+});
+
+// o #PAD_065 pode vir de qualquer passo do salvar (o conteúdo na rede não é o que foi ao editor, mesmo com a data igual):
+// relê e junta por seção, com um número certo de tentativas
+test('por seção, recusado com #PAD_065 na primeira e na segunda tentativa, em qualquer passo: relê, junta e grava', function () {
+	['padConfigFileParaSalvar', 'padVoltarDaTroca', 'padConfigArquivo', 'padGravarJson'].forEach(function (passo) {
+		[1, 2, 99].forEach(function (vezes) {
+			novoDisco();
+
+			const lido = abre();
+			const antes = ctx[passo];
+			let n = 0;
+
+			ctx[passo] = function () {
+				if (n++ < vezes) {
+					// o conteúdo muda, e a data fica a mesma
+					const data = disk.files[EQUIPE].mtime;
+
+					put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://p' + n + '.exemplo.com' } })));
+					disk.files[EQUIPE].mtime = data;
+					throw new Error('#PAD_065 - a lista foi alterada por outra pessoa depois que você abriu o editor.');
+				}
+
+				return antes.apply(this, arguments);
+			};
+
+			let res;
+
+			try {
+				res = salvaSecoes(lido, { links: links('minha'), promeiro: vezes === 2 ? { url: 'https://minha.exemplo.com' } : undefined });
+			} finally {
+				ctx[passo] = antes;
+			}
+
+			const onde = passo + ', ' + vezes;
+
+			if (vezes === 99) {
+				eq([/^#PAD_065/.test(res.error || ''), n >= 4 && n < 10, naRede().LINKS], [true, true, undefined], onde + ': para sem gravar (' + n + ')');
+				return;
+			}
+
+			ok(res.ok, onde + ': ' + res.error);
+			eq([res.data.gravadas, res.data.conflitos], [['links'], vezes === 2 ? ['promeiro'] : []], onde);
+			eq([naRede().LINKS[0].name, naRede().PROMEIRO.url, sobras(REDE)], ['minha', 'https://p' + vezes + '.exemplo.com', []], onde + ', na rede');
+		});
+	});
+});
+
+test('por seção, o conteúdo muda entre ler e trocar com a data igual: junta com o de agora', function () {
+	[1, 2].forEach(function (vezes) {
+		novoDisco();
+
+		const lido = abre();
+		const antes = ctx.padGravarJson;
+		let n = 0;
+
+		ctx.padGravarJson = function (file) {
+			if (file.fsName === EQUIPE && n++ < vezes) {
+				const data = disk.files[EQUIPE].mtime;
+
+				put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://p' + n + '.exemplo.com' } })));
+				disk.files[EQUIPE].mtime = data;
+			}
+
+			return antes.apply(this, arguments);
+		};
+
+		const res = salvaSecoes(lido, { links: links('minha') });
+
+		ctx.padGravarJson = antes;
+		ok(res.ok, res.error);
+		eq([n, naRede().LINKS[0].name, naRede().PROMEIRO.url], [vezes + 1, 'minha', 'https://p' + vezes + '.exemplo.com'], 'na rede');
+	});
+});
+
+test('por seção, com a primeira leitura sem o arquivo (um "não existe" sozinho): pergunta de novo e grava', function () {
+	const lido = abre();
+	const dado = disk.files[EQUIPE];
+	const dormir = ctx.$.sleep;
+
+	delete disk.files[EQUIPE];
+	ctx.padConfigInvalidate();
+	ctx.PAD_CONFIG_CACHE.path = '';
+	ctx.$.sleep = function (ms) {
+		disk.files[EQUIPE] = disk.files[EQUIPE] || dado;
+
+		return dormir.call(this, ms);
+	};
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ctx.$.sleep = dormir;
+	ok(res.ok, res.error);
+	eq(naRede().LINKS[0].name, 'minha', 'na rede');
+});
+
+test('por seção, a rede mudou com a mesma data desde a leitura (o que recusa o salvar de todas): junta de primeira', function () {
+	const lido = abre();
+	const data = disk.files[EQUIPE].mtime;
+	const gravar = ctx.padGravarJson;
+	let n = 0;
+
+	put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://dela.exemplo.com' } })), data);
+	eq(/^#PAD_065/.test(salva(['MINHA'], lido.stamp).error || ''), true, 'o de todas recusa');
+
+	ctx.padGravarJson = function () { n++; return gravar.apply(this, arguments); };
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ctx.padGravarJson = gravar;
+	ok(res.ok, res.error);
+	eq([n, naRede().LINKS[0].name, naRede().PROMEIRO.url, res.data.promeiro.url], [1, 'minha', 'https://dela.exemplo.com', 'https://dela.exemplo.com'], 'na rede');
+});
+
+test('por seção, não deu para confirmar: diz a rede ou outra pessoa, e salvar de novo não apaga a mudança de ninguém', function () {
+	const lido = abre();
+
+	disk.depoisDaTroca = function (novo) {
+		if (novo === EQUIPE) Object.keys(disk.files).filter(function (f) { return /GLOBAL_config\.troca-/.test(f); }).forEach(function (f) { delete disk.files[f]; });
+	};
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	disk.depoisDaTroca = null;
+	ok(/^#PAD_055 - não deu para confirmar.*a rede caiu logo depois da troca, ou outra pessoa salvou junto/.test(res.error || ''), res.error);
+
+	// outra pessoa tinha salvado junto: a minha não ficou, e a dela sim
+	put(EQUIPE, JSON.stringify(Object.assign(JSON.parse(doc(['UM', 'DOIS'])), { PROMEIRO: { url: 'https://dela.exemplo.com' } })));
+
+	const denovo = salvaSecoes(lido, { links: links('minha') });
+
+	ok(denovo.ok, denovo.error);
+	eq([naRede().LINKS[0].name, naRede().PROMEIRO.url], ['minha', 'https://dela.exemplo.com'], 'na rede');
+});
+
+test('por seção: a resposta leva o banco de fontes padrão, como a leitura', function () {
+	const lido = abre();
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(lido.fonts.defaultBank, 'sem o padrão na leitura');
+	eq(res.data.fonts.defaultBank, lido.fonts.defaultBank, 'o padrão');
+});
+
+test('por seção, o arquivo some entre conferir e ler: #PAD_185, e não nasce um só com o que a pessoa mudou', function () {
+	const lido = abre();
+	const voltar = ctx.padVoltarDaTroca;
+	let res;
+
+	ctx.padVoltarDaTroca = function (p) {
+		const ha = voltar(p);
+
+		delete disk.files[EQUIPE];
+
+		return ha;
+	};
+
+	try {
+		res = salvaSecoes(lido, { links: links('minha') });
+	} finally {
+		ctx.padVoltarDaTroca = voltar;
+	}
+
+	ok(!res.ok && /^#PAD_185/.test(res.error), JSON.stringify(res).slice(0, 200));
+	eq([disk.files[EQUIPE], sobras(REDE)], [undefined, []], 'na rede');
+});
+
+console.log('\nexportar');
+
+const EXPORTADA = '/desk/O_PADEIRO_config_2026-12-23.json';
+
+function exporta(path) {
+	return run('exportarConfiguracaoDaEquipe', { path: path || EXPORTADA });
+}
+
+test('exportar: o que está na rede agora, sem o que a tabela não conhece nem a chave deste computador, e sem mexer no da equipe', function () {
+	abre();
+	put(DADOS + '/computador_promeiro.json', JSON.stringify({ CHAVE: { chave: 'segredo' } }));
+	put(EQUIPE, doc(['UM', 'DA OUTRA'])); // outra pessoa salvou agora
+
+	const antes = disk.files[EQUIPE].data;
+	const res = exporta();
+
+	ok(res.ok, res.error);
+	eq(JSON.parse(disk.files[EXPORTADA].data).PRODUCTIONS.map(function (p) { return p.name; }), ['UM', 'DA OUTRA'], 'as produções');
+	eq(res.data.fora, ['CHAVE_NOVA'], 'o que ficou de fora');
+	ok(!/segredo|CHAVE_NOVA/.test(disk.files[EXPORTADA].data), 'vazou: ' + disk.files[EXPORTADA].data);
+	eq(disk.files[EQUIPE].data, antes, 'o da equipe');
+	eq(sobras('/desk'), [EXPORTADA], 'sobras');
+
+	const lida = run('readProducoesFile', { path: EXPORTADA });
+
+	ok(lida.ok && lida.data.productions.length === 2, 'o arquivo tem o formato do da equipe');
+});
+
+test('exportar: o item que a limpeza tira vem na resposta, pelo nome', function () {
+	const d = JSON.parse(doc(['UM']));
+
+	d.LINKS = [{ name: 'QUEBRADO', url: 'sem http' }];
+	put(EQUIPE, JSON.stringify(d));
+	eq(exporta().data.tirados, ['LINKS, item 1 (QUEBRADO)'], 'os tirados');
+});
+
+test('exportar por cima da configuração da equipe, da cópia dela ou da de outra equipe: #PAD_189, sem gravar', function () {
+	abre();
+	[EQUIPE, COPIA, ANTIGO, EQUIPE.toLowerCase(), '/Volumes/VFX/outra/O_PADEIRO_GLOBAL_config.json', COPIA_DAQUI, DADOS + '/computador_config.json', DADOS + '/computador_links.json', DADOS.toUpperCase() + '/novo.json', DADOS + '/shared_config.txt'].forEach(function (p) {
+		const antes = JSON.stringify(disk.files);
+		const res = exporta(p);
+
+		ok(!res.ok && /^#PAD_189/.test(res.error), p + ': ' + JSON.stringify(res).slice(0, 200));
+		eq(JSON.stringify(disk.files), antes, p);
+	});
+});
+
+test('exportar sem a rede ou com o arquivo ilegível: #PAD_188; sem permissão no destino: #PAD_187', function () {
+	abre();
+	disk.semEscrita = /^\/desk\//;
+	ok(/^#PAD_187/.test(exporta().error || ''), 'sem permissão');
+	disk.semEscrita = null;
+	put(EQUIPE, '{ "PRO');
+	ok(/^#PAD_188/.test(exporta().error || ''), 'ilegível');
+	disk.some = /^\/Volumes\//;
+	delete disk.folders[REDE];
+	espera();
+	ok(/^#PAD_188/.test(exporta().error || ''), 'sem a rede');
+	ok(!disk.files[EXPORTADA], 'gravou assim mesmo');
+});
+
 console.log('\nduas pessoas');
 
 test('recarregar logo depois de outra pessoa salvar: vem a lista nova, e a mudança dela não se perde', function () {

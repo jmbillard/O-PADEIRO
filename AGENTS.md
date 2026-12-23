@@ -104,6 +104,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **Desempenho:** o relógio de uma janela usa o `vigiar` e lê pelo `PAD_BRIDGE.poll` (só leitura, nunca uma ação). Antes de enviar
   uma mudança na ponte, no `loader.jsx`, num relógio, na árvore de templates, nos ícones ou numa lista longa, rodar
   `node extension/scripts/test-desempenho.js`, com `NODE_PATH=$(npm root -g)`: conta chamadas e idas ao disco, não mede tempo.
+- **O PRODUTOR:** exportar, o conflito por seção, o rascunho e o foco ao salvar têm os casos em
+  `extension/scripts/test-janela-de-configuracao.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`.
+  Antes dele, sem navegador, `node extension/scripts/test-salvar-por-secao.js [cenas] [semente]` (juntar.js e rascunho.js).
 - **A FORMINHA:** o input, o separador, a dica e o desfazer do lote têm os casos em
   `extension/scripts/test-forminha.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`. O que o
   host apaga no desfazer (`duplicarDesfazer`) fica no `test-preenchimento.js`.

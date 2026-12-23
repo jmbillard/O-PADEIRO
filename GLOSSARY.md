@@ -30,6 +30,9 @@ _Avoid_: global
 O que vale só para um computador (a aparência, o layout da barra, o designer, o modo local…).
 _Avoid_: local (é do modo local e do output local)
 
+**Rascunho**:
+O que foi mudado nas abas da equipe d'O PRODUTOR e ainda não foi salvo na rede, guardado neste computador até salvar ou descartar.
+
 **Bolinha**:
 O sinal na ferramenta que diz se está tudo certo (verde) ou se falta algo (laranja).
 

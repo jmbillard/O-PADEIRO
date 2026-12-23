@@ -32,8 +32,14 @@ function padSecoesDaEquipe() {
 	};
 }
 
-// Grava a lista compartilhada. a: { productions, stamp } — 'stamp' é a data do arquivo quando o editor o leu.
+// Grava a configuração compartilhada, de um destes dois jeitos:
+//   a: { secoes, base } → só as seções que a pessoa mudou, juntadas com o que está na rede agora (padSalvarPorSecao). É o
+//     do editor;
+//   a: { productions, …as seções, stamp } → todas de uma vez; 'stamp' é a data do arquivo quando foi lido, e a mudança de
+//     outra pessoa, em qualquer seção, recusa tudo (#PAD_065).
 PADX.saveConfiguracaoDaEquipe = function (a) {
+	if (a.secoes) return padSalvarPorSecao(a.secoes, a.base || {});
+
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 
 	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
@@ -114,6 +120,106 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 	return res;
 };
 
+// Grava as seções que a pessoa mudou ({ campo do painel: valor }), cada uma só se a da rede ainda é a que ela leu (base):
+// a regra é a PAD_JUNTAR_SECOES. A que as duas mudaram não é gravada e volta em 'conflitos', com o valor da rede na
+// resposta. Outra pessoa gravou no meio desta gravação (o #PAD_065, de qualquer passo): lê de novo e junta outra vez, até 4.
+// → as seções como estão na rede, mais { gravadas, conflitos, redeEm: a data do arquivo antes desta gravação }
+function padSalvarPorSecao(minhas, base) {
+	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
+
+	for (var tentativa = 0; tentativa < 4; tentativa++) {
+		var r = null;
+
+		// a recusa de qualquer passo (a data ou o conteúdo na rede não é o que se leu): relê e junta de novo
+		try {
+			r = padJuntarEGravar(minhas, base);
+		} catch (err) {
+			if (!/^#PAD_065/.test(err.message)) throw err;
+		}
+
+		if (r) return r;
+
+		padConfigInvalidate();
+		$.sleep(150);
+	}
+
+	throw new Error('#PAD_065 - outra pessoa está salvando a configuração agora: nada foi salvo. tente de novo.');
+}
+
+function padErroSemARede() {
+	return new Error('#PAD_185 - sem a rede: nada foi salvo na equipe.');
+}
+
+// uma tentativa. outra pessoa gravou no meio: null ou o #PAD_065
+function padJuntarEGravar(minhas, base) {
+	var file, adaptador, doc, redeEm;
+
+	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
+	if (padConfigIsCopy() || !PAD_CONFIG_CACHE.path) {
+		$.sleep(300);
+		padConfigInvalidate();
+	}
+	if (padConfigIsCopy()) throw padErroSemARede();
+
+	try {
+		file = padConfigFileParaSalvar();
+	} catch (err) {
+		if (/^#PAD_065/.test(err.message)) throw err;
+
+		throw padErroSemARede();
+	}
+
+	adaptador = padConfigArquivo(file);
+
+	// no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o arquivo de antes volta ao lugar)
+	if (!padVoltarDaTroca(file.fsName)) {
+		if (padArquivoDaTroca(file.fsName)) return null;
+
+		throw padErroSemARede();
+	}
+
+	try {
+		redeEm = padDataDoArquivo(file); // antes de ler: se mudar no meio, a troca recusa
+		doc = adaptador.ler();
+	} catch (err) {
+		if (/^#PAD_065/.test(err.message)) throw err;
+		if (file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+	}
+
+	// o arquivo sumiu (a rede, a troca de outra pessoa): nunca nasce um novo só com o que esta pessoa mudou
+	if (!doc) throw padErroSemARede();
+
+	var r = PAD_JUNTAR_SECOES.noDocumento(PAD_CONFIGURACAO, doc, minhas, base);
+
+	if (r.gravadas.length) {
+		padGuardarBak(file, doc, adaptador.lido);
+		adaptador.antes = { texto: adaptador.lido, data: redeEm };
+
+		try {
+			adaptador.gravar(PAD_CONFIGURACAO.EQUIPE, r.doc);
+		} catch (err) {
+			if (/^#PAD_065/.test(err.message)) throw err;
+			if (err.incerto) throw new Error('#PAD_055 - não deu para confirmar se a configuração foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto. salve de novo.');
+
+			throw new Error('#PAD_055 - não foi possível gravar a configuração (a de antes continua valendo): ' + padSemCodigo(err.message));
+		}
+	}
+
+	padConfigInvalidate(); // as outras leituras pegam o que está na rede agora
+
+	// a resposta sai do documento gravado (ou lido), não de outra leitura: a base do editor é exatamente o que ele viu
+	var res = { stamp: r.gravadas.length ? padDataDoArquivo(padLiteralFile(file.fsName)) : redeEm, configPath: file.fsName, gravadas: r.gravadas, conflitos: r.conflitos, redeEm: redeEm, personalizadas: padPersonalizadas() };
+	var campos = PAD_CONFIGURACAO.CAMPOS_DO_PAINEL;
+
+	for (var campo in campos) {
+		if (campos.hasOwnProperty(campo)) res[campo] = PAD_CONFIGURACAO.lerDe(r.doc, campos[campo]);
+	}
+
+	res.fonts.defaultBank = padDefaultFontBank();
+
+	return res;
+}
+
 // O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador nem o que está fora do lugar no meio da
 // troca de outra pessoa (padGravarTrocando).
 function padConfigFileParaSalvar() {
@@ -178,6 +284,40 @@ PADX.writeProducoesFile = function (a) {
 	PAD_CONFIGURACAO.gravar(padConfigArquivo(new File(a.path)), { producoes: a.productions });
 
 	return { path: a.path };
+};
+
+// Um arquivo que o padeiro usa como configuração (a da equipe, a de outra equipe, a das versões antigas, a cópia da
+// versão anterior ou qualquer um da pasta de dados deste computador)? Exportar por cima de um deles trocaria a
+// configuração de alguém.
+function padEhArquivoDeConfiguracao(path) {
+	var p = padSlash(path).toLowerCase();
+
+	return /(^|\/)o_padeiro_(global_)?config(\.[^\/]*)?\.json$/.test(p) || p.indexOf(padSlash(padConfigCopyFile().parent.fsName).toLowerCase() + '/') == 0;
+}
+
+// Exporta a configuração da equipe, como está na rede agora, para um arquivo no mesmo formato (PAD_CONFIGURACAO.paraExportar:
+// só as seções da equipe; a chave de acesso deste computador nunca esteve nela). a: { path } → { path, fora }
+PADX.exportarConfiguracaoDaEquipe = function (a) {
+	var dest = padFileFromText(a.path);
+	var file = padConfigFile();
+	var doc = null;
+
+	if (padEhArquivoDeConfiguracao(dest.fsName)) throw new Error('#PAD_189 - exportar: este é um arquivo de configuração em uso. escolha outro nome.');
+	if (!file || padLocalMode()) throw new Error('#PAD_188 - sem a rede, a configuração da equipe não pôde ser lida: nada foi exportado.');
+
+	try {
+		doc = padConfigArquivo(file).ler();
+	} catch (err) { }
+
+	var r = PAD_CONFIGURACAO.paraExportar(doc);
+
+	try {
+		padGravarJson(dest, r.doc, '\t');
+	} catch (err) {
+		throw new Error('#PAD_187 - exportar: não foi possível gravar o arquivo (' + padSemCodigo(err.message) + ').');
+	}
+
+	return { path: dest.fsName, fora: r.fora, tirados: r.tirados };
 };
 
 // Caminho no formato de rede neutro ('//servidor/share/...'), como as listas existentes guardam.
@@ -332,6 +472,15 @@ PADX.savePrefsPersonalizadas = function (a) {
 };
 
 // Lista de produções (nome, pasta de templates e ícone).
+// De que arquivo da equipe é a configuração aberta: o da rede, também quando o que se lê agora é a cópia deste computador
+// ou o de antes, no meio da troca de quem está salvando (o rascunho do editor só vale para o arquivo em que nasceu)
+function padArquivoDaEquipe(file) {
+	if (/\.troca(-\d+)*\.json$/i.test(file.fsName)) return file.parent.fsName + '/' + PAD_CONFIG_NAME;
+	if (file.fsName == padConfigCopyFile().fsName) return padSharedConfigPath();
+
+	return file.fsName;
+}
+
 PADX.configuracaoDaEquipe = function () {
 	var configFile = padConfigFile();
 	var list;
@@ -379,6 +528,7 @@ PADX.configuracaoDaEquipe = function () {
 
 	var res = {
 		configPath: configFile.fsName,
+		equipe: padArquivoDaEquipe(configFile),
 		shared: true,
 		stamp: stamp,
 		productions: productions,

@@ -78,6 +78,8 @@ O arquivo não registra aba: o janela-de-configuracao.js chama a troca de aba e 
 
 		if (!box) return;
 
+		C.renderAvisoDaSecao();
+
 		var mine = MINE_TABS.indexOf(tab) >= 0;
 		var team = !mine || (state.editTeam && tab !== 'deste-computador');
 		var text = el('span', 'scope-text');

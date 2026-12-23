@@ -1715,6 +1715,18 @@ SISTEMAS.forEach((sistema) => test(sistema + ': a configuração da equipe numa 
 	assert.ok(save.ok, save.error);
 	assert.strictEqual(JSON.parse(host.text(file)).PRODUCTIONS[0].name, 'DOIS');
 	assert.strictEqual(JSON.parse(host.text(file.replace('.json', '.bak.json'))).PRODUCTIONS[0].name, 'UM');
+
+	// o salvar do editor (por seção), com a data de agora, e o exportar para a mesma pasta
+	const secoes = host.run('saveConfiguracaoDaEquipe', { secoes: { links: [{ name: 'L', url: 'https://l.exemplo.com', icon: '' }] }, base: host.run('configuracaoDaEquipe').data });
+
+	assert.ok(secoes.ok, secoes.error);
+	assert.deepStrictEqual([secoes.data.gravadas, secoes.data.stamp > 1], [['links'], true]);
+	assert.strictEqual(JSON.parse(host.text(file)).LINKS[0].name, 'L');
+
+	const copia = host.run('exportarConfiguracaoDaEquipe', { path: folder + '/copia.json' });
+
+	assert.ok(copia.ok, copia.error);
+	assert.strictEqual(JSON.parse(host.text(folder + '/copia.json')).LINKS[0].name, 'L');
 	assert.ok(!host.has(folder.replace('%20', ' ')), 'a pasta "A B" nasceu');
 }));
 

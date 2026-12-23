@@ -50,6 +50,7 @@
 						<summary class="icon-button" title="Mais opções" aria-label="Mais opções"><svg viewBox="0 0 24 24" class="anim-dots"><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></svg></summary>
 						<div class="menu-popover">
 							<button type="button" data-action="team" id="menu-team">Editar a aparência e o layout da equipe</button>
+							<button type="button" data-action="exportar" id="menu-exportar">Exportar a configuração da equipe (.json)…</button>
 							<button type="button" data-action="docs">Ajuda / documentação</button>
 							<button type="button" data-action="reload">Recarregar painel</button>
 						</div>
@@ -61,6 +62,8 @@
 		<section class="cfg-sheet">
 			<!-- onde a aba aberta é salva (da equipe, na rede · deste computador) -->
 			<div class="scope-note" id="scope-note" aria-live="polite"></div>
+			<!-- a seção que outra pessoa mudou na rede (o conflito), ou o rascunho do que não foi salvo -->
+			<div class="sec-aviso" id="sec-aviso" aria-live="polite" hidden></div>
 
 			<!-- aba TEMPLATES -->
 			<div class="cfg-pane" id="pane-prods" role="tabpanel">
@@ -545,6 +548,8 @@
 	<script src="../regras/tokens-do-caminho.js"></script>
 	<!-- a tabela de seções da configuração: a prévia do renomear (janela-de-configuracao.js) -->
 	<script src="../regras/configuracao.js"></script>
+	<!-- juntar as seções quando outra pessoa salvou antes (o conflito e o rascunho) -->
+	<script src="../regras/juntar-secoes.js"></script>
 	<!-- caminhos e rede: a produção da equipe com caminho deste computador -->
 	<script src="../regras/caminhos.js"></script>
 	<script src="js/modo-de-teste.js"></script>
@@ -563,6 +568,8 @@
 	<script src="js/search-index.js"></script>
 	<script src="../regras/regra-do-renomear.js"></script>
 	<script src="js/janela-de-configuracao.js"></script>
+	<script src="js/configuracao/juntar.js"></script>
+	<script src="js/configuracao/rascunho.js"></script>
 	<script src="js/configuracao/producoes.js"></script>
 	<script src="js/configuracao/telemetria.js"></script>
 	<script src="js/configuracao/rede.js"></script>

@@ -29,7 +29,14 @@ const SETTLE_MS = 3000; // a espera máxima pelas animações finitas
 // as conhecidas: a tela → os trechos do problema (aparecem como "(conhecido)" e não falham). O ARQUIVISTA renomeando na janela
 // mínima (480 × 420): a tabela mede 112 px, poucas linhas à vista, e o ícone dela cai a ~22 px da quina de baixo. não é um
 // canto: a linha rola, e o corte é o da rolagem. com mais uma linha à vista (a janela maior) a conta some.
+// e o × do aviso flutuante (.toast, em componentes.css), igual em todas as janelas: o raio do aviso (14) não é concêntrico
+// com o do × (11 + 10 de respiro), e acertar muda o aviso do padeiro inteiro
+const X_DO_AVISO = ['⊃ button.toast-close'];
 const EXCECOES = {
+	'configuração: exportada': X_DO_AVISO,
+	'configuração: rascunho recuperado': X_DO_AVISO,
+	'configuração: conflito': X_DO_AVISO,
+	'configuração: salvar sem a rede': X_DO_AVISO,
 	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use'],
 	// os cantos do balão do tour (passo da configuração) fora da conta: o balão tem raio 30 para a barra de 84 px, e o ícone
 	// (raio 20) e os botões (raio 14) de dentro não acompanham. Entram num mockup novo do tour, ainda por propor: até lá,
