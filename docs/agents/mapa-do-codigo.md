@@ -17,23 +17,27 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
 2. A página local (o stub) procura a raiz na rede (no Mac, também nos volumes `VFX`, `VFX-1`…`VFX-5`) e troca o
    endereço para `<rede>/extension/client/<janela>.html`.
 3. `client/js/bridge.js` → `PAD_BRIDGE.call(método, args)`. Na primeira chamada de cada janela, `loadHost` avalia
-   `host/loader.jsx`; `PADX_hostState` compara a assinatura (nome + data de cada arquivo de `host/`) e responde `ok` ou `load`.
+   `host/loader.jsx`; `PADX_hostState` compara a assinatura (nome + data de cada arquivo de `host/` e `regras/`, lida pelo Node em
+   `PAD_NODE.codeFiles`; sem ele, pelo host) e responde `ok`, `load` ou `ocupado` (mudou no meio de um fluxo: confere em 1 min).
 4. Com `load`, o After avalia `host/index.jsx`, que inclui, **nesta ordem**: `env` → libs → `regras/` → módulos `.jsx`.
 5. `PADX_call(método, argsJson)` (`host/api.jsx`) aplica a configuração (`padApplyConfig`), roda `PADX[método]` e
    devolve JSON `{ ok, data | error, notes }`. `padUndoClose` fecha o grupo de desfazer que sobrar.
 
 - O host é **um só motor para todas as janelas**, e é síncrono: enquanto uma chamada roda, o After fica parado.
-- A assinatura do host só olha `host/`: mudou só `extension/regras/`, o host já carregado continua com a regra antiga até
-  algum arquivo de `host/` mudar ou o After reiniciar.
-- A barra se recarrega sozinha quando mudam os arquivos de `CODE_FILES` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
-- No navegador não há `window.__adobe_cep__`: `mock-host.js` define `PAD_MOCK_HOST` e a ponte usa ele. Também não há Node.
+- Recarregar o host zera a memória dele (`PADX_run`, `padMigration*`): método novo que guarda estado entre chamadas entra em
+  `PADX_flowOf` e `PADX_inFlow` (`loader.jsx`), ou outra janela que abrir recarrega o host no meio.
+- `PAD_BRIDGE.poll` é o `call` dos relógios: sem resposta, a consulta igual é aproveitada, e a fila não cresce com o After ocupado.
+  Só para leitura repetida; ação, e leitura que confere uma ação, vão pelo `call`.
+- A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
+- No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
+  Dentro do After o `mock-host.js` nem é pedido.
 - Os painéis têm Node (`--enable-nodejs`): `require` existe no After e falta no navegador; todo uso tem um plano B ou um `available()`.
 - Alvo do manifest: After 22 (2022) ou mais novo.
 
 ## Janelas
 
-Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`, `bridge`, `mock-host`, `theme`, `util` e
-`keys` (a do PROMeiro só tem `promeiro.css`, `tooltip`, `bridge`, `mock-host` e `theme`). O id da janela é `com.jmbillard.opadeiro.<id>`.
+Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`, `bridge`, `modo-de-teste`, `theme`, `util` e
+`keys` (a do PROMeiro só tem `promeiro.css`, `tooltip`, `bridge`, `modo-de-teste` e `theme`). O id da janela é `com.jmbillard.opadeiro.<id>`.
 
 | janela | id | página | script principal | css próprio | host | documento |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -71,7 +75,8 @@ guarda o último `stamp` visto.
 | `fontbank.js` | conferir e copiar fontes pelo Node |
 | `promeiro.js` | a chave do Padeiro, a fila dos avisos, `PAD_PROMEIRO.project` |
 | `aepversion.js` | trocar a versão no cabeçalho do `.aep` |
-| `icons/_snapshot.js` | retrato dos ícones para o navegador, gerado por `scripts/build-icons.js` |
+| `arvore-de-templates.js` | as subpastas de templates pelo Node, com a mesma lista do `PADX.listDir`; o que ele não sabe repetir vem do host |
+| `icons/_snapshot.js` | retrato dos ícones (o navegador e a primeira abertura), gerado por `scripts/build-icons.js`; a pasta é conferida por trás (`checkIcons`, `util.js`) |
 
 ## Regras compartilhadas (`extension/regras/`, ADR 0005)
 
@@ -123,7 +128,8 @@ Formato: função do painel → método do host.
 - **Preencher** (`app.js`): `startFill` → `fillBegin` → `fillStep` (um por versão) → `fillFinish` (grava o registro de uso,
   `padWriteLog`); `undoFill` → `fillUndo`.
   Depois `createQueue` → `queueBegin`/`queueStep`, e `finishRun` → `runEnd` (roda o `_script.js` do template).
-  A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir`.
+  A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir` (a pasta de cima) e
+  `PAD_ARVORE_DE_TEMPLATES.leitor` (as subpastas).
 - **Duplicar** (`light.js`): `read` → `lightRead`; `plan` → `lightPlan`; `fill` → `lightFill`.
 - **Projeto novo** (`projetista.js`): `ATR` acha a atração no índice; `entradaNoTipo` aplica a regra; `readFolders` lê pastas
   pelo Node; `planCriar` → `projectPlan`; `create` → `projectCreate` (`padNewProjectPlan`, `padColetarStructure`,
@@ -190,7 +196,9 @@ pelo `callSystem` do Windows passa pela página de código: levar por arquivo UT
 
 ## Trabalho recorrente
 
-Tudo aqui chama o host (e para o After) pelo tempo da chamada. "à vista" = só com `!document.hidden`.
+O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!document.hidden`. Todo relógio usa o `vigiar`
+(`bridge.js`: a volta nova só marca depois da resposta) e lê pelo `PAD_BRIDGE.poll`. O pedido entre janelas é lido pelo Node
+(`PAD_BRIDGE.pedido`), sem o host; sem o Node, `promeiroPedido`.
 
 | janela | função | período | chama |
 | --- | --- | --- | --- |
@@ -198,16 +206,16 @@ Tudo aqui chama o host (e para o After) pelo tempo da chamada. "à vista" = só 
 | barra | `watchProject` | 2 s (escondida, 1 em 3) | `projectStatus`; se mudou, fontes e registro |
 | barra | `loadLinks` | 4 s, à vista | `barLinks` |
 | barra | `watchColetar` | 5 s após a última, à vista | `coletarStatus` |
-| barra | `watchCode` | 5 min | datas pela `cep.fs`, sem o host |
+| barra | `watchCode` | 5 min e ao passar o mouse (30 s) | datas pelo Node (plano B: `cep.fs`), sem o host |
 | barra | `PAD_PROMEIRO.flush` | 3 min | fila dos avisos |
 | O PROJETISTA | `refresh` | 1,5 s, à vista | `projectCurrent` |
-| O PROJETISTA | `watchModo` e `watchPedido` | 1 s cada, à vista | `promeiroPedido` |
+| O PROJETISTA | `watchModo` e `watchPedido` | 1 s cada, à vista | arquivo de pedido, sem o host |
 | O PROJETISTA | `loadRecentes` | 60 s | rede pelo Node; `searchInfo` |
-| A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProduction` / `promeiroPedido` |
-| A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `lightRead`, `tagsSelection` |
+| A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProducao` / arquivo de pedido, sem o host |
+| A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `duplicarRead`, `tagsSelection` |
 | O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
 | O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` |
-| O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido |
+| O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido, sem o host |
 | PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |
 
 As janelas também releem ao ganhar o foco.
@@ -222,6 +230,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |
+| `test-desempenho` | 5 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
 | `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |

@@ -85,6 +85,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
   `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
+- **Desempenho:** o relógio de uma janela usa o `vigiar` e lê pelo `PAD_BRIDGE.poll` (só leitura, nunca uma ação). Antes de enviar
+  uma mudança na ponte, no `loader.jsx`, num relógio, na árvore de templates, nos ícones ou numa lista longa, rodar
+  `node extension/scripts/test-desempenho.js`, com `NODE_PATH=$(npm root -g)`: conta chamadas e idas ao disco, não mede tempo.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 
