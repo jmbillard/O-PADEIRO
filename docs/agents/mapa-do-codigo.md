@@ -140,8 +140,11 @@ Formato: função do painel → método do host.
 - **Webhook do projeto:** a resposta de criar ou abrir traz `envio`; `webhookDoProjeto` → `sendEnvio` tenta o PROMeiro, depois o
   n8n pelo Node (`postJson`) e, sem Node, `projectWebhook` (curl, trava o After até 8 s).
 - **Registro dos recentes** (`bar.js`): `watchProject` nota outro `.aep` → `syncRegistro` → `projectRegistro` → PROMeiro ou n8n.
-- **Coletar pela barra:** `coletarBegin` → `coletarStep` (um arquivo por chamada, `COLETAR_BATCH`) → `coletarEnd`.
-  Pela janela (`catador.js`): `load` → `coletarList`; `coletar` → `coletarProject` (de uma vez).
+- **Coletar (a barra e a janela):** `PAD_BRIDGE.coletarEmPassos` (`bridge.js`): `coletarBegin` → `coletarStep` até acabar →
+  `coletarEnd`. O passo trabalha até `ms` e devolve em `resta` o que falta; a sequência longa para no meio e continua
+  (`padCopySequence`). `padColetarRun.memo` lembra o que já foi copiado ou comparado: o segundo item da mesma sequência não
+  lê de novo. A janela (`catador.js`) lista com `coletarList`. `coletarProject` (de uma vez) fica para o painel aberto
+  antes disso.
 - **Religar:** `findMissing` → `coletarReligarFind`; `religar` → `coletarReligar`.
 - **Migrar:** `openMigration` → `migratePlan`; `setAllProjects` → `migrateRead*`; `migrate` → `migrateBegin`/`Step`/`End` e
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
@@ -249,7 +252,8 @@ As telas de documentação saem de `doc-media.js`.
 - **ES3 no host e nas regras:** sem `let`, arrow, `trim`, `Array.indexOf`, `Object.keys` nem `normalize`; o ternário encadeado agrupa errado.
 - **Codificação:** os fontes são UTF-8, uns com BOM e outros sem; `lib/JSON lib.js` é UTF-16 LE com CRLF e `brand.jsx` tem CRLF. Preserve a de
   cada arquivo ao editar (o `grep` pula o UTF-16). Não há `.gitattributes`.
-- **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar. `fsName` já vem decodificado.
+- **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar com
+  `padDecodedName(ref)` (`lib/disco.js`), a única função para isso: o `decodeURI` deixa `%26` (&) e `%23` (#). `fsName` já vem decodificado.
 - **Cache da configuração:** depois de gravar, `padConfigInvalidate`; quem lê não altera o objeto.
 - **Chamada longa:** dividir em começar / passo / terminar, como `fill*`, `coletar*` e `migrate*`, para o After respirar entre uma e outra. No
   meio o designer pode abrir outro projeto: `padGuardarProjeto` no começo e `padConferirProjeto` em cada passo e no fim (`lib/projeto-aberto.js`).
