@@ -52,40 +52,87 @@ function psCopyIsFresh(file) {
 function psMountedSharePath(server, share) {
 	var output = '';
 
+	if (!server || !share) return '';
+
 	try {
 		output = system.callSystem('/sbin/mount');
 	} catch (err) {
 		return '';
 	}
 
-	var lines = String(output).split(/\r?\n/);
-	var serverLower = server.toLowerCase();
-	var shareLower = share.toLowerCase();
+	var lines = String(output).replace(/\\040/g, ' ').split(/\r?\n/);
 
 	for (var i = 0; i < lines.length; i++) {
-		var line = lines[i];
-		var lower = line.toLowerCase();
-		var smbIndex = lower.indexOf(' (smbfs');
+		// //dominio;ana@servidor/EDIT%20IN on /Volumes/EDIT IN (smbfs, nodev, …): o nome pode ter ' on ' e parênteses
+		var end = lines[i].lastIndexOf(' (smbfs');
+		var on = lines[i].indexOf(' on /Volumes/');
 
-		if (smbIndex < 0 || lower.indexOf(serverLower) < 0) continue;
+		if (end < 0 || on < 0 || on > end) continue;
 
-		var onIndex = lower.lastIndexOf(' on ', smbIndex);
+		var source = lines[i].substring(0, on);
+		var host = source.replace(/^\/\//, '').replace(/\/.*$/, '').replace(/^.*@/, '').replace(/:\d+$/, '');
 
-		if (onIndex < 0) continue;
+		if (!PAD_CAMINHOS.mesmoNome(File.decode(source.substring(source.lastIndexOf('/') + 1)), share)) continue;
+		if (!psMesmoServidor(host, server)) continue;
 
-		var source = lower.substring(0, onIndex);
-
-		if (File.decode(source.substring(source.lastIndexOf('/') + 1)).toLowerCase() != shareLower) continue;
-
-		var mountPoint = line
-			.substring(onIndex + 4, smbIndex)
-			.replace(/\\040/g, ' ')
-			.replace(/\/+$/, '');
-
-		if (mountPoint.indexOf('/Volumes/') == 0) return mountPoint;
+		return lines[i].substring(on + 4, end).replace(/\/+$/, '');
 	}
 
 	return '';
+}
+
+// O mesmo servidor? sem contar a caixa; o nome curto vale pelo completo (srv e srv.empresa.com), e o IP pelo nome quando
+// o mapa de drives dá os dois ao mesmo compartilhamento. o que está no servidor pela pasta não se junta com outro: lá, um
+// compartilhamento de mesmo nome fica em dois servidores
+function psMesmoServidor(a, b) {
+	var ip = /^\d+\.\d+\.\d+\.\d+$/;
+
+	a = String(a).toLowerCase();
+	b = String(b).toLowerCase();
+
+	if (a == b) return true;
+	if (ip.test(a) && ip.test(b)) return false;
+	if (!ip.test(a) && !ip.test(b)) return (a.indexOf('.') < 0 || b.indexOf('.') < 0) && a.split('.')[0] == b.split('.')[0];
+
+	var porPasta = padLerSecao('servidorPorPasta') || [];
+
+	for (var i = 0; i < porPasta.length; i++) {
+		if (psNomeCurto(porPasta[i].servidor) == psNomeCurto(a) || psNomeCurto(porPasta[i].servidor) == psNomeCurto(b)) return false;
+	}
+
+	var sharesDeA = psSharesDoServidor(a);
+	var sharesDeB = psSharesDoServidor(b);
+
+	for (var share in sharesDeA) {
+		if (sharesDeA.hasOwnProperty(share) && sharesDeB.hasOwnProperty(share)) return true;
+	}
+
+	return false;
+}
+
+function psNomeCurto(server) {
+	var name = String(server || '').toLowerCase();
+
+	return /^[\d.]+$/.test(name) ? name : name.split('.')[0];
+}
+
+// Os compartilhamentos do servidor no mapa de drives (configuração > rede): { nome em minúsculas: true }
+function psSharesDoServidor(server) {
+	var mapa = padMapaDeDrives();
+	var out = {};
+	var i;
+
+	for (i = 0; i < mapa.shares.length; i++) {
+		if (psNomeCurto(mapa.shares[i].server || mapa.defaultServer) == psNomeCurto(server)) out[mapa.shares[i].share.toLowerCase()] = true;
+	}
+
+	for (i = 0; i < mapa.drives.length; i++) {
+		var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(String(mapa.drives[i].path).replace(/\\/g, '/'));
+
+		if (m && psNomeCurto(m[1]) == psNomeCurto(server)) out[m[2].toLowerCase()] = true;
+	}
+
+	return out;
 }
 
 // Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. alguns só abrem
@@ -173,6 +220,8 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 // nunca monta; antes de montar, o teste rápido: o servidor que não responde não é montado (o diálogo do macOS travaria
 // o After) e o painel recebe o aviso
 function psMountShare(server, share) {
+	if (!server || !share) return ''; // sem saber o servidor, nenhum volume montado serve
+
 	var mounted = psMountedSharePath(server, share); // o que já está montado (à mão, por exemplo) vale com qualquer nome
 
 	if (mounted) return mounted;

@@ -2166,6 +2166,13 @@ REGRAS.push({
 			eq(api.daRede(''), false);
 		});
 
+		test('mesmoNome: sem contar a caixa nem o acento junto ou separado', function () {
+			eq(api.mesmoNome('PROMO\u00c7\u00c3O', 'promoc\u0327a\u0303o'), true);
+			eq(api.mesmoNome('A\u0301gua', '\u00e1GUA'), true);
+			eq(api.mesmoNome('PROMOCAO', 'PROMO\u00c7\u00c3O'), false);
+			eq(api.mesmoNome('VFX', 'VFX2'), false);
+		});
+
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
