@@ -908,8 +908,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 		// as quatro origens (from: files, projectFolder, template, project), como no host
 		fontsInstall: async function (a, avisos) {
-			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [], unconfirmed: [] };
-			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], unconfirmed: [], none: true };
+			if (a.from == 'files') return { installed: a.files.length, already: 0, errors: [], others: [], unconfirmed: [] };
+			if (a.from == 'projectFolder') return { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true };
 
 			if (a.from == 'template') {
 				await wait(delay * 2);

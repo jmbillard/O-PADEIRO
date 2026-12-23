@@ -207,24 +207,25 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 			await page.context().close();
 		});
 
-		await check('a do banco sem confirmação também aparece no rodapé', async () => {
+		await check('a do banco sem confirmação e a não instalada também aparecem no rodapé', async () => {
 			const page = await open(browser, 'fonts.html?mock', 560, 640);
 
 			await page.evaluate(() => {
-				const before = window.PAD_MOCK_HOST.call;
-				window.PAD_MOCK_HOST.call = async (method, args) => {
+				const before = window.PAD_MOCK_HOST.callComAvisos;
+				window.PAD_MOCK_HOST.callComAvisos = async (method, args) => {
 					// no modo de teste o estado de cada fonte vem pronto do host: uma, para instalar do banco
-					if (method === 'fontsProject') return { supported: true, bank: '', projectFonts: '', fonts: [{ name: 'X-Bold', family: 'X', style: 'Bold', missing: true, layers: 1, state: 'install', installFile: '/BANCO/DO BANCO.ttf' }] };
-					if (method === 'fontsInstall' && args.from === 'files') return { installed: 0, already: 0, errors: [], unconfirmed: ['DO BANCO.ttf'] };
-					if (method === 'fontsSync') return { supported: true, replaced: 0, missing: [] };
+					if (method === 'fontsProject') return { messages: [], data: { supported: true, bank: '', projectFonts: '', fonts: [{ name: 'X-Bold', family: 'X', style: 'Bold', missing: true, layers: 1, state: 'install', installFile: '/BANCO/DO BANCO.ttf' }] } };
+					if (method === 'fontsInstall' && args.from === 'files') return { messages: ['fontes não instaladas: Bold.ttf.'], data: { installed: 0, already: 0, errors: [], others: ['Bold.ttf'], unconfirmed: ['DO BANCO.ttf'] } };
+					if (method === 'fontsSync') return { messages: [], data: { supported: true, replaced: 0, missing: [] } };
 
 					return before(method, args);
 				};
+				window.PAD_MOCK_HOST.call = async (method, args) => (await window.PAD_MOCK_HOST.callComAvisos(method, args)).data;
 				window.dispatchEvent(new Event('focus'));
 			});
 			await page.waitForFunction(() => /Resolver: /.test(document.getElementById('fw-go').textContent), null, { timeout: 8000 });
 			await page.evaluate(() => { document.getElementById('fw-go').click(); });
-			await page.waitForFunction(() => /DO BANCO\.ttf/.test(document.getElementById('fw-status').textContent), null, { timeout: 8000 });
+			await page.waitForFunction(() => /não instaladas: Bold\.ttf\..*DO BANCO\.ttf/.test(document.getElementById('fw-status').textContent), null, { timeout: 8000 });
 			await page.context().close();
 		});
 
@@ -263,6 +264,13 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 				assert.strictEqual(await next(key, () => page.click('#btn-pastas')), ids[key]);
 			}
 			assert.notStrictEqual(ids.ArrowRight, ids.ArrowLeft);
+
+			// com um modificador, a seta é do After (ou do leitor de tela), não da barra
+			for (const modifier of ['Control', 'Alt', 'Meta']) {
+				await page.click('#btn-pastas');
+				await page.keyboard.press(modifier + '+ArrowRight');
+				assert.strictEqual(await focado(page), '', modifier);
+			}
 
 			// um clique fora da barra esquece o botão
 			await page.click('#btn-pastas');

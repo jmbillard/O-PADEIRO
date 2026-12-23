@@ -369,6 +369,8 @@ function padColetarTarget(a) {
 	else if (file) target = padColetarRoot(file, settings);
 	else target = padColetarMetaRoot(true); // sem arquivo (ex: o projeto antigo convertido): a pasta gravada nos dados
 
+	target = padDecodedPath(target);
+
 	if (!target) throw new Error('#PAD_095 - inicie ou salve o projeto antes de coletar (os arquivos vão para a pasta dele).');
 
 	var hasType = false;

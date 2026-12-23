@@ -267,7 +267,7 @@ function padNewProjectPlan(a, mount) {
 	var root;
 
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
-	root = mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path));
+	root = padDecodedPath(mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path)));
 
 	if (!root) throw new Error('#PAD_091 - sem pasta de destino: escolha a pasta.');
 
@@ -644,7 +644,7 @@ function padMacPrivacyHint() {
 
 // a mensagem diz qual pasta falta (a primeira que não existe no caminho) e o que o sistema respondeu
 function padCheckWritable(path) {
-	var folder = padWaitFolder(path, 3000);
+	var folder = padWaitFolder(path, padPastaRecusada(path) ? 0 : 3000); // já recusada: não há o que esperar
 
 	if (folder.exists) return;
 
@@ -699,9 +699,9 @@ PADX.projectCreate = function (a) {
 	}
 
 	// a pasta de output: criada se pedido (outputCreate); vai para os metadados só a que existir (pular: não grava)
-	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null;
+	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null; // a mesma leitura da pasta do projeto
 
-	if (output && !output.exists && a.outputCreate) padEnsureFolder(output.fsName);
+	if (output && !output.exists && a.outputCreate) output = padEnsureFolder(output.fsName);
 
 	// os dados só ficam no projeto se ele for salvo na pasta: se salvar falhar, voltam os de antes
 	var packet = app.project.xmpPacket;
@@ -895,7 +895,7 @@ PADX.projectSave = function (a) {
 	if (a.fileBase) plan.fileBase = String(a.fileBase);
 
 	// só a pasta de projetos (para o .aep): as outras da estrutura o coletar cria quando precisar
-	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padEnsureFolder(new Folder(plan.projects).fsName).fsName;
+	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padEnsureFolder(plan.projects).fsName;
 	var dest = new File(projects + '/' + plan.fileBase + '.aep');
 	var same = !!file && padSamePath(file.fsName, dest.fsName);
 

@@ -31,6 +31,7 @@ function PADX_call(method, argsJson) {
 
 		if (typeof PADX[method] !== 'function') throw new Error('#PAD_043 - método desconhecido: ' + method);
 
+		if (/(Begin|Create|Save)$/.test(method)) PAD_PASTA_RECUSADA.above = null; // outra operação: tenta a pasta recusada do começo
 		padApplyConfig(); // drives e renomear vêm da configuração compartilhada (relida quando o arquivo muda)
 
 		res = { ok: true, data: PADX[method](args) };

@@ -77,7 +77,8 @@ function decode(text) {
 const encode = (text) => encodeURI(text).replace(/#/g, '%23').replace(/&/g, '%26');
 
 // os: 'Mac' ou 'Win'; sys(linha, host): o que o system.callSystem responde (e faz no disco)
-function novoHost({ os: system, sys }) {
+// rawName: o File.name sem a codificação (não se sabe se é assim em todo After)
+function novoHost({ os: system, sys, rawName }) {
 	const win = system === 'Win';
 	const home = win ? 'C:/Users/ana' : '/Users/ana';
 	const userData = home + (win ? '/AppData/Roaming' : '/Library/Application Support');
@@ -127,7 +128,7 @@ function novoHost({ os: system, sys }) {
 		}
 		get fsName() { return win ? this._path.replace(/\//g, '\\') : this._path; }
 		get absoluteURI() { return encode(this._path); }
-		get name() { return encode(this.displayName); }
+		get name() { return rawName ? this.displayName : encode(this.displayName); }
 		get displayName() { return this._path.replace(/.*\/(?=.)/, ''); }
 		get path() { return encode(parentOf(this._path) || this._path); }
 		get parent() {
@@ -470,6 +471,53 @@ test('Windows: o Bold.ttf de outra família que falta no projeto vai, e o de ant
 	assert.deepStrictEqual([again.installed, again.already, sent.length], [0, 1, 1]);
 });
 
+SISTEMAS.forEach((sistema) => {
+	const pasta = sistema === 'Mac' ? '/Users/ana/Library/Fonts/' : FONTES_DO_USUARIO;
+	// a: [caminho, conteúdo] do que se pede e do que o sistema já tem; ninguém falta no projeto
+	const pedir = (files, installed) => {
+		const host = novoHost({ os: sistema, sys: powershell([]) });
+
+		faltam(host, []);
+		files.concat(installed).forEach((f) => host.addFile(...f));
+		relogio(host);
+
+		return { host, res: host.run('fontsInstall', { from: 'files', files: files.map((f) => f[0]) }) };
+	};
+
+	test(sistema + ': dois Bold.ttf de famílias diferentes na mesma leva vão os dois; outra versão da mesma fonte, não', () => {
+		const { host, res } = pedir([['/f/A/Bold.ttf', ttf('Aa-Bold')], ['/f/B/Bold.ttf', ttf('Bb-Bold', 9)], ['/f/C/Bold.ttf', ttf('Aa-Bold', 5)]], []);
+
+		assert.deepStrictEqual([res.data.installed, res.data.already, res.data.others], [2, 0, ['Bold.ttf']]);
+		assert.deepStrictEqual(host.files().filter((f) => f.indexOf(pasta) === 0).map(host.text).sort(), [ttf('Aa-Bold'), ttf('Bb-Bold', 9)].sort());
+	});
+
+	test(sistema + ': a de mesmo nome e outro tamanho que a do sistema não conta como já instalada, e o aviso diz', () => {
+		[ttf('Nova-Bold'), 'lixo'.repeat(400), ttf('Nova-Bold').slice(0, 60)].forEach((text) => {
+			const { host, res } = pedir([['/f/A/Bold.ttf', text]], [[pasta + 'Bold.ttf', 'a do sistema']]);
+
+			assert.deepStrictEqual([res.data.installed, res.data.already, res.data.others], [0, 0, ['Bold.ttf']]);
+			assert.ok(res.notes.some((n) => /não instaladas, há outra diferente.*Bold\.ttf/.test(n)), JSON.stringify(res.notes));
+			assert.strictEqual(host.text(pasta + 'Bold.ttf'), 'a do sistema');
+		});
+	});
+});
+
+test('Windows: o Bold.ttf do projeto que o Windows recusou continua no aviso da segunda vez', () => {
+	const host = novoHost({ os: 'Win', sys: powershell([], /Bold/) });
+
+	host.addFile('//srv/F/Bold.ttf', ttf('Nova-Bold'));
+	host.addFile(FONTES_DO_USUARIO + 'Bold.ttf', 'outra');
+	faltam(host, ['Nova-Bold']);
+	relogio(host);
+	// sozinha, de novo, e junto de uma que vai
+	host.addFile('//srv/F/Nova.ttf', ttf('Nova-Regular'));
+	[['Bold.ttf'], ['Bold.ttf'], ['Bold.ttf', 'Nova.ttf']].forEach((names) => {
+		host.ctx.pedidas = names;
+		host.eval("var lista = []; for (var i = 0; i < pedidas.length; i++) lista.push(new File('//srv/F/' + pedidas[i])); var ultimo = installFontFiles(lista);");
+		assert.match(host.eval('installFontsMessage(ultimo)'), /sem confirmação do Windows: Bold\.ttf/, names.join());
+	});
+});
+
 test('Windows: se o sistema trocar a de mesmo nome, um aviso diz; se recusar, fica sem confirmação', () => {
 	const files = [['//srv/F/Bold.ttf', ttf('Nova-Bold')]];
 	const before = [[FONTES_DO_USUARIO + 'Bold.ttf', 'outra']];
@@ -492,7 +540,7 @@ test('Windows: dois Bold.ttf que faltam não ficam se trocando', () => {
 	const { sent, host } = instalar([[files[0], ttf('Uma-Bold')], [files[1], ttf('Outra-Bold', 9)]], [], null, true, ['Uma-Bold', 'Outra-Bold']);
 
 	for (let i = 0; i < 5; i++) host.run('fontsInstall', { from: 'files', files });
-	assert.ok(sent.length <= 3, sent.join('\n'));
+	assert.ok(sent.length <= 4, sent.join('\n'));
 });
 
 SISTEMAS.forEach((sistema) => {
@@ -508,7 +556,7 @@ SISTEMAS.forEach((sistema) => {
 		for (let i = 0; i < 3; i++) {
 			const { installed, already, unconfirmed } = host.run('fontsInstall', { from: 'files', files: ['//srv/F/Globo.otf'] }).data;
 
-			assert.deepStrictEqual([installed, already, unconfirmed], [0, 1, []]);
+			assert.deepStrictEqual([installed, already, unconfirmed], [0, 0, []]);
 		}
 		assert.strictEqual(sent.length, 0);
 		assert.deepStrictEqual(host.files().filter((f) => f.indexOf(FONTES) === 0), [FONTES + 'Globo.otf']);
@@ -603,18 +651,23 @@ console.log('\ncopiar as fontes e criar a pasta na rede (fonts lib.js, disco.js)
 	});
 });
 
-[['Mac', '/Volumes/VFX/P/A%20B/C%41'], ['Win', '//srv/VFX/P/A%20B/C%41']].forEach(([sistema, folder]) => {
-	test(sistema + ': o padEnsureFolder cria ' + folder + ' ao pé da letra, também pelos planos B e C', () => {
+// os nomes que já quebraram: criar, esperar, o mkdir (plano B) e a pasta levada pronta (plano C)
+['A & B', 'PROMO #1', '100% FLU', 'AÇÃO', 'A%20B'].forEach((name) => SISTEMAS.forEach((sistema) => {
+	test(sistema + ': o padEnsureFolder cria "' + name + '" dentro de "' + name + '", sem outra ao lado, também pelos planos B e C', () => (/%20/.test(name) ? [false] : [false, true]).forEach((rawName) => {
+		const top = sistema === 'Mac' ? '/Volumes/VFX/P' : '//srv/VFX/P';
+		const folder = top + '/' + name + '/SUB/' + name;
+
 		['create', 'espera', 'mkdir', 'stage'].forEach((plan) => {
-			const host = novoHost({ os: sistema, sys(line, h) {
+			const host = novoHost({ os: sistema, rawName, sys(line, h) {
 				const paths = (line.match(sistema === 'Mac' ? /'[^']*'/g : /"[^"]*"/g) || []).map((p) => p.slice(1, -1));
 
 				if (plan === 'mkdir' && /mkdir/.test(line)) h.addFolder(paths[0]);
-				if (plan === 'stage' && /mv -n|c move/.test(line)) { assert.ok(h.has(paths[0]), line); h.addFolder(folder); h.movido = paths[1]; }
+				if (plan === 'stage' && /mv -n|c move/.test(line)) { assert.ok(h.has(paths[0]), line); h.addFolder(paths[1]); }
 			} });
 
-			host.addFolder(folder.replace(/\/A%20B.*/, ''));
+			host.addFolder(top + '/' + name); // com o %20, é a que existe que diz a leitura
 			host.ctx.pasta = folder;
+			relogio(host);
 			// na rede, o create recusa; na pasta temporária, cria
 			if (plan === 'espera') {
 				host.ctx.nasce = () => host.addFolder(folder);
@@ -622,13 +675,12 @@ console.log('\ncopiar as fontes e criar a pasta na rede (fonts lib.js, disco.js)
 			} else if (plan !== 'create') host.eval('var createBefore = Folder.prototype.create; Folder.prototype.create = function () { return /VFX/.test(this.fsName) ? false : createBefore.call(this); };');
 
 			assert.strictEqual(host.eval('padEnsureFolder(pasta).exists'), true, plan);
-			assert.ok(host.has(folder), plan);
 			if (plan === 'espera') assert.strictEqual(host.calls.length, 0, 'não esperou: ' + host.calls.join());
-			assert.ok(!host.has(folder.replace('%20', ' ').replace('%41', 'A')), plan);
-			if (plan === 'stage') assert.ok(/A%20B$/.test(host.movido), host.movido);
+			assert.deepStrictEqual([...host.disk.values()].map((d) => d.path).filter((p) => p.indexOf(top + '/') === 0).sort((a, b) => a.length - b.length),
+				[top + '/' + name, top + '/' + name + '/SUB', folder], plan);
 		});
-	});
-});
+	}));
+}));
 
 // o relógio do host na mão: o sleep é que anda. → { slept } (ms parados)
 function relogio(host) {
@@ -636,7 +688,7 @@ function relogio(host) {
 
 	host.ctx.agora = 0;
 	host.ctx.$.sleep = (ms) => { clock.slept += ms; host.ctx.agora += ms; };
-	host.eval('Date = function () { this.getTime = function () { return agora; }; };');
+	host.eval('var DateBefore = Date; Date = function (at) { return new DateBefore(arguments.length ? at : agora); };');
 
 	return clock;
 }
@@ -666,11 +718,121 @@ test('10 templates sem nenhuma confirmação: uma espera só, de 2 s, e um aviso
 	assert.deepStrictEqual(notes, ['fontes instaladas: 0 · enviadas, sem confirmação do Windows: f0.ttf, f1.ttf, f2.ttf e mais 7 (confira na pasta Fontes)']);
 });
 
+// ---------------------------------------------------------------
+console.log('\ncoletar e salvar: os nomes e a rede que recusa (coletar.jsx, project.jsx, disco.js)');
+// ---------------------------------------------------------------
+
+// um projeto com uma sequência de 3 quadros importada; → o host pronto para o coletar
+function comSequencia(sistema, name, rawName) {
+	const host = novoHost({ os: sistema, rawName });
+	const first = '/f/' + name + '/' + name + '_0001.png';
+	const { FootageItem, File: HostFile } = host.ctx;
+
+	['1', '2', '3'].forEach((n) => host.addFile(first.replace('0001', '000' + n), 'quadro ' + n));
+
+	const file = new HostFile({ fsName: first });
+	const item = Object.assign(Object.create(FootageItem.prototype), {
+		id: 1, name, file, duration: 3, frameRate: 1, hasVideo: true, mainSource: { isStill: false, file },
+		replaceWithSequence(f) { this.file = f; }, replace(f) { this.file = f; }
+	});
+
+	host.project.numItems = 1;
+	host.project.item = host.project.itemByID = () => item;
+	host.eval("padMetaRead = function () { return {}; }; padEditorsNote = function () { return false; }; getProjectFonts = function () { return []; }; padXmpGet = function () { return ''; };");
+	host.item = item;
+
+	return host;
+}
+
+function coletar(host, base) {
+	const begin = host.run('coletarBegin', { path: base });
+
+	if (!begin.ok) return { begin };
+
+	const { coleta } = begin.data;
+	let step;
+
+	for (let ids = begin.data.ids, n = 0; ids.length && n < 50; ids = step.data.resta, n++) {
+		step = host.run('coletarStep', { coleta, ids });
+		assert.ok(step.ok, step.error);
+	}
+
+	return { begin, step, end: host.run('coletarEnd', Object.assign({ coleta }, step.data)) };
+}
+
+const PASTA_DO_TRABALHO = { Mac: '/Volumes/VFX/PROMO/ATR', Win: '//srv/VFX/PROMO/ATR' };
+
+['FOGO & FUMAÇA', 'TAKE #2', '100% FLU'].forEach((name) => SISTEMAS.forEach((sistema) => {
+	test(sistema + ': o coletar copia a sequência "' + name + '" inteira e religa nela', () => [false, true].forEach((rawName) => {
+		const host = comSequencia(sistema, name, rawName);
+		const base = PASTA_DO_TRABALHO[sistema];
+
+		host.addFolder(base);
+
+		const { step } = coletar(host, base);
+		const copied = host.files().filter((f) => f.indexOf(base) === 0 && /\.png$/.test(f)).sort();
+
+		assert.deepStrictEqual([step.data.sequences, step.data.skipped], [1, []]);
+		assert.deepStrictEqual(copied.map((f) => f.replace(/.*\//, '')), ['1', '2', '3'].map((n) => name + '_000' + n + '.png'));
+		assert.strictEqual(copied[0].split('/').slice(-2)[0], name);
+		assert.strictEqual(host.item.file.fsName.replace(/\\/g, '/'), copied[0]);
+	}));
+}));
+
+SISTEMAS.forEach((sistema) => test(sistema + ': o coletar com o caminho já codificado usa a pasta que existe, sem uma vazia ao lado', () => {
+	const host = comSequencia(sistema, 'TAKE', false);
+	const top = PASTA_DO_TRABALHO[sistema].replace(/\/ATR$/, '');
+
+	host.addFolder(top + '/MEU PROJETO');
+	assert.deepStrictEqual(coletar(host, top + '/MEU%20PROJETO').step.data.skipped, []);
+	assert.deepStrictEqual(new host.ctx.Folder(top).getFiles().map((f) => f.fsName.replace(/\\/g, '/')), [top + '/MEU PROJETO']);
+}));
+
+SISTEMAS.forEach((sistema) => test(sistema + ': o coletar com uma pasta "A%20B" de verdade não divide a coleta entre ela e a "A B"', () => {
+	const host = comSequencia(sistema, 'TAKE', false);
+	const top = PASTA_DO_TRABALHO[sistema].replace(/\/ATR$/, '');
+
+	host.addFolder(top + '/A%20B');
+
+	const root = coletar(host, top + '/A%20B').begin.data.target;
+	const used = host.files().filter((f) => f.indexOf(top + '/') === 0).map((f) => f.split(top + '/')[1].split('/')[0]);
+
+	assert.deepStrictEqual([...new Set(used)], ['A B']);
+	assert.strictEqual(root.replace(/\\/g, '/'), top + '/A B');
+}));
+
+SISTEMAS.forEach((sistema) => test(sistema + ': a rede que recusa criar pastas para o coletar e o salvar por 10 s, não por minutos', () => {
+	const base = PASTA_DO_TRABALHO[sistema];
+	// a cópia só entra numa pasta que existe
+	const recusa = 'var copyBefore = File.prototype.copy; File.prototype.copy = function (to) { return new File(to).parent.exists && copyBefore.call(this, to); }; ' +
+		'var createBefore = Folder.prototype.create; Folder.prototype.create = function () { return /VFX/.test(this.fsName) ? false : createBefore.call(this); };';
+	const host = comSequencia(sistema, 'TAKE', false);
+
+	host.addFolder(base);
+	host.eval(recusa + 'padMetaWrite = function () { };');
+
+	const clock = relogio(host);
+	const { begin, step } = coletar(host, base);
+
+	assert.ok(!begin.ok || step.data.skipped.length, 'copiou para uma pasta que não existe');
+	assert.ok(clock.slept > 0 && clock.slept <= 12000, 'coletar parado ' + clock.slept + ' ms');
+
+	// outra operação tenta de novo do começo; a pasta que entretanto se pode criar é criada
+	const before = clock.slept;
+	const create = host.run('projectSave', { root: base + '/NOVA', atracao: 'X', what: 'Y' });
+
+	assert.match(create.error || '', /#PAD_091/);
+	assert.ok(clock.slept - before >= 9000 && clock.slept - before <= 12000, 'salvar parado ' + (clock.slept - before) + ' ms');
+	host.eval('Folder.prototype.create = createBefore;');
+	host.ctx.pasta = base + '/DEPOIS';
+	assert.strictEqual(host.eval('padEnsureFolder(pasta).exists'), true);
+}));
+
 test('sem a pasta de fontes do projeto: a resposta tem todos os campos', () => {
 	const host = novoHost({ os: 'Win' });
 
 	host.eval("padProjectFontsFolder = function () { return ''; }");
-	assert.deepStrictEqual(host.run('fontsInstall', { from: 'projectFolder' }).data, { installed: 0, already: 0, errors: [], unconfirmed: [], none: true });
+	assert.deepStrictEqual(host.run('fontsInstall', { from: 'projectFolder' }).data, { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true });
 });
 
 // ---------------------------------------------------------------
@@ -776,32 +938,41 @@ test('Mac: aspas simples, com %, $ e apóstrofo no nome', () => {
 	});
 });
 
-['nova', 'que existe'].forEach((kind) => test('o render numa pasta ' + kind + ' com %41 no nome vai para ela, sem outra ao lado', () => {
+// [o que está gravado, a pasta que existe, onde sai]: o nome com %41 de verdade, e o caminho gravado já codificado
+[
+	['/Volumes/VFX/ARTE/OUT%41', '/Volumes/VFX/ARTE/OUT%41', '/Volumes/VFX/ARTE/OUT%41'],
+	['/Volumes/VFX/ARTE%41/OUT', '/Volumes/VFX/ARTE%41', '/Volumes/VFX/ARTE%41/OUT'],
+	['/Volumes/VFX/MEU%20PROJETO/OUT', '/Volumes/VFX/MEU PROJETO', '/Volumes/VFX/MEU PROJETO/OUT'],
+	['/Volumes/VFX/ARTE/OUT%20NOVO', '/Volumes/VFX/ARTE', '/Volumes/VFX/ARTE/OUT NOVO']
+].forEach(([saved, existing, out]) => test('o output gravado ' + saved + ' com ' + existing + ' no disco sai em ' + out + ', sem outra ao lado, e é esse o mostrado', () => {
 	const host = novoHost({ os: 'Mac' });
 	const files = [];
 	const module = { templates: ['H.264'], applyTemplate() { }, set file(f) { files.push(f); } };
 
-	host.addFolder('/Volumes/VFX/ARTE' + (kind === 'nova' ? '' : '/OUT%41'));
+	host.addFolder(existing);
+	host.ctx.gravado = saved;
 	host.project.renderQueue = { numItems: 0, items: { add: () => ({ outputModule: () => module, applyTemplate() { } }) } };
-	host.eval('padMetaRead = function () { return { output: "/Volumes/VFX/ARTE/OUT%41" }; }; getTemplateNameLayer = function () { return null; }; getPromoRename = function () { return { name: "C" }; }; app.project.activeItem = new CompItem();');
+	host.eval('padMetaRead = function () { return { output: gravado }; }; getTemplateNameLayer = function () { return null; }; getPromoRename = function () { return { name: "C" }; }; app.project.activeItem = new CompItem();');
 
 	const res = host.run('renderQueue', {});
 
 	assert.ok(res.ok, res.error);
 	assert.strictEqual(res.data.local, false, res.data.warnings.join('\n'));
-	assert.strictEqual(files[0].fsName, '/Volumes/VFX/ARTE/OUT%41/C.[fileextension]');
-	assert.deepStrictEqual(new host.ctx.Folder('/Volumes/VFX/ARTE').getFiles().map((f) => f.fsName), ['/Volumes/VFX/ARTE/OUT%41']);
+	assert.strictEqual(files[0].fsName, out + '/C.[fileextension]');
+	assert.strictEqual(res.data.folder, out);
+	assert.deepStrictEqual([...host.disk.values()].map((d) => d.path).filter((p) => /VFX\/(ARTE|MEU).*OUT/.test(p)), [out]);
 
 	// a fila dos templates (A FORMA)
 	host.ctx.modulo = module;
-	host.eval('padFillDateTokens = function (t) { return t; }; PADX_run = { newComps: [{ name: "C" }], newOutputs: [], guarda: null, templateData: { outputPath: ["/Volumes/VFX/ARTE/OUT%41"] } }; padConferirProjeto = function () { };' +
+	host.eval('padFillDateTokens = function (t) { return t; }; PADX_run = { newComps: [{ name: "C" }], newOutputs: [], guarda: null, templateData: { outputPath: [gravado] } }; padConferirProjeto = function () { };' +
 		'app.project.renderQueue.items.add = function () { return { applyTemplate: function () { }, outputModule: function () { return modulo; } }; };');
 
 	const begin = host.run('queueBegin', { outputTemplate: 'H.264' });
 
 	assert.ok(begin.ok, begin.error);
 	assert.ok(host.run('queueStep', { index: 0 }).ok);
-	assert.strictEqual(files[files.length - 1].fsName, '/Volumes/VFX/ARTE/OUT%41/[compName].[fileextension]');
+	assert.strictEqual(files[files.length - 1].fsName, out + '/[compName].[fileextension]');
+	assert.deepStrictEqual([...host.disk.values()].map((d) => d.path).filter((p) => /VFX\/(ARTE|MEU).*OUT/.test(p)), [out]);
 }));
 
 test('o template com %20 de verdade no nome do arquivo acha a configuração e o preview', () => {

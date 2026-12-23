@@ -95,11 +95,6 @@ function padReachOutputFolder(path, anywhere) {
 	return padFolderFromText(path).exists;
 }
 
-// O caminho da pasta de output como está no disco: só muda o que tem um %XX no texto (padFolderFromText)
-function padOutputOnDisk(path) {
-	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;
-}
-
 // a: { preview }
 PADX.renderQueue = function (a) {
 	var preview = !!(a && a.preview);
@@ -143,7 +138,7 @@ PADX.renderQueue = function (a) {
 		folder = padOutputLocal('~/Desktop');
 		padEnsureFolder(folder);
 	}
-	folder = padOutputOnDisk(folder);
+	folder = padPathOnDisk(folder);
 
 	var names = [];
 	var badPreset = false;
@@ -246,7 +241,7 @@ PADX.queueBegin = function (a) {
 			outputPath = localOutput;
 		}
 
-		outputs.push(padOutputOnDisk(outputPath));
+		outputs.push(padPathOnDisk(outputPath));
 	}
 
 	for (var u = 0; u < outputs.length; u++) {

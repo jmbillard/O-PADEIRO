@@ -53,31 +53,45 @@ function padLiteralPath(path) {
 	return String(path).replace(/%(?=[0-9a-f]{2})/gi, '%25');
 }
 
-// A pasta de um caminho digitado, colado ou gravado: ao pé da letra ou, se ela não existe, com os códigos decodificados
-// (o endereço colado já codificado: smb://srv/VFX/MEU%20PROJETO). sem nenhuma das duas, a primeira
+// O ponto único que transforma um caminho em texto (digitado, colado, gravado, ou um fsName) em Folder. sem %XX no texto,
+// é o new Folder. com ele, há duas leituras, ao pé da letra (a pasta 'A%20B') e decodificada (smb://srv/VFX/MEU%20PROJETO
+// colado do navegador): vale a que existe; sem nenhuma, a que chega mais fundo no disco; na dúvida, a decodificada, que é
+// como o resto do host lê
 function padFolderFromText(path) {
+	if (padLiteralPath(path) == String(path)) return new Folder(path);
+
 	var folder = new Folder(padLiteralPath(path));
 
-	if (padLiteralPath(path) == String(path) || folder.exists) return folder;
+	if (folder.exists) return folder;
 
 	var decoded = new Folder(path);
 
-	return decoded.exists ? decoded : folder;
+	if (decoded.exists) return decoded;
+
+	var above = padFirstExisting(folder);
+	var aboveDecoded = padFirstExisting(decoded);
+
+	if (above == null) return decoded;
+	if (aboveDecoded == null || padDepth(above) > padDepth(aboveDecoded)) return folder;
+
+	return padDepth(above) == padDepth(aboveDecoded) && above.fsName != aboveDecoded.fsName ? folder : decoded;
+}
+
+// O caminho como está no disco (padFolderFromText); sem %XX no texto, ele mesmo
+function padPathOnDisk(path) {
+	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;
+}
+
+// O caminho para um fluxo que o relê em texto a cada passo (o projeto novo, o coletar): a leitura do new Folder, a mesma do
+// começo ao fim. sem %XX no texto, ele mesmo
+function padDecodedPath(path) {
+	return padLiteralPath(path) == String(path) ? path : new Folder(path).fsName;
 }
 
 // A pasta do caminho ou, se ela ainda não existir, a pasta pai mais próxima que existe.
 // Retorna null se nada no caminho existir (ex: volume não montado).
 function nearestExistingFolder(path) {
-	var folder = padFirstExisting(new Folder(padLiteralPath(path)));
-
-	if (padLiteralPath(path) == String(path)) return folder;
-
-	// com um %XX no texto: das duas leituras (como no padFolderFromText), a que chega mais fundo
-	var decoded = padFirstExisting(new Folder(path));
-
-	if (folder == null || (decoded != null && padDepth(decoded) > padDepth(folder))) return decoded;
-
-	return folder;
+	return padFirstExisting(padFolderFromText(path));
 }
 
 function padFirstExisting(folder) {

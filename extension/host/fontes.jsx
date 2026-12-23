@@ -249,7 +249,9 @@ function padInstallFontFiles(files) {
 
 	var res = installFontFiles(files);
 
-	return { installed: res.installed, already: res.already, errors: res.errors, unconfirmed: res.unconfirmed };
+	if (res.others.length) padAviso('fontes ' + padFontesOutras(res.others) + '.');
+
+	return { installed: res.installed, already: res.already, errors: res.errors, others: res.others, unconfirmed: res.unconfirmed };
 }
 
 function padExistingFiles(paths) {
@@ -269,7 +271,7 @@ function padInstallProjectFolderFonts() {
 	var folder = path ? new Folder(path) : null;
 	var files = folder && folder.exists ? getFontFiles(folder, []) : [];
 
-	if (!files.length) return { installed: 0, already: 0, errors: [], unconfirmed: [], none: true };
+	if (!files.length) return { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true };
 
 	var res = padInstallFontFiles(files);
 
@@ -427,6 +429,7 @@ function padInstallTemplateFonts(uri) {
 	var res = installFonts(folder.fsName); // Windows ou macOS, sem janelas
 
 	if (res.errors.length) padAviso('não foi possível instalar: ' + res.errors.join(', '));
+	if (res.others.length) padAviso('fontes ' + padFontesOutras(res.others) + '.');
 
 	return PADX.templateFonts({ uri: uri });
 }

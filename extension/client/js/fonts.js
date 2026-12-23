@@ -573,11 +573,21 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 		try {
 			var parts = [];
+			// os avisos do host (a que não foi instalada, a que o Windows trocou) vão no resultado
+			var install = async function (args) {
+				var res = await callComAvisos('fontsInstall', args);
+
+				parts = parts.concat(res.messages.map(function (note) {
+					return /^#PAD/.test(note) ? PAD_UTIL.errorText(note) : note;
+				}));
+
+				return res.data;
+			};
 
 			// primeiro a pasta de fontes do projeto (poucas e perto); o banco só para o que ainda faltar
 			var fromProject = state.fonts.some(function (f) {
 				return f.missing;
-			}) ? await call('fontsInstall', { from: 'projectFolder' }).catch(function () {
+			}) ? await install({ from: 'projectFolder' }).catch(function () {
 				return { none: true, installed: 0, already: 0, unconfirmed: [] };
 			}) : { none: true, installed: 0, already: 0, unconfirmed: [] };
 
@@ -613,7 +623,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 				setMoving(going, 'down');
 
-				var inst = await call('fontsInstall', { from: 'files', files: p.install });
+				var inst = await install({ from: 'files', files: p.install });
 
 				setMoving(going, null);
 

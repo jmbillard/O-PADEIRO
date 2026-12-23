@@ -35,7 +35,9 @@ function padDisplayPath(pathStr) {
 	var shown;
 
 	try {
-		shown = Folder.decode(new Folder(path).fsName);
+		// com um %XX no texto, o nome que está no disco: a pasta ou o arquivo
+		if (padLiteralPath(path) != path && new File(padLiteralPath(path)).exists) shown = new File(padLiteralPath(path)).fsName;
+		else shown = padFolderFromText(path).fsName;
 	} catch (err) {
 		shown = path;
 	}
@@ -296,18 +298,47 @@ function padApagar(path) {
 	} catch (err) { }
 }
 
-// path: o caminho como está no disco (fsName), não uma URI: um '%20' de verdade no nome fica
+// A última pasta que não deu para criar de jeito nenhum: a de cima dela (a que existe) e a hora. a rede que recusou uma recusa
+// as outras: cada uma esperaria 10 s, e uma coleta para o After por minutos
+var PAD_PASTA_RECUSADA = { above: null, at: 0 };
+var PAD_RECUSA_VALE = 15000; // ms, desde a última recusa: a mesma operação, também a que vem em passos
+
+// Outra pasta foi recusada há pouco no mesmo lugar?
+function padPastaRecusada(path) {
+	var above = PAD_PASTA_RECUSADA.above;
+
+	if (above === null || new Date().getTime() - PAD_PASTA_RECUSADA.at > PAD_RECUSA_VALE) return false;
+
+	return (padSlash(path) + '/').toLowerCase().indexOf(above) == 0;
+}
+
+function padAnotarRecusa(folder) {
+	var above = padFirstExisting(folder);
+
+	PAD_PASTA_RECUSADA = { above: above ? (padSlash(above.fsName).replace(/\/+$/, '') + '/').toLowerCase() : '', at: new Date().getTime() };
+}
+
+// Cria a pasta do caminho (lido pelo padFolderFromText) e as de cima que faltarem. → a Folder; quem chama confere o exists
 function padEnsureFolder(path) {
-	var folder = new Folder(padLiteralPath(path));
+	return padCreateFolder(padFolderFromText(path));
+}
+
+function padCreateFolder(folder) {
+	var refused = padPastaRecusada(folder.fsName);
 
 	// cria direto, sem perguntar antes se existe (na rede do macOS, perguntar por uma pasta que ainda não existe
 	// atrasa ela aparecer depois de criada). falhou: as pastas de cima primeiro (o Folder.create não cria as
 	// intermediárias em todo sistema) e de novo
 	if (!folder.create()) {
-		if (folder.parent && !folder.parent.exists) padEnsureFolder(folder.parent.fsName);
+		if (folder.parent && !folder.parent.exists && !padCreateFolder(folder.parent).exists) return folder;
 		folder.create();
 	}
-	if (!folder.exists) folder = padWaitFolder(folder.fsName, 2000);
+	if (refused) {
+		if (!folder.exists) padAnotarRecusa(folder);
+
+		return folder;
+	}
+	if (!folder.exists) folder = padWaitFolder(folder, 2000);
 
 	// plano B: o mkdir do sistema (o Folder.create falha calado em alguns compartilhamentos de rede)
 	if (!folder.exists) {
@@ -318,15 +349,16 @@ function padEnsureFolder(path) {
 		} catch (err) {
 			padLastMkdir = err.message;
 		}
-		folder = padWaitFolder(folder.fsName, 4000);
+		folder = padWaitFolder(folder, 4000);
 	}
 
 	// plano C: a pasta nasce neste computador e é levada para a rede (há compartilhamento que recusa criar a pasta
 	// mas aceita receber uma pronta)
 	if (!folder.exists) {
-		padStageFolder(folder.fsName);
-		folder = padWaitFolder(folder.fsName, 4000);
+		padStageFolder(folder);
+		folder = padWaitFolder(folder, 4000);
 	}
+	if (!folder.exists) padAnotarRecusa(folder);
 
 	return folder;
 }
@@ -334,12 +366,12 @@ function padEnsureFolder(path) {
 // Cria neste computador (na pasta temporária) as pastas que faltam do caminho e leva a primeira delas, com as de
 // dentro, para a pasta de cima que já existe: move; se não der, copia. Só dentro de um compartilhamento acessível
 // (nunca uma pasta solta em /Volumes, que esconderia o volume da próxima vez que ele montar).
-function padStageFolder(path) {
+function padStageFolder(folder) {
 	var parts = [];
-	var above = new Folder(padLiteralPath(path));
+	var above = folder;
 
 	try {
-		if (!padShareReachable(path)) return;
+		if (!padShareReachable(folder.fsName)) return;
 	} catch (err) { }
 
 	while (above && !above.exists && above.parent && parts.length < 30) {
@@ -384,13 +416,14 @@ function padStageFolder(path) {
 
 // Espera a pasta aparecer: no compartilhamento de rede do macOS, uma pasta recém-criada pode demorar uns segundos
 // para existir para o After Effects (o sistema guarda que ela "não existia"). listar a pasta de cima ajuda.
-function padWaitFolder(path, ms) {
-	var folder = new Folder(padLiteralPath(path));
+// place: a Folder, ou o caminho em texto
+function padWaitFolder(place, ms) {
+	var folder = place.fsName ? place : padFolderFromText(place);
 
 	for (var waited = 0; !folder.exists && waited < ms; waited += 250) {
 		if (folder.parent) folder.parent.getFiles();
 		$.sleep(250);
-		folder = new Folder(padLiteralPath(path));
+		folder = new Folder(padLiteralPath(folder.fsName)); // de novo: a de antes pode guardar que não existia
 	}
 
 	return folder;
