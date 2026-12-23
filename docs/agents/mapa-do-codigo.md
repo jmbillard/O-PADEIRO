@@ -34,7 +34,10 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
   janela que o começou (`{ janela }`, o mesmo do `fillBegin`); o de outra janela não conta.
 - O `PAD_NODE.fs` é o do Node com um limite: no máximo 3 operações na rede ao mesmo tempo por janela (o Node tem 4 vagas), para
   sobrar uma para o disco deste computador. É rede: `\\servidor`, `/Volumes` (menos o disco do sistema) e, no Windows, as letras do
-  mapa de drives e a do código. Quem espera a vaga por 60 s recebe um erro de leitura (`ETIMEDOUT`). Código novo usa ele, não o `require('fs')`.
+  mapa de drives e a do código. Cada servidor, volume ou
+  letra usa no máximo 2 das 3: um caído não segura os outros (dois caídos, sim). Quem espera a vaga por 60 s recebe um erro de leitura
+  (`ETIMEDOUT`). **Só `ENOENT` e `ENOTDIR` são "não existe"**: outro erro não vira lista vazia nem é gravado por cima (`PAD_NODE.stat` e
+  `readdir` com `strict` rejeitam). Código novo usa ele, não o `require('fs')`.
 - Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
   O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.

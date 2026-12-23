@@ -626,11 +626,14 @@ painel não sabe se está no teste.
 	// o Node tem só 4 vagas para o disco, em todo o processo. quatro leituras presas (a rede que caiu) ocupavam todas, e
 	// nem um arquivo deste computador era lido. por isso as operações na rede dividem NETWORK_JOBS vagas, e sobra uma para
 	// o disco deste computador (os pedidos entre as janelas). quem espera a vaga por NETWORK_WAIT_MS recebe um erro de
-	// leitura, como se a rede tivesse caído
+	// leitura, como se a rede tivesse caído. cada servidor (ou volume) usa no máximo SERVER_JOBS: um que caiu não segura
+	// os outros (dois caídos ao mesmo tempo, sim: as 4 vagas do Node não chegam para mais)
 	var NETWORK_JOBS = 3;
+	var SERVER_JOBS = 2;
 	var NETWORK_WAIT_MS = 60000;
 	var networkFree = NETWORK_JOBS;
 	var networkWaiting = [];
+	var serverJobs = {}; // operações em andamento por servidor
 	var FS_JOBS = ['access', 'appendFile', 'copyFile', 'lstat', 'mkdir', 'open', 'readFile', 'readdir', 'realpath', 'rename', 'rmdir', 'stat', 'unlink', 'utimes', 'writeFile'];
 
 	// na rede: o caminho de servidor (\\servidor), o volume montado no Mac (menos o disco do sistema, que em /Volumes é um
@@ -639,19 +642,28 @@ painel não sabe se está no teste.
 	var codeLetter = (/^\/([a-z]):/i.exec(location.pathname) || ['', ''])[1].toLowerCase();
 	var networkLetters = null; // { l: true } do mapa de drives (networkDrives); null: o host ainda não disse
 
-	function isNetwork(path) {
-		if (typeof path !== 'string') return false;
+	// → a chave do servidor, do volume ou da letra; '' = deste computador
+	function serverOf(path) {
+		if (typeof path !== 'string') return '';
 
 		var p = path.replace(/\\/g, '/').toLowerCase().replace(/^\/\/[?.]\/unc\//, '//').replace(/^\/\/[?.]\//, '');
 		var volume = /^\/volumes\/([^\/]+)/.exec(p);
 		var letter = /^([a-z]):/.exec(p);
 
-		if (/^\/\//.test(p)) return true;
-		if (volume) return !systemVolumes[volume[1]];
-		if (!letter || letter[1] === 'c') return false;
-		if (letter[1] === codeLetter) return true;
+		if (/^\/\//.test(p)) return p.split('/').slice(0, 3).join('/');
+		if (volume) return systemVolumes[volume[1]] ? '' : volume[0];
+		if (!letter || letter[1] === 'c') return '';
+		if (letter[1] === codeLetter) return letter[0];
 
-		return networkLetters ? !!networkLetters[letter[1]] : letter[1] !== 'd';
+		return (networkLetters ? networkLetters[letter[1]] : letter[1] !== 'd') ? letter[0] : '';
+	}
+
+	// os servidores de uma operação (o copyFile e o rename têm dois caminhos); [] = só deste computador
+	function serversOf(name, args) {
+		var a = serverOf(args[0]);
+		var b = /^(copyFile|rename)$/.test(name) ? serverOf(args[1]) : '';
+
+		return [a, b === a ? '' : b].filter(Boolean);
 	}
 
 	// as letras do mapa de drives ('LOK'), que a ponte pergunta ao host carregado (networkDrives)
@@ -681,23 +693,36 @@ painel não sabe se está no teste.
 	}
 
 	function nextNetwork() {
-		while (networkFree > 0 && networkWaiting.length) {
-			networkFree--;
-			networkWaiting.shift().run();
+		for (var i = 0; networkFree > 0 && i < networkWaiting.length;) {
+			var free = networkWaiting[i].servers.every(function (s) {
+				return (serverJobs[s] || 0) < SERVER_JOBS;
+			});
+
+			if (free) networkWaiting.splice(i, 1)[0].run();
+			else i++;
 		}
 	}
 
+	function countJob(servers, n) {
+		networkFree -= n;
+		servers.forEach(function (s) {
+			serverJobs[s] = (serverJobs[s] || 0) + n;
+		});
+	}
+
 	// a vaga da rede: start(release) começa quando houver uma, e release (uma vez) a devolve; fail(err): não houve
-	function onNetwork(start, fail) {
+	function onNetwork(servers, start, fail) {
 		var place = {
+			servers: servers,
 			run: function () {
 				var released = false;
 
 				clearTimeout(timer);
+				countJob(servers, 1);
 				start(function () {
 					if (released) return;
 					released = true;
-					networkFree++;
+					countJob(servers, -1);
 					nextNetwork();
 				});
 			}
@@ -725,8 +750,10 @@ painel não sabe se está no teste.
 				var last = args.length - 1;
 				var cb = args[last];
 
-				if (typeof cb !== 'function' || !(isNetwork(args[0]) || (last > 1 && /^(copyFile|rename)$/.test(name) && isNetwork(args[1])))) return real[name].apply(real, args);
-				onNetwork(function (release) {
+				var servers = serversOf(name, args);
+
+				if (typeof cb !== 'function' || !servers.length) return real[name].apply(real, args);
+				onNetwork(servers, function (release) {
 					args[last] = function () {
 						release();
 						cb.apply(null, arguments);
@@ -741,11 +768,12 @@ painel não sabe se está no teste.
 			};
 			if (promises && typeof real.promises[name] === 'function') promises[name] = function () {
 				var args = arguments;
+				var servers = serversOf(name, args);
 
-				if (!(isNetwork(args[0]) || (/^(copyFile|rename)$/.test(name) && isNetwork(args[1])))) return real.promises[name].apply(real.promises, args);
+				if (!servers.length) return real.promises[name].apply(real.promises, args);
 
 				return new Promise(function (resolve, reject) {
-					onNetwork(function (release) {
+					onNetwork(servers, function (release) {
 						var job;
 
 						try {

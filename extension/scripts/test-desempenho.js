@@ -255,7 +255,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			for (let i = 0; i < 8; i++) F.readFile('/Volumes/VFX/' + i, (err) => { if (err.code === 'EIO') n++; });
 			await until(() => n === 24, 'os erros com callback');
 
-			for (let i = 0; i < 3; i++) F.promises.readdir('/Volumes/VFX/' + i);
+			for (let i = 0; i < 3; i++) F.promises.readdir('/Volumes/VFX/' + i).catch(() => {});
 			await assert.rejects(F.promises.stat('/Volumes/VFX/x'), { code: 'ETIMEDOUT' });
 			await new Promise((resolve, reject) => F.stat('/Volumes/VFX/x', (err) => (err && err.code === 'ETIMEDOUT' ? resolve() : reject(new Error('sem o erro')))));
 
@@ -263,6 +263,72 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			free.forEach((f) => f([]));
 			await assert.rejects(F.promises.stat('/Volumes/VFX/y'), { code: 'EIO' });
 			assert.deepStrictEqual([ran.indexOf('/Volumes/VFX/x'), ran.indexOf('/Volumes/VFX/y') >= 0], [-1, true]);
+		});
+
+		await test('um servidor caído segura no máximo duas vagas: o outro responde, e o disco deste computador também com dois caídos', async () => {
+			let on = 0;
+			let most = 0;
+			const dead = (p) => /PRESA|presa/.test(p);
+			const op = (p) => { if (/PRESA|presa|VIVO/.test(p)) most = Math.max(most, ++on); return dead(p) ? new Promise(() => {}) : tick(1).then(() => { if (/VIVO/.test(p)) on--; return 'ok'; }); };
+			const N = page(['client/js/bridge.js'], { root: EXT, fs: Object.assign({}, fs, { promises: Object.assign({}, fs.promises, { stat: op, copyFile: (a, b) => op(dead(b) ? b : a) }) }), host: () => 'ok' }).PAD_NODE.fs.promises;
+			const quick = (p) => Promise.race([N.stat(p), tick(300).then(() => 'preso')]);
+
+			for (let i = 0; i < 5; i++) N.stat('/Volumes/PRESA/' + i).catch(() => {});
+			N.copyFile('/Volumes/VIVO/a', '/Volumes/PRESA/a').catch(() => {});
+			assert.deepStrictEqual(await Promise.all([1, 2, 3, 4, 5].map((i) => quick('/Volumes/VIVO/' + i))), ['ok', 'ok', 'ok', 'ok', 'ok']);
+			assert.strictEqual(await quick('\\\\srv\\a'), 'ok');
+			for (let i = 0; i < 5; i++) N.stat('\\\\presa\\' + i).catch(() => {});
+			assert.strictEqual(await quick('/Users/ana/a'), 'ok');
+			assert.ok(most <= 3, 'operações de rede ao mesmo tempo: ' + most);
+		});
+
+		await test('não deu para ler não é "não existe": a leitura estrita, as fontes do banco e as trocas da equipe', async () => {
+			const files = { '/Volumes/B/_registro/X.json': '{"name":"X","versions":[{"md5":"1","file":"X.otf"}]}', '/Volumes/B/_registro/_trocas.json': '{"A":"B"}' };
+			const wrote = [];
+			let code = 'ETIMEDOUT';
+			const no = (c) => Object.assign(new Error(c), { code: c });
+			const own = Object.assign({}, fs, {
+				existsSync: () => true,
+				stat: (p, cb) => (/_registro$|\/B$/.test(p) ? cb(null, { mtimeMs: 1, size: 1, isFile: () => false }) : cb(no(code))),
+				readdir: (p, cb) => (/_registro$/.test(p) ? (code ? cb(no(code)) : cb(null, ['X.json'])) : cb(null, [])),
+				readFile: (p, e, cb) => (code ? cb(no(code)) : files[p] ? cb(null, files[p]) : cb(no('ENOENT'))),
+				writeFile: (p, d, e, cb) => { wrote.push(p + d); cb(null); }, rename: (a, b, cb) => cb(null), mkdir: (p, o, cb) => (cb || o)(null), unlink: (p, cb) => cb(null)
+			});
+			const store = {};
+			const ctx = page(['client/js/bridge.js', 'client/js/fontbank.js'], { root: EXT, fs: own, store: store, host: () => 'ok' });
+			const B = ctx.PAD_FONTBANK;
+
+			ctx.process = process;
+
+			assert.strictEqual(await ctx.PAD_NODE.stat('/Volumes/B/x'), null);
+			await assert.rejects(ctx.PAD_NODE.stat('/Volumes/B/x', true), { code: 'ETIMEDOUT' });
+			await assert.rejects(ctx.PAD_NODE.readdir('/Volumes/B/_registro', true), { code: 'ETIMEDOUT' });
+			await assert.rejects(B.bankFonts('/Volumes/B'), { code: 'ETIMEDOUT' });
+			await assert.rejects(B.check({ bank: '/Volumes/B', fonts: [{ name: 'X', missing: true }] }), { code: 'ETIMEDOUT' });
+			await B.rememberSwaps('/Volumes/B', [{ from: 'C', to: 'D' }]);
+			assert.deepStrictEqual(wrote, [], 'as trocas da equipe gravadas por cima');
+			assert.ok(!store['pad.fontbank.list'], 'a lista pela metade guardada');
+			code = 'ENOENT';
+			assert.strictEqual(await ctx.PAD_NODE.stat('/Volumes/B/x', true), null);
+			code = '';
+			assert.strictEqual((await B.bankFonts('/Volumes/B')).length, 1);
+			await B.rememberSwaps('/Volumes/B', [{ from: 'C', to: 'D' }]);
+			assert.ok(/"A": "B"/.test(wrote[0]) && /"C": "D"/.test(wrote[0]), wrote.join());
+		});
+
+		await test('o índice local: a rede que cai no meio não troca o índice anterior; a pasta sem permissão só fica de fora', async () => {
+			const file = path.join(TMP, 'indice-local.json');
+			let code = 'EIO';
+			const dir = (n) => ({ name: n, isDirectory: () => true, isFile: () => false });
+			const own = Object.assign({}, fs, { readdir: (p, o, cb) => (/\/B$/.test(p) ? cb(Object.assign(new Error(code), { code: code })) : cb(null, /raiz$/.test(p) ? [dir('A'), dir('B')] : [])) });
+			const L = page(['client/js/bridge.js', 'client/js/local-index.js'], { root: EXT, fs: own, host: () => 'ok' }).PAD_LOCAL_INDEX;
+
+			fs.writeFileSync(file, 'o de antes');
+			await assert.rejects(L.build(file, ['/raiz']), { code: 'EIO' });
+			assert.strictEqual(fs.readFileSync(file, 'utf8'), 'o de antes');
+			assert.ok(!L.building(file), 'a trava da indexação ficou');
+			code = 'EACCES';
+			assert.strictEqual((await L.build(file, ['/raiz'])).count, 3);
 		});
 
 		await test('o que é rede: servidor, /Volumes e as letras do mapa de drives; o resto é deste computador', async () => {
@@ -280,7 +346,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 					await until(() => ctx.sent.some((s) => /PADX_networkDrives/.test(s.code)) || system !== 'win32', 'o mapa de drives');
 					await tick(20);
 				}
-				for (let i = 0; i < 3; i++) ctx.PAD_NODE.fs.promises.stat('//presa/' + i).catch(() => {});
+				for (let i = 0; i < 3; i++) ctx.PAD_NODE.fs.promises.stat('//presa' + i + '/x').catch(() => {});
 				paths.forEach((p) => ctx.PAD_NODE.fs.promises.stat(p).catch(() => {}));
 
 				return paths.filter((p) => seen[p]);
