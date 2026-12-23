@@ -2672,6 +2672,7 @@ projetos com o nome certo).
 		if (key === state.pickKey) return renderDest();
 
 		state.pickKey = key;
+		clearReadNotice();
 		// o plano que ainda não voltou era da escolha de antes: não vale mais (planCriar confere)
 		clearTimeout(state.planTimer);
 		state.planTimer = null;
@@ -2897,12 +2898,15 @@ projetos com o nome certo).
 
 	// põe em plan.existing os .aep da pasta de projetos e chama show a cada resposta. não deu para ler (ou a rede demora):
 	// fica a última lista boa da pasta e, sem ela, plan.unread (não se sabe se já há projeto: o botão espera); a leitura é
-	// refeita até dar certo ou a escolha mudar
+	// refeita até dar certo ou a escolha mudar. cada tentativa tem NODE_READ_MS: a que passou disso não segura a próxima, e
+	// a primeira que chegar, a velha ou a nova, encerra a leitura
 	async function readExisting(fs, plan, stale, show) {
 		var dir = plan.projectsFs;
 		var known = state.aepsByDir[dir];
 		var shown = false;
 		var told = false;
+		var said = $('proj-status').textContent;
+		var fromHost = null; // o After lê um pedido por vez: as tentativas esperam o mesmo
 		var waiting = function () {
 			if (shown || stale() || state.busy) return;
 			shown = true;
@@ -2913,40 +2917,65 @@ projetos com o nome certo).
 		var read = function () {
 			return listAeps(fs, dir).catch(function (err) {
 				// sem permissão para o Node, a leitura nunca daria certo: o host lê
-				if (err.code !== 'EACCES' && err.code !== 'EPERM') throw err;
+				if ((err.code !== 'EACCES' && err.code !== 'EPERM') || stale()) throw err;
 
-				return call('projectPlan', planArgs({ list: true })).then(function (p) {
-					return p.existing || [];
-				});
+				if (!fromHost) {
+					fromHost = call('projectPlan', planArgs({ list: true })).then(function (p) {
+						return p.existing || [];
+					});
+					fromHost.catch(function () { }).then(function () {
+						fromHost = null;
+					});
+				}
+
+				return fromHost;
 			});
 		};
 		var files = null;
+		var arrived = null; // a resposta que chegou, de qualquer tentativa
+		var wake = null;
+		var onArrive = function (list) {
+			arrived = list;
+			if (wake) wake();
+		};
 
 		while (!files) {
-			var slow = setTimeout(waiting, NODE_READ_MS);
-			var error = null;
+			var attempt = read();
 
+			attempt.then(onArrive, function () { });
 			try {
-				files = await read();
+				files = await withTimeout(Promise.race([attempt, new Promise(function (resolve) {
+					wake = function () {
+						resolve(arrived);
+					};
+				})]), NODE_READ_MS, null);
+				if (!files) throw new Error('ETIMEDOUT: a rede não respondeu');
 			} catch (err) {
-				error = err;
-			}
-			clearTimeout(slow);
-			if (stale()) return;
-			if (error) {
-				waiting();
-				if (plan.unread && !told && !state.busy) {
-					told = true;
-					status(error.message, 'error');
-				}
-			}
-			// criando ou abrindo: a tela é da ação, e a lista entra depois dela
-			if (error || state.busy) {
-				files = null;
-				await new Promise(function (resolve) {
-					setTimeout(resolve, NODE_READ_MS);
-				});
 				if (stale()) return;
+				waiting();
+				// a recusa que apareceu no meio (o host disse que o projeto já existe) fica: diz mais que a rede
+				var refused = $('proj-status').textContent !== said && $('proj-status').classList.contains('is-error');
+
+				if (plan.unread && !told && !state.busy && !refused) {
+					told = true;
+					status(err.message, 'error');
+					state.readNotice = $('proj-status').textContent;
+				}
+				await withTimeout(new Promise(function (resolve) {
+					wake = resolve;
+					if (arrived) resolve();
+				}), NODE_READ_MS);
+				files = arrived;
+			}
+			if (stale()) return;
+			// criando ou abrindo: a tela é da ação, e a lista, lida de novo, entra depois dela
+			if (state.busy) {
+				await waitUntil(function () {
+					return !state.busy || stale();
+				}, NODE_READ_MS);
+				if (stale()) return;
+				files = null;
+				arrived = null;
 			}
 		}
 
@@ -2955,7 +2984,7 @@ projetos com o nome certo).
 		state.aepsByDir[dir] = files;
 		plan.existing = files;
 		plan.unread = false;
-		if (told) status('');
+		clearReadNotice();
 		if (!same) show(); // a mesma lista que já está na tela não é redesenhada
 	}
 
@@ -2995,6 +3024,12 @@ projetos com o nome certo).
 				if (!stale()) status(err.message, 'error');
 			}
 		}, state.plan ? 140 : 0);
+	}
+
+	// o aviso da pasta que não respondeu sai quando ela responde ou a escolha muda (outro aviso no lugar dele fica)
+	function clearReadNotice() {
+		if (state.readNotice && $('proj-status').textContent === state.readNotice) status('');
+		state.readNotice = '';
 	}
 
 	function applyPlan(plan) {

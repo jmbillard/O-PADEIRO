@@ -160,7 +160,7 @@ function junkFolder() {
 			const s = await tela(page);
 
 			assert.ok(s.off, 'o Criar projeto ficou ligado');
-			assert.strictEqual(/não respondeu/.test(s.status), erro !== 'preso', s.status);
+			assert.ok(/não respondeu/.test(s.status), 'o botão desligado sem explicação: ' + s.status);
 			await page.focus('#arq-what');
 			await page.keyboard.press('Enter');
 			await page.waitForTimeout(500);
@@ -173,6 +173,96 @@ function junkFolder() {
 
 			await page.waitForTimeout(500);
 			assert.strictEqual(await page.evaluate(() => window.LIDAS), lidas, 'lida, a pasta não é relida');
+			await page.context().close();
+		});
+
+		await check('a leitura que nunca volta não segura a próxima: a rede volta, e o botão com ela; a que só demora vale', async () => {
+			let page = await openNode('preso');
+
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			assert.ok((await tela(page)).off);
+			await page.evaluate(() => { window.DISCO = 'ok'; }); // as presas continuam presas
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual(await tela(page), TEM);
+			// a velha responde depois da nova, com outra lista: não entra
+			await page.evaluate(() => { window.LISTA = () => []; window.SOLTA(); });
+			await page.waitForTimeout(400);
+			assert.deepStrictEqual(await tela(page), TEM);
+			await page.context().close();
+
+			// sempre mais lenta que o prazo: a primeira que chega encerra
+			page = await openNode('ok');
+			await page.evaluate(() => {
+				const real = PAD_NODE.fs.promises.readdir;
+
+				PAD_NODE.fs.promises.readdir = async () => { const r = await real(); await new Promise((ok) => setTimeout(ok, 800)); return r; };
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.waitForTimeout(600);
+			assert.deepStrictEqual(await tela(page), TEM);
+			await page.context().close();
+		});
+
+		await check('o prazo da pasta não apaga a recusa do host que chegou antes dele', async () => {
+			const page = await openNode('preso');
+
+			await page.evaluate(() => {
+				const host = PAD_MOCK_HOST.call;
+				const st = window.setTimeout;
+
+				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 2500 : ms, ...a);
+				PAD_MOCK_HOST.call = async (m, a) => { if (m === 'projectCreate') throw new Error('#PAD_092 - já existe'); return host(m, a); };
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.click('#criar-go');
+			await page.waitForTimeout(3500);
+
+			const s = await tela(page);
+
+			assert.ok(s.off && /PAD_092/.test(s.status), JSON.stringify(s));
+			await page.context().close();
+		});
+
+		await check('o aviso da pasta que não respondeu sai ao trocar para uma que lê bem ou limpar o campo', async () => {
+			for (const outra of [true, false]) {
+				const page = await openNode('ETIMEDOUT');
+
+				await novaFimDeAno(page, 'retrospectiva 2026');
+				assert.ok(/não respondeu/.test((await tela(page)).status));
+				await page.evaluate(() => { window.DISCO = 'ok'; window.LISTA = () => []; });
+				await page.fill('#claq', '');
+				if (outra) await novaFimDeAno(page, 'outra coisa 2026');
+				else await page.waitForTimeout(500);
+				assert.strictEqual((await tela(page)).status, '');
+				await page.context().close();
+			}
+		});
+
+		await check('sem permissão e com o After ocupado, as tentativas esperam o mesmo pedido', async () => {
+			const page = await openNode('EPERM');
+
+			await page.evaluate(() => {
+				const host = PAD_MOCK_HOST.call;
+
+				window.PEDIDOS = 0;
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m === 'projectPlan' && a.list) {
+						window.PEDIDOS++;
+						await new Promise((r) => { window.LIBERA = r; });
+					}
+
+					return host(m, a);
+				};
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.waitForTimeout(700);
+			assert.strictEqual(await page.evaluate(() => window.PEDIDOS), 1);
+			await page.evaluate(() => window.LIBERA());
+			await page.waitForTimeout(400);
+
+			const s = await tela(page);
+
+			assert.ok(!s.off && s.files === 1 && !s.status, JSON.stringify(s));
 			await page.context().close();
 		});
 
