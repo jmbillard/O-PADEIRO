@@ -2925,12 +2925,136 @@ test('desfazer: o registro cortado que não pôde ser refeito volta para o lugar
 	disk.refuse = null;
 
 	put(R + '/img/b.png', 'outro'); // o lugar de antes ocupado: este não volta
-	refuses('migrateUndo', {}, 'PAD_108');
 	eq(does('migrateUndo').failed.length, 1, 'um ficou');
 	ok(/estragado/.test(JSON.parse(read(LOG)).parcial), 'o que ficou continua marcado: ' + read(LOG));
 	delete disk.files[R + '/img/b.png'];
 	eq(does('migrateUndo').failed, [], 'agora sim');
 	eq([read(R + '/img/b.png'), has(LOG)], ['imagem b', false], 'voltou');
+});
+
+test('desfazer: a queda em qualquer ponto de aproveitar o registro cortado não deixa a pasta sem ele', function () {
+	let quedas = 0;
+
+	for (let n = 1; n < 40; n++) {
+		reset();
+
+		const a = projetoA();
+
+		put(R + '/img/b.png', 'imagem b');
+		a.add('b.png', R + '/img/b.png');
+		migrar();
+
+		const inteiro = read(LOG);
+
+		disk.files[LOG].data = inteiro.slice(0, inteiro.indexOf('"queue"') + 4);
+		refuses('migrateUndo', {}, 'PAD_108');
+		disk.escritas = 0;
+		disk.queda = n;
+		run('migrateUndo');
+		if (!disk.caiu) break;
+		quedas++;
+		disk.queda = 0;
+		disk.caiu = false;
+
+		// o After reaberto, com o .aep que está no disco
+		vm.runInContext('padEstragadoVisto = null;', ctx);
+		app.project.file = new File(has(R + '/01_PROJETOS/A.aep') ? R + '/01_PROJETOS/A.aep' : R + '/A.aep');
+		for (let i = 0; i < 3 && does('migrateState').undo; i++) run('migrateUndo');
+		eq([read(R + '/img/a.png'), read(R + '/img/b.png')], ['imagem a', 'imagem b'], 'queda ' + n);
+	}
+	ok(quedas > 5, quedas + ' quedas');
+});
+
+test('desfazer: a rede que cai ao guardar o registro estragado: a mensagem diz o nome em que ele ficou', function () {
+	projetoA();
+	migrar();
+	put(LOG, '');
+	put(DIARIO, '');
+
+	const troca = File.prototype.rename;
+	let erro = '';
+
+	comRelogio(function (anda) {
+		refuses('migrateUndo', {}, 'PAD_108');
+		anda(61000);
+
+		let n = 0;
+
+		File.prototype.rename = function (nome) { return n++ ? false : troca.call(this, nome); };
+
+		try {
+			erro = refuses('migrateUndo', {}, 'PAD_108');
+		} finally {
+			File.prototype.rename = troca;
+		}
+	});
+	eq(estragados().length, 1, 'um ficou com outro nome');
+	ok(erro.indexOf(estragados()[0]) > 0 && !/nada foi mexido/.test(erro), erro);
+});
+
+test('desfazer: o diário bom que veio curto, com o tamanho também curto, não é apagado: o resto volta depois', function () {
+	[1, 2, 3, 4, 5].forEach(function (linhas) {
+		[false, true].forEach(function (ocupado) { // ocupado: um arquivo não volta, e o que falta iria para o registro
+			reset();
+
+			const a = projetoA();
+
+			for (let i = 0; i < 5; i++) {
+				put(R + '/img/f' + i + '.png', 'f' + i);
+				a.add('f' + i, R + '/img/f' + i + '.png');
+			}
+
+			const antes = tree(R);
+
+			does('migrateBegin');
+			does('migrateStep', { count: 9 });
+			vm.runInContext('padMigration = null;', ctx); // o After caiu
+
+			const bom = read(DIARIO);
+			const curto = bom.split('\n').slice(0, 2 + linhas).join('\n') + '\n';
+			const leitura = File.prototype.read;
+			const tamanho = Object.getOwnPropertyDescriptor(File.prototype, 'length');
+			const vale = function (f) { return f.fsName === DIARIO && read(DIARIO) === bom; };
+
+			if (ocupado) put(R + '/img/a.png', 'outro');
+			File.prototype.read = function (n) { return vale(this) ? curto : leitura.call(this, n); };
+			Object.defineProperty(File.prototype, 'length', { configurable: true, get() { return vale(this) ? curto.length : tamanho.get.call(this); } });
+
+			let res;
+
+			try {
+				res = run('migrateUndo');
+			} finally {
+				File.prototype.read = leitura;
+				Object.defineProperty(File.prototype, 'length', tamanho);
+			}
+			ok(res.ok && res.notes.some(function (n) { return /#PAD_108.*desfaça de novo/.test(n); }), 'avisa: ' + JSON.stringify(res));
+			ok(has(DIARIO), 'o diário fica');
+			if (ocupado) delete disk.files[R + '/img/a.png'];
+			eq(does('migrateUndo').failed, [], 'o resto');
+			eq([tree(R), has(DIARIO)], [antes, false], linhas + ' linhas: tudo de volta');
+		});
+	});
+});
+
+test('desfazer: o diário em que não dá para gravar (disco cheio): os arquivos voltam, e o aviso diz o motivo certo', function () {
+	projetoA();
+
+	const antes = tree(R);
+
+	does('migrateBegin');
+	does('migrateStep', { count: 9 });
+	vm.runInContext('padMigration = null;', ctx); // o After caiu
+	disk.refuse = /_migracao_padeiro\.andamento$/;
+
+	const res = run('migrateUndo');
+	const aviso = (res.notes || []).filter(function (n) { return /#PAD_108/.test(n); }).join();
+
+	disk.refuse = null;
+	ok(res.ok && /os arquivos voltaram.*não deu para gravar no registro.*desfaça de novo/.test(aviso) && !/rede|outro computador/.test(aviso), JSON.stringify(res));
+	eq([read(R + '/img/a.png'), has(DIARIO)], ['imagem a', true], 'voltou, e o diário fica');
+	does('migrateUndo');
+	eq([tree(R), has(DIARIO)], [antes, false], 'liberado, termina');
 });
 
 // Cada caso: o que muda entre as tentativas; o registro bom volta no fim e desfaz

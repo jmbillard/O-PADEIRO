@@ -75,6 +75,7 @@ var padMigrationRest = padMigrationRest || null; // o que falta depois de mover,
 //   ['o', de, para, tamanho, data]               o .aep aberto, com a marca do que está no lugar de antes
 //   ['q', de, para]                              output da fila
 //   ['b', original guardado, projeto, 0, 0]      outro projeto; de novo, com a marca dele, depois de religar e salvar
+//   ['x']                                        nada: o desfazer confere o diário antes de apagar (padUndoJournalIgual)
 // a marca (padFileMark: tamanho e data) diz depois se alguém mexeu no arquivo. → true se gravou
 // o 'c' e o 'p' eram o 'f' e o 'o' do padeiro de antes, e o desfazer dele APAGA o que está neles sem olhar se mudou: por
 // isso as letras novas, que ele pula (o mesmo no registro: padMigrationGravar)
@@ -153,9 +154,11 @@ function padJournalRead(root) {
 
 	if (!file.exists) return null;
 
-	var log = padJournalParse(padLerInteiro(file.fsName));
+	var text = padLerInteiro(file.fsName);
+	var log = padJournalParse(text);
 
 	if (!log) throw padMigrationIlegivel(PAD_MIGRATION_JOURNAL);
+	log.text = text; // o que foi lido: o desfazer confere antes de apagar (padUndoJournalIgual)
 
 	return log;
 }
