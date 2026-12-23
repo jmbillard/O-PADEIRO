@@ -48,6 +48,7 @@ function psCopyIsFresh(file) {
 	return file.exists && new Date().getTime() - file.modified.getTime() < PS_COPY_MAX_AGE;
 }
 
+// Onde o compartilhamento já está montado neste Mac ('' se não está). o mount escreve o endereço codificado (EDIT%20IN)
 function psMountedSharePath(server, share) {
 	var output = '';
 
@@ -74,7 +75,7 @@ function psMountedSharePath(server, share) {
 
 		var source = lower.substring(0, onIndex);
 
-		if (source.substring(source.lastIndexOf('/') + 1) != shareLower) continue;
+		if (File.decode(source.substring(source.lastIndexOf('/') + 1)).toLowerCase() != shareLower) continue;
 
 		var mountPoint = line
 			.substring(onIndex + 4, smbIndex)
@@ -172,15 +173,16 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 // nunca monta; antes de montar, o teste rápido: o servidor que não responde não é montado (o diálogo do macOS travaria
 // o After) e o painel recebe o aviso
 function psMountShare(server, share) {
+	var mounted = psMountedSharePath(server, share); // o que já está montado (à mão, por exemplo) vale com qualquer nome
+
+	if (mounted) return mounted;
+
 	// o share e o servidor vão para o AppleScript e para o shell: um nome com outros caracteres não é montado
 	if (!psNomeMontavel(server, share)) {
 		if (typeof padAviso == 'function') padAviso('#PAD_142 - o volume "' + share + '" (servidor ' + server + ') tem caracteres que o padeiro não monta: use só letras, números e _ . $ - no nome do volume e no servidor (configuração > rede).');
 		return '';
 	}
 
-	var mounted = psMountedSharePath(server, share);
-
-	if (mounted) return mounted;
 	if (typeof padLocalForced == 'function' && padLocalForced()) return '';
 	if (!psServidorResponde(server)) {
 		psAvisoServidorFora(server, share);
