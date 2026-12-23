@@ -141,7 +141,7 @@ function novoHost({ os: system, sys, rawName }) {
 
 			return !!d && d.folder === this instanceof FolderItem;
 		}
-		get modified() { return new Date(1000); }
+		get modified() { return this.exists ? new Date(1000) : null; }
 		get created() { return new Date(1000); }
 		remove() { return disk.delete(key(this._path)); }
 		toString() { return this.absoluteURI; }
@@ -961,8 +961,8 @@ SISTEMAS.forEach((sistema) => {
 		assert.strictEqual(slept('testeStep', 'B'), 0);
 		assert.strictEqual(slept('consulta'), 0);
 		assert.strictEqual(slept('testeStep', 'C'), 0);
-		assert.ok(slept('outraStep', 'D') >= 9000, 'outra operação herdou a recusa');
-		assert.ok(slept('testeBegin', 'E') >= 9000, 'a mesma, começada de novo, herdou a recusa');
+		assert.ok(slept('testeBegin', 'D') >= 9000, 'a mesma, começada de novo, herdou a recusa');
+		assert.ok(slept('outraStep', 'E') >= 9000, 'outra operação herdou a recusa');
 	});
 });
 
