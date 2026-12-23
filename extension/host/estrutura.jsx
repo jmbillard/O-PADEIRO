@@ -362,9 +362,9 @@ function padPathKind(item, path) {
 
 // Religa os itens de arquivo do projeto (o migrar, O ARQUIVISTA e o religar d'O CATADOR): para cada um,
 // mapear(item) diz o arquivo novo (um File que existe) ou null (fica como está). a sequência de imagens troca pelo
-// primeiro quadro (padReplaceSequence). → { religados, falhas: [nome do item que o After recusou] }
+// primeiro quadro (padReplaceSequence). → { religados, falhas: [nome do item que o After recusou], itensComFalha: [o item] }
 function padReligar(mapear) {
-	var res = { religados: 0, falhas: [] };
+	var res = { religados: 0, falhas: [], itensComFalha: [] };
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
@@ -381,6 +381,7 @@ function padReligar(mapear) {
 			res.religados++;
 		} catch (err) {
 			res.falhas.push(item.name);
+			res.itensComFalha.push(item);
 		}
 	}
 

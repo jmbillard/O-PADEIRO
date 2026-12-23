@@ -121,7 +121,7 @@ a constante é `scriptPreferencesPath`):
 | `computador_promeiro.json`, `promeiro-fila.json`, `promeiro-recusadas.json` | a chave, a fila dos avisos, as recusadas |
 | `shared_config.txt`, `config_copy.json`, `selected_production.json` | ponteiro da equipe, cópia, produção escolhida |
 | `busca_copia.json`, `indice_local.json` | a cópia do índice da busca; o índice local |
-| `projetos-registrados.json`, `arquivista_desfazer.json`, `log_pendente.json` | marcas do registro, desfazer, registro de uso à espera |
+| `projetos-registrados.json`, `arquivista_desfazer.json`, `arquivista_andamento.json`, `log_pendente.json` | marcas do registro, desfazer (e o que falta religar em cada projeto), o lote que está sendo renomeado, registro de uso à espera |
 | `finder_tab.json`, `config_tab.json`, `converter_request.json`, `promeiro-pedido-*.json` | pedidos entre janelas |
 | `temp/` | temporários (`tempPath`) e as listas de templates |
 
@@ -153,7 +153,7 @@ Formato: função do painel → método do host.
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
   lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
-- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda.
+- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda. O lote é anotado antes (`arquivista_andamento.json`) e conferido no disco se o After cair (`padFilesAcertar`); o que falta religar fica no registro, por projeto (`projetos`), e o `filesList` religa (`padFilesReligarOAberto`). `vez` junta os lotes de uma confirmação e traz a guarda do projeto (`padFilesVez`, que sobrevive ao host recarregado).
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
   (`desenhar`) e põe na área de transferência pelo script do sistema (`peloSistema`).
 - **Fontes:** `fontsProject` lista; `PAD_FONTBANK.check` e `upload` conferem e copiam pelo Node; `fontsInstallProject` e
@@ -238,6 +238,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
+| `test-arquivista-no-host` | 4 s | O ARQUIVISTA: o `files.js` com o host de verdade em `vm`, num disco que cai e volta: parar, continuar, desfazer, outro projeto aberto e cenas ao acaso de semente fixa |
 | `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |

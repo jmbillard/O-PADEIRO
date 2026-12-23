@@ -16,7 +16,11 @@ o After de verdade; o religar no projeto aberto só o After confirma):
     Parar termina o lote em andamento e para ("Parando…"); o que foi renomeado é religado no projeto de uma vez, também
     quando para; a tela diz quantos foram e quantos faltam; Renomear: N continua e o desfazer volta os que foram;
   - tela 7 (erro no meio): a mesma tela, com o motivo, e o religar dos que foram;
-  - A9: depois de renomear, parar ou desfazer, o foco volta ao botão de onde saiu (nunca fica no body).
+  - A9: depois de renomear, parar ou desfazer, o foco volta ao botão de onde saiu (nunca fica no body); numa linha, volta
+    para o mesmo arquivo, mesmo que ele mude de lugar;
+  - o Enter preso não atravessa a confirmação; os cliques aflitos no Parar param; desfazendo, a janela trava igual.
+
+O que acontece com os arquivos e os itens do projeto (a rede caindo, continuar, desfazer): test-arquivista-no-host.js.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-arquivista.js
 
@@ -50,7 +54,7 @@ function cem() {
 	window.PAD_MOCK_FILES = Array.from({ length: 100 }, (_, i) => ({ dir: '', name: '_' + n[i % 6] + '_' + String(i + 1).padStart(3, '0'), ext: i % 5 ? 'mov' : 'png', kind: 'file', use: i % 8 === 0 }));
 }
 
-// opts: lento (ms por lote do filesRename), falhaNoLote (o lote que lança, contando de 1)
+// opts: lento (ms por lote do filesRename e pelo filesUndo), falhaNoLote (o lote que lança, contando de 1)
 async function abrir(browser, opts) {
 	const o = opts || {};
 	const context = await browser.newContext({ viewport: { width: 720, height: 720 } });
@@ -77,6 +81,8 @@ async function abrir(browser, opts) {
 				if (o.lento) await new Promise((r) => setTimeout(r, o.lento));
 				if (o.falhaNoLote && window.LOTES === o.falhaNoLote) throw new Error('#PAD_058 - a rede caiu');
 			}
+
+			if (method === 'filesUndo' && o.lento) await new Promise((r) => setTimeout(r, o.lento));
 
 			return real.call(this, method, args);
 		};
@@ -173,6 +179,8 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 			assert.ok(await page.$eval('.fl-row .fl-cb', (e) => e.disabled), 'a caixa da linha não travou');
 			assert.ok(await page.$eval('#fl-all', (e) => e.disabled), 'a caixa do título não travou');
 			assert.ok(await page.$eval('#files', (e) => e.classList.contains('is-busy')), 'a janela não marcou o ocupado');
+			for (const sel of ['.fl-path', '.fl-opts', '.fl-tools']) assert.strictEqual(await page.$eval(sel, (e) => getComputedStyle(e).pointerEvents), 'none', sel + ' ainda recebe o clique');
+			assert.deepStrictEqual(await page.$$eval('#app-menu button[data-action]', (l) => l.filter((b) => !b.disabled).map((b) => b.textContent)), [], 'o menu ficou ligado');
 			for (const sel of ['#fl-path', '#fl-pick', '#fl-o-files', '#fl-o-sub', '.fl-chip[data-filter="chg"]', '#fl-q']) {
 				assert.strictEqual(await page.$eval(sel, (e) => e.tabIndex), -1, sel + ' continua no Tab');
 			}
@@ -183,6 +191,19 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 			await page.evaluate(() => { document.getElementById('fl-path').value = '/Volumes/VFX/outra'; document.getElementById('fl-path').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
 			await page.waitForTimeout(100);
 			assert.strictEqual((await chamadas(page, 'filesList')).length, antes, 'trocou de pasta no meio da renomeação');
+			// a pastinha e o "Reler a pasta", nem se o clique chegar
+			await page.evaluate(() => {
+				const reler = document.querySelector('[data-action="reread"]');
+
+				window.ESCOLHAS = 0;
+				PAD_BRIDGE.pickFolder = () => { window.ESCOLHAS++; return '/Volumes/VFX/outra'; };
+				document.getElementById('fl-pick').click();
+				reler.disabled = false;
+				reler.click();
+				reler.disabled = true;
+			});
+			await page.waitForTimeout(100);
+			assert.deepStrictEqual([await page.evaluate(() => window.ESCOLHAS), (await chamadas(page, 'filesList')).length], [0, antes], 'a pastinha ou o Reler leram no meio');
 			await page.waitForFunction(() => /renomeados/.test(document.getElementById('fw-status').textContent), null, { timeout: 15000 });
 			assert.strictEqual(await page.$eval('#fl-path', (e) => e.value), PASTA, 'a pasta mudou');
 			await page.context().close();
@@ -279,6 +300,97 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 			assert.strictEqual(religar[0].args.ops.length, 40, 'o religar não levou os 40');
 			assert.strictEqual(await texto(page, '#fl-go'), 'Renomear: 60');
 			assert.strictEqual(await foco(page), 'fl-go');
+			await page.context().close();
+		});
+
+		await check('o Enter preso no botão focado só pede a confirmação', async () => {
+			const page = await abrir(browser);
+
+			await page.focus('#fl-go');
+			for (let i = 0; i < 40; i++) {
+				await page.keyboard.down('Enter');
+				await page.waitForTimeout(25);
+			}
+			await page.keyboard.up('Enter');
+			assert.strictEqual((await chamadas(page, 'filesRename')).length, 0, 'a tecla presa renomeou');
+			assert.ok(/^Confirmar/.test(await texto(page, '#fl-go')), await texto(page, '#fl-go'));
+			await page.context().close();
+		});
+
+		await check('o Parar com vários cliques seguidos (o navegador conta um clique múltiplo) para', async () => {
+			const page = await abrir(browser, { lento: 300 });
+
+			await page.click('#fl-go');
+			await page.waitForTimeout(800);
+			await page.click('#fl-go');
+			await page.waitForTimeout(200);
+
+			const box = await page.locator('#fl-go').boundingBox();
+
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			for (let i = 1; i < 10 && !/^Parando/.test(await texto(page, '#fl-go')); i++) {
+				await page.mouse.down({ clickCount: i });
+				await page.mouse.up({ clickCount: i });
+				await page.waitForTimeout(130);
+			}
+			assert.strictEqual(await texto(page, '#fl-go'), 'Parando…');
+			await page.context().close();
+		});
+
+		await check('desfazendo, a janela trava como no renomear, e depois solta', async () => {
+			const page = await abrir(browser, { lento: 200, falhaNoLote: 2 });
+
+			await page.click('#fl-go');
+			await page.waitForTimeout(800);
+			await page.click('#fl-go');
+			await page.waitForFunction(() => /rede caiu/.test(document.getElementById('fw-status').textContent));
+			await page.click('#fl-undo');
+
+			const trava = () => page.evaluate(() => [document.getElementById('files').classList.contains('is-busy'), document.querySelector('.fl-new').disabled, document.getElementById('fl-go').disabled, document.getElementById('fl-o-sub').tabIndex === -1, document.querySelector('[data-action="reload"]').disabled]);
+
+			assert.deepStrictEqual(await trava(), [true, true, true, true, true]);
+			await page.waitForFunction(() => /voltaram/.test(document.getElementById('fw-status').textContent));
+			assert.deepStrictEqual(await trava(), [false, false, false, false, false]);
+			await page.context().close();
+		});
+
+		await check('o Ctrl+Enter num campo da lista não perde o foco, e depois de renomear ele volta para o mesmo arquivo', async () => {
+			const page = await abrir(browser, { lento: 20, falhaNoLote: 3 });
+			const nome = () => page.evaluate(() => (document.activeElement.closest('.fl-row') || { querySelector: () => ({ textContent: 'fora da lista: ' + document.activeElement.id }) }).querySelector('.fl-cur').textContent);
+
+			// a releitura traz a lista em outra ordem
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (m, a) {
+					const r = await real.call(this, m, a);
+
+					if (m === 'filesList') r.items.reverse();
+
+					return r;
+				};
+			});
+			await page.fill('#fl-new-1', 'ABERTURA_minha');
+			await page.keyboard.press('Control+Enter');
+			assert.strictEqual(await foco(page), 'fl-new-1', 'o primeiro Ctrl+Enter levou o foco para ' + await foco(page));
+			await page.waitForTimeout(800);
+			await page.keyboard.press('Control+Enter');
+			await page.waitForFunction(() => /rede caiu/.test(document.getElementById('fw-status').textContent));
+			assert.strictEqual(await nome(), 'ABERTURA_minha.mov');
+			await page.context().close();
+		});
+
+		await check('guardarFoco: se a pessoa já levou o foco para outro campo, ele fica lá', async () => {
+			const page = await abrir(browser);
+
+			await page.focus('#fl-go');
+			await page.evaluate(() => {
+				const voltar = PAD_UTIL.guardarFoco(document.getElementById('fl-go'));
+
+				document.getElementById('fl-q').focus();
+				voltar();
+			});
+			assert.strictEqual(await foco(page), 'fl-q');
 			await page.context().close();
 		});
 

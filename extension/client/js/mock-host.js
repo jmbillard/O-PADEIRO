@@ -2252,6 +2252,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		filesRename: function (a) {
 			var used = 0;
 			var ops = [];
+			var feitos = [];
 			var rename = function (it, from, to) {
 				if (it.kind === 'folder') mockFilesMoveDir(mockFilesJoin(it.dir, from), mockFilesJoin(it.dir, to));
 				it.name = to;
@@ -2262,22 +2263,30 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					if (it.dir === r.dir && it.name === r.name && it.ext === r.ext) {
 						if (it.use) used++;
 						rename(it, r.name, r.to);
-						ops.push({ dir: r.dir, ext: r.ext, kind: it.kind, from: r.name, to: r.to, use: !!it.use });
+						ops.push({ dir: r.dir, ext: r.ext, kind: it.kind, from: r.name, to: r.to, use: !!it.use, id: r.id, vez: a.vez });
+						feitos.push(r.id);
 					}
 				});
 			});
-			var prev = a.append ? window.PAD_MOCK_FILES_UNDO : null;
+			var prev = window.PAD_MOCK_FILES_UNDO;
 
-			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), ops: (prev ? prev.ops : []).concat(ops) };
+			// a que parou no meio (restam) é continuada: o desfazer volta as duas
+			if (prev && !a.append && !(prev.restam && prev.folder === a.path)) prev = null;
 
-			return { count: ops.length, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO, warnings: window.PAD_MOCK_FILES_SEM_REGISTRO ? ['#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.'] : [], registrado: !window.PAD_MOCK_FILES_SEM_REGISTRO };
+			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), restam: a.restam || 0, ops: (prev ? prev.ops : []).concat(ops) };
+
+			return { count: ops.length, feitos: feitos, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO, warnings: window.PAD_MOCK_FILES_SEM_REGISTRO ? ['#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.'] : [], registrado: !window.PAD_MOCK_FILES_SEM_REGISTRO };
 		},
 
 		// o religar no fim dos lotes (um passo do Ctrl+Z): conta os usados no projeto
 		filesReligar: function (a) {
 			return { religados: (a.ops || []).filter(function (op) {
 				return op.use;
-			}).length };
+			}).length, porReligar: 0, warnings: [], renomeados: ((window.PAD_MOCK_FILES_UNDO || {}).ops || []).filter(function (op) {
+				return a.vez && op.vez === a.vez;
+			}).map(function (op) {
+				return op.id;
+			}) };
 		},
 
 		// PAD_MOCK_FILES_UNDO_FAIL = n: os n primeiros itens a voltar não voltam (travados) e ficam no registro

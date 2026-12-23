@@ -176,6 +176,23 @@ function fakeDoc(html) {
 			assert.strictEqual(U.limparCaminho(null), '');
 		});
 
+		await test('a tecla presa não clica: o Enter e o espaço repetidos num botão são barrados, em qualquer janela', () => {
+			const ouvintes = [];
+
+			page(['client/js/keys.js'], { document: { write() { }, addEventListener(t, f, captura) { if (t === 'keydown' && captura === true) ouvintes.push(f); }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} } });
+			const barrou = (key, repeat, seletor) => {
+				let sim = false;
+
+				ouvintes.forEach((f) => f({ key, repeat, target: { closest: (s) => (s.split(', ').indexOf(seletor) >= 0 ? {} : null) }, preventDefault() { sim = true; } }));
+
+				return sim;
+			};
+
+			assert.deepStrictEqual([barrou('Enter', true, 'button'), barrou(' ', true, 'button'), barrou('Enter', true, 'summary')], [true, true, true]);
+			assert.deepStrictEqual([barrou('Enter', false, 'button'), barrou(' ', false, 'button'), barrou('ArrowDown', true, 'button')], [false, false, false]);
+			assert.deepStrictEqual([barrou(' ', true, 'textarea'), barrou('Enter', true, 'input')], [false, false], 'o campo de texto repete');
+		});
+
 		await test('PAD_KEYS.primary: Ctrl+Enter faz o clique; a tecla presa (e.repeat) não', () => {
 			let onKey = null;
 			const k = page(['client/js/keys.js'], { document: { write() { }, addEventListener(t, f) { if (t === 'keydown') onKey = f; }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} } });
@@ -466,49 +483,6 @@ function fakeDoc(html) {
 
 			assert.ok(/PAD_UTIL\.codeFilesOf\(document, location\.href\)/.test(src));
 			assert.ok(!/'client\/js\/bar\.js'/.test(src), 'a lista à mão ainda tem os scripts da página');
-		});
-	}
-
-	// ---------------------------------------------------------------
-	console.log('\nO ARQUIVISTA (files.js: rename)');
-	// ---------------------------------------------------------------
-	{
-		// a função de verdade, com o painel em volta de mentira. respostas: o que o host devolve em cada lote
-		const renomear = async (respostas) => {
-			const src = trecho('client/js/files.js', /\tasync function rename\(\) \{[\s\S]*?\n\t\}/);
-			const itens = Array.from({ length: respostas.length * 10 }, (x, i) => ({ id: i, dir: '', name: 'a' + i, ext: 'png', kind: 'file' }));
-			const lotes = [];
-			const fim = {};
-			const ctx = page(['client/js/util.js'], {
-				state: { path: '/x', items: itens }, BATCH: 10, finals: () => itens.map((it) => ({ state: 'chg', name: it.name + 'b' })), renames: () => true,
-				$: () => ({}), progress() { }, load: async () => { }, plural: (n, a, b) => n + ' ' + (n === 1 ? a : b),
-				status: (text, kind) => { fim.text = text; fim.kind = kind; },
-				call: async (m, a) => {
-					if (m !== 'filesRename') return { religados: 0 };
-					lotes.push(a.append);
-
-					return Object.assign({ count: 10, ops: [{}], errors: [] }, respostas[lotes.length - 1]);
-				}
-			});
-
-			await vm.runInContext('(' + src + ')()', ctx);
-
-			return { lotes, fim };
-		};
-
-		await test('os lotes se juntam ao registro do desfazer só depois de um que gravou nele', async () => {
-			const bom = await renomear([{ registrado: true }, { registrado: true }]);
-
-			assert.deepStrictEqual([bom.lotes, bom.fim.kind], [[false, true], '']);
-			assert.deepStrictEqual((await renomear([{ registrado: false, warnings: ['#PAD_172 - x'] }, { registrado: true }, { registrado: true }])).lotes, [false, false, true]);
-			assert.deepStrictEqual((await renomear([{ count: 0 }, {}, {}])).lotes, [false, false, true], 'o host de antes (sem registrado)');
-		});
-
-		await test('o registro que não gravou aparece no rodapé, como erro, com o código', async () => {
-			const r = await renomear([{ registrado: false, warnings: ['#PAD_172 - o registro não pôde ser gravado.'] }]);
-
-			assert.strictEqual(r.fim.kind, 'error');
-			assert.ok(/10 renomeados · o registro não pôde ser gravado · PAD_172$/.test(r.fim.text), r.fim.text);
 		});
 	}
 
