@@ -51,7 +51,7 @@ projetos com o nome certo).
 	};
 	// card: o card do Trello escolhido (só aponta a atração: ADR 0001); cardNova: o card sem atração (a atração nova
 	// com o nome tirado da claquete, { name, base }); yearBy: 'card' quando o ano do projeto veio da claquete do card
-	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '' };
+	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {} };
 
 	function $(id) {
 		return document.getElementById(id);
@@ -1006,7 +1006,12 @@ projetos com o nome certo).
 
 			if (!res) return; // a conferência falhou: a lista fica sem etiquetas
 
+			// uma pasta não pôde ser lida: os filmes dela ficam sem etiqueta, e a próxima abertura confere de novo
+			if (res.done.indexOf(null) >= 0) state.filmsAt = 0;
+
 			state.films = list.map(function (f, i) {
+				if (res.done[i] === null) return f;
+
 				return Object.assign({}, f, { done: !!res.done[i], path: res.paths[i] || '' });
 			}).sort(function (a, b) {
 				return (a.done ? 1 : 0) - (b.done ? 1 : 0); // a produzir primeiro (na ordem do webhook)
@@ -1040,7 +1045,8 @@ projetos com o nome certo).
 		return same ? same.path : '';
 	}
 
-	// quais filmes já têm pasta: { done: [bool], paths: [a pasta ou ''] }, ou null se não deu para conferir
+	// quais filmes já têm pasta: { done: [bool, ou null: a pasta da letra não pôde ser lida], paths: [a pasta ou ''] }, ou
+	// null se não deu para conferir
 	async function filmsDone(list, parents) {
 		var fs = PAD_NODE.fs;
 
@@ -1068,7 +1074,12 @@ projetos com o nome certo).
 
 								(found[key] = found[key] || []).push({ year: year, path: pathMod.join(dir, d.name) });
 							});
-						} catch (err) { } // a pasta da letra ainda não existe: nenhum filme dela tem projeto
+							state.filmFolders[dir] = found;
+						} catch (err) {
+							// a pasta da letra ainda não existe: nenhum filme dela tem projeto. não deu para ler: o que se
+							// leu dela antes, ou null
+							if (!isMissing(err)) found = state.filmFolders[dir] || null;
+						}
 					}
 					names[p] = found;
 				}));
@@ -1077,7 +1088,9 @@ projetos com o nome certo).
 					return filmFolder((names[parents[i]] || {})[filmKey(f.name)], f.year);
 				});
 
-				return { done: paths.map(Boolean), paths: paths };
+				return { done: paths.map(function (p, i) {
+					return names[parents[i]] === null ? null : !!p;
+				}), paths: paths };
 			} catch (err) { } // sem a conversão pelo host: tenta o caminho de antes
 		}
 
@@ -2631,7 +2644,7 @@ projetos com o nome certo).
 		var pick = currentPick();
 		var key = pick ? [pick.name, pick.path, pick.quadro || ''].join('|') : '';
 
-		$('criar-go').disabled = !pick;
+		$('criar-go').disabled = !pick || !!(key === state.pickKey && state.plan && state.plan.unread);
 		if (key === state.pickKey) return renderDest();
 
 		state.pickKey = key;
@@ -2814,6 +2827,12 @@ projetos com o nome certo).
 		return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[_-]+/g, ' ').trim();
 	}
 
+	// não existe, e não "não deu para ler" (a rede fora)
+	function isMissing(err) {
+		return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+	}
+
+	// rejeita se uma das pastas não pôde ser lida: a lista vazia diria que não há projeto
 	async function listAeps(fs, dir) {
 		var pathMod = PAD_NODE.path;
 		var out = [];
@@ -2823,7 +2842,8 @@ projetos com o nome certo).
 			try {
 				items = await fs.promises.readdir(folder, { withFileTypes: true });
 			} catch (err) {
-				return;
+				if (isMissing(err)) return;
+				throw err;
 			}
 
 			await Promise.all(items.map(async function (d) {
@@ -2849,6 +2869,70 @@ projetos com o nome certo).
 		return out.sort(function (a, b) {
 			return b.modified - a.modified;
 		});
+	}
+
+	// põe em plan.existing os .aep da pasta de projetos e chama show a cada resposta. não deu para ler (ou a rede demora):
+	// fica a última lista boa da pasta e, sem ela, plan.unread (não se sabe se já há projeto: o botão espera); a leitura é
+	// refeita até dar certo ou a escolha mudar
+	async function readExisting(fs, plan, stale, show) {
+		var dir = plan.projectsFs;
+		var known = state.aepsByDir[dir];
+		var shown = false;
+		var told = false;
+		var waiting = function () {
+			if (shown || stale() || state.busy) return;
+			shown = true;
+			plan.existing = known || [];
+			plan.unread = !known;
+			show();
+		};
+		var read = function () {
+			return listAeps(fs, dir).catch(function (err) {
+				// sem permissão para o Node, a leitura nunca daria certo: o host lê
+				if (err.code !== 'EACCES' && err.code !== 'EPERM') throw err;
+
+				return call('projectPlan', planArgs({ list: true })).then(function (p) {
+					return p.existing || [];
+				});
+			});
+		};
+		var files = null;
+
+		while (!files) {
+			var slow = setTimeout(waiting, NODE_READ_MS);
+			var error = null;
+
+			try {
+				files = await read();
+			} catch (err) {
+				error = err;
+			}
+			clearTimeout(slow);
+			if (stale()) return;
+			if (error) {
+				waiting();
+				if (plan.unread && !told && !state.busy) {
+					told = true;
+					status(error.message, 'error');
+				}
+			}
+			// criando ou abrindo: a tela é da ação, e a lista entra depois dela
+			if (error || state.busy) {
+				files = null;
+				await new Promise(function (resolve) {
+					setTimeout(resolve, NODE_READ_MS);
+				});
+				if (stale()) return;
+			}
+		}
+
+		var same = shown && !plan.unread && JSON.stringify(files) === JSON.stringify(known);
+
+		state.aepsByDir[dir] = files;
+		plan.existing = files;
+		plan.unread = false;
+		if (told) status('');
+		if (!same) show(); // a mesma lista que já está na tela não é redesenhada
 	}
 
 	function planArgs(extra) {
@@ -2878,26 +2962,30 @@ projetos com o nome certo).
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
 				if (stale()) return;
-				if (node && plan.listed === false) {
-					plan.existing = plan.projectsFs ? await listAeps(fs, plan.projectsFs) : [];
-					if (stale()) return;
-				}
-				state.plan = plan;
-				// veio pelo card do Trello: os .aep que batem com a claquete ficam em destaque; só um, fica marcado (Abrir
-				// projeto). nenhum: nada marcado, pronto para criar
-				if (state.cardMark && state.card && flow.pick) {
-					var own = cardFiles(state.card.claq, plan.existing);
-
-					state.cardMark = false;
-					if (own.length === 1 && !state.openFile) state.openFile = own[0];
-				}
-				localFile(plan);
-				renderPlan(plan);
-				followPedido();
+				if (node && plan.listed === false && plan.projectsFs) {
+					await readExisting(fs, plan, stale, function () {
+						applyPlan(plan);
+					});
+				} else applyPlan(plan);
 			} catch (err) {
 				if (!stale()) status(err.message, 'error');
 			}
 		}, state.plan ? 140 : 0);
+	}
+
+	function applyPlan(plan) {
+		state.plan = plan;
+		// veio pelo card do Trello: os .aep que batem com a claquete ficam em destaque; só um, fica marcado (Abrir
+		// projeto). nenhum: nada marcado, pronto para criar
+		if (state.cardMark && state.card && flow.pick && !plan.unread) {
+			var own = cardFiles(state.card.claq, plan.existing);
+
+			state.cardMark = false;
+			if (own.length === 1 && !state.openFile) state.openFile = own[0];
+		}
+		localFile(plan);
+		renderPlan(plan);
+		if (!plan.unread) followPedido();
 	}
 
 	function renderPlan(plan) {
@@ -2925,6 +3013,7 @@ projetos com o nome certo).
 		renderFiles(plan);
 		renderOut();
 		$('criar-go').textContent = state.openFile ? 'Abrir projeto' : 'Criar projeto';
+		if (!state.busy) $('criar-go').disabled = !flow.pick || !!plan.unread;
 	}
 
 	/* ---------- as regras automáticas (passo 2): chips visíveis e trocáveis, perto do caminho ---------- */
@@ -3768,6 +3857,7 @@ projetos com o nome certo).
 			status('#PAD_090 - escolha a atração do projeto.', 'error');
 			return $('claq').focus();
 		}
+		if (state.plan && state.plan.unread) return; // o Enter: o botão ainda espera a leitura da pasta (readExisting)
 
 		var done = false;
 		var pedido = takePedido();
