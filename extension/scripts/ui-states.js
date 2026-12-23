@@ -443,12 +443,14 @@ const CHECKS = [
 	['forminha: texto com ---', 'light.html?mock', forminha('JOÃO GOMES\n---\nCANTOR\nE COMPOSITOR\n\nMARIA LUZ\n---\nREPÓRTER')],
 	['forminha: feito', 'light.html?mock', forminha(FORMINHA_TRES, 'fim')],
 	['forminha: confirmar o desfazer', 'light.html?mock=emuso', forminha(FORMINHA_TRES, 'desfazer')],
+	['forminha: confirmar, mudaram depois', 'light.html?mock=mudaram', forminha(FORMINHA_TRES, 'desfazer')],
 	['forminha: desfeito', 'light.html?mock', forminha(FORMINHA_TRES, 'desfazer')],
 	['forminha: uma não foi criada', 'light.html?mock', async (p) => {
 		await p.evaluate(() => { window.PAD_MOCK_DUPLICAR_ERROS = { 'TONI REIS': '#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.' }; });
 		await forminha(FORMINHA_TRES, 'fim')(p);
 	}],
 	['forminha: sobra uma linha (360 × 380)', 'light.html?mock', forminha(FORMINHA_SOBRA, '', { width: 360, height: 380 })],
+	['forminha: falta uma linha (360 × 380)', 'light.html?mock', forminha('JOÃO GOMES\n\nMARIA LUZ\nREPÓRTER', '', { width: 360, height: 380 })],
 	['forminha: feito (360 × 380)', 'light.html?mock', forminha(FORMINHA_TRES, 'fim', { width: 360, height: 380 })],
 	['forminha: confirmar o desfazer (360 × 380)', 'light.html?mock=emuso', forminha(FORMINHA_TRES, 'desfazer', { width: 360, height: 380 })],
 	['arquivista: vazio', 'files.html?mock'],

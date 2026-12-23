@@ -521,9 +521,9 @@
   }
 
   .duplicar .lt-table {
-    min-height: 104px;
+    min-height: 102px;
     max-height: none;
-    flex: 1 1 104px;
+    flex: 1 1 102px;
   }
 
   .lt-longa {
@@ -532,6 +532,23 @@
 
   .lt-curta {
     display: inline;
+  }
+
+  /* com a dica à vista (até duas linhas), os layers ficam numa fileira e a tabela cede um pouco: o botão não sai da janela */
+  .lt-dica:not(.is-fim) > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .duplicar.has-dica .lt-layers {
+    max-height: 28px;
+  }
+
+  .duplicar.has-dica .lt-table {
+    min-height: 98px;
+    flex-basis: 98px;
   }
 }
 

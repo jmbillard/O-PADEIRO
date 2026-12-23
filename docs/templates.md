@@ -75,7 +75,8 @@ no topo da lista, antes das pastas, ficam três atalhos:
 ### o template
 
 - **preview** → a imagem `_preview.png` do template (transparências aparecem sobre um fundo xadrez). se existir um vídeo `_preview.webm` (ou `.mp4`), ele toca em loop e o mouse passa pelos quadros, como o thumbnail do Premiere.
-- **input** → o texto que preenche o template. cada bloco separado por uma **linha vazia** (também a que só tem espaço ou tab, comum no texto colado de uma planilha) vira uma versão (uma por variação de layout, se o template tiver). o contador mostra quantos blocos o texto tem.
+- **input** → o texto que preenche o template. cada bloco separado por uma **linha vazia** vira uma versão (uma por variação de layout, se o template tiver). a linha que só tem espaço ou tab, comum no texto colado de uma planilha, separa igual. o contador mostra quantos blocos o texto tem.
+- **um layer vazio** → o layer sem texto fica escondido naquela versão. nos do fim, é só não escrever a linha deles. num do meio, use o separador do template, sem nada entre os dois: com `|`, `ANA||SP` (ou `ANA| |SP`); com `---`, uma linha `---` logo embaixo da outra. a linha só com um espaço **não serve mais** para isso, nem para dar um respiro entre parágrafos: ela separa versões. se o separador do template for a quebra de linha (`\n`), troque por outro no lápis do template.
 - **dicas** → como preencher esse template.
 - **abrir output** (o botão redondo com a pastinha, no rodapé) → abre as pastas de output do template (com os tokens de data, como `{ano}`, já trocados).
 - **avisos** → com o template à vista, os avisos (erros de output, config salva, fontes) aparecem logo abaixo do preview, sem repetir mensagens iguais, e fecham no ×.
@@ -322,17 +323,19 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
 
 ### desfazer o lote
 
-- **o que sai** → só as comps criadas neste clique em **Duplicar**, também as que foram renomeadas. as que você já apagou não contam, e outra comp com o mesmo nome fica.
+- **o que sai** → só as comps criadas neste clique em **Duplicar**, mesmo que tenham mudado de nome. as que você já apagou não contam, e outra comp com o mesmo nome fica.
 - **num passo só** → o `Ctrl/Cmd+Z` do After, depois do Desfazer, traz as versões de volta. sem o botão, cada comp é um passo (elas são criadas uma por vez, para a barra andar): o `Ctrl/Cmd+Z` desfaz uma por vez.
 - **versões já em uso** → se alguma já está em outra comp ou na fila de render, o primeiro clique só avisa onde; o segundo, em até 4 segundos, confirma. ela sai de lá também.
+- **versões em que alguém mexeu** → se alguma mudou depois de criada, o primeiro clique avisa quantas e o segundo confirma. conta como mudança: o nome e a duração da comp; o número, o nome e a fonte dos layers; o texto, a fonte e o corpo; a entrada e a saída; os efeitos e máscaras a mais ou a menos; a posição, a escala, a rotação e a opacidade. **não conta** o que muda por dentro: o parâmetro de um efeito, a forma de uma máscara, a cor do texto ou uma precomp. o `Ctrl/Cmd+Z` do After traz tudo de volta.
+- **uma versão ficou no projeto** → se o After não deixar tirar, ou não reconhecer mais uma delas, a janela diz qual e por quê. dá para clicar em Desfazer de novo ou apagar no painel Project.
 - **outro projeto aberto** → o botão recusa (`PAD_160`) e não mexe em nada. abra o projeto do lote e clique de novo.
 - **até quando** → o botão vale enquanto o resultado está na tela. depois, resta o `Ctrl/Cmd+Z` do After.
 - **uma versão não foi criada** → o motivo aparece por extenso embaixo da barra, e o Desfazer conta só as criadas.
 
 ### o input
 
-- **a linha vazia** → a linha que só tem espaço ou tab também separa os blocos. o mesmo texto dá as mesmas versões aqui e n'A FORMA.
-- **a dica** → quando sobra ou falta uma linha, uma dica embaixo do input diz em que bloco e o que fica de fora. ela some quando o texto se acerta. **Duplicar** continua liberado: esconder um layer pode ser de propósito.
+- **a linha vazia** → a linha que só tem espaço ou tab (comum no texto colado de uma planilha) também separa os blocos. o mesmo texto dá as mesmas versões aqui e n'A FORMA. para deixar vazio um layer do meio, use o separador (veja *parte vazia*, abaixo).
+- **a dica** → quando sobra ou falta uma linha, uma dica embaixo do input diz em que bloco e o que fica de fora. enquanto você digita, ela não fala do bloco onde está o cursor. ela some quando o texto se acerta. **Duplicar** continua liberado: esconder um layer pode ser de propósito.
 - **texto com várias linhas** → o texto de um layer pode ter quantas linhas quiser. com **1 layer**, cada bloco inteiro vai para ele. com **2 ou mais**, escreva um separador (ex: `---`) no campo ao lado da caixa e separe o texto de cada layer com uma linha só com ele:
 
   ```
@@ -346,7 +349,7 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
   CANTORA
   ```
 
-  o último separador usado neste computador volta na próxima vez: quem já usava o `---` continua com ele. **vazio** (o padrão), vale uma linha por layer. num texto antigo com linhas `---`, a dica liga o separador com um clique.
+  o último separador usado neste computador volta na próxima vez: quem já usava o `---` continua com ele. **vazio** (o padrão) ou com a palavra `linha`, vale uma linha por layer. num texto antigo com linhas `---`, a dica liga o separador com um clique.
 - **parte vazia** → uma parte sem texto entre dois separadores (ou antes do primeiro) fica no lugar dela: o layer dela é **escondido** e os textos seguintes continuam nos layers certos.
 - **linhas ou partes a menos** → o layer que fica sem texto é **escondido** naquela versão (como no preencher).
 - **linhas ou partes a mais** → as que sobram são **ignoradas** e aparecem riscadas entre os chips da versão.
