@@ -245,6 +245,97 @@
   outline-offset: 1px;
 }
 
+/* o separador vazio (o padrão): a palavra de fundo diz o que vale, na letra do painel */
+.lt-sep input::placeholder {
+  color: var(--text-tertiary);
+  font-family: var(--font-ui, Inter), sans-serif;
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+/* a dica fixa embaixo do input: a linha que sobra ou falta; no fim (is-err), o que não deu certo */
+.lt-dica {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 7px;
+  margin: -4px 0 0;
+  padding: 0 4px;
+  color: var(--waiting);
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.lt-dica[hidden] {
+  display: none;
+}
+
+.lt-dica svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.lt-dica > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.lt-dica b {
+  font-weight: 800;
+}
+
+.lt-dica.is-fim {
+  margin: 0;
+}
+
+.lt-dica.is-err {
+  color: var(--danger);
+}
+
+.lt-usar {
+  flex: 0 0 auto;
+  margin: -3px 0;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-control);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.lt-usar:hover {
+  border-color: var(--blue-200);
+  color: var(--blue-500);
+}
+
+.lt-usar:focus-visible {
+  outline: 1px solid var(--blue-500);
+  outline-offset: 2px;
+}
+
+/* os textos que só aparecem na janela baixa ou estreita */
+.lt-curta,
+.lt-estreita {
+  display: none;
+}
+
 /* a tabela das comps novas: cresce com as versões, até um pouco menos da metade da janela */
 .duplicar .lt-table {
   max-height: 44%;
@@ -403,9 +494,54 @@
   }
 }
 
-/* o voltar é o da fila de render (a seta curva), mas aqui não desfaz nada: sem o vermelho no hover */
-#lt-back.rq-undo:hover:not(:disabled) {
-  border-color: var(--blue-200);
-  background: var(--blue-50);
-  color: var(--blue-500);
+#lt-undo {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* a janela baixa: o nome da comp sai para a tabela caber (ao menos uma versão inteira), e a dica encurta */
+@media (max-height: 480px) {
+  .duplicar {
+    gap: 8px;
+  }
+
+  .duplicar .lt-comp {
+    display: none;
+  }
+
+  .duplicar .lt-layers {
+    max-height: 62px; /* duas fileiras; as outras rolam */
+    overflow-y: auto;
+  }
+
+  .duplicar .lt-input-box {
+    min-height: 72px;
+    flex: 1 1 72px;
+  }
+
+  .duplicar .lt-table {
+    min-height: 104px;
+    max-height: none;
+    flex: 1 1 104px;
+  }
+
+  .lt-longa {
+    display: none;
+  }
+
+  .lt-curta {
+    display: inline;
+  }
+}
+
+/* a janela estreita: no fim, o rodapé fica só com os botões; o aviso da confirmação vai para a linha do andamento */
+@media (max-width: 400px) {
+  .duplicar.is-done .fw-status:not(.is-error) {
+    display: none;
+  }
+
+  .lt-estreita {
+    display: inline;
+  }
 }

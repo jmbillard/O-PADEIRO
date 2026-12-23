@@ -27,12 +27,14 @@ const { rodarTelas } = require('./ui-states');
 // as sobreposições conhecidas (veja o começo): a tela → os trechos do problema. Achadas quando a checagem passou a
 // olhar todas as telas, sem filtro:
 // - O CONFEITEIRO: um li (a lista dos passos) por cima do título, da dica e das linhas do formulário;
-// - O ARQUIVISTA: o rodapé (o #fw-status e o botão #fl-go) por cima da última linha da lista (#fl-new-10).
+// - O ARQUIVISTA: o rodapé (o #fw-status e o botão #fl-go) por cima da última linha da lista (#fl-new-10);
+// - A FORMINHA em 360 × 380: a tabela rola, e o nome da segunda versão, cortado pela rolagem, cairia atrás do botão.
 const EXCECOES = {
 	criador: ['li por cima de '],
 	'criador: caixa de texto aberta': ['li por cima de '],
 	arquivista: ['por cima de #fl-new-10'],
-	'arquivista: confirmar': ['por cima de #fl-new-10']
+	'arquivista: confirmar': ['por cima de #fl-new-10'],
+	'forminha: sobra uma linha (360 × 380)': ['#lt-go por cima de input.fl-new']
 };
 
 // roda na página
