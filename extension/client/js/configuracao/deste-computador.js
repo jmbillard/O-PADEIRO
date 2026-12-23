@@ -160,7 +160,8 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 
 			var unsaved = JSON.stringify(desteComputadorForSave()) !== state.desteComputadorSnapshot;
 
-			toast('success', res.count.toLocaleString('pt-BR') + ' itens indexados.' + (unsaved ? ' clique no disquete para a busca usar o índice local.' : ' a busca já usa o índice novo.'));
+			if (res.error) toast('error', 'não foi possível indexar: ' + res.error); // a pasta que não estava lá fica como antes
+			else toast('success', res.count.toLocaleString('pt-BR') + ' itens indexados.' + (unsaved ? ' clique no disquete para a busca usar o índice local.' : ' a busca já usa o índice novo.'));
 		} catch (err) {
 			toast('error', 'não foi possível indexar: ' + err.message);
 		} finally {
