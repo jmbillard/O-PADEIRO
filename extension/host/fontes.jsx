@@ -223,9 +223,10 @@ function padEachInstalledFont(fn) {
 // Instalar fontes: uma entrada para os quatro jeitos (Windows ou macOS, sem janelas; as já instaladas ficam como estão).
 // a.from:
 //   'files'         → os arquivos de a.files (do banco de fontes ou da pasta de arquivos do projeto)
-//                     → { installed, already, errors }
+//                     → { installed, already, errors, unconfirmed } (unconfirmed: no Windows, as enviadas que não
+//                     apareceram na pasta de fontes do sistema)
 //   'projectFolder' → a pasta de fontes do projeto (02_ARQUIVOS/FONTS, ou a grafia que existir) e as subpastas: poucas
-//                     e perto, a primeira tentativa do resolver → { installed, already, errors, none } (none: sem a
+//                     e perto, a primeira tentativa do resolver → o de 'files', com none (none: sem a
 //                     pasta ou sem fontes nela; não é erro)
 //   'template'      → a pasta FONTS do template a.uri, e confere de novo → o do templateFonts (o que não instalou vai nas notas
 //                     da chamada)
@@ -242,13 +243,13 @@ PADX.fontsInstall = function (a) {
 	throw new Error('#PAD_043 - método desconhecido: fontsInstall (' + from + ')');
 };
 
-// Os arquivos de fonte no sistema deste computador → { installed, already, errors }
+// Os arquivos de fonte no sistema deste computador → { installed, already, errors, unconfirmed }
 function padInstallFontFiles(files) {
 	if (!files.length) throw new Error('#PAD_074 - banco de fontes: nenhum arquivo para instalar (o banco está acessível?).');
 
 	var res = appOs == 'Win' ? installWinFonts(files) : installMacFonts(files);
 
-	return { installed: res.installed, already: res.already, errors: res.errors };
+	return { installed: res.installed, already: res.already, errors: res.errors, unconfirmed: res.unconfirmed };
 }
 
 function padExistingFiles(paths) {
@@ -268,7 +269,7 @@ function padInstallProjectFolderFonts() {
 	var folder = path ? new Folder(path) : null;
 	var files = folder && folder.exists ? getFontFiles(folder, []) : [];
 
-	if (!files.length) return { installed: 0, already: 0, errors: [], none: true };
+	if (!files.length) return { installed: 0, already: 0, errors: [], unconfirmed: [], none: true };
 
 	var res = padInstallFontFiles(files);
 
@@ -337,20 +338,6 @@ o painel confere quais desses arquivos não estão instalados: sem isso o After 
 "Resolve Fonts" e troca as fontes pela padrão.
 
 */
-
-// Pastas onde o sistema guarda as fontes instaladas.
-function padSystemFontFolders() {
-	if (appOs == 'Win') {
-		var folders = [Folder.decode($.getenv('WINDIR') || 'C:/Windows') + '/Fonts'];
-		var local = $.getenv('LOCALAPPDATA');
-
-		if (local) folders.push(Folder.decode(local) + '/Microsoft/Windows/Fonts');
-
-		return folders;
-	}
-
-	return ['~/Library/Fonts', '/Library/Fonts', '/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Network/Library/Fonts'];
-}
 
 // Nomes (em minúsculas) dos arquivos de fonte instalados: pastas do sistema e, no After Effects 24+,
 // o arquivo de cada fonte que o próprio After Effects conhece (inclui gerenciadores de fontes).

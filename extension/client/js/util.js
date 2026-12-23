@@ -245,7 +245,7 @@
 	var ICONES_ANTIGOS = { 'barra-collect': 'barra-coletar' }; // nome antigo → o novo, lido por compatibilidade
 
 	function iconDir() {
-		var dir = decodeURI(location.pathname).replace(/\/[^\/]*$/, '') + '/icons';
+		var dir = decodeURIComponent(location.pathname).replace(/\/[^\/]*$/, '') + '/icons';
 
 		if (location.host) return '//' + location.host + dir; // na rede (file://servidor/share/…)
 
@@ -535,6 +535,16 @@
 	// Windows. para os avisos ("· Cmd+Z desfaz")
 	var UNDO_KEY = /Mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ? 'Cmd+Z' : 'Ctrl+Z';
 
+	// as fontes enviadas ao Windows que não apareceram na pasta de fontes dele (o PowerShell não diz se deu certo)
+	function semConfirmacao(names) {
+		return 'enviadas, sem confirmação do Windows: ' + names.join(', ') + ' (confira na pasta Fontes)';
+	}
+
+	// o After Effects sem acesso à rede e aos arquivos: o erro, com o caminho das preferências de cada sistema
+	function semRede(code) {
+		return '#' + code + ' - sem acesso a rede... habilite "Allow Scripts to Write Files and Access Network" em ' + (UNDO_KEY === 'Cmd+Z' ? 'After Effects > Settings' : 'Edit > Preferences') + ' > Scripting & Expressions.';
+	}
+
 	/* ---------------------------------------------------------------
 	   a barra: as gavetas e as ferramentas soltas (a mesma regra da tabela de seções, regras/configuracao.js: limparBarra)
 	   items: a ordem, plana; as ferramentas de uma gaveta ficam juntas (a ordem delas é a de dentro da gaveta).
@@ -735,7 +745,7 @@
 
 	fillIcons(document);
 
-	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, semRede: semRede, semConfirmacao: semConfirmacao, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
 	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
 	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.

@@ -193,7 +193,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		var info = await call('ping');
 
 		if (!info.network) {
-			throw new Error('#' + code + ' - sem acesso a rede... habilite "Allow Scripts to Write Files and Access Network" em Edit > Preferences > Scripting & Expressions.');
+			throw new Error(PAD_UTIL.semRede(code));
 		}
 	}
 
@@ -272,6 +272,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			}
 
 			var installed = 0;
+			var unconfirmed = []; // enviadas ao Windows, que não apareceram na pasta de fontes dele: a conferência do After decide
 
 			// 1. a pasta de fontes do projeto: poucas e perto, a mais rápida
 			progress('fontes', 'projeto', 0.15);
@@ -280,11 +281,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				var local = await call('fontsInstall', { from: 'projectFolder' });
 
 				installed += local.installed;
+				unconfirmed = unconfirmed.concat(local.unconfirmed);
 			} catch (err) { }
 
 			// 2. o que ainda falta: do banco (pelo nome PostScript). antes, o After Effects enxerga as recém-instaladas
 			// (e as camadas passam para elas)
-			if (installed) {
+			if (installed || unconfirmed.length) {
 				await PAD_UTIL.syncFonts(call, 8);
 				info = await call('fontsProject');
 			}
@@ -307,6 +309,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 						var res = await call('fontsInstall', { from: 'files', files: files });
 
 						installed += res.installed + res.already;
+						unconfirmed = unconfirmed.concat(res.unconfirmed);
 					} catch (err) { }
 				}
 			}
@@ -314,7 +317,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// 3. confere de novo, esperando o After Effects enxergar as novas (até ~15 s): as camadas com a fonte
 			// substituída passam para a de verdade e o texto redesenha. o que ainda falta, só trocando por outra
 			progress('fontes', 'conferindo', 0.8);
-			if (installed) await PAD_UTIL.syncFonts(call, 15);
+			if (installed || unconfirmed.length) await PAD_UTIL.syncFonts(call, 15);
 
 			var still = (await call('fontsProject')).fonts.filter(function (f) {
 				return f.missing;
@@ -323,7 +326,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progressEnd('fontes', !still.length);
 
 			if (still.length) {
-				toast(installed ? 'success' : null, (installed ? 'fontes instaladas. ' : '') + (still.length === 1 ? '1 fonte não foi achada' : still.length + ' fontes não foram achadas') + ' (nem na pasta de fontes do projeto nem no banco): escolha outra na janela de fontes.');
+				toast(installed ? 'success' : null, (installed ? 'fontes instaladas. ' : '') + (still.length === 1 ? '1 fonte não foi achada' : still.length + ' fontes não foram achadas') + ' (nem na pasta de fontes do projeto nem no banco): escolha outra na janela de fontes.' + (unconfirmed.length ? ' ' + PAD_UTIL.semConfirmacao(unconfirmed) + '.' : ''));
 				PAD_BRIDGE.openPanel(FONTS_PANEL_ID);
 			} else {
 				toast('success', missing.length === 1 ? 'a fonte que faltava foi instalada.' : 'as ' + missing.length + ' fontes que faltavam foram instaladas.');
@@ -1991,7 +1994,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (setup.needed) PAD_TOUR.start({ setup: true, sigla: setup.sigla });
 
 			if (!info.network) {
-				toast('error', '#PAD_012 - sem acesso a rede... habilite "Allow Scripts to Write Files and Access Network" em Edit > Preferences > Scripting & Expressions.', 9000);
+				toast('error', PAD_UTIL.semRede('PAD_012'), 9000);
 			} else if (!setup.needed) {
 				watchPromeiro();
 			}

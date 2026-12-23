@@ -175,16 +175,15 @@ O sistema: `appOs` (`'Mac'` / `'Win'`) no host, `process.platform` no Node, `nav
 | --- | --- | --- | --- |
 | `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
 | `psMountedSharePath`, `padLugarDoArquivoContexto` | `/sbin/mount` | `net use` | saída do Windows no idioma e na página de código dele |
-| `openFolder` (`file system lib.js`) | `open` | `explorer` | |
+| `openFolder` (`file system lib.js`) | `open` | `explorer` | caminho entre aspas, menos a raiz do drive (`L:\`); o `fsName` não passa pelo decode |
 | `copyToClipboard` (idem) | `pbcopy` com `LANG` UTF-8 | PowerShell `Set-Clipboard` | texto por arquivo temporário; BOM no Windows |
 | `peloSistema` (`copiar-output.js`) | `osascript` JXA, `client/scripts/copiar-mac.js` | PowerShell, `copiar-win.ps1` | script copiado para o temporário; argumentos por `execFile` |
-| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows |
+| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows; texto do PowerShell por `padPowerShellText`; só conta como instalada a que aparece em `padSystemFontFolders` (`unconfirmed`: as outras) |
 | `padEnsureFolder`, `padStageFolder` (`coletar.jsx`) | `mkdir`, `mv -n`, `cp -R`, `rm -rf` | `mkdir`, `move`, `xcopy`, `rmdir` | criadas à parte e movidas, por causa do "não existe" lembrado |
-| `stageDir` (`fontbank.js`) | os mesmos, por `exec` do Node | os mesmos | |
+| `stageDir` (`fontbank.js`) | `mv -n`, `cp -R`, `rm -rf` | `robocopy` | pelo `PAD_NODE.exec` (`execFile`): o caminho vai como argumento |
 | `padMoveFile` (`migrate.jsx`) | `mv -n` | `move /Y` | confere que o destino não existe antes |
 | `padFolderPeek` (`project.jsx`) | `ls` | `dir /b` | só para o texto do erro |
-| `searchDownload`, `projectWebhook` | `curl` | `cmd /c curl.exe` | plano B do Node; corpo do POST por arquivo |
-| `sendToWebhookWithCurl` (`web lib.js`) | `echo … \| curl` | `curl -d "…"` | registro de uso por webhook; corpo na linha de comando |
+| `padCurl` (`web lib.js`): registro de uso (`sendToWebhookWithCurl`), `padSearchDownload`, `projectWebhook` | `curl` | `cmd /c curl.exe` | a linha vem de `regras/curl.js`; plano B do Node; corpo do POST por arquivo e limites de tempo |
 | `openWebSite`, `getURLContent`, `unzipContent`, `zipContent` (`scripts-de-template.js`) | shell | PowerShell | chamadas pelos `_script.js`: manter nome e assinatura |
 | `removeExtensionFolder`, `enableDebugMode` (instalador) | `rm -rf`, `defaults write` | `rmdir`, `reg add` | |
 
@@ -225,6 +224,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
+| `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
@@ -246,5 +246,9 @@ As telas de documentação saem de `doc-media.js`.
   meio o designer pode abrir outro projeto: `padGuardarProjeto` no começo e `padConferirProjeto` em cada passo e no fim (`lib/projeto-aberto.js`).
   O estado entre os passos é declarado `var x = x || null`, para o host recarregado no meio não o perder.
 - **Pasta de rede e internet:** preferir o Node do painel (ADR 0003); o host fica com o plano B.
+- **CSS do After 2022:** o CEP 11 é o Chromium 88 (sem `color-mix()`, `:has()`, `scrollbar-gutter`, `accent-color`); o plano B é uma
+  classe, um token `rgb(var(--x-rgb) / n%)` ou um `@supports not`. O `<button>` do 88 não estica: pede `align-items: stretch` e, com `inset: 0`,
+  largura e altura. Para ver uma tela nele: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com o snapshot 827102
+  (`storage.googleapis.com/chromium-browser-snapshots/Linux_x64/827102/chrome-linux.zip`).
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
 - **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.

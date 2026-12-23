@@ -170,6 +170,18 @@ body.files-page {
   scrollbar-gutter: stable;
 }
 
+/* o After Effects 2022 (Chromium 88) não guarda o espaço da barra (scrollbar-gutter): a barra de 8 px (styles.css) fica
+   sempre lá, sem cor quando não há o que rolar, e o cabeçalho deixa os mesmos 8 px */
+@supports not (scrollbar-gutter: stable) {
+  .fl-head {
+    padding-right: 20px;
+  }
+
+  .fl-scroll {
+    overflow-y: scroll;
+  }
+}
+
 .fl-group {
   display: flex;
   align-items: center;

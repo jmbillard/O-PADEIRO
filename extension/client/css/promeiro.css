@@ -62,9 +62,11 @@
   color-scheme: light;
   --mesa: #f1efe9;
   --papel: #fffefb;
+  --papel-rgb: 255 254 251; /* a mesma cor, para as transparências: o color-mix() só existe no Chromium 111 */
   --cartao: #ffffff;
   --segmento-ativo: #ffffff;
   --tinta: #1a1916;
+  --tinta-rgb: 26 25 22;
   --tinta2: #5f5b53;
   --tinta3: #77736a;
   --regua: #e7e3da;
@@ -87,9 +89,11 @@
   color-scheme: dark;
   --mesa: #121110;
   --papel: #1b1a17;
+  --papel-rgb: 27 26 23;
   --cartao: #211f1c;
   --segmento-ativo: #423e37;
   --tinta: #ece8df;
+  --tinta-rgb: 236 232 223;
   --tinta2: #b2ada2;
   --tinta3: #918b80;
   --regua: #2f2c27;
@@ -380,7 +384,7 @@ ul {
   padding: 3px;
   margin: 10px 0;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--tinta) 8%, transparent);
+  background: rgb(var(--tinta-rgb) / 8%);
 }
 
 .pr-aba {
@@ -420,7 +424,7 @@ ul {
   height: 15px;
   padding: 0 5px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--tinta) 8%, transparent);
+  background: rgb(var(--tinta-rgb) / 8%);
   color: var(--tinta);
   font: 600 10.5px/15px var(--sans);
   text-align: center;
@@ -455,6 +459,7 @@ ul {
   width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: stretch; /* o botão no Chromium 88 nasce com flex-start: a sigla da praça não iria até a ponta */
   gap: 3px;
   padding: 8px 9px;
   border-radius: 9px;
@@ -1083,7 +1088,7 @@ button.cx:hover .fogo.n3 {
 .pr-caixa-in .pr-bola {
   flex: none;
   margin-left: 6px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--papel) 25%, transparent);
+  box-shadow: 0 0 0 2px rgb(var(--papel-rgb) / 25%);
 }
 
 .pr-caixa-texto {
@@ -1108,7 +1113,7 @@ button.cx:hover .fogo.n3 {
   gap: 8px;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--papel) 18%, transparent);
+  border-top: 1px solid rgb(var(--papel-rgb) / 18%);
   opacity: 1;
 }
 
@@ -1154,7 +1159,7 @@ button.cx:hover .fogo.n3 {
 
 .pr-caixa-fechar:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--papel) 12%, transparent);
+  background: rgb(var(--papel-rgb) / 12%);
 }
 
 .pr-vazia {

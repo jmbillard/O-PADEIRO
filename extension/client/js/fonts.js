@@ -577,11 +577,12 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			var fromProject = state.fonts.some(function (f) {
 				return f.missing;
 			}) ? await call('fontsInstall', { from: 'projectFolder' }).catch(function () {
-				return { none: true, installed: 0 };
-			}) : { none: true, installed: 0 };
+				return { none: true, installed: 0, unconfirmed: [] };
+			}) : { none: true, installed: 0, unconfirmed: [] };
 
-			if (fromProject.installed) {
-				parts.push(fromProject.installed + (fromProject.installed === 1 ? ' fonte instalada da pasta do projeto' : ' fontes instaladas da pasta do projeto'));
+			if (fromProject.installed || fromProject.unconfirmed.length) {
+				if (fromProject.installed) parts.push(fromProject.installed + (fromProject.installed === 1 ? ' fonte instalada da pasta do projeto' : ' fontes instaladas da pasta do projeto'));
+				if (fromProject.unconfirmed.length) parts.push(PAD_UTIL.semConfirmacao(fromProject.unconfirmed));
 				status('esperando o After Effects enxergar as fontes…');
 				await PAD_UTIL.syncFonts(call, 8);
 
@@ -614,7 +615,10 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 				setMoving(going, null);
 
-				parts.push((inst.installed + inst.already) + (p.install.length === 1 ? ' fonte instalada' : ' fontes instaladas'));
+				var done = inst.installed + inst.already;
+
+				if (done) parts.push(done + (done === 1 ? ' fonte instalada' : ' fontes instaladas'));
+				if (inst.unconfirmed.length) parts.push(PAD_UTIL.semConfirmacao(inst.unconfirmed));
 				if (inst.errors.length) parts.push('não foi possível instalar: ' + inst.errors.join(', '));
 			}
 
