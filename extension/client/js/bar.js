@@ -1101,6 +1101,26 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			else closeDrawers();
 		}
 	};
+
+	// o clique com o mouse não deixa o foco no botão da barra (nem no puxador da gaveta que abriu): com ele, o Enter do
+	// teclado numérico (a prévia do After, no Mac) clicaria de novo. quem anda pelo teclado mantém o foco
+	var mouseDown = false;
+
+	function dropMouseFocus() {
+		var focused = document.activeElement;
+
+		if (mouseDown && focused && focused.matches('button') && $('bar').contains(focused)) focused.blur();
+	}
+
+	document.addEventListener('mousedown', function () {
+		mouseDown = true;
+	}, true);
+	document.addEventListener('keydown', function () {
+		mouseDown = false;
+	}, true);
+	document.addEventListener('click', dropMouseFocus);
+	document.addEventListener('contextmenu', dropMouseFocus);
+
 	document.addEventListener('keydown', function (e) {
 		if (e.key === 'Escape' && document.querySelector('.bar-drawer.is-open')) {
 			if (!document.body.classList.contains('is-touring')) rememberDrawer('');
