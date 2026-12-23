@@ -239,8 +239,8 @@ enquanto trabalha, o nome do botão vira a contagem (`5/12`), uma linha fina enc
 
 `◖ clique esquerdo` → **O CATADOR** copia os arquivos usados no projeto para a estrutura do projeto, na árvore de pastas da [configuração > coletar](docs/producoes.md#-coletar) (padrão: `01_PROJETOS` com o `.aep`, `02_ARQUIVOS` com FONTS, IMAGENS, VIDEOS, AUDIOS e DADOS, `03_SAIDA` com PREVIEWS e `04_REFS`), e troca os caminhos no projeto para as cópias. a raiz é a pasta de cima da `01_PROJETOS` (ou a pasta do `.aep`, se ele não estiver nela). depois, salva o projeto, sempre.
 
-- cada tipo (vídeos, sequências de imagens, imagens, áudio, dados e fontes) vai para a sua pasta; tipos fora da árvore não são coletados.
-- **sequências de imagens** são copiadas inteiras (os quadros do trecho usado), cada uma numa subpasta com o nome dela; a interpretação (fps, alpha) é mantida.
+- cada tipo (vídeos, sequências de imagens, imagens, áudio, dados e fontes) vai para a sua pasta; tipos fora da árvore não são coletados. dois arquivos diferentes com o mesmo nome não se misturam: o segundo ganha `_2`.
+- **sequências de imagens** são copiadas inteiras (os quadros do trecho usado), cada uma numa subpasta com o nome dela (duas sequências diferentes com o mesmo nome: a segunda ganha `_2`); a interpretação (fps, alpha) é mantida.
 - arquivos que já estão na pasta do projeto ficam como estão: coletar de novo só copia o que é novo.
 
 `◗ clique direito` → **O CATADOR**, a janela do coletar: uma linha por arquivo do projeto, com a miniatura (a imagem ou o primeiro quadro; áudio e dados com o ícone do tipo), o tipo, em quantas comps aparece e a pasta. clicar numa linha mostra o item no painel Project.
@@ -280,11 +280,12 @@ o coletar **copia** para a pasta do projeto o que está fora dela. a migração 
 - **ao migrar** → os arquivos são movidos (na mesma unidade é só trocar o nome: rápido, mesmo com vídeo grande), os itens são religados, o `.aep` é salvo no lugar novo, os outputs da fila de render passam a apontar para a pasta nova e as pastas antigas que ficaram vazias são apagadas. nome repetido no destino não sobrescreve: o segundo ganha `_2`.
 - **antes de migrar** → a janela mostra, em cima, o **caminho da pasta** que será arrumada e os avisos que importam: os outros projetos que vão sem religar, o projeto fora de uma pasta de projetos (a migração arruma a pasta inteira onde ele está salvo). **Migrar** pede um **segundo clique** (o primeiro vira '*Confirmar: mover N*') e não responde ao `Ctrl+Enter`.
 - **pastas que não migram** → isto é sobre **onde o `.aep` está salvo**, não sobre onde estão os arquivos que ele usa. a migração arruma a pasta inteira do projeto, então ela recusa quando o `.aep` está direto numa pasta do sistema (Área de Trabalho, Documentos, Downloads…), na raiz de um volume (ou na primeira pasta dele), na pasta de um tipo de projeto inteiro ou, com tipos de projeto na [configuração > projeto](docs/producoes.md#-projeto), fora delas: migrar ali moveria tudo o que está nessa pasta. a janela diz o motivo e o caminho: levar o projeto para a pasta dele (gaveta Projeto, botão Projetos) e usar o Coletar. **os arquivos usados que estão espalhados** (a Área de Trabalho de quem criou, outra pasta da rede) **continuam sendo copiados** para a estrutura, numa migração de qualquer pasta válida: é a origem '*fora da pasta · copiados*' do desenho.
-- **desfazer** → arquivo movido no disco não volta com `Cmd+Z` / `Ctrl+Z`: a migração grava um registro na raiz (`_migracao_padeiro.json`) e o botão vira **Desfazer a migração** (também com segundo clique; logo depois de migrar ele espera 2 s, para um clique de reflexo não desfazer), que leva tudo de volta. os outros projetos voltam a ser os originais guardados, **menos os que foram salvos de novo depois da migração**: esses ficam como estão (o original continua guardado nos arquivos externos) e a janela diz quais. com o registro na pasta, ela não migra de novo.
-- **se parar no meio** → o registro é gravado **a cada lote** (`_migracao_padeiro.andamento`, na raiz), antes de o lote seguinte começar: se a janela for fechada, o After Effects travar ou a rede cair, o que já foi movido está nele. ao abrir O CATADOR de novo, a janela avisa; na migração, o botão é **Desfazer a migração** e leva de volta o que tinha sido movido. sem conseguir gravar o registro na pasta (sem permissão), a migração não começa.
+- **desfazer** → arquivo movido no disco não volta com `Cmd+Z` / `Ctrl+Z`: a migração grava um registro na raiz (`_migracao_padeiro.json`) e o botão vira **Desfazer a migração** (também com segundo clique; logo depois de migrar ele espera 2 s, para um clique de reflexo não desfazer), que leva tudo de volta, com o **projeto migrado aberto** (com outro `.aep` da pasta aberto, a janela diz qual abrir e nada é mexido). os outros projetos voltam a ser os originais guardados, **menos os que foram salvos de novo depois da migração**: esses ficam como estão (o original continua guardado nos arquivos externos) e a janela diz quais. o desfazer **nunca apaga nem passa por cima do que foi feito depois**: na dúvida, o arquivo fica e a janela diz o nome dele. o que não puder voltar (aberto em outro programa, sem permissão) fica no registro, para tentar de novo. com o registro na pasta, ela não migra de novo.
+- **se parar no meio** → o registro é gravado **a cada lote** (`_migracao_padeiro.andamento`, na raiz), antes de mover os arquivos dele: se a janela for fechada, o After Effects travar ou a rede cair, o que já foi movido está nele. ao abrir O CATADOR de novo, a janela avisa; na migração, o botão é **Desfazer a migração** e leva de volta o que tinha sido movido. sem conseguir gravar o registro na pasta (sem permissão), a migração não começa.
+- **outro projeto aberto no meio** → se você abrir outro `.aep` no After enquanto a migração anda, ela para e não mexe nele: abra de novo o projeto que estava migrando e desfaça. o mesmo vale para o **Coletar** (abra o projeto e colete de novo: o que já foi copiado é aproveitado).
 
 > 🚩 *obs:*\
-> • os arquivos usados que estão **fora** da pasta do projeto (outra pasta da rede, este computador) são **copiados** para a pasta do tipo de cada um, como o Coletar faz, e o projeto passa a apontar para a cópia: no desenho, a origem '*fora da pasta · copiados*'. os originais ficam onde estão (outros projetos podem usar); o desfazer aponta de volta para eles e apaga as cópias.\
+> • os arquivos usados que estão **fora** da pasta do projeto (outra pasta da rede, este computador) são **copiados** para a pasta do tipo de cada um, como o Coletar faz, e o projeto passa a apontar para a cópia: no desenho, a origem '*fora da pasta · copiados*'. os originais ficam onde estão (outros projetos podem usar); o desfazer aponta de volta para eles e apaga as cópias que ninguém mudou. a cópia **editada** depois da migração (ou de uma migração feita antes de o registro guardar a data dela) fica na pasta, com o item do projeto nela.\
 > • a pasta é lida até 10 níveis para dentro, 30 mil arquivos ou 15 segundos; passando disso, a migração avisa e não move nada.
 
 ### importar
@@ -507,6 +508,8 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_046` | o input está vazio |
 | `#PAD_047` `#PAD_049` | preenchimento / fila de render fora de ordem (comece de novo) |
 | `#PAD_140` | voltar e desfazer o preenchimento: o projeto aberto não é o preenchido (abra o projeto preenchido, ou use o Ctrl+Z / Cmd+Z do After nele) |
+| `#PAD_160` | outro projeto foi aberto no After no meio de uma ação em passos (preencher, fila de render, coletar, migrar) ou entre a leitura e o Salvar d'O PROJETISTA: nada foi mexido no projeto que está aberto; abra o projeto que a mensagem diz e refaça |
+| `#PAD_161` | desfazer a migração: o projeto migrado não é o que está aberto (abra o `.aep` que a mensagem diz); nada foi mexido |
 | `#PAD_141` | fila de render: o template de configurações de render *Best Settings* não existe neste After (outro idioma, ou apagado); os itens usam as configurações padrão |
 | `#PAD_048` | fila de render: nenhum preset de render escolhido |
 | `#PAD_050` | o projeto está vazio |
@@ -565,8 +568,8 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_106` | migrar: a pasta já foi migrada, ou uma migração parou no meio (desfaça antes) |
 | `#PAD_107` | migrar: passo fora de ordem (a leitura ou a migração não foi começada) |
 | `#PAD_108` | migrar: não há registro de migração na pasta para desfazer |
-| `#PAD_109` | migrar todos os projetos: o projeto aberto tem mudanças não salvas |
-| `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido |
+| `#PAD_109` | migrar todos os projetos: o projeto aberto tem mudanças não salvas (ou mudou durante a leitura) |
+| `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido; no meio, a migração para e o desfazer volta o que já foi movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
 | `#PAD_144` | logo Globo: nenhuma comp aberta |
 | `#PAD_115` | a forminha: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
