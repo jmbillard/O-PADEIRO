@@ -539,6 +539,19 @@ projetos com o nome certo).
 		return p.deep && !!flow.attr && aepName(flow.attr.name) === aepName(p.first);
 	}
 
+	// o aviso da busca no rodapé, só no projeto novo e sem uma ação no ar (criando, a tela é dela). sai com a busca
+	// seguinte, sem levar outro aviso que tenha entrado no lugar dele
+	function avisoDaBusca(texto) {
+		if (state.busy || state.screen !== 'claquete') return;
+		status(texto, 'error');
+		state.avisoDaBusca = $('proj-status').textContent;
+	}
+
+	function tiraAvisoDaBusca() {
+		if (state.avisoDaBusca && $('proj-status').textContent === state.avisoDaBusca) status('');
+		state.avisoDaBusca = '';
+	}
+
 	// a busca do lookup. com uma atração que existe já escolhida, a que falha ou não responde em 3 s não segura as pastas
 	// dela (vêm do disco): → null. a nova fica sem destino até a busca responder: sem ela, não dá para saber se já existe
 	async function buscaDoCampo(p, seq) {
@@ -551,7 +564,7 @@ projetos com o nome certo).
 		} catch (err) {
 			if (seq === state.lookupSeq) {
 				state.buscaFalhou = true;
-				status(err.message, 'error');
+				avisoDaBusca(err.message);
 			}
 
 			return null;
@@ -587,7 +600,7 @@ projetos com o nome certo).
 		state.parecida = chaveDaAtracao(igual);
 		state.marcarParecida = true;
 		state.enterValeDe = Date.now() + MARCA_VISTA_MS;
-		if (state.claqClosed) status('#PAD_090 - escolha a atração do projeto.', 'error');
+		if (state.claqClosed) avisoDaBusca('#PAD_090 - escolha a atração do projeto.');
 
 		return true;
 	}
@@ -604,7 +617,7 @@ projetos com o nome certo).
 		state.novaFor = aepName(p.first);
 		flow.claquete = claq;
 		state.claqClosed = false;
-		if (state.buscaFalhou) status('');
+		tiraAvisoDaBusca();
 		state.buscaFalhou = false;
 
 		// a atração escolhida fica enquanto o começo do campo for o nome dela (com ou sem a barra); com a barra, as
@@ -636,7 +649,7 @@ projetos com o nome certo).
 				flow.matches = res ? res.matches : [];
 				if (res) {
 					flow.cards = res.cards;
-					if (state.buscaFalhou) status(''); // chegou depois de o Enter desistir
+					tiraAvisoDaBusca(); // chegou depois de o Enter desistir
 					state.buscaFalhou = false;
 				}
 
@@ -683,7 +696,7 @@ projetos com o nome certo).
 				flow.matches = [];
 				if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
 				state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
-				status(err.message, 'error');
+				avisoDaBusca(err.message);
 			}
 
 			state.procurando = false;
@@ -2827,7 +2840,7 @@ projetos com o nome certo).
 				flow.matches = [];
 				flow.walk = null; // era do texto de antes
 				renderAttractions();
-				status(ATR.SEM_INDICE, 'error');
+				avisoDaBusca(ATR.SEM_INDICE);
 			}
 		});
 	}

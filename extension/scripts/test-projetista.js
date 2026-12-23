@@ -79,7 +79,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
     recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
     resposta sem o mapa), o login; o metadado do projeto não muda;
-  - EN1 a EN21: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
+  - EN1 a EN23: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
     a primeira linha de ATRAÇÕES, o segundo entra nela; a nova pede a seta ou o clique no tipo, e o aviso fica, com a
     volta a um clique; sem parecida, com o nome igual e com o tipo no começo, nada muda; na rede lenta, o Enter espera a
     lista e só marca; a lista que muda entre os dois Enter, o texto que muda e a tecla presa nunca entram no que a pessoa
@@ -1439,14 +1439,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await p.waitForTimeout(espera == null ? 500 : espera);
 		};
 		// a busca com a demora, as atrações e a falha que o teste manda (window.BUSCA: { ms, muda(matches), erro, nunca }; as
-		// pastas com a demora pastasMs), as chamadas que gravam (window.GRAVOU) e os filmes recentes
+		// pastas com a demora pastasMs, o criar com a criarMs), as chamadas que gravam (window.GRAVOU) e os filmes recentes
 		// presos até window.SOLTA_FILMES() (quando chegam, a janela busca de novo: a lista muda sozinha)
 		const buscaDeTeste = {
 			fn: () => {
 				let host;
 				let atr;
 
-				window.BUSCA = { ms: 0, muda: null, erro: false, nunca: false, pastasMs: 0 };
+				window.BUSCA = { ms: 0, muda: null, erro: false, nunca: false, pastasMs: 0, criarMs: 0 };
 				window.GRAVOU = [];
 				Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => host, set: (v) => {
 					const call = v.call;
@@ -1455,6 +1455,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 						const B = Object.assign({}, window.BUSCA);
 
 						if (/^project(Save|Create)$/.test(method)) window.GRAVOU.push(method);
+						if (method === 'projectCreate' && B.criarMs) await new Promise((ok) => setTimeout(ok, B.criarMs));
 						if (method === 'projectFolders' && B.pastasMs) await new Promise((ok) => setTimeout(ok, B.pastasMs));
 						if (method === 'projectLookup' && B.nunca) return new Promise(() => {});
 
@@ -1999,6 +2000,80 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await p.waitForTimeout(1800);
 			assert.deepStrictEqual(await estado(p), ['arq-what', 'chamada', false]);
 			assert.strictEqual((await lista(p)).parecida, 'DOMINGAO é uma atração nova já existe DOMINGÃO COM HUCK usar a que existe');
+			await p.context().close();
+		});
+
+		await check('EN22: a resposta que chega com o criar no ar, ou depois dele, não põe o PAD_090; o posto sai quando a pessoa entra na que existe', async () => {
+			const nova = async (ms) => {
+				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await busca(p, { erro: true });
+				await digita(p, 'domingao com huck');
+				await p.waitForTimeout(900);
+				await p.locator('#atr-list .tipo-chip').first().click();
+				await p.waitForTimeout(900);
+				await busca(p, { erro: false, ms, criarMs: 900 });
+				// tudo o que passou pelo rodapé
+				await p.evaluate(() => {
+					const s = document.getElementById('proj-status');
+
+					window.RODAPE = [];
+					new MutationObserver(() => window.RODAPE.push(s.textContent)).observe(s, { childList: true, characterData: true, subtree: true });
+				});
+				await p.press('#claq', 'Escape');
+				await p.click('#arq-what');
+				await p.keyboard.type('vt');
+
+				return p;
+			};
+
+			// 1500: com o criar no ar; 8000: já criado, com a janela no editor
+			for (const ms of [1500, 8000]) {
+				const p = await nova(ms);
+
+				await p.waitForTimeout(500);
+				await p.press('#arq-what', 'Enter');
+				await p.waitForTimeout(ms + 1500);
+
+				const passou = await p.evaluate(() => window.RODAPE);
+
+				assert.deepStrictEqual(await p.evaluate(() => window.GRAVOU), ['projectCreate'], ms + ': o cenário não criou');
+				assert.ok(passou.some((t) => /projeto criado/.test(t)), ms + ': ' + passou.join(' | '));
+				assert.ok(!passou.some((t) => /PAD_090/.test(t)), ms + ': o PAD_090 apareceu: ' + passou.join(' | '));
+				if (ms === 8000) assert.strictEqual(await p.isVisible('#sc-editor'), true, 'o cenário não chegou ao editor');
+				await p.context().close();
+			}
+
+			// antes do criar: o aviso aparece, e sai com a que existe escolhida
+			const p = await nova(300);
+
+			await p.waitForTimeout(1200);
+			assert.ok(/PAD_090/.test(await rodape(p)), 'sem o aviso: ' + await rodape(p));
+			await p.click('#claq');
+			await p.waitForTimeout(600);
+			await enter(p, 1500);
+			assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), 'DOMINGÃO COM HUCK');
+			assert.strictEqual(await rodape(p), '');
+			await p.context().close();
+		});
+
+		await check('EN23: a atração nova do card com a busca falhando também é conferida quando ela responde', async () => {
+			const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await busca(p, { erro: true });
+			await p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recEN23', claq: 'DOMINGÃO COM HUCK VT', atr: '', card: 'cardEN23', filme: '' } }));
+			await p.waitForSelector('#card-nova-name', { state: 'visible', timeout: 15000 });
+			await p.fill('#card-nova-name', 'Domingão com Huck');
+			await p.waitForTimeout(500);
+			await p.locator('#card-nova .tipo-chip').first().click();
+			await p.waitForTimeout(1200);
+			assert.strictEqual((await lista(p)).campo, 'DOMINGAO COM HUCK/', 'o cenário não escolheu a nova');
+			await busca(p, { erro: false });
+			await p.click('#claq');
+			await p.waitForTimeout(300);
+			await p.press('#claq', 'Escape');
+			await p.waitForTimeout(1200);
+			assert.deepStrictEqual([await p.isDisabled('#criar-go'), /PAD_090/.test(await rodape(p))], [true, true], 'a nova de nome igual continuou valendo');
 			await p.context().close();
 		});
 
