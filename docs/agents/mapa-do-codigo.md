@@ -97,7 +97,9 @@ Todas entram no host; a coluna diz quem usa de fato.
 
 **Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
 `padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
-computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`productions.jsx`).
+computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
+Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica no `.troca.json`, que
+`padSharedConfigFile` sabe ler. A versão anterior fica no `.bak.json`. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
 
 **Deste computador:** `Folder.userData/O PADEIRO script` (`~/Library/Application Support` no Mac, `%APPDATA%` no Windows;
 a constante é `scriptPreferencesPath`):
@@ -220,6 +222,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | script (`extension/scripts/`) | tempo | cobre |
 | --- | --- | --- |
 | `test-regras` | 0,2 s | todas as regras e as entradas de `REGRAS` |
+| `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |

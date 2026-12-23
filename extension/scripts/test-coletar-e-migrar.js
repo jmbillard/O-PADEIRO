@@ -837,6 +837,58 @@ test('migrar: sem conseguir anotar o lote, nada dele é movido (#PAD_110)', func
 	eq(tree(R), antes, 'a pasta');
 });
 
+// só o registro (e o arquivo de passagem dele) não grava; o diário, sim
+const SEM_REGISTRO = /_migracao_padeiro[^\/]*\.json$/;
+
+[false, true].forEach(function (all) {
+	test('migrar' + (all ? ' todos' : '') + ': o registro que não grava não derruba a migração, avisa (#PAD_162) e deixa o diário, que desfaz', function () {
+		projetoA();
+		put(R + '/B2.aep', 'B2 ORIGINAL');
+		after.saved.B2 = [];
+
+		const antes = tree(R);
+		let fim;
+
+		if (all) {
+			const res = migrar(true);
+
+			for (let i = 0; i < res.others; i++) does('migrateOthersStep');
+			disk.refuse = SEM_REGISTRO;
+			fim = run('migrateOthersEnd');
+		} else {
+			does('migrateBegin');
+			does('migrateStep', { count: 50 });
+			disk.refuse = SEM_REGISTRO;
+			fim = run('migrateEnd');
+		}
+
+		ok(fim.ok && /^#PAD_162/.test((fim.notes || [])[0]), 'o aviso: ' + JSON.stringify(fim));
+		eq(fim.notes.length, 1, 'os avisos');
+		ok(!has(LOG) && has(DIARIO), 'o diário ficou: ' + tree(R));
+		disk.refuse = null;
+		eq(does('migrateUndo').failed, [], 'as falhas');
+		eq(tree(R), antes, 'a pasta');
+	});
+});
+
+test('desfazer: sem gravar o que falta voltar, o diário não é apagado', function () {
+	projetoA();
+	put(R + '/img/z.png', 'z');
+
+	const antes = tree(R);
+
+	does('migrateBegin');
+	does('migrateStep', { count: 50 });
+	disk.refuse = SEM_REGISTRO;
+	does('migrateEnd');
+	disk.refuse = /(_migracao_padeiro[^\/]*\.json|z\.png)$/;
+	eq(does('migrateUndo').failed.length, 1, 'as falhas');
+	ok(has(DIARIO), 'o diário foi apagado');
+	disk.refuse = null;
+	eq(does('migrateUndo').failed, [], 'a segunda tentativa');
+	eq(tree(R), antes, 'a pasta');
+});
+
 test('desfazer: a queda entre salvar no lugar novo e apagar o antigo volta com o A aberto em qualquer dos dois', function () {
 	['novo', 'antigo'].forEach(function (qual) {
 		reset();

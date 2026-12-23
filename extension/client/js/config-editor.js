@@ -342,17 +342,9 @@ são preservadas ao salvar.
 		/* ---------- nome final (prévia) ---------- */
 
 		function updatePreview() {
-			var sample = normalizeBreaks(text('exemple')).split(/\n{2,}/)[0];
+			var sample = PAD_CONFIG_DO_TEMPLATE.blocos(normalizeBreaks(text('exemple')))[0] || '';
 			var sep = text('separator').replace(/\\n|\\r/g, '\n');
-			var parts = [sample];
-
-			if (sep !== '' && layers.length > 1) {
-				try {
-					var pattern = sep === '\n' ? /[\n\r]/i : new RegExp(sep.replace(/\s/g, '\\s'), 'i');
-
-					parts = sample.split(pattern);
-				} catch (err) { }
-			}
+			var parts = PAD_CONFIG_DO_TEMPLATE.campos(sample, sep); // a mesma divisão do host (fillStep)
 
 			var info = PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(parts.join(' ').replace(/[\s-]+/g, ' '), text('textCase'));
 

@@ -123,12 +123,12 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function firstExampleBlock() {
-		return normalizeBreaks($('f-example').value).split(/\n{2,}/)[0];
+		return PAD_CONFIG_DO_TEMPLATE.blocos(normalizeBreaks($('f-example').value))[0] || '';
 	}
 
 	// Informações do exemplo, uma por layer (a mesma divisão do teste e do preenchimento).
 	function exampleInputs() {
-		return applyTextCase(firstExampleBlock()).split(getSeparator());
+		return PAD_CONFIG_DO_TEMPLATE.campos(applyTextCase(firstExampleBlock()), getSeparator());
 	}
 
 	// o nome final da comp com o exemplo (sem o sufixo das variações)

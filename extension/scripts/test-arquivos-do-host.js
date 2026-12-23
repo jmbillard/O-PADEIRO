@@ -16,6 +16,8 @@ conteúdo e a data de modificação, e confere:
 - o arquivo da equipe sem as seções só da rede (DRIVES, WEBHOOK_DO_PROJETO, PROJETOS_RECENTES,
   WEBHOOKS_DO_PROJETISTA): o searchInfo diz quais faltam e o host avisa uma vez (#PAD_146); com elas, ou sem o arquivo,
   nenhum aviso;
+- o arquivista: o item do projeto que aponta para a pasta por outro caminho (L:, /Volumes/VFX-1) é religado; o registro do
+  desfazer que não grava vira aviso;
 - abrir pasta no Windows: o caminho vai entre aspas para o explorer;
 - o instalador: a limpeza das cópias do padeiro nas pastas de extensões pula um clone do repositório (com .git).
 
@@ -103,6 +105,18 @@ File.prototype.write = function (t) { disk.files[this.fsName].data += t; return 
 File.prototype.close = function () { return true; };
 File.prototype.remove = function () { delete disk.files[this.fsName]; return true; };
 File.prototype.copy = function (dest) { put(String(dest.fsName || dest), disk.files[this.fsName].data, Date.now()); return true; };
+// como no ExtendScript: não passa por cima de um arquivo que existe; o File passa a apontar para o nome novo
+File.prototype.rename = function (nome) {
+	const novo = this.path + '/' + nome;
+
+	if (!this.exists || disk.files.hasOwnProperty(novo)) return false;
+	disk.files[novo] = disk.files[this.fsName];
+	delete disk.files[this.fsName];
+	this.fsName = novo;
+	this.name = nome;
+
+	return true;
+};
 File.decode = function (s) { return decodeURI(s); };
 
 function Folder(p) {
@@ -233,6 +247,85 @@ test('coletar: a sequência com um quadro de mesmo nome e outro conteúdo vai pa
 	// a mesma sequência já coletada antes (o mesmo conteúdo): a subpasta de antes
 	put('/projeto/IMAGENS/render/render_0001.png', 'A1', 9000);
 	ok(vm.runInContext('padFreeSequenceFolder("/projeto/IMAGENS", ' + seq + ')', ctx) === '/projeto/IMAGENS/render', 'devia reaproveitar');
+});
+
+// O ARQUIVISTA: o projeto aponta para a mesma pasta por outro caminho (a letra do mapa de drives, o /Volumes/VFX-1)
+function noProjeto(caminhos, fn) {
+	const itens = caminhos.map(function (p) {
+		const it = new ctx.FootageItem();
+
+		it.file = new File(p);
+		it.mainSource = {};
+		it.replace = function (f) { it.file = f; };
+
+		return it;
+	});
+	const antes = ctx.app.project;
+
+	ctx.app.project = { numItems: itens.length, selection: [], file: null, item: function (i) { return itens[i - 1]; } };
+	vm.runInContext('var mapaAntes = PAD_MAPA_DE_DRIVES; var padApplyConfigAntes = padApplyConfig; padApplyConfig = function () {}; PAD_MAPA_DE_DRIVES = { drives: [{ letter: "L", path: "//srv/VFX/imagem/drive_l" }], shares: [{ share: "VFX", server: "srv" }], defaultServer: "srv" };', ctx);
+
+	try {
+		fn(itens);
+	} finally {
+		vm.runInContext('PAD_MAPA_DE_DRIVES = mapaAntes; padApplyConfig = padApplyConfigAntes;', ctx);
+		ctx.app.project = antes;
+	}
+}
+
+test('arquivista no Windows: o item em L: é religado quando a pasta foi aberta pelo caminho de rede, e aparece como usado', function () {
+	const PASTA = '//srv/VFX/imagem/drive_l/ARTE';
+
+	disk.folders[PASTA] = true;
+	put(PASTA + '/Foto Velha.png', 'A');
+	vm.runInContext("var appOsAntes = appOs; appOs = 'Win';", ctx);
+
+	try {
+		noProjeto(['L:\\ARTE\\Foto Velha.png', 'L:\\OUTRA\\Foto Velha.png'], function (itens) {
+			const list = run('filesList', { path: PASTA });
+
+			ok(list.ok && list.data.items[0].use === true, 'a lista não mostra que o projeto usa: ' + JSON.stringify(list).slice(0, 200));
+
+			const res = run('filesRename', { path: PASTA, items: [{ dir: '', name: 'Foto Velha', ext: 'png', kind: 'file', to: 'Foto NOVA' }] });
+
+			ok(res.ok && res.data.count === 1 && res.data.religados === 1, JSON.stringify(res).slice(0, 200));
+			ok(/^(L:|\/\/srv\/VFX\/imagem\/drive_l)\/ARTE\/Foto NOVA\.png$/.test(itens[0].file.fsName.replace(/\\/g, '/')), 'com a caixa certa: ' + itens[0].file.fsName);
+			ok(itens[1].file.fsName === 'L:\\OUTRA\\Foto Velha.png', 'o de outra pasta fica');
+			ok(run('filesUndo').data.religados === 1 && /Foto Velha\.png$/.test(itens[0].file.fsName), 'o desfazer religa de volta: ' + itens[0].file.fsName);
+		});
+	} finally {
+		vm.runInContext('appOs = appOsAntes;', ctx);
+	}
+});
+
+test('arquivista no Mac: o item em /Volumes/VFX-1 é religado quando a pasta foi aberta em /Volumes/VFX', function () {
+	const PASTA = '/Volumes/VFX/ARTE';
+
+	['/Volumes', '/Volumes/VFX', PASTA, PASTA + '/Fotos'].forEach(function (f) { disk.folders[f] = true; });
+	put(PASTA + '/Fotos/a.png', 'A');
+	put(PASTA + '/b.png', 'B');
+	noProjeto(['/Volumes/VFX-1/ARTE/b.png'], function (itens) {
+		const res = run('filesRename', { path: PASTA, items: [{ dir: '', name: 'b', ext: 'png', kind: 'file', to: 'B NOVO' }] });
+
+		ok(res.ok && res.data.religados === 1 && itens[0].file.fsName === PASTA + '/B NOVO.png', JSON.stringify(res).slice(0, 200) + ' ' + itens[0].file.fsName);
+	});
+});
+
+test('arquivista: o registro do desfazer que não grava vira aviso na resposta, e os lotes seguintes não se juntam ao de antes', function () {
+	const PASTA = '/disco/ARTE';
+
+	disk.folders[PASTA] = true;
+	put(PASTA + '/a.png', 'A');
+	vm.runInContext('var padGravarJsonAntes = padGravarJson; padGravarJson = function () { throw new Error("#PAD_170 - não foi possível gravar"); };', ctx);
+
+	try {
+		const res = run('filesRename', { path: PASTA, items: [{ dir: '', name: 'a', ext: 'png', kind: 'file', to: 'B' }] });
+
+		ok(res.ok && res.data.count === 1, JSON.stringify(res).slice(0, 200));
+		ok(res.data.registrado === false && res.data.warnings.length === 1 && /^#PAD_172/.test(res.data.warnings[0]), 'o aviso: ' + JSON.stringify(res.data));
+	} finally {
+		vm.runInContext('padGravarJson = padGravarJsonAntes;', ctx);
+	}
 });
 
 test('configuração da equipe que existe e não pôde ser lida: não grava (#PAD_143) e o arquivo fica como estava', function () {

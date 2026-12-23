@@ -325,26 +325,12 @@ function padUndoSaveProject(root, log, ctx) {
 	app.project.save();
 }
 
-// Tudo voltou: o registro e o diário saem. senão, o registro fica só com o que falta
+// Tudo voltou: o registro e o diário saem. senão, o registro fica só com o que falta (sem conseguir gravar, ficam os de
+// antes, inteiros: a próxima tentativa pula o que já voltou)
 function padUndoCloseLog(root, rest) {
-	var logFile = new File(root + '/' + PAD_MIGRATION_LOG);
-	var journalFile = new File(root + '/' + PAD_MIGRATION_JOURNAL);
+	var logPath = root + '/' + PAD_MIGRATION_LOG;
 
-	try {
-		if (rest) {
-			padGravarJson(logFile, rest);
-
-			var saved = padLerJson(logFile, null);
-
-			if (saved && saved.moves && saved.moves.length == rest.moves.length) journalFile.remove();
-
-			return;
-		}
-
-		logFile.remove();
-	} catch (err) { }
-
-	try {
-		journalFile.remove();
-	} catch (err) { }
+	if (rest && !padGravarAcessorio(logPath, rest, '', true)) return;
+	if (!rest) padApagar(logPath);
+	padApagar(root + '/' + PAD_MIGRATION_JOURNAL);
 }

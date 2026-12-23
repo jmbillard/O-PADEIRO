@@ -918,17 +918,10 @@ PADX.migrateEnd = function () {
 
 // O fim de tudo: as pastas antigas que ficaram vazias saem e o registro é gravado.
 function padMigrateFinish(plan, log, tops, res) {
-	// o registro primeiro (o diário só sai com ele gravado); as pastas vazias, depois
-	padGravarJson(plan.root + '/' + PAD_MIGRATION_LOG, log);
-
-	// lido de volta: um registro cortado (a rede caiu, o disco encheu) não substitui o diário
-	var saved = padLerJson(new File(plan.root + '/' + PAD_MIGRATION_LOG), null);
-
-	if (saved && saved.moves && saved.moves.length == log.moves.length) {
-		try {
-			new File(plan.root + '/' + PAD_MIGRATION_JOURNAL).remove();
-		} catch (err) { }
-	}
+	// o registro primeiro (o diário só sai com ele gravado e conferido: padGravarJson); as pastas vazias, depois. sem
+	// conseguir gravar, a migração está feita do mesmo jeito: o diário fica, e o desfazer lê ele
+	if (padGravarAcessorio(plan.root + '/' + PAD_MIGRATION_LOG, log, '', true)) padApagar(plan.root + '/' + PAD_MIGRATION_JOURNAL);
+	else padAviso('#PAD_162 - migrar: a pasta foi migrada, mas o registro para desfazer (' + PAD_MIGRATION_LOG + ') não pôde ser gravado. não apague o ' + PAD_MIGRATION_JOURNAL + ' da pasta do projeto: agora só dá para desfazer por ele.');
 
 	for (var t in tops) {
 		if (tops.hasOwnProperty(t)) res.folders += padRemoveEmpty(new Folder(plan.root + '/' + t));

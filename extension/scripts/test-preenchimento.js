@@ -1041,6 +1041,79 @@ test('as configurações do projeto (8 bits, linear blending, engine): só no pr
 	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o desfazer devolve as de antes');
 });
 
+// ---------------------------------------------------------------
+// os blocos e os campos do input
+// ---------------------------------------------------------------
+
+test('linhas vazias no começo e no fim do input não viram versão; as do meio separam como antes', function () {
+	[['ANA\n\n', 'ANA'], ['\n\nANA', 'ANA'], ['\n\n \n\nANA\n\nBIA\n\n  \n\n', 'ANA | BIA'], ['ANA\n\n\n\nBIA\n', 'ANA | BIA']].forEach(function (c) {
+		newProject();
+
+		const r = preencher(RODAPE, c[0]);
+
+		eq(r.versions.map(function (v) { return v.name.replace('RDP - ', ''); }).join(' | '), c[1], JSON.stringify(c[0]));
+		eq(r.begin.total, r.versions.length, 'o total');
+	});
+	ctx.PADX_run = null;
+
+	newProject();
+	ok(/^#PAD_046/.test(call('fillBegin', { uri: RODAPE, text: '\n\n \n\n', quiet: true }).error || ''), 'só linhas vazias: vazio');
+});
+
+test('o separador de campos é texto literal (|, ., +, (, ---, com espaço), sem diferenciar a caixa; o \\n segue por linha', function () {
+	[['|', 'ANA|ATRIZ'], ['.', 'ANA.ATRIZ'], ['+', 'ANA+ATRIZ'], ['(', 'ANA(ATRIZ'], ['[x]', 'ANA[X]ATRIZ'], ['---', 'ANA---ATRIZ'], ['---', 'ANA\n---\nATRIZ'], [' e ', 'ANA E ATRIZ'], ['\n', 'ANA\nATRIZ']].forEach(function (c, i) {
+		const aep = template('SEP' + i, { separator: c[0], inputLayers: [{ layerIndex: 1, method: 'textContent' }, { layerIndex: 2, method: 'textContent' }] }, function () {
+			return [comp('SEP' + i, 'TEMPLATE', [layer('NOME', null, {}, 'x'), layer('CARGO', null, {}, 'y')])];
+		});
+
+		newProject();
+
+		const v = preencher(aep, c[1]).versions[0];
+
+		eq([v.layer(1).at(TEXTO).value.text, v.layer(2).at(TEXTO).value.text, v.name], ['ANA', 'ATRIZ', 'RDP - ANA ATRIZ'], JSON.stringify(c));
+	});
+	ctx.PADX_run = null;
+});
+
+// ---------------------------------------------------------------
+// a fila de render: um arquivo por output
+// ---------------------------------------------------------------
+
+test('dois outputs fora do ar (ou o modo local): um só render no output local; o _script.js ainda recebe as duas pastas', function () {
+	const aep = template('DOIS OUTPUTS', { outputPath: ['/fora/a', '/fora/b', '/saida', '/saida'] }, function () {
+		return [comp('DOIS OUTPUTS', 'TEMPLATE', [layer('TITULO', null, {}, 'x')])];
+	});
+
+	disk.folders['/saida'] = true;
+	newProject();
+
+	const mods = [];
+
+	project.renderQueue.items.add = function () {
+		const mine = [{ templates: [], applyTemplate() {} }];
+
+		mods.push(mine);
+
+		return { applyTemplate() {}, remove() {}, outputModule(n) { return mine[n - 1]; }, outputModules: { add() { mine.push({ applyTemplate() {} }); } } };
+	};
+	preencher(aep, 'ANA');
+	mods.length = 0;
+
+	const begin = call('queueBegin', { outputTemplate: 'H.264' });
+
+	ok(begin.ok, begin.error);
+
+	const files = [];
+
+	ok(call('queueStep', { index: 0 }).ok, 'o passo');
+	mods[0].forEach(function (m) { files.push(m.file.fsName); });
+	eq(files.length, 2, 'outputs da comp: ' + files.join(', '));
+	ok(new Set(files).size === 2 && files.indexOf('/saida/[compName].[fileextension]') >= 0, 'um arquivo por output: ' + files.join(', '));
+	eq(ctx.templateData.outputPath.length, 4, 'as pastas do _script.js');
+	eq(begin.data.outputs.length, 2, 'as pastas que o painel mostra');
+	ctx.PADX_run = null;
+});
+
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
 test('a atração do template vem do _config.json; sem config ou sem atração, vazia', function () {
 	disk.files['/lista/COM.aep'] = '';
@@ -1102,6 +1175,24 @@ test('duplicar: o nome repetido ganha o primeiro _N livre, como no preencher, e 
 
 	eq(res.names.join(' | '), 'RDP - JOAO_3 | RDP - JOAO_4', 'os nomes');
 	eq(plano.names.map(function (n) { return n.name + (n.taken ? ' (já existia)' : ''); }).join(' | '), 'RDP - JOAO_3 (já existia) | RDP - JOAO_4 (já existia)', 'o plano');
+});
+
+test('duplicar: três chamadas seguidas (uma versão por vez, como a janela faz) dão três nomes', function () {
+	const c = duplicavel('RDP - ANA', ['ANA']);
+	const nomes = [1, 2, 3].map(function () { return chamar('duplicar', { id: c.id, layers: [1], versions: [['JOAO']], names: [] }).names[0]; });
+
+	eq(nomes, ['RDP - JOAO', 'RDP - JOAO_2', 'RDP - JOAO_3']);
+});
+
+test('duplicar com o layer de nome: o nome repetido também ganha _2, _3 (dois renders não vão para o mesmo arquivo)', function () {
+	const c = duplicavel('CARTELA', ['X', 'NOME FIXO']);
+
+	c.layer(2).name = 'script_template_name';
+	c.selectedLayers.pop();
+
+	const nomes = [1, 2, 3].map(function () { return chamar('duplicar', { id: c.id, layers: [1], versions: [['JOAO']], names: [] }).names[0]; });
+
+	eq(nomes, ['NOME FIXO', 'NOME FIXO_2', 'NOME FIXO_3']);
 });
 
 test('duplicar: o nome digitado vale como está e o texto de várias linhas entra com a quebra do After', function () {

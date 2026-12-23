@@ -143,11 +143,118 @@ function padLerJson(file, padrao) {
 	}
 }
 
-// Grava o valor como JSON (UTF-8). file: um File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
+// Grava o valor como JSON (UTF-8), sem deixar o arquivo pela metade (padGravarTrocando); lança se não gravou. file: um
+// File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
 function padGravarJson(file, valor, recuo) {
-	var path = file instanceof File ? file.fsName : file;
+	return padGravarTrocando(file, padJsonSemPares(recuo ? JSON.stringify(valor, null, recuo) : JSON.stringify(valor)));
+}
 
-	return saveTextFile(recuo ? JSON.stringify(valor, null, recuo) : JSON.stringify(valor), path);
+// Grava o que é acessório (a lista de recentes, um pedido entre janelas, uma marca): a falha não derruba a ação, vira
+// um aviso ao painel (calado: nem isso, quando nada se perde). → true se gravou
+function padGravarAcessorio(file, valor, recuo, calado) {
+	try {
+		padGravarJson(file, valor, recuo);
+
+		return true;
+	} catch (err) {
+		if (!calado) padAviso(err.message);
+
+		return false;
+	}
+}
+
+// O texto de um JSON com os caracteres de dois códigos (os emojis) escritos como \uXXXX: o mesmo valor, e um arquivo
+// que volta igual ao ser relido, qualquer que seja o UTF-8 do ExtendScript para eles
+function padJsonSemPares(texto) {
+	return String(texto).replace(/[\uD800-\uDFFF]/g, function (c) {
+		return '\\u' + c.charCodeAt(0).toString(16);
+	});
+}
+
+// O texto lido é o gravado? sem contar o BOM e o tipo de quebra de linha (no Windows, o ExtendScript grava \r\n)
+function padMesmoTexto(a, b) {
+	var clean = function (t) {
+		return String(t).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+	};
+
+	return clean(a) === clean(b);
+}
+
+// Grava um arquivo que não pode ficar pela metade (a configuração da equipe, os ajustes, a config do template): o texto
+// vai para um arquivo de passagem na mesma pasta, é relido e conferido, e só então os dois trocam de lugar. O File.rename
+// não passa por cima de um arquivo: o de antes sai para '<nome>.troca.<ext>' (padArquivoDaTroca, que quem lê sabe
+// procurar no instante sem o arquivo), o novo entra, e o de antes é apagado. Falhando em qualquer ponto, o de antes
+// volta e a função lança. → o File gravado
+function padGravarTrocando(file, texto) {
+	var path = file instanceof File ? file.fsName : new File(file).fsName;
+	var name = padSlash(path).replace(/^.*\//, '');
+	var side = padArquivoDaTroca(path);
+	var pass = padComMarca(path, 'novo-' + new Date().getTime() + '-' + Math.floor(Math.random() * 100000));
+	var out = false; // o de antes já saiu do lugar
+
+	try {
+		padGravarTexto(pass, texto);
+		if (!padMesmoTexto(readFileContent(new File(pass)), texto)) throw padErroDeGravacao(path, 'o que foi gravado não é o que foi enviado (a rede caiu ou o disco encheu)');
+
+		if (new File(path).exists) {
+			// a sobra de uma troca antiga: o arquivo está no lugar, ela não serve mais
+			if (side.exists) side.remove();
+			if (!padTrocarNome(path, side.name)) throw padErroDeGravacao(path, 'o arquivo está em uso ou a pasta não deixa trocar');
+			out = true;
+		}
+
+		if (!padTrocarNome(pass, name)) throw padErroDeGravacao(path, 'o arquivo novo não pôde entrar no lugar do de antes');
+		if (!padMesmoTexto(readFileContent(new File(path)), texto)) throw padErroDeGravacao(path, 'o arquivo novo não ficou inteiro');
+	} catch (err) {
+		if (out) padDesfazerTroca(path, name);
+		padApagar(pass);
+
+		throw err;
+	}
+
+	if (out) padApagar(side.fsName);
+
+	return new File(path);
+}
+
+// a troca que não terminou: o arquivo de antes de volta ao lugar
+function padDesfazerTroca(path, name) {
+	padApagar(path); // o novo, que não ficou inteiro
+	padTrocarNome(padArquivoDaTroca(path).fsName, name);
+}
+
+// '/pasta/nome.json', 'troca' → '/pasta/nome.troca.json'
+function padComMarca(path, mark) {
+	return String(path).replace(/(\.[^.\/\\]*)?$/, '.' + mark + '$1');
+}
+
+// onde o arquivo de antes fica durante a troca do padGravarTrocando
+function padArquivoDaTroca(path) {
+	var side = new File(padComMarca(path, 'troca'));
+
+	// o nome sem a codificação do File.name (%20): é o que o rename recebe
+	return { fsName: side.fsName, name: padSlash(side.fsName).replace(/^.*\//, ''), exists: side.exists, remove: function () { return side.remove(); } };
+}
+
+// Troca o nome de um arquivo na mesma pasta, tentando mais duas vezes (alguém pode estar lendo ele agora). → true se trocou
+function padTrocarNome(path, name) {
+	for (var i = 0; i < 3; i++) {
+		if (i) $.sleep(150);
+
+		try {
+			if (new File(path).rename(name)) return true;
+		} catch (err) { }
+	}
+
+	return false;
+}
+
+function padApagar(path) {
+	try {
+		var file = new File(path);
+
+		if (file.exists) file.remove();
+	} catch (err) { }
 }
 
 function padEnsureFolder(path) {
