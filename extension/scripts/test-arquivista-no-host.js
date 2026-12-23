@@ -1319,6 +1319,26 @@ async function acaso(modo, cena) {
 		});
 	}
 
+	await test('o After cai no lote na A%20B, sem a A B ao lado: a leitura seguinte acha o que mudou, religa e deixa desfazer', async () => {
+		const AQUI = PASTA + '/A%20B';
+
+		limparDisco();
+		por(AQUI, 'd');
+		por(AQUI + '/a.mov', 'f');
+
+		const p = projeto([AQUI + '/a.mov'], '/docs/A.aep');
+		const antes = foto();
+
+		cair(() => host('filesRename', { path: AQUI, vez: 'v', religar: false, items: [{ id: 1, dir: '', name: 'a', ext: 'mov', kind: 'file', to: 'b' }] }));
+		assert.ok(no(AQUI + '/b.mov') && registro().previstas.length === 1);
+
+		const lida = host('filesList', { path: AQUI }).data;
+
+		assert.deepStrictEqual([lida.religados, lida.aviso, lida.undo && lida.undo.count, soltos(p).length], [1, '', 1, 0]);
+		host('filesUndo');
+		assert.deepStrictEqual([foto(), soltos(p).length], [antes, 0]);
+	});
+
 	await test('o registro que não grava: avisa com o código, e o projeto é religado inteiro', async () => {
 		const p = cem(20, '/docs/A.aep');
 		const J = await janela();
