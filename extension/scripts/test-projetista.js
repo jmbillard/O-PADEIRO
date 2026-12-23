@@ -1999,6 +1999,76 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		await check('RD1: a pasta que o Node não conseguiu ler não é pasta nova, é lida de novo e não entra em laço; sem permissão, o host lê', async () => {
+			for (const erro of ['ETIMEDOUT', 'EACCES', 'ENOENT']) {
+				const page = await open(browser, 'projetista.html?mock', {
+					fn: () => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify({ tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROJETOS/PROGRAMAS/{atracao}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }] }))
+				});
+
+				// o disco do Node: BASTIDORES existe dentro da atração. o erro vale até window.DISCO = 'ok'
+				await page.evaluate((e) => {
+					window.DISCO = e;
+					window.LIDAS = 0;
+					window.PELO_HOST = 0;
+
+					const host = window.PAD_MOCK_HOST.call;
+
+					window.PAD_MOCK_HOST.call = async (m, a) => {
+						if (m === 'projectFolders' && !a.names && a.list !== false) {
+							window.PELO_HOST++;
+
+							const root = String(a.path).replace(/\/+$/, '');
+
+							return { root: root, rootName: root.split('/').pop(), exists: true, folders: /RETROSPECTIVA TESTE$/.test(root) ? [{ name: 'BASTIDORES', path: root + '/BASTIDORES' }] : [], rootFs: root, listed: true };
+						}
+
+						return host(m, a);
+					};
+					window.PAD_NODE.path = { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, '') };
+					window.PAD_NODE.fs = { promises: {
+						stat: async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
+						readdir: async (p) => {
+							window.LIDAS++;
+							if (window.DISCO !== 'ok') throw Object.assign(new Error(window.DISCO), { code: window.DISCO });
+
+							return /RETROSPECTIVA TESTE$/.test(p) ? [{ name: 'BASTIDORES', isDirectory: () => true, isFile: () => false }] : [];
+						}
+					} };
+				}, erro);
+				await page.click('#claq');
+				await page.type('#claq', 'retrospectiva teste', { delay: 15 });
+				await page.waitForTimeout(1400);
+				await page.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+				await page.waitForTimeout(1200);
+				await page.click('#claq');
+				await page.press('#claq', 'End');
+				await page.type('#claq', '/bastidores', { delay: 15 });
+				await page.waitForTimeout(1200);
+				await page.press('#claq', 'Enter');
+				await page.waitForTimeout(1500);
+
+				const novas = () => page.$$eval('#claq-path .dest-new', (l) => l.map((b) => b.textContent));
+				const lidas = await page.evaluate(() => window.LIDAS);
+
+				await page.waitForTimeout(1000);
+				assert.strictEqual(await page.evaluate(() => window.LIDAS), lidas, erro + ': a pasta é relida sem parar');
+				assert.deepStrictEqual(await novas(), erro === 'ENOENT' ? ['BASTIDORES'] : [], erro);
+				assert.strictEqual(await page.evaluate(() => window.PELO_HOST > 0), erro === 'EACCES', erro + ': a leitura pelo host');
+				assert.strictEqual(await page.evaluate(() => document.getElementById('criar-go').disabled), false, erro + ': o botão');
+
+				// a rede voltou: a falha não ficou guardada, e a pasta aparece na lista
+				if (erro === 'ETIMEDOUT') {
+					await page.evaluate(() => { window.DISCO = 'ok'; });
+					await page.click('#claq');
+					await page.press('#claq', 'End');
+					await page.press('#claq', 'Backspace');
+					await page.waitForTimeout(1200);
+					assert.ok((await page.$$eval('#atr-list .combo-item', (l) => l.map((e) => e.textContent).join('|'))).includes('BASTIDORES'), 'a falha ficou guardada');
+				}
+				await page.context().close();
+			}
+		});
+
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
 			const page = await open(browser, 'projetista.html?mock');
 

@@ -230,13 +230,18 @@ projetos com o nome certo).
 	}
 
 	// as pastas logo dentro de dir, pelo Node: { exists, names } (exists false: não existe ou não está acessível;
-	// slow: a rede não respondeu a tempo)
+	// slow: a rede não respondeu, a tempo ou com um erro: não se sabe o que há nela; denied: sem permissão para o Node, e
+	// quem chama pergunta ao host)
 	async function nodeDirs(fs, dir) {
 		if (!dir) return { exists: false, names: [] };
 
-		var items = await withTimeout(fs.promises.readdir(dir, { withFileTypes: true }).catch(function () {
-			return null;
+		var items = await withTimeout(fs.promises.readdir(dir, { withFileTypes: true }).catch(function (err) {
+			if (isMissing(err)) return null;
+
+			return err.code === 'EACCES' || err.code === 'EPERM' ? 'denied' : 'slow';
 		}), NODE_READ_MS, 'slow');
+
+		if (items === 'denied') return { exists: false, names: [], denied: true };
 
 		if (items === 'slow') return { exists: false, names: [], slow: true };
 		if (!items) return { exists: false, names: [] };
@@ -258,6 +263,9 @@ projetos com o nome certo).
 
 			if (conv.listed === false) {
 				var dirs = await nodeDirs(fs, conv.rootFs);
+
+				if (dirs.denied) return call('projectFolders', { path: path, plain: !!plain });
+
 				var res = dirs.names.length ? await call('projectFolders', { path: path, plain: !!plain, names: dirs.names }) : { root: conv.root, rootName: conv.rootName, folders: [] };
 
 				return Object.assign({}, res, { exists: dirs.exists, slow: !!dirs.slow });
@@ -342,8 +350,10 @@ projetos com o nome certo).
 			} else {
 				if (!folderName(name)) continue; // . ou .., ou só caracteres que não valem: o nível não entra
 				here = joinPath(here, folderName(name));
-				segs.push({ name: folderName(name), isNew: true });
-				info = null;
+				// a pasta de cima não pôde ser lida: não se sabe se esta é nova, nem as de dentro dela
+				segs.push({ name: folderName(name), isNew: !(info && info.slow) });
+				if (info && info.slow) info = { root: here, rootName: folderName(name), exists: false, folders: [], slow: true };
+				else info = null;
 			}
 			hereName = segs[segs.length - 1].name;
 		}
@@ -354,7 +364,7 @@ projetos com o nome certo).
 		if (!lastHit && !folderName(last)) last = '';
 
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, folderName(last));
-		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit }]);
+		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit && !(info && info.slow) }]);
 
 		return { base: info && !segs.length ? info.root || base : base, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
 	}
@@ -470,7 +480,7 @@ projetos com o nome certo).
 	}
 
 	// quantas pastas do fim do caminho ainda não existem, subindo até achar uma que existe (só lê: nada é criado
-	// antes do Criar projeto). a leitura com erro ou lenta conta como existente
+	// antes do Criar projeto). a leitura com erro ou lenta: null (não se sabe)
 	async function newTail(path) {
 		var parts = String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/');
 		var n = 0;
@@ -478,7 +488,8 @@ projetos com o nome certo).
 		while (n < 6 && parts.length - n > 3) {
 			var info = await listFolders(parts.slice(0, parts.length - n).join('/'), true);
 
-			if (!info || info.exists !== false || info.slow || !info.root) break;
+			if (info && info.slow) return null;
+			if (!info || info.exists !== false || !info.root) break;
 			n++;
 		}
 
@@ -494,6 +505,10 @@ projetos com o nome certo).
 		if (cache[key] == null) {
 			cache[key] = 0;
 			newTail(path).then(function (n) {
+				if (n === null) {
+					delete cache[key]; // o próximo desenho lê de novo (este não pede outro: seria sem parar)
+					return;
+				}
 				if (n === cache[key]) return;
 				cache[key] = n;
 				redraw();
@@ -1560,7 +1575,9 @@ projetos com o nome certo).
 			var fs = nodeFsOk();
 			var conv = fs ? await call('projectQuadros', { root: root, depth: tail.length, here: attr.path, list: false }) : null;
 
-			res = conv && conv.listed === false ? { names: await nodeQuadros(fs, conv) } : await call('projectQuadros', { root: root, depth: tail.length, here: attr.path });
+			var quadros = conv && conv.listed === false ? await nodeQuadros(fs, conv) : null;
+
+			res = quadros ? { names: quadros } : await call('projectQuadros', { root: root, depth: tail.length, here: attr.path });
 		} catch (err) { }
 
 		(current || []).forEach(function (f) {
@@ -1582,7 +1599,8 @@ projetos com o nome certo).
 
 	// os quadros pelo Node (o mesmo do host em projectQuadros): as pastas 'depth' níveis abaixo da atração e, dentro
 	// delas (menos a do ano de agora), as que têm a pasta de projetos da estrutura. no máximo 120 leituras e
-	// NODE_READ_MS no total: os exemplos são um atalho, não uma lista completa
+	// NODE_READ_MS no total: os exemplos são um atalho, não uma lista completa. null: sem permissão para o
+	// Node (o host lê)
 	async function nodeQuadros(fs, conv) {
 		var pathMod = PAD_NODE.path;
 		var until = Date.now() + NODE_READ_MS;
@@ -1600,6 +1618,7 @@ projetos com o nome certo).
 			var all = [];
 
 			read.forEach(function (r) {
+				if (r.denied) denied = true;
 				all = all.concat(r.names);
 			});
 
@@ -1614,6 +1633,7 @@ projetos com o nome certo).
 			});
 		};
 		var level = [conv.rootFs];
+		var denied = false;
 
 		for (var d = 0; d < conv.depth; d++) {
 			level = (await inside(level)).reduce(function (all, kids) {
@@ -1621,6 +1641,7 @@ projetos com o nome certo).
 					return k.path;
 				}));
 			}, []);
+			if (!d && denied) return null;
 		}
 
 		level = level.filter(function (p) {
