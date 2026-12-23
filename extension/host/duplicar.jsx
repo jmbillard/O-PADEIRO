@@ -26,7 +26,6 @@ mesmo clique em Duplicar levam o mesmo lote: o host anota as comps dele, e o dup
 // O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name,
 // retrato (padDuplicarRetrato, no fim da versão), metade (quebrou no meio e o After não deixou tirar) }] }.
 // revisao e intacto: a do projeto no fim da última versão, e se ela só andou por causa do lote (padDuplicarRevisao).
-// visto: o que o último pedido de confirmação leu, { revisao, chave, mudadas }.
 // 'X = X || null': o host recarregado entre o Duplicar e o Desfazer não o perde
 var PADX_duplicarLote = PADX_duplicarLote || null;
 
@@ -509,32 +508,24 @@ function padDuplicarRevisao() {
 	return /^\d+$/.test(revisao) ? revisao : '';
 }
 
-// As versões que mudaram depois de criadas: { quantas, chave } (chave: muda se mudarem de novo). de cada uma, lê até a
-// primeira diferença. sem a revisão do projeto na chave, a que mudou é lida inteira: é o que diz se mudou de novo
-function padDuplicarMudadas(itens, revisao) {
+// As versões que mudaram depois de criadas: { quantas, chave } (chave: muda se mudarem de novo). cada uma é lida inteira, nos
+// dois cliques: parar na primeira diferença, ou fiar-se na revisão do projeto (um Ctrl+Z e outra ação voltam ao mesmo
+// número), esconderia uma mudança feita entre eles
+function padDuplicarMudadas(itens) {
 	var quantas = 0;
 	var chave = [];
 
 	for (var i = 0; i < itens.length; i++) {
-		var comp = padItemByID(itens[i].id); // a do projeto aberto, não a referência guardada
-		var antes = itens[i].retrato;
-		var agora = null;
+		var agora = padDuplicarRetrato(padItemByID(itens[i].id)).join('\n'); // a do projeto aberto, não a referência guardada
 
-		for (var n = 0; n < antes.length && agora == null; n++) {
-			var parte = padDuplicarParte(comp, n);
-
-			if (parte !== antes[n]) agora = parte;
-		}
-
-		if (agora == null) continue;
-		if (revisao == '') agora = padDuplicarRetrato(comp).join('\n');
+		if (agora === itens[i].retrato.join('\n')) continue;
 
 		var soma = 5381;
 
 		for (var c = 0; c < agora.length; c++) soma = (soma * 33 + agora.charCodeAt(c)) % 2147483647;
 
 		quantas++;
-		chave.push(itens[i].id + '~' + soma + '@' + revisao);
+		chave.push(itens[i].id + '~' + soma);
 	}
 
 	return { quantas: quantas, chave: chave.join(' ') };
@@ -617,25 +608,18 @@ PADX.duplicarDesfazer = function (a) {
 
 	var aviso = padDuplicarUso(vivos);
 	var revisao = padDuplicarRevisao();
-	var visto = lote.visto;
-
-	// o segundo clique, com o projeto na mesma revisão da pergunta: nada mudou, e vale o que o primeiro leu
-	var valeOVisto = revisao != '' && visto && visto.revisao == revisao && a.confirmado && a.confirmado == visto.chave;
 	// o projeto na revisão do fim do lote, com todas as versões lá: ninguém mexeu em nada (o Ctrl+Z, para voltar dali, teria
 	// tirado uma delas)
 	var intacto = revisao != '' && lote.intacto && lote.revisao === revisao && vivos.length == lote.itens.length;
 	var mudadas = { quantas: 0, chave: '' };
 
-	if (valeOVisto) mudadas = visto.mudadas;
-	else if (!intacto) mudadas = padDuplicarMudadas(vivos, revisao);
+	if (!intacto) mudadas = padDuplicarMudadas(vivos);
 
 	aviso.mudaram = mudadas.quantas;
 	if (mudadas.quantas) aviso.chave += ' ' + mudadas.chave;
 
-	lote.visto = { revisao: revisao, chave: aviso.chave, mudadas: mudadas };
 	if ((aviso.versoes || aviso.mudaram) && aviso.chave != a.confirmado) return { desfeitas: 0, total: total, falhas: [], aviso: aviso };
 
-	lote.visto = null;
 	lote.intacto = false;
 
 	var aberta = app.project.activeItem;

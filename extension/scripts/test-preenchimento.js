@@ -1510,41 +1510,53 @@ test('desfazer o lote: sem nenhuma ação no projeto desde o fim dele, não lê 
 	}
 });
 
-test('desfazer o lote: lê até a primeira diferença, e o segundo clique, na mesma revisão do projeto, não lê de novo', function () {
-	const l = loteDe(['JOAO', 'MARIA', 'TONI'], '/projetos/A.aep');
-	const ler = ctx.padDuplicarParte;
-	let partes = 0;
+// com a revisão que volta ao mesmo número (um Ctrl+Z e outra ação), com a que sobe e sem revisão
+[['a mesma', 11], ['subiu', 12], ['nenhuma', undefined]].forEach(function (caso) {
+	test('desfazer o lote: a mudança entre os dois cliques pergunta de novo; a revisão do projeto: ' + caso[0], function () {
+		const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+		const primeira = project.itemByID(l.ids[0]);
+		const pede = function (confirmado) { return chamar('duplicarDesfazer', { lote: 'L1', confirmado: confirmado }); };
 
-	ctx.padDuplicarParte = function (c, n) { partes++; return ler(c, n); };
+		project.revision = caso[1] && 11;
+		primeira.name = 'APROVADA';
 
-	const conta = function (confirmado) {
-		partes = 0;
+		const um = pede('');
 
-		return chamar('duplicarDesfazer', { lote: 'L1', confirmado: confirmado });
-	};
+		// Ctrl+Z na primeira e edição na outra
+		primeira.name = 'RDP - JOAO';
+		project.itemByID(l.ids[1]).layer(1).inPoint = 3;
+		project.revision = caso[1];
 
-	try {
-		project.revision = 10;
-		project.itemByID(l.ids[0]).name = 'APROVADA'; // a diferença está na comp: as layers dela não são lidas
+		const dois = pede(um.aviso.chave);
 
-		const um = conta('');
+		eq([dois.desfeitas, dois.aviso && dois.aviso.mudaram], [0, 1], 'em outra versão');
 
-		eq([um.aviso.mudaram, partes], [1, 1 + 2 + 2], 'o primeiro clique');
+		// na mesma versão, depois da primeira diferença
+		project.itemByID(l.ids[1]).layer(1).outPoint = 9;
 
-		// mexeu de novo, depois da primeira diferença: a revisão diz
-		project.itemByID(l.ids[0]).layer(1).inPoint = 4;
-		project.revision = 11;
+		const tres = pede(dois.aviso.chave);
 
-		const dois = conta(um.aviso.chave);
+		eq([tres.desfeitas, tres.aviso && tres.aviso.mudaram], [0, 1], 'na mesma versão');
+		eq(pede(tres.aviso.chave).desfeitas, 2, 'confirmado');
+	});
+});
 
-		eq([dois.desfeitas, dois.aviso.mudaram], [0, 1], 'mudou de novo');
+test('desfazer o lote: depois de uma falha parcial, a versão que ficou é sempre lida, mesmo na revisão do fim do lote', function () {
+	const base = duplicavel('RDP - ANA', ['ANA'], []);
 
-		const tres = conta(dois.aviso.chave);
+	project.revision = 1;
 
-		eq([tres.desfeitas, partes], [3, 0], 'confirmado, sem ler nada');
-	} finally {
-		ctx.padDuplicarParte = ler;
-	}
+	const ids = ['JOAO', 'MARIA'].map(function (n, i) { return chamar('duplicar', { id: base.id, layers: [1], versions: [[n]], names: [], lote: 'F1', restam: 1 - i }).ids[0]; });
+	const presa = project.itemByID(ids[0]);
+
+	presa.remove = function () { throw new Error('em uso'); };
+
+	const r = chamar('duplicarDesfazer', { lote: 'F1' });
+
+	eq([r.desfeitas, r.falhas.length], [1, 1], 'a falha parcial');
+	delete presa.remove;
+	presa.layer(1).inPoint = 2;
+	eq(chamar('duplicarDesfazer', { lote: 'F1' }).aviso.mudaram, 1, 'pergunta');
 });
 
 test('desfazer o lote: mudou de novo entre os dois cliques: pergunta outra vez; em uso e mexida, o aviso traz os dois', function () {

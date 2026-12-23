@@ -332,7 +332,7 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
   - na transformação: o valor, a expressão e as chaves (o tempo e o valor das 20 primeiras e da última);
   - no texto: o que está escrito, a fonte, o corpo, a cor, o contorno, o alinhamento e o espaçamento.
 
-  **não conta** o parâmetro de um efeito, a forma de uma máscara, os animadores do texto, os layer styles, os marcadores, a curva entre as chaves e o que muda dentro de uma precomp. renomear no projeto um item usado nas versões também não. o `Ctrl/Cmd+Z` do After traz tudo de volta.
+  **não conta** o parâmetro de um efeito, a forma de uma máscara, os animadores do texto, os layer styles, os marcadores, a curva entre as chaves e o que muda dentro de uma precomp. renomear no projeto um item usado nas versões também não, nem trocar só o nome citado em `comp("…")`, `footage("…")` ou `layer("…")` dentro de uma expressão (o After troca esse nome sozinho quando o item é renomeado). o `Ctrl/Cmd+Z` do After traz tudo de volta.
 - **uma versão ficou no projeto** → se o After não deixar tirar, ou não reconhecer mais uma delas, a janela diz qual e por quê. dá para clicar em Desfazer de novo ou apagar no painel Project.
 - **outro projeto aberto** → o botão recusa (`PAD_160`) e não mexe em nada. abra o projeto do lote e clique de novo.
 - **até quando** → o botão vale enquanto o resultado está na tela. depois, resta o `Ctrl/Cmd+Z` do After.
