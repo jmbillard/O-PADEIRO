@@ -24,7 +24,7 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 	function setFonts(f) {
 		f = f || {};
 		state.fonts = { bank: f.bank || '', copyToBank: f.copyToBank !== false, copyToProject: f.copyToProject !== false };
-		state.defaultBank = f.defaultBank || '';
+		if (f.defaultBank != null) state.defaultBank = f.defaultBank; // o rascunho e a versão guardada não o têm
 		renderFonts();
 	}
 

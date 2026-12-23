@@ -8,8 +8,8 @@ Os casos da janela de configuração, no navegador com o mock-host.js (não é o
 
   - exportar a configuração da equipe: o nome sugerido, o aviso, o que fica de fora e o erro;
   - o foco ao salvar: quem salva pelo teclado continua digitando onde estava, e nada do que digitou se perde;
-  - o conflito por seção: outra pessoa salvou antes. as outras seções são salvas, e a pessoa escolhe a versão da que as
-    duas mudaram;
+  - o conflito por seção: outra pessoa salvou antes. as outras seções são salvas, e a que as duas mudaram só é
+    gravada por cima depois de confirmar, nunca com uma série de Ctrl+S;
   - o rascunho: o que não foi salvo volta na próxima abertura, só para o mesmo arquivo da equipe, e some ao salvar ou
     descartar; sem lugar para guardar, a janela avisa; duas janelas não apagam o rascunho uma da outra;
   - o prefixo dos formatos do renomear cabe no campo no tamanho mínimo da janela.
@@ -102,12 +102,23 @@ const salvou = async (page) => {
 const separador = (page) => page.inputValue('#rename-sep');
 // o que a faixa diz (o conflito ou o rascunho), a versão marcada e os pontos das abas
 const faixa = (page) => page.$eval('#sec-aviso', (e) => (e.hidden ? '' : e.querySelector('span').textContent));
-const versao = (page) => page.$eval('#sec-aviso', (e) => (e.querySelector('.sec-escolha .is-on') || {}).textContent || '');
-const escolher = async (page, nome) => {
-	await page.click('#sec-aviso .sec-escolha button:text-is("' + nome + '")');
-	await page.waitForTimeout(100);
-};
-const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hidden).map((e) => e.closest('.tab').getAttribute('data-tab') + (e.classList.contains('is-warn') ? '!' : '')).sort());
+// as respostas de um pedido ao host demoram (a rede lenta), para agir no meio delas; pedidos(page): quantos já foram feitos
+const demorar = (page, metodos, ms) => page.evaluate(([m, t]) => {
+	const antes = PAD_MOCK_HOST.call;
+
+	window.PEDIDOS = window.PEDIDOS || {};
+	PAD_MOCK_HOST.call = async function (k, a) {
+		window.PEDIDOS[k] = (window.PEDIDOS[k] || 0) + 1;
+
+		const r = await antes.call(PAD_MOCK_HOST, k, a);
+
+		if (m.indexOf(k) >= 0) await new Promise((ok) => setTimeout(ok, t));
+
+		return r;
+	};
+}, [metodos, ms]);
+const pedidos = (page, metodo) => page.evaluate((m) => window.PEDIDOS[m] || 0, metodo);
+const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hidden).map((e) => e.closest('.tab').getAttribute('data-tab')).sort());
 
 (async () => {
 	const browser = await chromium.launch();
@@ -205,113 +216,6 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await c.close();
 		});
 
-		await check('conflito: a seção que só esta pessoa mudou é salva; a que as duas mudaram espera a escolha', async () => {
-			const c = await contexto(browser);
-			const page = await abrir(c);
-
-			await aba(page, 'rename');
-			await page.fill('#rename-sep', ' + ');
-			await aba(page, 'search');
-			await page.fill('#search-webhook', 'https://n8n.exemplo.com/webhook/minha');
-			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }), links: [{ name: 'dela', url: 'https://dela.exemplo.com', icon: '' }] }));
-			assert.deepStrictEqual(await pontos(page), ['rename', 'search']);
-			await salvar(page);
-
-			assert.strictEqual(await aviso(page), 'success: salvo: BUSCAR. falta escolher a versão de RENOMEAR.');
-			assert.deepStrictEqual(await pontos(page), ['rename!']);
-			assert.strictEqual(await faixa(page), '', 'a faixa só na aba do conflito');
-
-			let rede = await naRede(page);
-
-			assert.deepStrictEqual([rede.rename.separator, rede.search.url, rede.links[0].name], [' _ ', 'https://n8n.exemplo.com/webhook/minha', 'dela'], 'na rede');
-			await aba(page, 'links');
-			assert.strictEqual(await page.locator('#link-list input').first().inputValue(), 'dela', 'a mudança dela aparece');
-
-			await aba(page, 'rename');
-			assert.ok(/^RENOMEAR mudou na rede às \d\d:\d\d, depois que você abriu\. escolha a versão e salve de novo$/.test(await faixa(page)), await faixa(page));
-			assert.deepStrictEqual([await versao(page), await separador(page)], ['a minha', ' + ']);
-
-			// salvar sem escolher não grava por cima do que ela salvou
-			await salvar(page);
-			await salvar(page);
-			assert.strictEqual((await naRede(page)).rename.separator, ' _ ', 'gravou sem a escolha');
-			assert.ok(/falta escolher a versão de RENOMEAR/.test(await aviso(page)), await aviso(page));
-
-			// vai e volta entre as versões sem perder a minha
-			await escolher(page, 'a da rede');
-			assert.deepStrictEqual([await versao(page), await separador(page)], ['a da rede', ' _ ']);
-			await escolher(page, 'a minha');
-			assert.deepStrictEqual([await versao(page), await separador(page)], ['a minha', ' + ']);
-			await salvar(page);
-			assert.strictEqual((await naRede(page)).rename.separator, ' + ');
-			assert.deepStrictEqual([await pontos(page), await faixa(page)], [[], '']);
-			assert.ok(/^success: salvo: da equipe/.test(await aviso(page)), await aviso(page));
-			assert.deepStrictEqual(page.erros, []);
-			await c.close();
-		});
-
-		await check('conflito: escolher a da rede não grava nada, e a rede que muda de novo pede outra escolha', async () => {
-			const c = await contexto(browser);
-			const page = await abrir(c);
-
-			await aba(page, 'rename');
-			await page.fill('#rename-sep', ' + ');
-			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
-			await salvar(page);
-			await escolher(page, 'a minha');
-			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' # ' }) }));
-			await salvar(page);
-			assert.strictEqual((await naRede(page)).rename.separator, ' # ', 'gravou por cima da segunda mudança');
-			assert.deepStrictEqual([await pontos(page), await separador(page)], [['rename!'], ' + ']);
-			await escolher(page, 'a da rede');
-			assert.strictEqual(await separador(page), ' # ');
-			await salvar(page);
-			assert.deepStrictEqual([await pontos(page), await faixa(page), await separador(page), (await naRede(page)).rename.separator], [[], '', ' # ', ' # ']);
-			await c.close();
-		});
-
-		await check('conflito: editar em cima da versão da rede e salvar grava a edição', async () => {
-			const c = await contexto(browser);
-			const page = await abrir(c);
-
-			await aba(page, 'rename');
-			await page.fill('#rename-sep', ' + ');
-			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
-			await salvar(page);
-			await escolher(page, 'a da rede');
-			await page.fill('#rename-sep', ' _. ');
-			await escolher(page, 'a minha');
-			await escolher(page, 'a da rede');
-			assert.strictEqual(await separador(page), ' _. ', 'a edição em cima da versão da rede se perdeu');
-			await salvar(page);
-			assert.strictEqual((await naRede(page)).rename.separator, ' _. ');
-			assert.deepStrictEqual(await pontos(page), []);
-			await c.close();
-		});
-
-		await check('conflito: duas seções da mesma aba (BUSCAR) escolhem juntas, e a lista de produções também entra na conta', async () => {
-			const c = await contexto(browser);
-			const page = await abrir(c);
-
-			await page.locator('#list .prod-row input').first().fill('MINHA');
-			await aba(page, 'search');
-			await page.fill('#search-webhook', 'https://n8n.exemplo.com/webhook/minha');
-			await page.fill('#search-promeiro', 'https://minha.exemplo.com');
-			await outraPessoa(page, (r) => ({ search: Object.assign(r.search, { url: 'https://n8n.exemplo.com/webhook/dela' }), promeiro: { url: 'https://dela.exemplo.com' }, productions: r.productions.concat([{ name: 'DELA', icon: '', templatesPath: '//s/dela' }]) }));
-			await salvar(page);
-			assert.ok(/falta escolher a versão de TEMPLATES e BUSCAR\.$/.test(await aviso(page)), await aviso(page));
-			assert.deepStrictEqual(await pontos(page), ['prods!', 'search!']);
-			await escolher(page, 'a da rede');
-			assert.deepStrictEqual([await page.inputValue('#search-webhook'), await page.inputValue('#search-promeiro')], ['https://n8n.exemplo.com/webhook/dela', 'https://dela.exemplo.com']);
-			await salvar(page);
-			assert.deepStrictEqual(await pontos(page), ['prods!']);
-			await aba(page, 'prods');
-			assert.strictEqual(await page.locator('#list .prod-row input').first().inputValue(), 'MINHA');
-			await escolher(page, 'a da rede');
-			assert.strictEqual(await page.locator('#list .prod-row').count(), (await naRede(page)).productions.length);
-			await c.close();
-		});
-
 		await check('salvar sem a rede: nada foi salvo, e o que a pessoa mudou continua na tela', async () => {
 			const c = await contexto(browser);
 			const page = await abrir(c);
@@ -346,6 +250,150 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await page.click('#sec-aviso button:text-is("' + nome + '")');
 			await page.waitForTimeout(150);
 		};
+
+		await check('conflito: a seção que só esta pessoa mudou é salva; a outra não, com o aviso, o tooltip e o ponto', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await mudarDuas(page);
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }), links: [{ name: 'dela', url: 'https://dela.exemplo.com', icon: '' }] }));
+			assert.deepStrictEqual(await pontos(page), ['rename', 'search']);
+			await aba(page, 'search');
+			await salvar(page);
+			assert.strictEqual(await aviso(page), 'success: salvo: BUSCAR. RENOMEAR mudou na rede e não foi salva.');
+			assert.deepStrictEqual(await pontos(page), ['rename']);
+			assert.strictEqual(await faixa(page), '', 'o aviso só na aba do conflito');
+
+			const rede = await naRede(page);
+
+			assert.deepStrictEqual([rede.rename.separator, rede.search.url, rede.links[0].name], [' _ ', 'https://n8n.exemplo.com/webhook/minha', 'dela'], 'na rede');
+			await aba(page, 'links');
+			assert.strictEqual(await page.locator('#link-list input').first().inputValue(), 'dela', 'a mudança dela aparece');
+			await aba(page, 'rename');
+			assert.strictEqual(await faixa(page), 'RENOMEAR mudou na rede e não foi salva');
+			assert.deepStrictEqual([await page.locator('#sec-aviso button').count(), await separador(page)], [0, ' + ']);
+			await page.hover('#sec-aviso');
+			await page.waitForSelector('.pad-tooltip.is-visible');
+			assert.ok(/^em conflito: RENOMEAR\nmudou na rede até as \d\d:\d\d, depois da sua leitura\./.test(await page.$eval('.pad-tooltip', (e) => e.textContent)));
+			assert.deepStrictEqual(page.erros, []);
+			await c.close();
+		});
+
+		await check('conflito: Ctrl+S seguidos, ou segurado, nunca gravam por cima; depois da pausa, o segundo confirma', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+			const separadorNaRede = async () => (await naRede(page)).rename.separator;
+
+			await aba(page, 'rename');
+			await page.fill('#rename-sep', ' + ');
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
+			await salvar(page);
+
+			// uma série dentro da página, de 150 em 150 ms: mais longa que a pausa
+			await page.evaluate(async () => {
+				for (let i = 0; i < 8; i++) {
+					document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+					await new Promise((ok) => setTimeout(ok, 150));
+				}
+			});
+			assert.strictEqual(await separadorNaRede(), ' _ ', 'uma série confirmou');
+			assert.strictEqual(await aviso(page), ': Confirmar: gravar RENOMEAR por cima do que está na rede. salve de novo para confirmar, ou recarregue para ficar com a da rede.');
+
+			// a tecla segurada: a repetição começa depois da pausa
+			await page.waitForTimeout(3600);
+			await page.evaluate(async () => {
+				for (let i = 0; i < 4; i++) {
+					document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, repeat: i > 0, bubbles: true, cancelable: true }));
+					await new Promise((ok) => setTimeout(ok, 500));
+				}
+			});
+			assert.strictEqual(await separadorNaRede(), ' _ ', 'a tecla segurada confirmou');
+
+			// passou o tempo de confirmar: pergunta de novo, e só então grava
+			await page.waitForTimeout(3600);
+			await salvar(page);
+			assert.strictEqual(await separadorNaRede(), ' _ ');
+			await page.waitForTimeout(450);
+			await salvar(page);
+			assert.strictEqual(await separadorNaRede(), ' + ');
+			assert.deepStrictEqual([await pontos(page), await faixa(page)], [[], '']);
+			assert.ok(/^success: salvo: da equipe/.test(await aviso(page)), await aviso(page));
+			await c.close();
+		});
+
+		await check('conflito: a rede muda outra vez antes de confirmar: não grava e avisa de novo; recarregar traz a da rede', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await aba(page, 'rename');
+			await page.fill('#rename-sep', ' + ');
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
+			await salvar(page);
+			await salvar(page);
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' # ' }) }));
+			await page.waitForTimeout(450);
+			await salvar(page);
+			assert.strictEqual((await naRede(page)).rename.separator, ' # ', 'gravou por cima da segunda mudança');
+			assert.strictEqual(await aviso(page), ': RENOMEAR mudou na rede e não foi salva.');
+			await page.waitForTimeout(450);
+			await salvar(page);
+			assert.strictEqual((await naRede(page)).rename.separator, ' # ', 'a confirmação de antes valeu para a nova');
+			assert.deepStrictEqual([await pontos(page), await separador(page)], [['rename'], ' + ']);
+
+			await page.click('#btn-reload');
+			await page.waitForTimeout(500);
+			await page.click('#btn-reload');
+			await page.waitForTimeout(800);
+			assert.deepStrictEqual([await pontos(page), await faixa(page), await separador(page), await rascunhos(page)], [[], '', ' # ', []]);
+			await c.close();
+		});
+
+		await check('conflito: a confirmação pedida para uma versão da rede não vale para a seguinte', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await aba(page, 'rename');
+			await page.fill('#rename-sep', ' + ');
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
+			await salvar(page);
+			await salvar(page); // pede para confirmar
+			// a rede muda, e quem percebe é o salvar de outra seção, ainda no tempo de confirmar
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' # ' }) }));
+			await page.evaluate(() => {
+				const e = document.getElementById('search-promeiro');
+
+				e.value = 'https://minha.exemplo.com';
+				e.dispatchEvent(new Event('input'));
+			});
+			await salvar(page);
+			await page.waitForTimeout(400);
+			await salvar(page);
+			assert.strictEqual((await naRede(page)).rename.separator, ' # ', 'gravou por cima da versão que não foi avisada');
+			assert.ok(/Confirmar: gravar RENOMEAR/.test(await aviso(page)), await aviso(page));
+			await c.close();
+		});
+
+		await check('conflito em mais de uma aba: o aviso em cada uma, e o tooltip com todas; confirmar grava as duas', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await page.locator('#list .prod-row input').first().fill('MINHA');
+			await aba(page, 'search');
+			await page.fill('#search-promeiro', 'https://minha.exemplo.com');
+			await outraPessoa(page, (r) => ({ promeiro: { url: 'https://dela.exemplo.com' }, productions: r.productions.concat([{ name: 'DELA', icon: '', templatesPath: '//s/dela' }]) }));
+			await salvar(page);
+			assert.strictEqual(await aviso(page), ': TEMPLATES e BUSCAR mudaram na rede e não foram salvas.');
+			assert.strictEqual(await faixa(page), 'BUSCAR mudou na rede e não foi salva');
+			assert.ok(/^em conflito: TEMPLATES e BUSCAR\n/.test(await page.$eval('#sec-aviso', (e) => e.title || e.getAttribute('data-tip'))));
+			await salvar(page);
+			await page.waitForTimeout(450);
+			await salvar(page);
+
+			const rede = await naRede(page);
+
+			assert.deepStrictEqual([rede.promeiro.url, rede.productions[0].name, await pontos(page)], ['https://minha.exemplo.com', 'MINHA', []]);
+			await c.close();
+		});
 
 		await check('rascunho: fechar sem salvar, reabrir e recuperar; some ao salvar e não volta', async () => {
 			const c = await contexto(browser);
@@ -447,7 +495,7 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await c.close();
 		});
 
-		await check('rascunho antigo e a rede mudou: a seção que só esta pessoa mudou volta; a outra pede a versão', async () => {
+		await check('rascunho antigo e a rede mudou: a seção que só esta pessoa mudou volta; a outra volta em conflito', async () => {
 			const c = await contexto(browser);
 			const page = await abrir(c);
 
@@ -456,18 +504,19 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
 			await reabrir(page);
 			await botao(page, 'recuperar');
-			assert.ok(/RENOMEAR mudou na rede: escolha a versão/.test(await aviso(page)), await aviso(page));
-			assert.deepStrictEqual(await pontos(page), ['rename!', 'search']);
-			assert.deepStrictEqual([await versao(page), await separador(page)], ['a minha', ' + ']);
+			assert.ok(/RENOMEAR mudou na rede: confira antes de salvar/.test(await aviso(page)), await aviso(page));
+			assert.deepStrictEqual([await pontos(page), await separador(page)], [['rename', 'search'], ' + ']);
 			await salvar(page);
-			assert.strictEqual((await naRede(page)).rename.separator, ' _ ', 'gravou por cima sem a escolha');
-			assert.strictEqual((await rascunhos(page)).length, 1, 'a minha, à espera da escolha, saiu do rascunho');
+			assert.strictEqual((await naRede(page)).rename.separator, ' _ ', 'gravou por cima sem confirmar');
+			assert.strictEqual((await rascunhos(page)).length, 1, 'a em conflito saiu do rascunho');
 
-			// fecha sem escolher: a minha volta outra vez, e ainda pede a escolha
+			// fecha sem confirmar: volta outra vez, e ainda em conflito
 			await reabrir(page);
 			await botao(page, 'recuperar');
-			assert.deepStrictEqual(await pontos(page), ['rename!']);
-			await escolher(page, 'a minha');
+			assert.deepStrictEqual(await pontos(page), ['rename']);
+			await salvar(page);
+			assert.strictEqual((await naRede(page)).rename.separator, ' _ ');
+			await page.waitForTimeout(450);
 			await salvar(page);
 			assert.deepStrictEqual([(await naRede(page)).rename.separator, await rascunhos(page)], [' + ', []]);
 			await c.close();
@@ -503,7 +552,7 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await salvar(page);
 			await reabrir(page);
 			await botao(page, 'recuperar');
-			assert.deepStrictEqual([await pontos(page), await separador(page)], [['rename!'], ' + ']);
+			assert.deepStrictEqual([await pontos(page), await separador(page)], [['rename'], ' + ']);
 			await c.close();
 		});
 
@@ -618,6 +667,165 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await page.waitForTimeout(500);
 			await page.click('#btn-carregar');
 			assert.strictEqual(await page.evaluate(() => window.PEDIU), 1);
+			await c.close();
+		});
+
+		await check('a base e a tela: um espaço a mais nos links, com o foco no campo, e a outra pessoa pôs um link: ele aparece e não some', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+			const nomes = () => page.$$eval('#link-list .link-row input[aria-label^="nome"]', (l) => l.map((e) => e.value));
+
+			await outraPessoa(page, () => ({ links: [{ name: 'DOIS NOMES', url: 'https://a.exemplo.com', icon: '' }] }));
+			await page.reload();
+			await page.waitForFunction(() => window.PAD_JANELA_DE_CONFIGURACAO && PAD_JANELA_DE_CONFIGURACAO.state.base);
+			await aba(page, 'links');
+
+			const campo = page.locator('#link-list .link-row input').first();
+
+			await campo.click();
+			await campo.evaluate((e) => e.setSelectionRange(4, 4));
+			await page.keyboard.type(' ');
+			await outraPessoa(page, (r) => ({ links: r.links.concat([{ name: 'DA OUTRA', url: 'https://outra.exemplo.com', icon: '' }]) }));
+			await salvar(page);
+			assert.ok(/nada a salvar/.test(await aviso(page)), await aviso(page));
+			assert.strictEqual(await page.locator('#link-list .link-row').count(), 2, 'a tela não mostra o da outra');
+			assert.strictEqual(await page.evaluate(() => document.activeElement.closest('#link-list') !== null), true, 'o foco saiu');
+			await page.keyboard.press('End');
+			await page.keyboard.type('X');
+			await salvar(page);
+			assert.deepStrictEqual((await naRede(page)).links.map((l) => l.name), ['DOIS NOMESX', 'DA OUTRA']);
+			await c.close();
+		});
+
+		await check('recarregar com a rede lenta: o que foi digitado enquanto ela respondia fica, da equipe e deste computador', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await demorar(page, ['configuracaoDaEquipe', 'prefsDesteComputador', 'linksDesteComputador'], 1500);
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }), promeiro: { url: 'https://dela.exemplo.com' } }));
+			await page.click('#btn-reload');
+			await aba(page, 'rename');
+			await page.fill('#rename-sep', ' ! ');
+			await page.evaluate(() => {
+				const e = document.getElementById('deste-computador-designer');
+
+				e.value = 'ZZZ';
+				e.dispatchEvent(new Event('input'));
+			});
+
+			// salvar no meio da leitura não manda nada
+			await page.keyboard.press('Control+s');
+			assert.strictEqual(await pedidos(page, 'saveConfiguracaoDaEquipe'), 1, 'salvou no meio da leitura');
+			await page.waitForTimeout(3500);
+			assert.deepStrictEqual([await separador(page), await page.inputValue('#search-promeiro'), await page.inputValue('#deste-computador-designer')], [' ! ', 'https://dela.exemplo.com', 'ZZZ']);
+			assert.deepStrictEqual(await pontos(page), ['rename']);
+			await salvar(page);
+			assert.deepStrictEqual([(await naRede(page)).rename.separator, await pontos(page)], [' _ ', ['rename']], 'a base era a de antes: é conflito');
+			await c.close();
+		});
+
+		await check('recarregar com a rede caída (a cópia deste computador, sem configuração, o host não responde): o rascunho fica', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await mudarDuas(page);
+			await page.waitForTimeout(500);
+			await page.evaluate(() => {
+				const antes = PAD_MOCK_HOST.call;
+
+				PAD_MOCK_HOST.call = async (k, a) => {
+					const r = await antes.call(PAD_MOCK_HOST, k, a);
+
+					if (k !== 'configuracaoDaEquipe' || !window.FORA) return r;
+					if (window.FORA === 'copia') return Object.assign({}, r, { fromCopy: true, localForced: false });
+					if (window.FORA === 'sem') return { shared: false, configPath: r.configPath, error: '#PAD_064 - rede' };
+					throw new Error('#PAD_064 - rede');
+				};
+			});
+
+			for (const fora of ['copia', 'sem', 'erro']) {
+				await page.evaluate((f) => { window.FORA = f; }, fora);
+				await page.click('#btn-reload');
+				await page.waitForTimeout(500);
+				await page.click('#btn-reload');
+				await page.waitForTimeout(700);
+				assert.strictEqual((await rascunhos(page)).length, 1, fora + ': descartou sem ter lido');
+				if (fora === 'copia') assert.ok(/sem a rede.*o rascunho ficou neste computador/.test(await aviso(page)), await aviso(page));
+
+				await page.evaluate(() => {
+					window.FORA = '';
+					PAD_JANELA_DE_CONFIGURACAO.load();
+				});
+				await page.waitForTimeout(900);
+				await botao(page, 'recuperar');
+				await page.waitForTimeout(500);
+				assert.deepStrictEqual([await separador(page), await pontos(page)], [' + ', ['rename', 'search']], fora);
+			}
+			await c.close();
+		});
+
+		await check('clique duplo em recarregar não descarta: é um pedido só, e o aviso fica', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await mudarDuas(page);
+			await page.evaluate(() => { document.getElementById('btn-reload').click(); document.getElementById('btn-reload').click(); });
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual([await separador(page), await pontos(page)], [' + ', ['rename', 'search']]);
+			assert.ok(/clique de novo/.test(await aviso(page)), await aviso(page));
+			await c.close();
+		});
+
+		await check('fontes: o banco padrão continua à vista depois de recuperar', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+			const padrao = () => page.getAttribute('#fonts-bank', 'placeholder');
+			const antes = await padrao();
+
+			assert.ok(/\(padrão\)$/.test(antes), antes);
+			await aba(page, 'fonts');
+			await page.evaluate(() => document.getElementById('fonts-copy-to-bank').click());
+			await reabrir(page);
+			await outraPessoa(page, (r) => ({ fonts: { bank: '', copyToBank: r.fonts.copyToBank, copyToProject: !r.fonts.copyToProject } }));
+			await botao(page, 'recuperar');
+			assert.strictEqual(await padrao(), antes);
+			await c.close();
+		});
+
+		await check('este computador: um link e o designer digitados durante o salvar ficam, e são salvos em seguida', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await demorar(page, ['savePrefsDesteComputador'], 700);
+			await aba(page, 'deste-computador');
+			await page.fill('#deste-computador-designer', 'AAA');
+			await page.waitForFunction(() => window.PEDIDOS.savePrefsDesteComputador === 1);
+			// sem o foco no campo: só o que mudou diz que a pessoa mexeu
+			await page.evaluate(() => {
+				const e = document.getElementById('deste-computador-designer');
+
+				document.activeElement.blur();
+				e.value = 'BBB';
+				e.dispatchEvent(new Event('input'));
+			});
+			await page.waitForTimeout(3000);
+			assert.strictEqual(await page.inputValue('#deste-computador-designer'), 'BBB');
+			assert.strictEqual((await page.evaluate(() => PAD_MOCK_HOST.call('prefsDesteComputador', {}))).sigla, 'BBB');
+
+			// o texto que a limpeza muda não é trocado com a pessoa no campo
+			await aba(page, 'links');
+			await page.click('#btn-new-link-deste-computador');
+			await page.keyboard.type('MEU  LINK');
+			await page.evaluate(() => {
+				const linha = document.activeElement.closest('.link-row');
+				const url = Array.from(linha.querySelectorAll('input')).pop();
+
+				url.value = 'https://meu.exemplo.com';
+				url.dispatchEvent(new Event('input'));
+			});
+			await page.waitForTimeout(2000);
+			assert.strictEqual(await page.evaluate(() => document.activeElement.value), 'MEU  LINK');
+			assert.strictEqual((await page.evaluate(() => PAD_MOCK_HOST.call('linksDesteComputador', {}))).links.pop().name, 'MEU LINK');
 			await c.close();
 		});
 

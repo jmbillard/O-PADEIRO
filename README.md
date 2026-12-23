@@ -533,7 +533,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_186` | configuração: o rascunho do que não foi salvo não pôde ser guardado neste computador (sem espaço, armazenamento bloqueado): salve antes de fechar a janela |
 | `#PAD_187` | configuração: exportar não conseguiu gravar o arquivo escolhido (sem permissão, disco cheio, rede fora) |
 | `#PAD_188` | configuração: sem a rede (ou com o arquivo ilegível), a configuração da equipe não pôde ser lida: nada foi exportado |
-| `#PAD_189` | configuração: o arquivo escolhido para exportar é um arquivo de configuração em uso (o da equipe, a cópia dele): escolha outro nome |
+| `#PAD_189` | configuração: o arquivo escolhido para exportar é um arquivo de configuração em uso (o da equipe, a cópia dele, ou um da pasta de dados do padeiro neste computador): escolha outro nome |
 | `#PAD_172` | arquivos: o registro para desfazer a renomeação não pôde ser gravado: ela não volta pelo botão de desfazer |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |

@@ -1520,10 +1520,12 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 
 		// o documento da equipe para exportar: só as seções da equipe que o arquivo tem (sem as da reserva), limpas e com o
 		// nome de agora, no formato do arquivo da equipe. O que a tabela não conhece (uma chave de fora, um campo a mais
-		// dentro de uma seção) não sai: pode ser um segredo. → { doc, fora: [as chaves que ficaram de fora] }
+		// dentro de uma seção) não sai: pode ser um segredo.
+		// → { doc, fora: [as chaves que ficaram de fora], tirados: [os itens que a limpeza tirou: 'LINKS, item 2 (NOME)'] }
 		function paraExportar(doc) {
 			var out = {};
 			var fora = [];
+			var tirados = [];
 			var conhecidas = [];
 			var chaves, i, j, k;
 
@@ -1539,6 +1541,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 					if (doc[chaves[j]] == null) continue;
 
 					out[tabela[i].chave] = lerDe(doc, tabela[i].nome);
+					tirados = tirados.concat(tiradosDe(tabela[i], doc));
 					break;
 				}
 			}
@@ -1547,7 +1550,36 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 				if (doc.hasOwnProperty(k) && indexOf(conhecidas, k) < 0) fora.push(k);
 			}
 
-			return { doc: out, fora: fora };
+			return { doc: out, fora: fora, tirados: tirados };
+		}
+
+		// o que a leitura tira de uma seção: o item da lista que não serve, ou o campo que fica com o padrão
+		function tiradosDe(s, doc) {
+			var valor = bruto(s, doc);
+			var bons = [];
+			var out = [];
+			var i, item, nome;
+
+			if (!isArray(valor)) {
+				lerDe(doc, s.nome, { avisar: function (texto) {
+					out.push(s.chave + ' (' + trim(texto).replace(/^#PAD_151 - configuração: [^(]*\([^)]*\) /, '').replace(/#PAD_\w+ - /g, '').replace(/\.$/, '') + ')');
+				} });
+
+				return out;
+			}
+
+			for (i = 0; i < valor.length; i++) {
+				try {
+					s.limpar(copiar(bons.concat([valor[i]])));
+					bons.push(valor[i]);
+				} catch (err) {
+					item = valor[i] || {};
+					nome = trim(item.name || item.pasta || '');
+					out.push(s.chave + ', item ' + (i + 1) + (nome ? ' (' + nome + ')' : ''));
+				}
+			}
+
+			return out;
 		}
 
 		// o documento inteiro de um arquivo deste computador: todas as seções da tabela que moram nele, cada uma com o

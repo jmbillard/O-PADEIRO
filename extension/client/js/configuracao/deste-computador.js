@@ -224,8 +224,14 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 	}
 
 	async function loadDesteComputador() {
+		var lido = state.desteComputadorSnapshot !== ''; // na primeira leitura a tela ainda n√£o tem nada
+		var antes = lido && JSON.stringify(desteComputadorForSave());
+
 		try {
-			setDesteComputador(await call('prefsDesteComputador'));
+			var prefs = await call('prefsDesteComputador');
+
+			// digitado enquanto o host respondia: fica o da tela, que salva sozinho
+			if (!lido || JSON.stringify(desteComputadorForSave()) === antes) setDesteComputador(prefs);
 		} catch (err) { }
 
 		updateDirty();
@@ -377,16 +383,21 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 	async function loadLinksDesteComputador() {
 		loadDesteComputador();
 
+		var antes = JSON.stringify(C.linksDesteComputadorForSave());
+		var links = [];
+
 		try {
-			state.linksDesteComputador = (await call('linksDesteComputador')).links.map(function (l) {
+			links = (await call('linksDesteComputador')).links.map(function (l) {
 				return { name: l.name || '', url: l.url || '', icon: l.icon || '' };
 			});
-		} catch (err) {
-			state.linksDesteComputador = [];
-		}
+		} catch (err) { }
 
-		state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
-		C.renderLinks();
+		// digitado enquanto o host respondia: fica o da tela, que salva sozinho
+		if (JSON.stringify(C.linksDesteComputadorForSave()) === antes) {
+			state.linksDesteComputador = links;
+			state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
+			C.manterFoco(C.renderLinks);
+		}
 		updateDirty();
 	}
 

@@ -864,6 +864,72 @@ test('de que arquivo é a configuração aberta: o mesmo com a rede, pela cópia
 	eq([copia.fromCopy, copia.equipe], [true, EQUIPE], 'pela cópia');
 });
 
+test('por seção, no meio da troca de outra pessoa: espera ela acabar; se ela caiu, o arquivo de antes volta e a minha entra', function () {
+	const lido = abre();
+
+	disk.files[TROCA] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(res.ok, res.error);
+	eq([naRede().LINKS[0].name, nomes(disk.files[EQUIPE].data), sobras(REDE)], ['minha', 'UM,DOIS', []], 'na rede');
+});
+
+test('por seção, outra pessoa grava bem na hora da troca: tenta de novo e junta; gravando sem parar, #PAD_065 e nada sai', function () {
+	[1, 99].forEach(function (vezes) {
+		novoDisco();
+
+		const lido = abre();
+		const gravar = ctx.padGravarTrocando;
+		let n = 0;
+
+		ctx.padGravarTrocando = function (file) {
+			if (file.fsName === EQUIPE && n++ < vezes) put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://p' + n + '.exemplo.com' } })));
+
+			return gravar.apply(this, arguments);
+		};
+
+		const res = salvaSecoes(lido, { links: links('minha') });
+
+		ctx.padGravarTrocando = gravar;
+		eq([n, naRede().PROMEIRO.url], vezes === 1 ? [2, 'https://p1.exemplo.com'] : [4, 'https://p4.exemplo.com'], 'as tentativas');
+		if (vezes === 1) eq([res.ok, res.data && res.data.gravadas, naRede().LINKS[0].name], [true, ['links'], 'minha'], 'juntou');
+		else eq([/^#PAD_065/.test(res.error || ''), naRede().LINKS], [true, undefined], 'recusou');
+	});
+});
+
+test('por seção: a resposta leva o banco de fontes padrão, como a leitura', function () {
+	const lido = abre();
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(lido.fonts.defaultBank, 'sem o padrão na leitura');
+	eq(res.data.fonts.defaultBank, lido.fonts.defaultBank, 'o padrão');
+});
+
+test('por seção, o arquivo some entre conferir e ler: #PAD_185, e não nasce um só com o que a pessoa mudou', function () {
+	const lido = abre();
+	const voltar = ctx.padVoltarDaTroca;
+	let res;
+
+	ctx.padVoltarDaTroca = function (p) {
+		const ha = voltar(p);
+
+		delete disk.files[EQUIPE];
+
+		return ha;
+	};
+
+	try {
+		res = salvaSecoes(lido, { links: links('minha') });
+	} finally {
+		ctx.padVoltarDaTroca = voltar;
+	}
+
+	ok(!res.ok && /^#PAD_185/.test(res.error), JSON.stringify(res).slice(0, 200));
+	eq([disk.files[EQUIPE], sobras(REDE)], [undefined, []], 'na rede');
+});
+
 console.log('\nexportar');
 
 const EXPORTADA = '/desk/O_PADEIRO_config_2026-12-23.json';
@@ -892,9 +958,17 @@ test('exportar: o que está na rede agora, sem o que a tabela não conhece nem a
 	ok(lida.ok && lida.data.productions.length === 2, 'o arquivo tem o formato do da equipe');
 });
 
+test('exportar: o item que a limpeza tira vem na resposta, pelo nome', function () {
+	const d = JSON.parse(doc(['UM']));
+
+	d.LINKS = [{ name: 'QUEBRADO', url: 'sem http' }];
+	put(EQUIPE, JSON.stringify(d));
+	eq(exporta().data.tirados, ['LINKS, item 1 (QUEBRADO)'], 'os tirados');
+});
+
 test('exportar por cima da configuração da equipe, da cópia dela ou da de outra equipe: #PAD_189, sem gravar', function () {
 	abre();
-	[EQUIPE, COPIA, ANTIGO, EQUIPE.toLowerCase(), '/Volumes/VFX/outra/O_PADEIRO_GLOBAL_config.json', COPIA_DAQUI].forEach(function (p) {
+	[EQUIPE, COPIA, ANTIGO, EQUIPE.toLowerCase(), '/Volumes/VFX/outra/O_PADEIRO_GLOBAL_config.json', COPIA_DAQUI, DADOS + '/computador_config.json', DADOS + '/computador_links.json', DADOS.toUpperCase() + '/novo.json', DADOS + '/shared_config.txt'].forEach(function (p) {
 		const antes = JSON.stringify(disk.files);
 		const res = exporta(p);
 

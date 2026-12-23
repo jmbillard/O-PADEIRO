@@ -2436,7 +2436,7 @@ body.is-org-dragging * {
   color: var(--waiting);
 }
 
-.sec-aviso > span:not(.sec-escolha) {
+.sec-aviso > span {
   min-width: 0;
   flex: 1;
 }
@@ -2472,42 +2472,7 @@ body.is-org-dragging * {
   color: var(--blue-500);
 }
 
-/* as duas versões da seção: a que está na tela fica marcada */
-.sec-escolha {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-}
-
-.sec-escolha button {
-  padding: 4px 11px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.68rem;
-  font-weight: 700;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease;
-}
-
-.sec-escolha button:hover {
-  color: var(--blue-500);
-}
-
-.sec-escolha button.is-on {
-  background: rgb(var(--accent-rgb) / 14%);
-  color: var(--blue-500);
-}
-
-/* o ponto da aba: alterações não salvas (amarelo, como o do disquete) ou a versão que falta escolher */
+/* o ponto da aba: alterações não salvas (amarelo, como o do disquete) */
 .cfg-nav .tab {
   position: relative;
 }
@@ -2526,10 +2491,6 @@ body.is-org-dragging * {
 
 .tab-ponto[hidden] {
   display: none;
-}
-
-.tab-ponto.is-warn {
-  background: var(--attention);
 }
 
 /* aba COMPUTADOR: a sigla é curta */

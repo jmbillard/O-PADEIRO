@@ -245,7 +245,8 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-desempenho` | 5 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
-| `test-janela-de-configuracao` | 40 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
+| `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
+| `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
 | `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |
 | `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
 

@@ -267,11 +267,12 @@ PADX.writeProducoesFile = function (a) {
 };
 
 // Um arquivo que o padeiro usa como configuração (a da equipe, a de outra equipe, a das versões antigas, a cópia da
-// versão anterior ou a deste computador)? Exportar por cima de um deles trocaria a configuração de alguém.
+// versão anterior ou qualquer um da pasta de dados deste computador)? Exportar por cima de um deles trocaria a
+// configuração de alguém.
 function padEhArquivoDeConfiguracao(path) {
 	var p = padSlash(path).toLowerCase();
 
-	return /(^|\/)o_padeiro_(global_)?config(\.[^\/]*)?\.json$/.test(p) || p == padSlash(padConfigCopyFile().fsName).toLowerCase();
+	return /(^|\/)o_padeiro_(global_)?config(\.[^\/]*)?\.json$/.test(p) || p.indexOf(padSlash(padConfigCopyFile().parent.fsName).toLowerCase() + '/') == 0;
 }
 
 // Exporta a configuração da equipe, como está na rede agora, para um arquivo no mesmo formato (PAD_CONFIGURACAO.paraExportar:
@@ -296,7 +297,7 @@ PADX.exportarConfiguracaoDaEquipe = function (a) {
 		throw new Error('#PAD_187 - exportar: não foi possível gravar o arquivo (' + padSemCodigo(err.message) + ').');
 	}
 
-	return { path: dest.fsName, fora: r.fora };
+	return { path: dest.fsName, fora: r.fora, tirados: r.tirados };
 };
 
 // Caminho no formato de rede neutro ('//servidor/share/...'), como as listas existentes guardam.

@@ -11,12 +11,13 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
   - só as seções da equipe que mudaram. O que é deste computador salva sozinho, e a chave de acesso ao PROMeiro não é
     uma seção da equipe: nenhum dos dois entra;
   - vale só para o arquivo da equipe em que nasceu (res.equipe: o da rede, também quando a janela está com a cópia deste
-    computador). O de outro arquivo fica guardado, calado;
+    computador; o caminho cru, comparado pelo mapa de drives de agora). O de outro arquivo fica guardado, calado;
   - some ao salvar, ao descartar (dois cliques) ou quando a janela volta ao que estava. O que já é igual ao da rede (a
     janela fechou durante o salvar) não é oferecido;
   - a rede mudou depois dele: a seção que só o rascunho mudou volta; a que os dois mudaram pede a versão (juntar.js);
   - duas janelas: cada uma guarda o seu, e o que uma apagar da outra ela guarda de novo enquanto tiver a mudança na tela;
-  - sem lugar para guardar (cheio, bloqueado): um aviso (#PAD_186), e a janela continua.
+  - sem lugar para guardar (cheio, bloqueado): um aviso (#PAD_186), e a janela continua. O recuperado só sai do lugar
+    dele depois de guardado de novo.
 
 */
 
@@ -36,7 +37,9 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 	var guardado = ''; // o que está nela (sem a hora)
 	var timer = null;
 	var avisou = false; // o #PAD_186 já foi mostrado
-	var equipe = ''; // de que arquivo da equipe é a configuração aberta
+	var naoPassou = ''; // a chave do rascunho recuperado que não coube na desta janela: sai quando ela salvar ou descartar
+	var equipe = ''; // de que arquivo da equipe é a configuração aberta: o caminho como o host o vê
+	var mapa = null; // o mapa de drives da equipe
 	var daCopia = false;
 
 	state.rascunho = null; // o oferecido na faixa: { chave, em, minhas, base }
@@ -45,25 +48,21 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 		return PREFIXO + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 	}
 
-	// o mesmo arquivo, montado com outro nome (VFX e VFX-1) ou visto do Windows, é o mesmo; o de outro servidor, não
-	function chaveDaEquipe(res) {
-		return PAD_CAMINHOS.chaveDoLugar(res.equipe || res.configPath || '', res.drives);
+	// o rascunho é deste arquivo da equipe? os dois caminhos crus, comparados pelo mapa de drives de agora (o de quando ele
+	// foi guardado pode ter mudado). montado com outro nome (VFX e VFX-1) é o mesmo arquivo; o de outro servidor, não
+	function desteArquivo(r) {
+		return typeof r.equipe === 'string' && (r.equipe === equipe || PAD_CAMINHOS.chaveDoLugar(r.equipe, mapa) === PAD_CAMINHOS.chaveDoLugar(equipe, mapa));
 	}
 
 	/* ---------- guardar ---------- */
 
-	// as seções mudadas e a base de cada uma. a que espera a escolha da versão guarda a minha com a base de antes, para o
-	// conflito aparecer de novo; editada em cima da versão da rede, vale essa edição
+	// as seções mudadas e a base de cada uma. a em conflito também, com a base de antes: o conflito aparece de novo
 	function conteudo() {
 		var out = { v: FORMATO, equipe: equipe, minhas: {}, base: {} };
 
 		C.camposMudados().forEach(function (campo) {
-			var c = state.conflitos[campo];
-			var valor = C.valorDoCampo(campo);
-			var sobreADaRede = c && c.versao === 'daRede' && !C.mesmoValor(campo, valor, c.rede);
-
-			out.minhas[campo] = c && c.versao === 'daRede' && !sobreADaRede ? c.minha : valor;
-			out.base[campo] = sobreADaRede ? c.rede : state.base[campo];
+			out.minhas[campo] = C.valorDoCampo(campo);
+			out.base[campo] = state.base[campo];
 		});
 
 		return out;
@@ -73,6 +72,15 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 		try {
 			localStorage.removeItem(chave);
 		} catch (err) { }
+	}
+
+	function gravar(chave, dado) {
+		try {
+			localStorage.setItem(chave, JSON.stringify(dado));
+			return true;
+		} catch (err) {
+			return false;
+		}
 	}
 
 	// guarda agora. → true se o que está na tela por salvar ficou guardado
@@ -86,7 +94,8 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 
 		if (!Object.keys(dado.minhas).length) {
 			if (guardado) apagar(minhaChave);
-			guardado = '';
+			if (naoPassou) apagar(naoPassou);
+			guardado = naoPassou = '';
 			return false;
 		}
 
@@ -94,18 +103,19 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 
 		if (texto === guardado) return true;
 
-		try {
-			localStorage.setItem(minhaChave, JSON.stringify(Object.assign({ em: Date.now() }, dado)));
+		if (gravar(minhaChave, Object.assign({ em: Date.now() }, dado))) {
 			guardado = texto;
 			avisou = false;
+			if (naoPassou) apagar(naoPassou); // agora coube
+			naoPassou = '';
 
 			return true;
-		} catch (err) {
-			if (!avisou) toast('error', '#PAD_186 - o rascunho não pôde ser guardado neste computador: salve antes de fechar a janela.');
-			avisou = true;
-
-			return false;
 		}
+
+		if (!avisou) toast('error', '#PAD_186 - o rascunho não pôde ser guardado neste computador: salve antes de fechar a janela.');
+		avisou = true;
+
+		return false;
 	}
 
 	function guardarLogo() {
@@ -113,10 +123,14 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 	}
 
 	// a janela vai ler tudo de novo: o que está guardado fica como o rascunho de uma janela que fechou
+	// → true se o que não foi salvo ficou guardado
 	function soltarRascunho() {
-		guardarRascunho();
+		var ficou = guardarRascunho();
+
 		if (guardado) minhaChave = novaChave();
-		guardado = '';
+		guardado = naoPassou = '';
+
+		return ficou;
 	}
 
 	// o que a pessoa mandou descartar (recarregar)
@@ -124,7 +138,8 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 		clearTimeout(timer);
 		timer = null;
 		apagar(minhaChave);
-		guardado = '';
+		if (naoPassou) apagar(naoPassou);
+		guardado = naoPassou = '';
 	}
 
 	/* ---------- procurar ---------- */
@@ -172,7 +187,7 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 		chaves.forEach(function (chave) {
 			var r = ler(chave);
 
-			if (!r || r.equipe !== equipe) return;
+			if (!r || !desteArquivo(r)) return;
 
 			// a cópia deste computador pode ser antiga: igual a ela não quer dizer salvo
 			if (!camposDoRascunho(r).length) return daCopia ? null : apagar(chave);
@@ -184,7 +199,8 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 	// ao ler a configuração da equipe (res: a resposta do host). com o arquivo ilegível, o que está na tela é a última
 	// leitura: espera a próxima para comparar
 	function abrirRascunho(res) {
-		equipe = chaveDaEquipe(res);
+		equipe = String(res.equipe || res.configPath || '');
+		mapa = res.drives;
 		daCopia = !!res.fromCopy;
 		state.rascunho = null;
 		if (!res.error) procurarRascunho();
@@ -227,8 +243,7 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 			}
 		});
 
-		// o que voltou passa a ser o rascunho desta janela; só então sai do outro
-		passarParaEsta(r, ficam);
+		var passou = passarParaEsta(r, ficam);
 
 		if (!voltaram.length) {
 			C.updateDirty();
@@ -238,29 +253,32 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 		if (voltaram.indexOf('appearance') >= 0 || voltaram.indexOf('bar') >= 0) C.setEditTeam(true);
 		C.mostrarAbaDe(voltaram);
 		C.updateDirty();
-		toast('success', 'rascunho recuperado: ' + C.nomesDasAbas(voltaram) + '. ' + (conflitos.length ? C.nomesDasAbas(conflitos) + ' mudou na rede: escolha a versão.' : 'confira e salve no disquete.') + (ficam.length ? ' ' + C.nomesDasAbas(ficam) + ' já tinha mudado aqui e continua no rascunho.' : ''));
+		if (!passou) return toast('error', '#PAD_186 - rascunho recuperado: ' + C.nomesDasAbas(voltaram) + '. o que mudar daqui em diante não cabe neste computador: salve antes de fechar a janela.');
+
+		toast('success', 'rascunho recuperado: ' + C.nomesDasAbas(voltaram) + '. ' + (conflitos.length ? C.nomesDasAbas(conflitos) + ' mudou na rede: confira antes de salvar.' : 'confira e salve no disquete.') + (ficam.length ? ' ' + C.nomesDasAbas(ficam) + ' já tinha mudado aqui e continua no rascunho.' : ''));
 	}
 
+	// o que voltou passa a ser o rascunho desta janela, e só depois de guardado sai do outro. → false: não coube
 	function passarParaEsta(r, ficam) {
-		var texto = null;
+		var dado = conteudo();
+		var texto = JSON.stringify(dado);
 
-		if (!guardarRascunho() && C.camposMudados().length) {
-			// sem espaço para os dois: tira o antigo e tenta de novo; não deu, ele volta
-			try {
-				texto = localStorage.getItem(r.chave);
-			} catch (err) { }
-			apagar(r.chave);
-
-			if (!guardarRascunho()) {
-				try {
-					localStorage.setItem(r.chave, texto);
-				} catch (err) { }
+		if (gravar(minhaChave, Object.assign({ em: Date.now() }, dado))) {
+			guardado = texto;
+		} else if (!ficam.length && gravar(r.chave, Object.assign({ em: Date.now() }, dado))) {
+			// não cabem os dois: esta janela fica com a chave do outro (trocar o texto de uma chave é inteiro ou nada)
+			minhaChave = r.chave;
+			guardado = texto;
+		} else {
+			// não coube: o outro continua guardado, para a próxima vez
+			avisou = true;
+			if (!ficam.length) {
+				naoPassou = r.chave;
 				state.rascunho = null;
-				return;
 			}
-		}
 
-		apagar(r.chave);
+			return false;
+		}
 
 		if (ficam.length) {
 			var resto = { v: FORMATO, em: r.em, equipe: r.equipe, minhas: {}, base: {} };
@@ -269,13 +287,14 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 				resto.minhas[campo] = r.minhas[campo];
 				resto.base[campo] = r.base[campo];
 			});
-
-			try {
-				localStorage.setItem(r.chave, JSON.stringify(resto));
-			} catch (err) { }
+			gravar(r.chave, resto); // não gravou: fica o inteiro, e o que já voltou sai dele ao salvar
+		} else if (r.chave !== minhaChave) {
+			apagar(r.chave);
 		}
 
 		procurarRascunho();
+
+		return true;
 	}
 
 	function descartar() {
@@ -289,18 +308,6 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 
 	/* ---------- a faixa ---------- */
 
-	// 'hoje, 14:32' · 'ontem, 09:10' · '20/12, 14:32'
-	function quando(ms) {
-		var d = new Date(ms);
-		var hoje = new Date();
-		var two = function (n) {
-			return (n < 10 ? '0' : '') + n;
-		};
-		var days = Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
-
-		return (days <= 0 ? 'hoje' : days === 1 ? 'ontem' : two(d.getDate()) + '/' + two(d.getMonth() + 1)) + ', ' + two(d.getHours()) + ':' + two(d.getMinutes());
-	}
-
 	function faixaDoRascunho() {
 		var r = state.rascunho;
 
@@ -311,11 +318,13 @@ posto na janela sem a pessoa pedir, e recuperar não salva: é o disquete que ma
 
 		if (!nomes) return null;
 
+		var q = C.diaEHora(r.em);
+
 		return {
 			key: ['rascunho', r.chave, nomes].join('|'),
 			className: 'sec-aviso',
 			icon: ICON_RELOGIO,
-			forte: 'rascunho de ' + quando(r.em),
+			forte: 'rascunho' + (q ? ' de ' + q.dia + ', ' + q.hora : ''),
 			texto: ' · ' + nomes + (/ e /.test(nomes) ? ' mudaram e não foram salvas' : ' mudou e não foi salva'),
 			botoes: function (box) {
 				box.appendChild(C.botaoDaFaixa('descartar', 'sec-acao', descartar));

@@ -945,7 +945,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			localStorage.setItem('pad.mock.exportada', JSON.stringify(r.doc));
 
-			return { path: a.path, fora: r.fora };
+			return { path: a.path, fora: r.fora, tirados: r.tirados };
 		},
 
 		// TARJA DUPLA tem duas fontes faltando (até "instalar")

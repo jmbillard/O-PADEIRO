@@ -210,7 +210,7 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 					map.find();
 				} else if (key === 's' && map.save) {
 					e.preventDefault();
-					map.save();
+					if (!e.repeat) map.save(); // a tecla segurada não salva (nem confirma) de novo
 				}
 
 				return;

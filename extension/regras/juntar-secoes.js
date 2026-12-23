@@ -11,8 +11,8 @@ da rede (o que está no arquivo agora).
   - só a minha mudou: grava a minha;
   - só a da rede mudou, ou nenhuma: fica a da rede;
   - as duas mudaram para o mesmo valor: nada a fazer;
-  - as duas mudaram, para valores diferentes: conflito. Não grava; quem escolhe é a pessoa. Escolhida a versão, a base
-    passa a ser a da rede que ela viu, e a mesma conta grava a escolha (ou acha outro conflito, se a rede mudou de novo).
+  - as duas mudaram, para valores diferentes: conflito. Não grava; quem decide é a pessoa. Confirmado gravar por cima, a
+    base passa a ser a da rede de que ela foi avisada, e a mesma conta grava (ou acha outro conflito, se mudou de novo).
 
 Sem a base (não se sabe de onde a pessoa partiu), a minha diferente da rede é conflito: nada é gravado por cima do que
 ela não viu.

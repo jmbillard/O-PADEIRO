@@ -1373,6 +1373,24 @@ REGRAS.push({
 			assert.ok(JSON.stringify(r).indexOf('segredo') < 0);
 			eq(JSON.stringify(doc), antes);
 			lancaErro(function () { api.paraExportar(null); }, /#PAD_188/);
+			lancaErro(function () { api.paraExportar([]); }, /#PAD_188/);
+			eq(r.tirados, []);
+		});
+
+		test('exportar: o que a limpeza tira é dito pelo nome, e o resto sai', function () {
+			const r = api.paraExportar({
+				PRODUCTIONS: [{ name: 'UM', templatesPath: '//srv/VFX/UM' }, { name: '', templatesPath: '//srv/x' }, { name: 'um', templatesPath: '//srv/VFX/OUTRA' }, { name: 'SEM PASTA' }],
+				LINKS: [{ name: 'a', url: 'sem http' }, null, { name: 'b', url: 'https://b.com' }],
+				DRIVES: { drives: [{ letter: '1', path: 'x' }], shares: [{ share: 'VFX', server: 'srv' }], defaultServer: 'srv' }
+			});
+
+			eq(r.doc.PRODUCTIONS.map(function (p) { return p.name; }), ['UM']);
+			eq(r.doc.LINKS.map(function (l) { return l.name; }), ['b']);
+			eq(r.doc.DRIVES.shares.length, 1);
+			eq(r.tirados.slice().sort(), [
+				'DRIVES (tem um valor que não serve (drives: a letra do drive 1 precisa ser uma letra de A a Z.): fica o padrão em drives)',
+				'LINKS, item 1 (a)', 'LINKS, item 2', 'PRODUCTIONS, item 2', 'PRODUCTIONS, item 3 (um)', 'PRODUCTIONS, item 4 (SEM PASTA)'
+			]);
 		});
 
 		test('a aparência e a barra deste computador: gravar uma não apaga a outra; null volta à da equipe (sai do arquivo)', function () {

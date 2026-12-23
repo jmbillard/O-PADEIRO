@@ -102,6 +102,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   `node extension/scripts/test-desempenho.js`, com `NODE_PATH=$(npm root -g)`: conta chamadas e idas ao disco, não mede tempo.
 - **O PRODUTOR:** exportar, o conflito por seção, o rascunho e o foco ao salvar têm os casos em
   `extension/scripts/test-janela-de-configuracao.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`.
+  Antes dele, sem navegador, `node extension/scripts/test-salvar-por-secao.js [cenas] [semente]` (juntar.js e rascunho.js).
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 

@@ -1,20 +1,24 @@
 /*
 
 ---------------------------------------------------------------
-> a configuração: salvar por seção e escolher a versão no conflito
+> a configuração: salvar por seção, e o aviso do conflito
 ---------------------------------------------------------------
 
 Salvar manda só as seções da equipe que mudaram, cada uma com a versão que a janela leu (a base). O host junta com o que
 está na rede (regras/juntar-secoes.js): o que só esta pessoa mudou é gravado; a seção que as duas mudaram volta como
-conflito, e a aba dela ganha a faixa com as duas versões ("a minha" e "a da rede"). Nada é gravado por cima do que a outra
-pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhida a versão, a que está na tela é a que vale.
+conflito: não é gravada, continua como alteração não salva, e a aba dela ganha um aviso (os detalhes no tooltip). Recarregar
+traz a da rede; salvar de novo grava a da pessoa por cima, só depois de confirmar. Se a rede mudou outra vez, avisa de novo.
 
   C.camposMudados() → os campos com alteração não salva
-  C.guardarBase(campo, valor) → o que está na rede, como o host mandou; a tela já mostra esse valor
-  C.marcarConflito(campo, daRede, quando) → a tela tem a minha; daRede: o valor da rede; quando: a data do arquivo (ms)
-  C.camposParaSalvar() → { secoes, base, enviados, faltam }: o que vai ao host e as abas que esperam a escolha
+  C.guardarBases(res, menos) → o que está na rede, como o host mandou. A base só avança quando a tela mostra aquele
+    valor (menos: os campos em que a tela ficou com o que a pessoa digitou): senão o próximo salvar gravaria o que está
+    na tela por cima da mudança de outra pessoa, sem o conflito
+  C.marcarConflito(campo, daRede, quando) → daRede: o valor da rede; quando: a data do arquivo (ms)
+  C.camposParaSalvar(porCima) → { secoes, base, enviados, faltam }: o que vai ao host, e as seções em conflito, que ficam
+    de fora. porCima: a pessoa confirmou, e elas vão também, sobre a versão da rede que ela foi avisada
+  C.versaoDoConflito() → o que está para ser gravado por cima: a confirmação vale só para isso
   C.aplicarSalvo(res, enviados) → a resposta do host na janela, sem tirar o que foi digitado durante o salvar
-  C.renderAvisoDaSecao() → a faixa da aba aberta e os pontos das abas
+  C.renderAvisoDaSecao() → o aviso da aba aberta (o conflito ou o rascunho) e os pontos das abas
   C.manterFoco(fn) → roda fn (que redesenha) e devolve o foco e o cursor ao mesmo campo
 
 */
@@ -38,7 +42,7 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 
 	state.base = null; // { campo: o valor da rede, como o host mandou }; null: a configuração da equipe não foi lida
 	state.formas = {}; // { campo: o JSON do que a janela mostrava com esse valor }: diferente, há alteração não salva
-	state.conflitos = {}; // { campo: { minha, daRede (o que cada versão mostra), rede (como veio), quando, versao, escolhida } }
+	state.conflitos = {}; // { campo: { rede: o valor da rede, quando: a data do arquivo } }; na tela, a da pessoa
 
 	/* ---------- o foco ---------- */
 
@@ -82,6 +86,14 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		if (from != null) node.setSelectionRange(from, to);
 	}
 
+	// o campo em foco não é redesenhado por algumas abas, e o termo pela metade só entra ao sair dele: sai antes de trocar o
+	// que está na tela (o manterFoco devolve o foco)
+	function sairDoCampo() {
+		var a = document.activeElement;
+
+		if (ehCampo(a) && a.blur) a.blur();
+	}
+
 	/* ---------- o que mudou ---------- */
 
 	function limpo(campo, valor) {
@@ -102,15 +114,52 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 	}
 
 	// a base de tudo, ao ler a configuração (res: a resposta do host); null: não foi lida
-	function guardarBases(res) {
+	function guardarBases(res, menos) {
+		var antes = { base: state.base, formas: state.formas, conflitos: state.conflitos };
+
 		state.base = res ? {} : null;
 		state.formas = {};
 		state.conflitos = {};
 		if (res) {
 			C.CAMPOS.forEach(function (campo) {
-				guardarBase(campo, res[campo]);
+				if (!menos || menos.indexOf(campo) < 0) return guardarBase(campo, res[campo]);
+
+				state.base[campo] = antes.base[campo];
+				state.formas[campo] = antes.formas[campo];
+				if (antes.conflitos[campo]) state.conflitos[campo] = antes.conflitos[campo];
 			});
 		}
+	}
+
+	// o que a janela mostra agora em cada campo, e os que mudaram desde então
+	function fotoDaTela() {
+		var foto = {};
+
+		C.CAMPOS.forEach(function (campo) {
+			foto[campo] = JSON.stringify(C.valorDoCampo(campo));
+		});
+
+		return foto;
+	}
+
+	function mudadosDesde(foto) {
+		return C.CAMPOS.filter(function (campo) {
+			return JSON.stringify(C.valorDoCampo(campo)) !== foto[campo];
+		});
+	}
+
+	// põe na tela o valor da rede e só então avança a base. o que entrou no campo ao sair dele fica, com a base de antes
+	function mostrarDaRede(campo, valor) {
+		var antes = JSON.stringify(C.valorDoCampo(campo));
+
+		manterFoco(function () {
+			if (digitandoEm(ABA_DO_CAMPO[campo])) sairDoCampo();
+			if (JSON.stringify(C.valorDoCampo(campo)) !== antes) return;
+
+			C.porNoCampo(campo, valor);
+			delete state.conflitos[campo];
+			guardarBase(campo, valor);
+		});
 	}
 
 	function camposMudados() {
@@ -157,17 +206,20 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 
 	/* ---------- salvar ---------- */
 
-	function camposParaSalvar() {
+	function camposParaSalvar(porCima) {
 		var out = { secoes: {}, base: {}, enviados: {}, faltam: [] };
 
 		camposMudados().forEach(function (campo) {
 			var c = state.conflitos[campo];
 			var valor = C.valorDoCampo(campo);
 
-			if (c && !c.escolhida) return out.faltam.push(campo);
+			// a pessoa voltou ao que tinha lido, ou deixou igual ao da rede: não há mais o que confirmar, e fica a da rede
+			var resolvido = c && (mesmoValor(campo, valor, c.rede) || (state.base[campo] !== undefined && mesmoValor(campo, valor, state.base[campo])));
+
+			if (c && !resolvido && !porCima) return out.faltam.push(campo);
 
 			out.secoes[campo] = valor;
-			out.base[campo] = c ? c.rede : state.base[campo];
+			out.base[campo] = c && !resolvido ? c.rede : state.base[campo];
 			out.enviados[campo] = JSON.stringify(valor);
 		});
 
@@ -175,7 +227,11 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 	}
 
 	function marcarConflito(campo, daRede, quando) {
-		state.conflitos[campo] = { minha: C.valorDoCampo(campo), daRede: daRede, rede: daRede, quando: quando, versao: 'minha', escolhida: false };
+		state.conflitos[campo] = { rede: daRede, quando: quando };
+	}
+
+	function versaoDoConflito() {
+		return JSON.stringify(state.conflitos);
 	}
 
 	function aplicarSalvo(res, enviados) {
@@ -183,42 +239,39 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 			var enviado = enviados[campo];
 			var agora = JSON.stringify(C.valorDoCampo(campo));
 
-			// as duas mudaram (ou a rede mudou de novo depois da escolha): a da tela é a minha, e falta escolher
+			// as duas mudaram (ou a rede mudou de novo depois da confirmação)
 			if (res.conflitos.indexOf(campo) >= 0) return marcarConflito(campo, res[campo], res.redeEm);
 
 			if (enviado === undefined) {
-				// a que ficou de fora do salvar, à espera da escolha: a da rede pode ter mudado outra vez
+				// a que ficou de fora do salvar, em conflito: a da rede pode ter mudado outra vez
 				if (state.conflitos[campo]) {
 					if (!mesmoValor(campo, res[campo], state.conflitos[campo].rede)) marcarConflito(campo, res[campo], res.redeEm);
 					return;
 				}
 				// mudada só agora, durante o salvar: a base continua a de antes, e o próximo salvar junta
 				if (agora !== state.formas[campo]) return;
-				if (!mesmoValor(campo, res[campo], state.base[campo])) {
-					manterFoco(function () {
-						C.porNoCampo(campo, res[campo]);
-					});
-				}
+				if (!mesmoValor(campo, res[campo], state.base[campo])) return mostrarDaRede(campo, res[campo]);
 
 				return guardarBase(campo, res[campo]);
 			}
 
+			// nada foi gravado: a minha, limpa, era a que eu tinha lido, e a da rede é outra. mudada de novo durante o
+			// salvar, a base continua a de antes
+			if (res.gravadas.indexOf(campo) < 0 && !mesmoValor(campo, res[campo], JSON.parse(enviado))) {
+				if (agora === enviado) mostrarDaRede(campo, res[campo]);
+				return;
+			}
+
 			delete state.conflitos[campo];
 			state.base[campo] = res[campo];
+			state.formas[campo] = enviado;
 
 			// como ficou gravada (limpa), só se nada mudou na tela e ninguém está digitando nela
-			if (agora === enviado && !digitandoEm(ABA_DO_CAMPO[campo]) && !J.iguais(res[campo], JSON.parse(enviado)) && campo !== 'fonts') {
-				manterFoco(function () {
-					C.porNoCampo(campo, res[campo]);
-				});
-				state.formas[campo] = JSON.stringify(C.valorDoCampo(campo));
-			} else {
-				state.formas[campo] = enviado;
-			}
+			if (agora === enviado && !digitandoEm(ABA_DO_CAMPO[campo]) && !J.iguais(res[campo], JSON.parse(enviado))) mostrarDaRede(campo, res[campo]);
 		});
 	}
 
-	/* ---------- a faixa e os pontos ---------- */
+	/* ---------- o aviso e os pontos ---------- */
 
 	function conflitosDaAba(aba) {
 		return Object.keys(state.conflitos).filter(function (campo) {
@@ -226,26 +279,9 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		});
 	}
 
-	// a versão escolhida vai para a tela; a outra fica guardada como estava (com o que foi editado em cima dela)
-	function escolher(aba, versao) {
-		if ((aba === 'appearance' || aba === 'tools') && !state.editTeam) C.setEditTeam(true);
-
-		conflitosDaAba(aba).forEach(function (campo) {
-			var c = state.conflitos[campo];
-
-			c.escolhida = true;
-			if (c.versao === versao) return;
-
-			c[c.versao] = C.valorDoCampo(campo);
-			c.versao = versao;
-			C.porNoCampo(campo, c[versao]);
-		});
-		C.updateDirty();
-	}
-
-	// 'às 14:40', 'ontem, às 14:40', 'em 22/12, às 14:40'
-	function quandoMudou(ms) {
-		if (!ms || ms < 1e11) return ''; // sem a data do arquivo
+	// { dia: 'hoje', 'ontem', '22/12' ou, de outro ano, '22/12/2024'; hora: '14:40' }, ou null (sem a data)
+	function diaEHora(ms) {
+		if (!ms || ms < 1e11) return null;
 
 		var d = new Date(ms);
 		var hoje = new Date();
@@ -253,8 +289,17 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 			return (n < 10 ? '0' : '') + n;
 		};
 		var days = Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+		var dia = days === 0 ? 'hoje' : days === 1 ? 'ontem' : two(d.getDate()) + '/' + two(d.getMonth() + 1) + (d.getFullYear() === hoje.getFullYear() ? '' : '/' + d.getFullYear());
 
-		return (days <= 0 ? '' : days === 1 ? 'ontem, ' : 'em ' + two(d.getDate()) + '/' + two(d.getMonth() + 1) + ', ') + 'às ' + two(d.getHours()) + ':' + two(d.getMinutes());
+		return { dia: dia, hora: two(d.getHours()) + ':' + two(d.getMinutes()) };
+	}
+
+	// a data é a da última gravação do arquivo inteiro, e não a da seção: a mudança foi até ela.
+	// ' até as 14:40', ' até ontem, às 14:40', ' até 22/12, às 14:40'
+	function ateQuando(ms) {
+		var q = diaEHora(ms);
+
+		return q ? ' até ' + (q.dia === 'hoje' ? 'as ' : q.dia + ', às ') + q.hora : '';
 	}
 
 	function botaoDaFaixa(texto, className, onClick) {
@@ -266,48 +311,31 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		return btn;
 	}
 
-	// a faixa do conflito desta aba, ou null
-	function faixaDoConflito(aba) {
-		var campos = conflitosDaAba(aba);
+	// o aviso do conflito desta aba, ou null: uma linha, e no tooltip as seções, até quando mudou e como resolver
+	function avisoDoConflito(aba) {
+		if (!conflitosDaAba(aba).length) return null;
 
-		if (!campos.length) return null;
-
-		var c = state.conflitos[campos[0]];
-		var escolhida = campos.every(function (campo) {
-			return state.conflitos[campo].escolhida;
-		});
+		var campos = Object.keys(state.conflitos);
+		var quando = Math.max.apply(null, campos.map(function (campo) {
+			return state.conflitos[campo].quando || 0;
+		}));
 
 		return {
-			key: ['conflito', aba, c.versao, escolhida, c.quando].join('|'),
+			key: 'conflito|' + aba + '|' + campos.join() + '|' + quando,
 			className: 'sec-aviso is-warn',
 			icon: ICON_ATENCAO,
-			forte: nomeDaAba(aba) + ' mudou na rede' + (' ' + quandoMudou(c.quando)).replace(/ $/, ''),
-			texto: escolhida ? ', depois que você abriu. salve de novo para valer a versão que está na tela' : ', depois que você abriu. escolha a versão e salve de novo',
-			botoes: function (box) {
-				var group = el('span', 'sec-escolha');
-
-				group.setAttribute('role', 'group');
-				group.setAttribute('aria-label', 'versão');
-				[['minha', 'a minha'], ['daRede', 'a da rede']].forEach(function (v) {
-					var btn = botaoDaFaixa(v[1], c.versao === v[0] ? 'is-on' : '', function () {
-						escolher(aba, v[0]);
-						// a faixa foi refeita: o foco continua na versão clicada
-						var on = $('sec-aviso').querySelector('.sec-escolha .is-on');
-
-						if (on) on.focus();
-					});
-
-					btn.setAttribute('aria-pressed', String(c.versao === v[0]));
-					group.appendChild(btn);
-				});
-				box.appendChild(group);
-			}
+			forte: nomeDaAba(aba) + ' mudou na rede',
+			texto: ' e não foi salva',
+			dica: 'em conflito: ' + nomesDasAbas(campos) + '\n'
+				+ 'mudou na rede' + ateQuando(quando) + ', depois da sua leitura.\n'
+				+ 'para ficar com a da rede: recarregar.\n'
+				+ 'para gravar a sua por cima: salvar de novo e confirmar.'
 		};
 	}
 
 	function renderAvisoDaSecao() {
 		var box = $('sec-aviso');
-		var faixa = state.base && (faixaDoConflito(state.tab) || (C.faixaDoRascunho && C.faixaDoRascunho()));
+		var faixa = state.base && (avisoDoConflito(state.tab) || (C.faixaDoRascunho && C.faixaDoRascunho()));
 
 		renderPontos();
 
@@ -326,49 +354,47 @@ pessoa salvou sem a escolha: até lá, a seção fica de fora do salvar. Escolhi
 		text.appendChild(el('b', null, faixa.forte));
 		text.appendChild(document.createTextNode(faixa.texto));
 		box.appendChild(text);
-		faixa.botoes(box);
+		// o tooltip.js troca o title por data-tip
+		box.removeAttribute('data-tip');
+		box.title = faixa.dica || '';
+		if (faixa.botoes) faixa.botoes(box);
 		box.hidden = false;
 	}
 
-	// o ponto de cada aba da equipe: alterações não salvas, ou a versão que falta escolher
+	// o ponto de cada aba da equipe com alterações não salvas (a em conflito também não foi)
 	function renderPontos() {
-		var mudadas = {};
-
-		camposMudados().forEach(function (campo) {
-			var aba = ABA_DO_CAMPO[campo];
-
-			mudadas[aba] = mudadas[aba] === 'conflito' || state.conflitos[campo] ? 'conflito' : 'mudou';
+		var abas = camposMudados().map(function (campo) {
+			return ABA_DO_CAMPO[campo];
 		});
 
 		Array.prototype.forEach.call($('tabs').querySelectorAll('.tab'), function (tab) {
-			var estado = mudadas[tab.getAttribute('data-tab')];
+			var mudou = abas.indexOf(tab.getAttribute('data-tab')) >= 0;
 			var ponto = tab.querySelector('.tab-ponto');
-			var title = estado === 'conflito' ? 'mudou na rede: escolha a versão' : 'alterações não salvas';
 
-			if (!estado) {
-				if (ponto) ponto.hidden = true;
-				return;
-			}
-			if (!ponto) {
+			if (mudou && !ponto) {
 				ponto = el('i', 'tab-ponto');
 				ponto.setAttribute('role', 'img');
+				ponto.setAttribute('aria-label', 'alterações não salvas');
+				ponto.title = 'alterações não salvas';
 				tab.appendChild(ponto);
 			}
-			ponto.classList.toggle('is-warn', estado === 'conflito');
-			ponto.title = title;
-			ponto.setAttribute('aria-label', title);
-			ponto.hidden = false;
+			if (ponto) ponto.hidden = !mudou;
 		});
 	}
 
 	Object.assign(C, {
 		manterFoco: manterFoco,
 		digitandoEm: digitandoEm,
+		sairDoCampo: sairDoCampo,
+		fotoDaTela: fotoDaTela,
+		mudadosDesde: mudadosDesde,
+		diaEHora: diaEHora,
 		mesmoValor: mesmoValor,
 		guardarBases: guardarBases,
 		camposMudados: camposMudados,
 		camposParaSalvar: camposParaSalvar,
 		marcarConflito: marcarConflito,
+		versaoDoConflito: versaoDoConflito,
 		aplicarSalvo: aplicarSalvo,
 		nomesDasAbas: nomesDasAbas,
 		mostrarAbaDe: mostrarAbaDe,

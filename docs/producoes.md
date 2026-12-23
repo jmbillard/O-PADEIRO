@@ -53,14 +53,19 @@ uma faixa no topo de cada aba repete onde ela é salva (🌐 *da equipe · salvo
 
 o disquete manda para a rede só as abas da equipe que **você** mudou. o que outra pessoa salvou nas outras abas fica como está e aparece na sua janela.
 
-se as duas mudaram a mesma aba, o resto é salvo e essa fica esperando: a aba ganha um ponto laranja e uma faixa com a hora em que a rede mudou e duas versões, '*a minha*' e '*a da rede*'. clique numa para ver (dá para ir e voltar, e para editar em cima) e salve de novo: vale a que estiver na tela. sem clicar numa delas, a aba não é salva, e o que está na rede não muda. o padeiro não sabe quem mudou, só quando.
+se as duas mudaram a mesma aba, o resto é salvo e essa não: ela continua com o ponto de alterada, e um aviso no topo dela diz que mudou na rede. pare o mouse no aviso para ver quais abas estão em conflito e até quando a rede mudou (o padeiro não sabe quem mudou).
+
+- **para ficar com a da rede** → recarregar (dois cliques).
+- **para gravar a sua por cima** → salve de novo. o padeiro pede para confirmar, e só o segundo salvar, depois de uma pausa, grava. se a rede mudou outra vez, ele avisa de novo e não grava.
 
 ## 📍 o rascunho do que não foi salvo
 
 fechou a janela sem clicar no disquete? o que você mudou nas abas da equipe fica guardado **neste computador**. ao abrir o PRODUTOR de novo, uma faixa diz de quando é o rascunho e quais abas mudaram:
 
-- **recuperar** → põe as mudanças de volta nos campos. nada vai para a rede até o disquete. se outra pessoa mudou a mesma aba nesse meio-tempo, ela pede a versão (veja *duas pessoas editando*). uma aba que você já mudou nesta abertura não é trocada: ela continua no rascunho.
+- **recuperar** → põe as mudanças de volta nos campos. nada vai para a rede até o disquete. se outra pessoa mudou a mesma aba nesse meio-tempo, o aviso do conflito aparece (veja *duas pessoas editando*). uma aba que você já mudou nesta abertura não é trocada: ela continua no rascunho.
 - **descartar** (dois cliques) → apaga o rascunho.
+
+o rascunho fica no armazenamento da extensão: **limpar o cache do After apaga o rascunho**. antes de limpar, salve no disquete.
 
 ele some quando você salva, descarta ou volta os campos ao que estava na rede. só vale para o arquivo da equipe em que foi feito, e não leva o que é deste computador nem as chaves de acesso. com duas janelas abertas, cada uma guarda o seu.
 
@@ -80,9 +85,9 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 - **reordenar** → arraste uma produção pelos pontinhos à esquerda (`↑` `↓` com o puxador em foco também movem).
 - **buscar** (a barra no topo da aba) → mostra só as produções com o termo no nome ou no caminho.
 - **carregar de um arquivo / salvar uma cópia** (os botões com setas, ao lado da busca) → a seta para baixo carrega a lista de produções de um arquivo (no formato da configuração da equipe; clique no disquete para salvar; com a lista mudada e não salva, pede o segundo clique); a seta para cima salva uma cópia da lista completa, com os ícones, em outro arquivo.
-- **recarregar** → lê a configuração de novo, descartando o que não foi salvo (dois cliques; o rascunho também some).
+- **recarregar** → lê a configuração de novo, descartando o que não foi salvo (dois cliques; o rascunho também some). o que você digitar enquanto a rede responde fica. sem a rede, nada é descartado: o que não foi salvo fica no rascunho.
 - **⋯** → exportar a configuração da equipe, ajuda (esta página) e recarregar o painel.
-- **exportar a configuração da equipe** (no **⋯**) → grava num arquivo `.json` tudo o que está salvo na rede agora (todas as abas da equipe, no mesmo formato do arquivo dela). o que é deste computador, as chaves de acesso e as alterações não salvas ficam de fora. o arquivo leva os endereços dos webhooks: guarde só na rede da equipe.
+- **exportar a configuração da equipe** (no **⋯**) → grava num arquivo `.json` tudo o que está salvo na rede agora (todas as abas da equipe, no mesmo formato do arquivo dela). o que é deste computador, as chaves de acesso e as alterações não salvas ficam de fora. um item que não serve (um link sem endereço, uma produção sem nome) também não sai, e o aviso diz qual. o arquivo leva os endereços dos webhooks: guarde só na rede da equipe.
 
 > 🚩 *obs:*\
 > • a ordem da lista é a do seletor de produção (no rodapé do painel de templates): arraste pelos pontinhos à esquerda de cada produção para reordenar (com o filtro ativo, o arraste fica escondido).\
