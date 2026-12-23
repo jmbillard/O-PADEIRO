@@ -218,8 +218,8 @@ function padMigrationParse(text) {
 	return log;
 }
 
-// O texto de um registro cortado no meio: { log (com as linhas que chegaram inteiras; null: nenhuma), open (o JSON não
-// fecha) }. corta depois do último valor fechado e fecha o que ficou aberto
+// O texto de um registro cortado no meio → um registro com as linhas que chegaram inteiras | null (nenhuma). corta depois
+// do último valor fechado e fecha o que ficou aberto
 function padMigrationAproveitar(text) {
 	var stack = [];
 	var end = 0;
@@ -236,25 +236,23 @@ function padMigrationAproveitar(text) {
 		else if (c == '[') stack.push(']');
 		else if (c == '{') stack.push('}');
 		else if (c == ']' || c == '}') {
-			if (stack.pop() != c) return { log: null, open: false };
+			if (stack.pop() != c) return null;
 
 			end = i + 1;
 			close = stack.slice(0).reverse().join('');
 		}
 	}
 
-	var open = quoted || stack.length > 0;
-	var log = open ? padMigrationParse(text.slice(0, end) + close) : null;
+	var log = quoted || stack.length ? padMigrationParse(text.slice(0, end) + close) : null;
 
-	if (log) {
-		log.copies = log.copies || [];
-		log.queue = log.queue || [];
-		log.backups = log.backups || [];
-		log.partial = true;
-		if (!log.moves.length && !log.copies.length && !log.backups.length) log = null;
-	}
+	if (!log) return null;
 
-	return { log: log, open: open };
+	log.copies = log.copies || [];
+	log.queue = log.queue || [];
+	log.backups = log.backups || [];
+	log.partial = true;
+
+	return log.moves.length || log.copies.length || log.backups.length ? log : null;
 }
 
 // Lê um dos dois arquivos do registro. → { log | null, cut (está lá, e não veio inteiro) }
