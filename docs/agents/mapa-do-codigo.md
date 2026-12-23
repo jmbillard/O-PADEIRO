@@ -142,13 +142,17 @@ Formato: função do painel → método do host.
 - **Registro dos recentes** (`bar.js`): `watchProject` nota outro `.aep` → `syncRegistro` → `projectRegistro` → PROMeiro ou n8n.
 - **Coletar (a barra e a janela):** `PAD_BRIDGE.coletarEmPassos` (`bridge.js`): `coletarBegin` → `coletarStep` até acabar →
   `coletarEnd`. O passo trabalha até `ms` e devolve em `resta` o que falta; a sequência longa para no meio e continua
-  (`padCopySequence`). `padColetarRun.memo` lembra o que já foi copiado ou comparado: o segundo item da mesma sequência não
-  lê de novo. A janela (`catador.js`) lista com `coletarList`. `coletarProject` (de uma vez) fica para o painel aberto
+  (`padCopySequence`). Cada coleta (a barra e O CATADOR podem coletar juntos) e cada busca do religar têm um número
+  (`padFluxoNovo`, `lib/projeto-aberto.js`), pedido em cada passo e no fim. `padCopias` lembra o que já foi copiado ou
+  comparado desde que o After abriu: sem mudar o tamanho e a data, não lê de novo. A janela (`catador.js`) lista com `coletarList`. `coletarProject` (de uma vez) fica para o painel aberto
   antes disso.
 - **Religar:** `findMissing` → `coletarReligarFind`; `religar` → `coletarReligar`.
 - **Migrar:** `openMigration` → `migratePlan`; `setAllProjects` → `migrateRead*`; `migrate` → `migrateBegin`/`Step`/`End` e
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
   lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
+  O padeiro de antes também desfaz este registro, e apaga sem conferir o que está em `copies`, `project` e `backups`: as
+  cópias e o projeto vão em `deFora` e `aberto` (letras `f` e `o` do diário), e a `date` é sempre 1 (a de verdade, em
+  `data`). Campo novo no registro: conferir antes o que a versão de antes faz com ele (`padMigrationGravar`).
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
 - **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes e um `filesReligar` no fim; `undo` → `filesUndo`.
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas

@@ -508,13 +508,13 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_046` | o input está vazio |
 | `#PAD_047` `#PAD_049` | preenchimento / fila de render fora de ordem (comece de novo) |
 | `#PAD_140` | voltar e desfazer o preenchimento: o projeto aberto não é o preenchido (abra o projeto preenchido, ou use o Ctrl+Z / Cmd+Z do After nele) |
-| `#PAD_160` | outro projeto foi aberto no After no meio de uma ação em passos (preencher, fila de render, coletar, migrar) ou entre a leitura e o Salvar d'O PROJETISTA: nada foi mexido no projeto que está aberto; abra o projeto que a mensagem diz e refaça |
+| `#PAD_160` | outro projeto foi aberto no After no meio de uma ação em passos (preencher, fila de render, coletar, migrar), entre procurar os arquivos e religar, ou entre a leitura e o Salvar d'O PROJETISTA: nada foi mexido no projeto que está aberto; abra o projeto que a mensagem diz e refaça. se a mensagem diz que não deu para conferir, a janela é de antes de o padeiro ser atualizado: feche e abra |
 | `#PAD_162` | migrar: a pasta foi migrada, mas o registro para desfazer não pôde ser gravado (sem permissão, disco cheio, rede fora). não apague o `_migracao_padeiro.andamento` da pasta do projeto: o desfazer passa a usar ele |
 | `#PAD_161` | desfazer a migração: o projeto migrado não é o que está aberto (abra o `.aep` que a mensagem diz); nada foi mexido |
 | `#PAD_163` | migrar: os arquivos foram movidos, mas o After não salvou o projeto (em uso, sem permissão, disco cheio): desfaça a migração, que leva os arquivos de volta, e migre de novo |
 | `#PAD_164` | desfazer a migração: o After não salvou o projeto. o registro e as cópias continuam na pasta: libere o arquivo e desfaça de novo |
-| `#PAD_165` | desfazer a migração: projetos criados ou salvos depois dela não estão no registro (o Salvar como, um `.aep` novo): eles não são abertos, e podem pedir para religar os arquivos que voltaram |
-| `#PAD_166` | desfazer a migração: arquivos movidos na migração sumiram (não estão no lugar novo nem no de antes); saem do registro, e o resto volta |
+| `#PAD_165` | desfazer a migração: há projetos na pasta que não estão no registro, ou que mudaram desde ela (o Salvar como, um `.aep` novo ou salvo de novo, um que ficou guardado ao lado): o desfazer não mexe neles, e eles podem pedir para religar os arquivos que voltaram |
+| `#PAD_166` | desfazer a migração: arquivos movidos na migração sumiram (não estão no lugar novo nem no de antes); saem do registro, e o resto volta. o que só não respondeu (a rede) continua nele, para desfazer de novo |
 | `#PAD_167` | preencher: o projeto foi revertido ou reaberto no meio, e o que já tinha sido preenchido não está mais nele: preencha de novo |
 | `#PAD_168` | coletar: os arquivos foram copiados, mas o After não salvou o projeto: salve antes de fechar, senão os itens voltam a apontar para os arquivos de antes |
 | `#PAD_169` | migrar: o `.aep` antigo não pôde ser apagado (em uso) e ficou na pasta: continue no projeto do lugar novo |

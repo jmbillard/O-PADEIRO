@@ -15,6 +15,8 @@ um deles dá erro, como no After). Roda os fluxos pelo PADX_call, um passo por v
 - o coletar: duas sequências (ou dois arquivos) de mesmo nome e conteúdo diferente não se misturam;
 - o desfazer da migração: recusa com outro .aep aberto (#PAD_161); nunca apaga a cópia editada nem o projeto salvo
   depois; devolve o que a queda no meio de um lote deixou; tenta de novo só o que não voltou; lê os registros antigos;
+- as duas versões do padeiro na mesma pasta: o registro desta lido com as regras da de antes, e o da de antes por esta;
+- a leitura que volta vazia, o arquivo que só não respondeu e o disco que diferencia maiúsculas e acentos;
 - os itens que o After não religou aparecem na resposta;
 - o host recarregado no meio não perde o fluxo em andamento;
 - as quedas: em cenas sorteadas (as sementes são fixas), o After cai numa escrita qualquer do migrar ou do desfazer, e o
@@ -69,8 +71,9 @@ function readSource(file) {
 // o disco de mentira
 // ---------------------------------------------------------------
 
-// queda: a escrita número tal derruba o After (nada mais vai ao disco até o reabrir); bytes: quantos foram lidos
-const disk = { files: {}, folders: {}, clock: 0, refuse: null, queda: 0, escritas: 0, caiu: false, bytes: 0, corta: null };
+// queda: a escrita número tal derruba o After (nada mais vai ao disco até o reabrir); bytes: quantos foram lidos;
+// vazia: a leitura destes volta vazia, com o tamanho certo; some: estes não respondem ao exists (a pasta ainda os mostra)
+const disk = { files: {}, folders: {}, clock: 0, refuse: null, queda: 0, escritas: 0, caiu: false, bytes: 0, corta: null, vazia: null, some: null };
 
 // cada escrita no disco passa por aqui
 function escrita() {
@@ -124,7 +127,7 @@ function File(p) {
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
-Object.defineProperty(File.prototype, 'exists', { get() { return has(this.fsName); } });
+Object.defineProperty(File.prototype, 'exists', { get() { return has(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
 Object.defineProperty(File.prototype, 'modified', { get() { return new Date(has(this.fsName) ? disk.files[real(this.fsName)].mtime : 0); } });
 Object.defineProperty(File.prototype, 'length', { get() { return (read(this.fsName) || '').length; } });
@@ -143,7 +146,7 @@ File.prototype.seek = function (pos) { this.pos = pos; return true; };
 File.prototype.read = function (n) {
 	const data = read(this.fsName) || '';
 	const from = this.pos || 0;
-	const out = n === undefined ? data.slice(from) : data.slice(from, from + n);
+	const out = disk.vazia && disk.vazia.test(this.fsName) ? '' : n === undefined ? data.slice(from) : data.slice(from, from + n);
 
 	this.pos = from + out.length;
 	disk.bytes += out.length;
@@ -408,11 +411,13 @@ function reset() {
 	disk.caiu = false;
 	disk.bytes = 0;
 	disk.corta = null;
+	disk.vazia = null;
+	disk.some = null;
 	after.closed = [];
 	after.saved = {};
 	app.project = new Project('vazio');
 	['/userData', '/temp', '/desktop', '/myDocuments'].forEach(mk);
-	if (ctx.PADX_call) vm.runInContext('PADX_run = null; padMigration = null; padMigrationRead = null; padMigrationRest = null;', ctx);
+	if (ctx.PADX_call) vm.runInContext('PADX_run = null; padMigration = null; padMigrationRead = null; padMigrationRest = null; padCopias = { n: 0, lista: {} };', ctx);
 }
 
 // o A, solto na raiz da pasta, com uma imagem dela. ATR/A.aep, ATR/img/a.png
@@ -477,6 +482,94 @@ function linhasDoDiario() {
 	return read(DIARIO).split('\n').filter(Boolean).map(JSON.parse);
 }
 
+// O coletar do começo ao fim. ids: só esses itens
+function coletarTudo(ids) {
+	const q = does('coletarBegin', { ids: ids });
+	const s = does('coletarStep', { coleta: q.coleta, ids: q.ids });
+
+	return does('coletarEnd', { coleta: q.coleta, files: s.files, skipped: s.skipped, missing: q.missing.concat(s.missing) });
+}
+
+// ---------------------------------------------------------------
+// as duas versões do padeiro na mesma pasta (o que segue as regras da versão de antes, a 'main' de quando isto foi escrito)
+// ---------------------------------------------------------------
+
+// Reescreve o registro desta versão como a de antes gravava: sem marcas, sem a lista dos outros .aep, com o projeto só
+// quando ele mudou de lugar. → o registro
+function registroDaMain() {
+	const log = JSON.parse(read(LOG));
+	const par = function (row) { return row.slice(0, 2); };
+	const antigo = { version: 1, date: log.data, project: log.aberto && log.aberto[0] !== log.aberto[1] ? par(log.aberto) : null, moves: log.moves, copies: log.deFora.map(par), queue: log.queue, backups: log.backups.map(par) };
+
+	put(LOG, JSON.stringify(antigo));
+
+	return antigo;
+}
+
+// O diário lido pela versão de antes: as letras que ela não conhece são puladas
+function diarioNaMain() {
+	const log = { date: 0, project: null, moves: [], copies: [], backups: [] };
+
+	linhasDoDiario().forEach(function (row) {
+		if (row[0] === 'v') log.date = row[2];
+		else if (row[0] === 'm') log.moves.push([row[1], row[2]]);
+		else if (row[0] === 'c') log.copies.push([row[1], row[2]]);
+		else if (row[0] === 'p') log.project = [row[1], row[2]];
+		else if (row[0] === 'b') log.backups.push([row[1], row[2]]);
+	});
+
+	return log;
+}
+
+// O desfazer da versão de antes, no que ele mexe no disco e nos itens. → { failed, newer }
+function desfazerNaMain() {
+	const log = has(LOG) ? JSON.parse(read(LOG)) : diarioNaMain();
+	const res = { failed: [], newer: [] };
+	const map = {};
+	const backTo = {};
+	const tira = function (p) { delete disk.files[real(p)]; };
+	const move = function (from, to) {
+		if (!has(from) || has(to)) return false;
+		mk(parentOf(to));
+		disk.files[real(to)] = disk.files[real(from)];
+		tira(from);
+
+		return true;
+	};
+
+	log.moves.slice().reverse().forEach(function (m) {
+		if (move(R + '/' + m[1], R + '/' + m[0])) map[R + '/' + m[1]] = R + '/' + m[0];
+		else res.failed.push(m[1]);
+	});
+
+	const copies = (log.copies || []).filter(function (c) { return has(c[0]); });
+
+	copies.forEach(function (c) { map[R + '/' + c[1]] = c[0]; });
+	log.moves.forEach(function (m) { backTo[m[1]] = m[0]; });
+	(log.backups || []).forEach(function (b) {
+		const place = backTo[b[1]] ? R + '/' + backTo[b[1]] : '';
+
+		if (!place || !has(R + '/' + b[0])) return;
+		if (has(place) && log.date && disk.files[real(place)].mtime > log.date + 600000) return res.newer.push(b[1]);
+		tira(place);
+		move(R + '/' + b[0], place);
+	});
+	app.project.items.forEach(function (i) { if (i.file && has(map[i.file.fsName] || '')) i.file = new File(map[i.file.fsName]); });
+	copies.forEach(function (c) { tira(R + '/' + c[1]); });
+
+	if (log.project) {
+		app.project.save(new File(R + '/' + log.project[0]));
+		tira(R + '/' + log.project[1]);
+	} else app.project.save();
+
+	if (!res.failed.length) {
+		tira(LOG);
+		tira(DIARIO);
+	}
+
+	return res;
+}
+
 loadHost();
 
 test('a cadeia do host/index.jsx carrega sem erro', function () {
@@ -505,13 +598,13 @@ test('coletar: outro projeto aberto entre os passos é recusado (#PAD_160), sem 
 	const q = does('coletarBegin');
 	const b = projetoB();
 
-	does('coletarStep', { target: q.target, ids: [q.ids[0]] });
+	does('coletarStep', { coleta: q.coleta, ids: [q.ids[0]] });
 	show(b);
 
-	const texto = refuses('coletarStep', { target: q.target, ids: [q.ids[1]] }, 'PAD_160');
+	const texto = refuses('coletarStep', { coleta: q.coleta, ids: [q.ids[1]] }, 'PAD_160');
 
 	ok(/A\.aep/.test(texto), 'a mensagem diz qual projeto abrir: ' + texto);
-	refuses('coletarEnd', { target: q.target }, 'PAD_160');
+	refuses('coletarEnd', { coleta: q.coleta }, 'PAD_160');
 	semMexerNoB(b);
 	show(a);
 });
@@ -520,10 +613,10 @@ test('coletar: o Salvar como no meio (e o primeiro salvar do projeto) não inter
 	const p = paraColetar();
 	const q = does('coletarBegin');
 
-	does('coletarStep', { target: q.target, ids: [q.ids[0]] });
+	does('coletarStep', { coleta: q.coleta, ids: [q.ids[0]] });
 	p.save(R + '/01_PROJETOS/A 2.aep');
-	eq(does('coletarStep', { target: q.target, ids: [q.ids[1]] }).files, 1, 'o segundo passo');
-	eq(does('coletarEnd', { target: q.target, files: 2 }).saved, true, 'salvo');
+	eq(does('coletarStep', { coleta: q.coleta, ids: [q.ids[1]] }).files, 1, 'o segundo passo');
+	eq(does('coletarEnd', { coleta: q.coleta, files: 2 }).saved, true, 'salvo');
 
 	// nunca salvo, com a pasta do projeto nos dados do padeiro
 	const n = new Project('NOVO');
@@ -535,8 +628,8 @@ test('coletar: o Salvar como no meio (e o primeiro salvar do projeto) não inter
 	const qn = does('coletarBegin');
 
 	n.save('/Users/d/NOVO.aep');
-	does('coletarStep', { target: qn.target, ids: qn.ids });
-	does('coletarEnd', { target: qn.target, files: 1 });
+	does('coletarStep', { coleta: qn.coleta, ids: qn.ids });
+	does('coletarEnd', { coleta: qn.coleta, files: 1 });
 });
 
 test('coletar: o mesmo projeto por outro volume (VFX e VFX-1) não interrompe', function () {
@@ -553,7 +646,7 @@ test('coletar: o mesmo projeto por outro volume (VFX e VFX-1) não interrompe', 
 
 	de_novo.add('um.png', '/Users/d/x/um.png', q.ids[0]);
 	show(de_novo);
-	eq(does('coletarStep', { target: q.target, ids: q.ids }).files, 1, 'copiado');
+	eq(does('coletarStep', { coleta: q.coleta, ids: q.ids }).files, 1, 'copiado');
 });
 
 test('coletar: duas sequências (e dois arquivos do mesmo tamanho) de mesmo nome ficam separados; coletar de novo reaproveita', function () {
@@ -581,8 +674,8 @@ test('coletar: duas sequências (e dois arquivos do mesmo tamanho) de mesmo nome
 	const coletar = function () {
 		const q = does('coletarBegin');
 
-		does('coletarStep', { target: q.target, ids: q.ids });
-		does('coletarEnd', { target: q.target });
+		does('coletarStep', { coleta: q.coleta, ids: q.ids });
+		does('coletarEnd', { coleta: q.coleta });
 	};
 
 	coletar();
@@ -826,11 +919,7 @@ test('desfazer: o registro antigo (sem a data da cópia) mantém a cópia', func
 	a.add('arte.psd', '/Users/d/fora/arte.psd');
 	migrar();
 
-	const log = JSON.parse(read(LOG));
-
-	log.copies = log.copies.map(function (c) { return c.slice(0, 2); });
-	put(LOG, JSON.stringify(log));
-
+	const log = registroDaMain();
 	const copia = R + '/' + log.copies[0][1];
 
 	eq(does('migrateUndo').mantidos, ['arte.psd'], 'os mantidos');
@@ -1024,10 +1113,8 @@ test('desfazer: o registro antigo dos outros projetos (sem a data do salvar) seg
 		after.saved.B2 = [];
 		migrarTodos();
 
-		const log = JSON.parse(read(LOG));
+		const log = registroDaMain();
 
-		log.backups = log.backups.map(function (b) { return b.slice(0, 2); });
-		put(LOG, JSON.stringify(log));
 		disk.clock = log.date + c[0] * 60000;
 		put(R + '/01_PROJETOS/B2.aep', 'NOVO');
 		does('migrateUndo');
@@ -1528,7 +1615,7 @@ test('nomes com & e #: a migração move e religa, e o coletar copia com o nome 
 
 	const q = does('coletarBegin');
 
-	does('coletarStep', { target: q.target, ids: q.ids });
+	does('coletarStep', { coleta: q.coleta, ids: q.ids });
 	eq(itens(), [R + '/02_ARQUIVOS/IMAGENS/A&B #1.png'], 'o item coletado');
 });
 
@@ -1568,7 +1655,7 @@ test('coletar: dois letterings num quadro transparente (só uma faixa difere) fi
 
 	const q = does('coletarBegin');
 
-	does('coletarStep', { target: q.target, ids: q.ids });
+	does('coletarStep', { coleta: q.coleta, ids: q.ids });
 	eq(itens().map(function (f) { return read(f).replace(/\0/g, '').slice(0, 4); }), ['JOAO', 'ANA!'], 'o que cada item mostra');
 });
 
@@ -1588,7 +1675,7 @@ test('coletar: o vídeo grande é comparado por trechos do começo ao fim: a dif
 		const q = does('coletarBegin');
 
 		disk.bytes = 0;
-		does('coletarStep', { target: q.target, ids: q.ids });
+		does('coletarStep', { coleta: q.coleta, ids: q.ids });
 		eq(itens().map(function (f) { return f.replace(/.*\//, ''); }), ['take.mov', 'take_2.mov', 'take.mov'], 'os três');
 		ok(disk.bytes < 1000, 'leu ' + disk.bytes);
 	} finally {
@@ -1612,7 +1699,7 @@ test('coletar: o segundo item da mesma sequência (e do mesmo arquivo) não lê 
 
 	disk.bytes = 0;
 
-	const res = does('coletarStep', { target: q.target, ids: q.ids });
+	const res = does('coletarStep', { coleta: q.coleta, ids: q.ids });
 
 	ok(disk.bytes < 9000, 'leu ' + disk.bytes + ' bytes');
 	eq([res.files, res.sequences, res.skipped], [2, 2, []], 'a resposta');
@@ -1625,9 +1712,9 @@ test('coletar: o segundo item da mesma sequência (e do mesmo arquivo) não lê 
 
 	const q3 = does('coletarBegin');
 
-	does('coletarStep', { target: q3.target, ids: [q3.ids[0]] });
+	does('coletarStep', { coleta: q3.coleta, ids: [q3.ids[0]] });
 	disk.bytes = 0;
-	does('coletarStep', { target: q3.target, ids: [q3.ids[1]] });
+	does('coletarStep', { coleta: q3.coleta, ids: [q3.ids[1]] });
 	eq([/SEQ_2$/.test(parentOf(itens()[1])), disk.bytes < 9000], [true, true], 'a segunda da _2');
 	p.items = [];
 	p.add('um', '/Users/d/x/um.png');
@@ -1639,7 +1726,7 @@ test('coletar: o segundo item da mesma sequência (e do mesmo arquivo) não lê 
 	const q2 = does('coletarBegin');
 
 	disk.bytes = 0;
-	does('coletarStep', { target: q2.target, ids: q2.ids });
+	does('coletarStep', { coleta: q2.coleta, ids: q2.ids });
 	ok(disk.bytes < 9000 * 2 * 9 + 9000, 'leu ' + disk.bytes + ' bytes na segunda coleta');
 });
 
@@ -1658,7 +1745,7 @@ test('coletar em passos: a sequência longa devolve a vez no meio, continua de o
 		while (ids.length) {
 			ok(++passos < 60, 'não termina');
 
-			const r = does('coletarStep', { target: q.target, ids: ids, ms: 1 });
+			const r = does('coletarStep', { coleta: q.coleta, ids: ids, ms: 1 });
 
 			ok(tree(R).length < 40 && r.resta.length <= ids.length, 'o que falta');
 			sum.files += r.files;
@@ -1675,13 +1762,13 @@ test('coletar em passos: a sequência longa devolve a vez no meio, continua de o
 	eq(sum, { files: 2, sequences: 1, frames: 9 }, 'a soma');
 	eq(tree(parentOf(s.file.fsName)).length, 9, 'os quadros');
 
-	// só os itens pedidos; e o painel aberto antes dos passos (sem ms) recebe tudo de uma vez
+	// só os itens pedidos; e o passo sem ms faz tudo de uma vez
 	reset();
 
 	const p2 = paraColetar();
 
 	eq(does('coletarBegin', { ids: [p2.items[1].id] }).ids, [p2.items[1].id], 'os pedidos');
-	eq(does('coletarStep', { target: R, ids: p2.items.map(function (i) { return i.id; }) }).files, 2, 'sem ms');
+	eq(does('coletarStep', { coleta: does('coletarBegin').coleta, ids: p2.items.map(function (i) { return i.id; }) }).files, 2, 'sem ms');
 });
 
 test('coletar: com o host recarregado, outro projeto aberto no meio continua recusado', function () {
@@ -1691,7 +1778,7 @@ test('coletar: com o host recarregado, outro projeto aberto no meio continua rec
 
 	loadHost();
 	show(projetoB());
-	refuses('coletarStep', { target: q.target, ids: q.ids }, 'PAD_160');
+	refuses('coletarStep', { coleta: q.coleta, ids: q.ids }, 'PAD_160');
 });
 
 test('coletar: a cópia cortada sai do disco; o projeto que não salva é dito (#PAD_168)', function () {
@@ -1700,12 +1787,12 @@ test('coletar: a cópia cortada sai do disco; o projeto que não salva é dito (
 
 	const q = does('coletarBegin');
 
-	eq(does('coletarStep', { target: q.target, ids: q.ids }).skipped, ['um.png'], 'os pulados');
+	eq(does('coletarStep', { coleta: q.coleta, ids: q.ids }).skipped, ['um.png'], 'os pulados');
 	ok(!has(R + '/02_ARQUIVOS/IMAGENS/um.png'), 'a cópia cortada ficou');
 	disk.corta = null;
 	disk.refuse = /A\.aep$/;
 
-	const fim = does('coletarEnd', { target: q.target, files: 1 });
+	const fim = does('coletarEnd', { coleta: q.coleta, files: 1 });
 
 	eq([fim.saved, /^#PAD_168/.test(fim.warnings[0])], [false, true], 'o fim: ' + JSON.stringify(fim));
 });
@@ -1780,7 +1867,7 @@ test('a guarda pergunta ao After se o item ainda vale (isValid), quando ele resp
 	ctx.isValid = function (it) { return b.items.indexOf(it) >= 0; };
 
 	try {
-		refuses('coletarStep', { target: q.target, ids: q.ids }, 'PAD_160');
+		refuses('coletarStep', { coleta: q.coleta, ids: q.ids }, 'PAD_160');
 	} finally {
 		delete ctx.isValid;
 	}
@@ -1789,6 +1876,488 @@ test('a guarda pergunta ao After se o item ainda vale (isValid), quando ele resp
 // ---------------------------------------------------------------
 // as quedas, em cenas sorteadas
 // ---------------------------------------------------------------
+
+// ---------------------------------------------------------------
+// as duas versões convivendo
+// ---------------------------------------------------------------
+
+test('duas versões: a de antes desfaz o que esta migrou, com o .aep já no lugar ou não, e o .aep continua no disco', function () {
+	['/A.aep', '/01_PROJETOS/A.aep'].forEach(function (onde) {
+		[false, true].forEach(function (parou) {
+			reset();
+
+			const a = projetoA();
+
+			delete disk.files[R + '/A.aep'];
+			mk(R + '/01_PROJETOS');
+			a.file = new File(R + onde);
+			a.save();
+			if (parou) disk.refuse = /_migracao_padeiro\.(json|novo)/; // só o diário
+			migrar();
+			disk.refuse = null;
+			ok(has(parou ? DIARIO : LOG) && !has(parou ? LOG : DIARIO), 'o registro');
+			eq(desfazerNaMain().failed, [], 'as falhas');
+
+			const aeps = tree(R).filter(function (f) { return /\.aep$/.test(f); });
+
+			eq(aeps.length, 1, 'o .aep (' + onde + (parou ? ', pelo diário' : '') + ')');
+			eq(itens(), [R + '/img/a.png'], 'os itens');
+			ok(read(R + '/' + aeps[0]).indexOf('/img/a.png') > 0, 'o que está salvo: ' + read(R + '/' + aeps[0]));
+		});
+	});
+});
+
+test('duas versões: a de antes desfaz, e nada do que alguém fez depois se perde (a cópia, o outro projeto, o .aep ao lado)', function () {
+	[false, true].forEach(function (parou) {
+		reset();
+
+		const a = projetoA();
+
+		put('/Users/d/fora/arte.psd', 'psd');
+		a.add('arte.psd', '/Users/d/fora/arte.psd');
+		put(R + '/B2.aep', 'B2 ORIGINAL');
+		put(R + '/C2.aep', 'C2 ORIGINAL');
+		after.saved.B2 = [];
+		after.saved.C2 = [];
+		if (parou) disk.refuse = /_migracao_padeiro\.(json|novo)/;
+		migrarTodos();
+		disk.refuse = null;
+		disk.clock += 60000; // 1 min depois
+		put(R + '/02_ARQUIVOS/IMAGENS/arte.psd', 'psd EDITADO');
+		put(R + '/01_PROJETOS/B2.aep', 'B2 COM TRABALHO');
+
+		// a versão de antes não confere qual .aep está aberto
+		app.open(R + '/01_PROJETOS/C2.aep');
+		desfazerNaMain();
+
+		const tem = Object.keys(disk.files).map(function (f) { return disk.files[f].data; });
+
+		['psd EDITADO', 'B2 COM TRABALHO', 'B2 ORIGINAL', 'C2 ORIGINAL'].forEach(function (c) { ok(tem.indexOf(c) >= 0, 'perdeu "' + c + '"' + (parou ? ' (diário)' : '')); });
+		ok(tem.some(function (c) { return /^AEP<A>/.test(c); }), 'perdeu o A');
+	});
+});
+
+test('duas versões: a queda desta no meio do religar dos outros, desfeita pela de antes, não troca o projeto pela cópia cortada', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	migrar(true);
+	disk.corta = /_originais_migracao/;
+	disk.refuse = /01_PROJETOS\/B2\.aep$/; // nem chega a salvar
+	does('migrateOthersStep');
+
+	const guardado = tree(R).filter(function (f) { return /_originais_migracao/.test(f); });
+
+	eq(guardado.length, 1, 'o guardado cortado');
+	app.open(R + '/01_PROJETOS/A.aep');
+	disk.corta = disk.refuse = null;
+	desfazerNaMain();
+	eq(read(R + '/B2.aep'), 'B2 ORIGINAL', 'o B2');
+});
+
+test('duas versões: esta desfaz o registro da de antes; o .aep antigo que não tinha saído não prende, e fica ao lado', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/arte.psd', 'psd');
+	a.add('arte.psd', '/Users/d/fora/arte.psd');
+	disk.refuse = /ATR\/A\.aep$/; // o antigo em uso: não sai
+	disk.clock += 5000;
+	migrar();
+	disk.refuse = null;
+	registroDaMain();
+
+	const res = does('migrateUndo');
+
+	eq(res.failed, [], 'as falhas');
+	eq(does('migrateState').undo, false, 'o registro');
+	eq([read(R + '/A_2.aep'), /^AEP<A>/.test(read(R + '/A.aep')), has(R + '/01_PROJETOS/A.aep')], ['A ORIGINAL', true, false], 'os .aep');
+	eq(res.mantidos.sort(), ['A_2.aep', 'arte.psd'], 'os mantidos');
+
+	// posto no lugar de antes DEPOIS da migração: esse é de alguém, e prende
+	reset();
+	projetoA();
+	migrar();
+	registroDaMain();
+	disk.clock += 60000;
+	put(R + '/A.aep', 'OUTRO');
+	eq(does('migrateUndo').failed, ['01_PROJETOS/A.aep'], 'as falhas com o de alguém');
+	eq(read(R + '/A.aep'), 'OUTRO', 'o de alguém');
+});
+
+test('duas versões: o registro e o diário não levam nada nas chaves que a de antes apaga', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/arte.psd', 'psd');
+	a.add('arte.psd', '/Users/d/fora/arte.psd');
+	disk.refuse = /_migracao_padeiro\.(json|novo)/;
+	migrar();
+	disk.refuse = null;
+	ok(!linhasDoDiario().some(function (l) { return l[0] === 'c' || l[0] === 'p'; }), 'o diário: ' + read(DIARIO));
+	eq(diarioNaMain().date, 1, 'a data no diário');
+	reset();
+	projetoA();
+	put('/Users/d/fora/arte.psd', 'psd');
+	app.project.add('arte.psd', '/Users/d/fora/arte.psd');
+	migrar();
+
+	const log = JSON.parse(read(LOG));
+
+	eq([log.project, log.copies, log.date, log.deFora.length, log.aberto[1]], [undefined, undefined, 1, 1, '01_PROJETOS/A.aep'], 'o registro');
+});
+
+// ---------------------------------------------------------------
+// a leitura que não responde
+// ---------------------------------------------------------------
+
+test('coletar: a leitura vazia dos dois lados não prova que é o mesmo arquivo: copia de novo, com _2', function () {
+	const p = paraColetar();
+
+	put(R + '/02_ARQUIVOS/IMAGENS/um.png', 'xx'); // o mesmo tamanho, outro conteúdo
+	sequencia(p, 'S', '/Users/d/s', 3, function (i) { return 'novo ' + i; });
+	[1, 2, 3].forEach(function (i) { put(R + '/02_ARQUIVOS/IMAGENS/SEQ/SEQ_000' + i + '.png', 'velh ' + i); });
+	disk.vazia = /um\.png$|SEQ_/;
+	coletarTudo();
+	disk.vazia = null;
+	eq(itens().map(read), ['um', 'dois', 'novo 1'], 'o que os itens mostram');
+	eq(read(R + '/02_ARQUIVOS/IMAGENS/um.png'), 'xx', 'o que já estava lá');
+});
+
+test('desfazer: a leitura vazia não apaga nenhum dos dois lados', function () {
+	projetoA();
+	migrar();
+	put(R + '/02_ARQUIVOS/IMAGENS/a.png', 'EDITADO!');
+	put(R + '/img/a.png', 'EXPORTA!');
+	disk.vazia = /a\.png$/;
+	eq(does('migrateUndo').failed, ['02_ARQUIVOS/IMAGENS/a.png'], 'as falhas');
+	eq([read(R + '/02_ARQUIVOS/IMAGENS/a.png'), read(R + '/img/a.png')], ['EDITADO!', 'EXPORTA!'], 'os dois');
+
+	// o de tamanho 0 que não é vazio de verdade
+	const f = { exists: true, length: 0, open() { return true; }, read() { return 'x'; }, close() {} };
+
+	eq(ctx.padCopiaCortada(f, new File(R + '/img/a.png')), false, 'tamanho 0 com conteúdo');
+});
+
+test('comparar: a leitura curta conta como diferente; o WAV grande é lido inteiro, e o vídeo só por trechos com a mesma data', function () {
+	const grande = 'x'.repeat(5000);
+	const troca = grande.slice(0, 700) + 'y' + grande.slice(701);
+	const antes = [ctx.PAD_SAME_BYTES_WHOLE, ctx.PAD_SAME_BYTES_CHUNK, ctx.PAD_SAME_BYTES_SPOTS];
+	const igual = function (nome, outraData) {
+		put('/Users/d/x/' + nome, grande);
+		if (outraData) disk.clock += 5000;
+		put('/Users/d/y/' + nome, troca);
+
+		return ctx.padSameFile(new File('/Users/d/x/' + nome), new File('/Users/d/y/' + nome), true);
+	};
+
+	vm.runInContext('PAD_SAME_BYTES_WHOLE = 1000; PAD_SAME_BYTES_CHUNK = 10; PAD_SAME_BYTES_SPOTS = 5;', ctx);
+
+	try {
+		eq([igual('a.wav'), igual('a.aif'), igual('a.psd'), igual('a.mov'), igual('b.mov', true)], [false, false, false, true, false], 'wav, aif, psd, mov, mov com outra data');
+	} finally {
+		vm.runInContext('PAD_SAME_BYTES_WHOLE = ' + antes[0] + '; PAD_SAME_BYTES_CHUNK = ' + antes[1] + '; PAD_SAME_BYTES_SPOTS = ' + antes[2] + ';', ctx);
+	}
+
+	// os valores de verdade: até 64 MB inteiro, e no vídeo maior 128 trechos
+	eq([antes[0], antes[2]], [64 * 1024 * 1024, 128], 'os limites');
+	put('/Users/d/x/c', 'abc');
+	put('/Users/d/y/c', 'abc');
+	eq(ctx.padSameBytes(new File('/Users/d/x/c'), new File('/Users/d/y/c'), 9), false, 'curta dos dois lados');
+	eq(ctx.padSameBytes(new File('/Users/d/x/c'), new File('/Users/d/y/c'), 3), true, 'inteira');
+});
+
+// ---------------------------------------------------------------
+// duas coletas ao mesmo tempo
+// ---------------------------------------------------------------
+
+test('coletar em duas janelas: cada uma com a sua guarda; a que termina não solta a outra', function () {
+	const a = paraColetar();
+	const barra = does('coletarBegin');
+	const catador = does('coletarBegin', { path: '/Users/d/outra pasta' });
+
+	ok(barra.coleta && barra.coleta !== catador.coleta, 'os números');
+	does('coletarStep', { coleta: barra.coleta, ids: [barra.ids[0]] });
+	does('coletarEnd', { coleta: barra.coleta });
+	refuses('coletarStep', { coleta: barra.coleta, ids: [] }, 'PAD_160'); // já terminou
+
+	const b = projetoB();
+
+	b.items = [];
+	b.add('logo.png', '/Users/d/OUTRA/logo.png', a.items[1].id);
+	show(b);
+	refuses('coletarStep', { coleta: catador.coleta, ids: [catador.ids[1]] }, 'PAD_160');
+	refuses('coletarEnd', { coleta: catador.coleta }, 'PAD_160');
+	semMexerNoB(b);
+	show(a);
+	eq(does('coletarStep', { coleta: catador.coleta, ids: [catador.ids[1]] }).files, 1, 'de volta ao A');
+	ok(itens()[1].indexOf('/Users/d/outra pasta/') === 0, 'na pasta da segunda: ' + itens()[1]);
+	refuses('coletarStep', { target: R, ids: catador.ids }, 'PAD_160'); // a janela de antes, sem o número
+});
+
+test('religar os faltando: com outro projeto aberto entre a busca e o religar, recusa', function () {
+	const a = paraColetar();
+
+	a.add('sumiu.png', '/Users/d/x/sumiu.png');
+
+	const busca = does('coletarReligarFind');
+	const b = projetoB();
+	const to = {};
+
+	to[b.items[0].id] = '/Users/d/x/um.png';
+	show(b);
+	refuses('coletarReligar', { busca: busca.busca, ids: [b.items[0].id], to: to }, 'PAD_160');
+	semMexerNoB(b);
+	show(a);
+	to[a.items[2].id] = '/Users/d/x/um.png';
+	eq(does('coletarReligar', { busca: busca.busca, ids: [a.items[2].id], to: to }).religados, 1, 'no A');
+});
+
+// ---------------------------------------------------------------
+// o disco que diferencia maiúsculas e acentos (o deste teste)
+// ---------------------------------------------------------------
+
+test('disco que diferencia: logo.png e LOGO.png (e ação em NFC e NFD) continuam dois arquivos no coletar e no migrar', function () {
+	const nomes = ['logo.png', 'LOGO.png', 'a\u00e7\u00e3o.png', 'ac\u0327a\u0303o.png'];
+	const mostra = function () { return app.project.items.map(function (i) { return read(i.file.fsName); }); };
+
+	// as origens em pastas que só diferem na caixa: a cópia tem o mesmo nome
+	let p = paraColetar();
+
+	p.items = [];
+	nomes.forEach(function (n, i) { put('/Users/d/f/' + n, 'c' + i); p.add(n, '/Users/d/f/' + n); });
+	put('/Users/d/F/logo.png', 'c4');
+	p.add('logo.png', '/Users/d/F/logo.png');
+	coletarTudo();
+	eq(mostra(), ['c0', 'c1', 'c2', 'c3', 'c4'], 'coletar');
+
+	reset();
+	p = projetoA();
+	p.items = [];
+	nomes.forEach(function (n, i) { put(R + '/img/' + n, 'c' + i); p.add(n, R + '/img/' + n); });
+	nomes.forEach(function (n, i) { put('/Users/d/f/' + n, 'f' + i); p.add(n, '/Users/d/f/' + n); });
+	migrar();
+	eq(mostra(), ['c0', 'c1', 'c2', 'c3', 'f0', 'f1', 'f2', 'f3'], 'migrar');
+	eq(itens().filter(function (f) { return f.indexOf(R + '/02_ARQUIVOS/') !== 0; }), [], 'os lugares');
+	does('migrateUndo');
+	eq(mostra(), ['c0', 'c1', 'c2', 'c3', 'f0', 'f1', 'f2', 'f3'], 'desfazer');
+	eq(itens()[1], R + '/img/LOGO.png', 'o lugar de antes');
+});
+
+test('disco que diferencia: SEQ_0001 e seq_0001 na mesma pasta: cada sequência leva os seus quadros', function () {
+	const p = paraColetar();
+
+	p.items = [];
+	sequencia(p, 'S', '/Users/d/s', 3, function (i) { return 'MAI ' + i; });
+	[1, 2, 3].forEach(function (i) { put('/Users/d/s/seq_000' + i + '.png', 'min ' + i); });
+
+	const s = p.add('s', '/Users/d/s/seq_0001.png');
+
+	s.mainSource.isStill = false;
+	s.duration = 3;
+	s.frameRate = 1;
+	coletarTudo();
+	eq(p.items.map(function (i) { return tree(parentOf(i.file.fsName)).map(function (f) { return read(parentOf(i.file.fsName) + '/' + f); }); }), [['MAI 1', 'MAI 2', 'MAI 3'], ['min 1', 'min 2', 'min 3']], 'os quadros');
+});
+
+// ---------------------------------------------------------------
+// o que só não respondeu, o que saiu no meio e o que mudou lá fora
+// ---------------------------------------------------------------
+
+test('desfazer: o que só não respondeu continua no registro (sem #PAD_166), e a próxima tentativa volta', function () {
+	projetoA();
+	put(R + '/img/b.png', 'imagem b');
+	migrar();
+	disk.some = /IMAGENS\/a\.png$/;
+
+	const r = run('migrateUndo');
+
+	eq(r.data.failed, ['02_ARQUIVOS/IMAGENS/a.png'], 'as falhas');
+	ok(JSON.stringify(r.notes || []).indexOf('PAD_166') < 0, 'o aviso: ' + r.notes);
+	disk.some = null;
+	eq(does('migrateUndo').failed, [], 'a segunda');
+	eq([itens(), has(LOG)], [[R + '/img/a.png'], false], 'no fim');
+});
+
+test('coletar: o arquivo que saiu do lugar entre o começo e o passo é dito (#PAD_093)', function () {
+	paraColetar();
+
+	const q = does('coletarBegin');
+
+	delete disk.files['/Users/d/x/um.png'];
+
+	const s = does('coletarStep', { coleta: q.coleta, ids: q.ids });
+
+	eq([s.files, s.missing], [1, ['um.png']], 'o passo');
+	ok(/^#PAD_093.*um\.png/.test(does('coletarEnd', { coleta: q.coleta, files: 1, missing: s.missing }).warnings[0]), 'o aviso');
+});
+
+test('desfazer: com o original de fora trocado depois da migração, a cópia (a versão do projeto) fica; só com outra data, sai', function () {
+	[['OUTRA VERSÃO', ['arte.psd']], ['psd', []]].forEach(function (c) {
+		reset();
+
+		const a = projetoA();
+
+		put('/Users/d/fora/arte.psd', 'psd');
+		a.add('arte.psd', '/Users/d/fora/arte.psd');
+		migrar();
+		disk.clock += HORA;
+		put('/Users/d/fora/arte.psd', c[0]);
+		eq(does('migrateUndo').mantidos, c[1], 'os mantidos');
+		eq(read(a.items[1].file.fsName), 'psd', 'o que o item mostra');
+	});
+});
+
+test('coletar: a sequência curta igual ao começo da que já está na pasta não ganha os quadros dela', function () {
+	const p = paraColetar();
+
+	p.items = [];
+	sequencia(p, 'LONGA', '/Users/d/s', 6, function (i) { return 'q' + i; });
+	coletarTudo();
+
+	const curta = sequencia(p, 'CURTA', '/Users/d/t', 3, function (i) { return 'q' + i; });
+
+	coletarTudo();
+	eq(tree(parentOf(curta.file.fsName)).length, 3, 'os quadros da curta: ' + curta.file.fsName);
+});
+
+test('coletar de novo: a sequência já copiada não é lida outra vez; mexida, é', function () {
+	const p = paraColetar();
+
+	p.items = [];
+	sequencia(p, 'S', '/Users/d/s', 6, function (i) { return ('q' + i).repeat(500); });
+	coletarTudo();
+
+	const pasta = parentOf(p.items[0].file.fsName);
+
+	p.items[0].file = new File('/Users/d/s/SEQ_0001.png');
+	disk.bytes = 0;
+	coletarTudo();
+	eq([p.items[0].file.fsName, disk.bytes < 1000], [pasta + '/SEQ_0001.png', true], 'sem mexer (' + disk.bytes + ' bytes)');
+	disk.clock += 5000;
+	put('/Users/d/s/SEQ_0004.png', ('Z4').repeat(500));
+	p.items[0].file = new File('/Users/d/s/SEQ_0001.png');
+	coletarTudo();
+	eq(read(parentOf(p.items[0].file.fsName) + '/SEQ_0004.png'), 'Z4'.repeat(500), 'o quadro novo');
+
+	// a cópia retocada na pasta do projeto não serve mais pela original
+	const pasta2 = parentOf(p.items[0].file.fsName);
+
+	disk.clock += 5000;
+	put(pasta2 + '/SEQ_0002.png', 'RT'.repeat(500));
+	p.items[0].file = new File('/Users/d/s/SEQ_0001.png');
+	coletarTudo();
+	eq([read(parentOf(p.items[0].file.fsName) + '/SEQ_0002.png'), read(pasta2 + '/SEQ_0002.png')], ['q2'.repeat(500), 'RT'.repeat(500)], 'o retocado');
+});
+
+test('coletar em passos: o prazo vale também na comparação; a origem trocada no meio e o outro item começam a sua sequência', function () {
+	const p = paraColetar();
+
+	p.items = [];
+
+	const s = sequencia(p, 'S', '/Users/d/s', 9, function (i) { return 'quadro ' + i; });
+	const t = sequencia(p, 'T', '/Users/d/t', 9, function (i) { return 'outro ' + i; });
+
+	coletarTudo([s.id]);
+	s.file = new File('/Users/d/s/SEQ_0001.png');
+	vm.runInContext('padCopias = { n: 0, lista: {} }; var DateAntes = Date; var relogio = Date.now(); Date = function (v) { return v === undefined ? new DateAntes(relogio += 10) : new DateAntes(v); }; Date.now = DateAntes.now;', ctx);
+
+	try {
+		const q = does('coletarBegin');
+		const passo = function (id) { return does('coletarStep', { coleta: q.coleta, ids: [id], ms: 1 }).resta.length; };
+
+		disk.bytes = 0;
+		eq(passo(s.id), 1, 'parou na comparação');
+		ok(disk.bytes < 60, 'leu ' + disk.bytes + ' bytes num passo');
+		// outro item entra no meio da comparação do primeiro
+		eq(passo(t.id), 1, 'o T começa');
+		for (let i = 0; i < 40 && passo(t.id); i++);
+		// o designer troca a origem do S no meio
+		passo(s.id);
+		for (let i = 1; i <= 9; i++) put('/Users/d/z/SEQ_000' + i + '.png', 'trocado' + i);
+		s.file = new File('/Users/d/z/SEQ_0001.png');
+		for (let i = 0; i < 40 && passo(s.id); i++);
+	} finally {
+		vm.runInContext('Date = DateAntes;', ctx);
+	}
+
+	const quadros = function (it) { return tree(parentOf(it.file.fsName)).map(function (f) { return read(parentOf(it.file.fsName) + '/' + f); }); };
+
+	eq([quadros(t)[8], quadros(t).length], ['outro 9', 9], 'o T');
+	eq([quadros(s)[0], quadros(s)[8], quadros(s).length], ['trocado1', 'trocado9', 9], 'o S com a origem nova');
+	ok(s.file.fsName.indexOf(R) === 0 && t.file.fsName.indexOf(R) === 0, 'os lugares');
+});
+
+test('coletar em passos: o outro item da mesma sequência, com menos quadros, não herda a que parou no meio', function () {
+	const p = paraColetar();
+
+	p.items = [];
+
+	const s = sequencia(p, 'S', '/Users/d/s', 9, function (i) { return 'quadro ' + i; });
+	const curto = p.add('curto', '/Users/d/s/SEQ_0001.png');
+
+	curto.mainSource.isStill = false;
+	curto.duration = 4;
+	curto.frameRate = 1;
+
+	const q = does('coletarBegin');
+
+	vm.runInContext('var DateAntes = Date; var relogio = Date.now(); Date = function (v) { return v === undefined ? new DateAntes(relogio += 10) : new DateAntes(v); }; Date.now = DateAntes.now;', ctx);
+
+	try {
+		eq(does('coletarStep', { coleta: q.coleta, ids: [s.id], ms: 1 }).resta.length, 1, 'parou no meio');
+	} finally {
+		vm.runInContext('Date = DateAntes;', ctx);
+	}
+
+	eq(does('coletarStep', { coleta: q.coleta, ids: [curto.id] }).frames, 4, 'os quadros do curto');
+	eq(does('coletarStep', { coleta: q.coleta, ids: [s.id] }).frames, 9, 'os do outro');
+});
+
+test('coletar: o próprio arquivo não é copiado; o que só difere na caixa, num disco que diferencia, não é ele', function () {
+	put('/Volumes/VFX/x/a.png', 'um');
+	put('/Volumes/VFX/x/A.png', 'do');
+	eq([ctx.padColetarMesmo(new File('/Volumes/VFX/x/a.png'), new File('/Volumes/VFX-1/x/a.png')), ctx.padColetarMesmo(new File('/Volumes/VFX/x/a.png'), new File('/Volumes/VFX/x/A.png'))], [true, false], 'o mesmo?');
+});
+
+test('desfazer: o outro .aep que a rede só arredondou a data não é dito no #PAD_165; o salvo depois, sim', function () {
+	[[1000, 0], [60000, 1]].forEach(function (c) {
+		reset();
+		projetoA();
+		put(R + '/01_PROJETOS/VELHO.aep', 'VELHO');
+		migrar();
+		disk.files[R + '/01_PROJETOS/VELHO.aep'].mtime += c[0];
+		eq(avisos(run('migrateUndo'), 'PAD_165').length, c[1], c[0] + ' ms');
+	});
+});
+
+test('duas versões: o diário da de antes, com o projeto e a cópia, desfaz nesta', function () {
+	projetoA();
+
+	const antes = tree(R);
+
+	disk.refuse = /_migracao_padeiro\.(json|novo)/;
+	migrar();
+	disk.refuse = null;
+	put(DIARIO, linhasDoDiario().filter(function (l) { return l[0] !== 'a'; }).map(function (l) {
+		return JSON.stringify(l[0] === 'v' ? ['v', 1, l[3]] : l[0] === 'o' ? ['p', l[1], l[2]] : l);
+	}).join('\n') + '\n');
+	does('migrateUndo');
+	eq(tree(R), antes, 'o disco');
+});
+
+test('desfazer: a cópia que alguém apagou não prende o item, nem com o original trocado', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/arte.psd', 'psd');
+
+	const arte = a.add('arte.psd', '/Users/d/fora/arte.psd');
+
+	migrar();
+	delete disk.files[real(arte.file.fsName)];
+	disk.clock += HORA;
+	put('/Users/d/fora/arte.psd', 'psd novo');
+	does('migrateUndo');
+	eq(arte.file.fsName, '/Users/d/fora/arte.psd', 'o item');
+});
 
 // uma cena: arquivos da pasta, de fora e de outro projeto; a queda cai em qualquer escrita do migrar ou do desfazer
 function cenaComQueda(seed) {
