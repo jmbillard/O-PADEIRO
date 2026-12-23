@@ -290,6 +290,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 //            [{ id, app, projeto, quando }] }]. o que falta religar delas já está em 'projetos'
 var PAD_FILES_CONTINUA_MS = 3 * 24 * 3600 * 1000; // até quando a renomeação que parou é continuada (cobre o fim de semana)
 var PAD_FILES_POR_RELIGAR_MS = 30 * 24 * 3600 * 1000; // até quando lembrar de um projeto que não foi mais aberto
+var PAD_FILES_LOTE_MS = 10 * 60 * 1000; // até quando um lote anotado por outro After pode estar andando
 var PAD_FILES_GUARDADAS = 3; // de quantas pastas, além da última, guardar o desfazer
 var PAD_FILES_SEM_RESPOSTA = 'a pasta não respondeu';
 
@@ -565,13 +566,17 @@ function padFilesTirarDoLote(data, feitas) {
 }
 
 // os lotes anotados que não chegaram ao registro (o After caiu, ou o registro não gravou): confere no disco o que mudou e
-// junta. → [lote] os que não deram para saber (a pasta não respondeu): ficam anotados
-function padFilesAcertar(data) {
+// junta. → [lote] os que não deram para saber (a pasta não respondeu): ficam anotados. folder: a pasta da janela; o lote de
+// outra pasta que o outro After acabou de anotar ainda pode estar andando, e fica com ele
+function padFilesAcertar(data, folder) {
 	var list = padFilesAndamentos();
 	var soltos = [];
 
 	for (var i = 0; i < list.length; i++) {
-		if (!padFilesAcertarLote(data, list[i].lote)) soltos.push(list[i].lote);
+		var lote = list[i].lote;
+
+		if (lote.app != padFilesApp && !padFilesVencido(lote.when, PAD_FILES_LOTE_MS) && !padFilesMesmaPasta(lote.folder, folder)) continue;
+		if (!padFilesAcertarLote(data, lote)) soltos.push(lote);
 		else list[i].file.remove();
 	}
 
@@ -840,14 +845,13 @@ function padFilesNomeDoProjeto(e) {
 	return padSlash(e.projeto).replace(/^.*\//, '');
 }
 
-// um projeto por religar que passou do prazo sem abrir sai do registro, com o aviso; '' se nenhum. o aberto não vence
+// um projeto por religar que passou do prazo sem abrir sai do registro, com o aviso; '' se nenhum. o aberto não chega
+// aqui: quem chama já o religou, ou avisa dele
 function padFilesVencer(data) {
-	var aberto = padFilesProjetoAberto(data);
-
 	for (var i = 0; i < data.projetos.length; i++) {
 		var e = data.projetos[i];
 
-		if (e === aberto || !e.projeto || !padFilesTemPendencia(data, e) || !padFilesVencido(e.quando, PAD_FILES_POR_RELIGAR_MS)) continue;
+		if (!e.projeto || !padFilesTemPendencia(data, e) || !padFilesVencido(e.quando, PAD_FILES_POR_RELIGAR_MS)) continue;
 
 		data.projetos.splice(i, 1);
 		try {
@@ -889,7 +893,7 @@ PADX.filesList = function (a) {
 
 	var data = padFilesLer();
 	var base = PAD_CAMINHOS.barras(folder.fsName);
-	var soltos = padFilesAcertar(data);
+	var soltos = padFilesAcertar(data, base);
 	var feito = padFilesReligarOAberto(data);
 	var aviso = padFilesAvisoDoAberto(feito);
 
@@ -1081,7 +1085,7 @@ PADX.filesRename = function (a) {
 	padFilesVez = { id: vez, guarda: padGuardarProjeto() }; // o de agora: ele pode ter sido salvo, ou ganhado itens
 
 	// o lote de antes deste After que não chegou ao registro: a anotação deste vai para o lugar dela
-	var soltos = padFilesAcertar(data);
+	var soltos = padFilesAcertar(data, base);
 	var solto = null;
 	var naMemoria = false;
 
@@ -1179,7 +1183,7 @@ PADX.filesReligar = function (a) {
 
 	var data = padFilesLer();
 
-	padFilesAcertar(data);
+	padFilesAcertar(data, ''); // a janela religa a vez dela
 	if (a.vez) padFilesTrazer(data, a.vez);
 
 	var ops = a.ops instanceof Array ? a.ops : [];
@@ -1219,7 +1223,7 @@ PADX.filesReligar = function (a) {
 PADX.filesUndo = function (a) {
 	var data = padFilesLer();
 
-	padFilesAcertar(data);
+	padFilesAcertar(data, (a && a.folder) || data.folder);
 
 	if (!data.ops.length && !(a && a.folder) || (a && a.folder && !padFilesTrazer(data, '', PAD_CAMINHOS.barras(a.folder)))) throw new Error('#PAD_114 - não há renomeação para desfazer.');
 

@@ -817,6 +817,20 @@ async function acaso(modo, cena) {
 		}
 	});
 
+	await test('renomeada e desfeita antes de religar: o arquivo importado com o nome dado pelo arquivista não é trocado', async () => {
+		const p = cem(12, '/docs/A.aep');
+
+		assert.ok(host('filesRename', { path: PASTA, vez: 'x', religar: false, items: [3, 8].map((n) => ({ id: n, dir: '', name: '_foto 0' + n, ext: 'png', kind: 'file', to: 'NOVO ' + n })) }).ok);
+		projeto([], '/docs/B.aep');
+		assert.strictEqual(host('filesUndo', { folder: PASTA }).data.count, 2);
+		abrir(p);
+
+		const novo = importar(p, PASTA + '/NOVO 3.png');
+
+		assert.ok(host('filesList', { path: PASTA }).ok);
+		assert.deepStrictEqual([novo.trocas, soltos(p).length], [0, 0]);
+	});
+
 	await test('um nome que passa de um arquivo para outro (a → b, b → c) religa os dois, também quando o After recusa um e tenta depois', async () => {
 		limparDisco();
 		['a', 'b'].forEach((n) => por(PASTA + '/' + n + '.png', 'f'));
@@ -1043,6 +1057,37 @@ async function acaso(modo, cena) {
 		}
 	});
 
+	// um lote que não chega ao registro, como se o After caísse logo depois das trocas
+	const cairDepois = (itens) => {
+		host('filesList', { path: PASTA });
+		vm.runInContext('var juntarAntes = padFilesJuntar; padFilesJuntar = function () { throw new Error("caiu"); };', ctx);
+		host('filesRename', { path: PASTA, items: itens, vez: 'x', religar: false });
+		vm.runInContext('padFilesJuntar = juntarAntes;', ctx);
+		AFTER.reabrir();
+	};
+
+	await test('um After renomeia outra pasta no meio do lote do primeiro, e o primeiro cai: o lote dele não se perde', async () => {
+		const outro = novoAfter();
+		const p = cem(10, '/docs/A.aep');
+		const antes = foto();
+		let troca = 0;
+
+		por('/rede/Q', 'd');
+		por('/rede/Q/_foto 1.png', 'f');
+		projeto([], '/docs/B.aep', outro);
+		disco.aoTrocar = () => {
+			if (++troca !== 3) return;
+			disco.aoTrocar = null;
+			outro.host('filesList', { path: '/rede/Q' });
+			assert.ok(outro.host('filesRename', { path: '/rede/Q', items: [{ id: 1, dir: '', name: '_foto 1', ext: 'png', kind: 'file', to: 'x' }] }).data.count === 1);
+		};
+		cairDepois([0, 1, 2, 3, 4, 8].map((n) => ({ id: n, dir: '', name: '_foto 0' + n, ext: 'png', kind: 'file', to: 'novo ' + n })));
+		assert.strictEqual(host('filesList', { path: PASTA }).data.undo.count, 6);
+		assert.strictEqual(soltos(p).length, 0);
+		host('filesUndo', { folder: PASTA });
+		assert.deepStrictEqual([foto(), soltos(p).length], [antes, 0]);
+	});
+
 	await test('a renomeação de outra pasta fica guardada (de poucas), e o projeto que usava é avisado ao desfazer', async () => {
 		cem(12, '/docs/A.aep');
 		for (const d of 'QRSTU') {
@@ -1134,15 +1179,6 @@ async function acaso(modo, cena) {
 		assert.ok(/^#PAD_118 - arquivos: a pasta não respondeu/.test(host('filesList', { path: PASTA }).error));
 	});
 
-	// um lote que não chega ao registro, como se o After caísse logo depois das trocas
-	const cairDepois = (itens) => {
-		host('filesList', { path: PASTA });
-		vm.runInContext('var juntarAntes = padFilesJuntar; padFilesJuntar = function () { throw new Error("caiu"); };', ctx);
-		host('filesRename', { path: PASTA, items: itens, vez: 'x', religar: false });
-		vm.runInContext('padFilesJuntar = juntarAntes;', ctx);
-		AFTER.reabrir();
-	};
-
 	await test('o After caiu na troca só de caixa e a pasta não lista na conferência: nada quebra, e a leitura seguinte acha', async () => {
 		limparDisco();
 		por(PASTA + '/crt.mov', 'f');
@@ -1168,7 +1204,7 @@ async function acaso(modo, cena) {
 		por('/rede/Q/_foto 1.png', 'f');
 		cairDepois([3, 8].map((n) => ({ id: n, dir: '', name: '_foto 0' + n, ext: 'png', kind: 'file', to: 'novo ' + n })));
 
-		const back = host('filesUndo').data;
+		const back = host('filesUndo', { folder: PASTA }).data;
 
 		assert.deepStrictEqual([back && back.count, foto(), soltos(p).length], [2, antes, 0]);
 	});
