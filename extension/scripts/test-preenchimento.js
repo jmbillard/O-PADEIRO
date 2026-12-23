@@ -25,8 +25,8 @@ Os cenários:
   - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
   - importar o template (duplo clique) organiza só o que entrou;
   - as configurações do projeto (8 bits, linear blending, engine) só num projeto novo.
-  - o duplicar (A FORMINHA) e o desfazer do lote: sai só o que o lote criou (com item apagado, renomeado ou em uso, a
-    fila de render, outro projeto aberto e o projeto reaberto).
+  - o duplicar (A FORMINHA) e o desfazer do lote: sai só o que o lote criou (com item apagado, mexido ou em uso, a
+    fila de render, outro projeto aberto, o projeto reaberto e o host recarregado).
   - fora do preenchimento: a atração do template, lida do _config.json para a lista de templates (#65).
 
 O modelo é o mínimo que o preenchimento usa: não é o After. Roda em Node, sem dependências, sem navegador e sem
@@ -147,6 +147,7 @@ function Prop(matchName, value, canSetExpression) {
 	this.value = value === undefined ? 0 : value;
 }
 Prop.prototype.setValue = function (v) { this.value = v; };
+Prop.prototype.valueAtTime = function () { return this.value; };
 Prop.prototype.clone = function () {
 	const copia = JSON.parse(JSON.stringify(this.value));
 	// o documento de texto guarda o protótipo (o toString dele é o texto, como no After)
@@ -1056,8 +1057,26 @@ test('as configurações do projeto (8 bits, linear blending, engine): só no pr
 // os blocos e os campos do input
 // ---------------------------------------------------------------
 
+test('o layer vazio no meio da versão, pelo separador do template (docs/templates.md): fica escondido, e a versão é uma só', function () {
+	const mudam = [1, 2, 3].map(function (i) { return { layerIndex: i, method: 'textContent' }; });
+
+	[['|', 'ANA||SP'], ['|', 'ANA| |SP'], ['---', 'ANA\n---\n---\nSP']].forEach(function (c, i) {
+		const aep = template('VAZIO' + i, { separator: c[0], inputLayers: mudam }, function () {
+			return [comp('VAZIO' + i, 'TEMPLATE', [layer('NOME', null, {}, 'x'), layer('CARGO', null, {}, 'y'), layer('LUGAR', null, {}, 'z')])];
+		});
+
+		newProject();
+
+		const r = preencher(aep, c[1]);
+		const v = r.versions[0];
+
+		eq([r.versions.length, v.layer(1).at(TEXTO).value.text, v.layer(2).enabled, v.layer(3).at(TEXTO).value.text], [1, 'ANA', false, 'SP'], JSON.stringify(c));
+	});
+	ctx.PADX_run = null;
+});
+
 test('linhas vazias no começo e no fim do input não viram versão; as do meio separam (também a que só tem espaço ou tab)', function () {
-	[['ANA\n\n', 'ANA'], ['\n\nANA', 'ANA'], ['\n\n \n\nANA\n\nBIA\n\n  \n\n', 'ANA | BIA'], ['ANA\n\n\n\nBIA\n', 'ANA | BIA'], ['ANA\n \nBIA\n\t\nCARLA', 'ANA | BIA | CARLA']].forEach(function (c) {
+	[['ANA\n\n', 'ANA'], ['\n\nANA', 'ANA'], ['\n\n \n\nANA\n\nBIA\n\n  \n\n', 'ANA | BIA'], ['ANA\n\n\n\nBIA\n', 'ANA | BIA'], ['ANA\n\n \n\nBIA', 'ANA | BIA'], ['ANA\n \nBIA\n\t\nCARLA', 'ANA | BIA | CARLA']].forEach(function (c) {
 		newProject();
 
 		const r = preencher(RODAPE, c[0]);
@@ -1260,15 +1279,115 @@ test('desfazer o lote: sai só o que ele criou, num passo de desfazer; o segundo
 	eq(nomesDasComps().length, 4, 'e nada mais sai');
 });
 
-test('desfazer o lote: a comp renomeada sai (é pelo id); a que o designer apagou não conta; a homônima fica', function () {
+test('desfazer o lote: a comp renomeada pede a confirmação e sai (é pelo id); a apagada não conta; a homônima fica', function () {
 	const l = loteDe(['JOAO', 'MARIA', 'TONI'], '');
 
 	project.itemByID(l.ids[0]).name = 'APROVADA';
 	project.itemByID(l.ids[1]).remove();
 	comp('RDP - MARIA', ''); // outra com o nome da apagada
 
-	eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2, 'as desfeitas');
+	const pede = chamar('duplicarDesfazer', { lote: 'L1' });
+
+	eq([pede.desfeitas, pede.total, pede.aviso.mudaram, pede.aviso.versoes], [0, 2, 1, 0], 'o pedido');
+	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: pede.aviso.chave }).desfeitas, 2, 'as desfeitas');
 	eq(nomesDasComps(), ['RDP - ANA', 'RDP - MARIA'], 'o que fica');
+});
+
+test('desfazer o lote: a versão em que alguém mexeu pede o segundo clique; desfeita a mudança, não pede', function () {
+	// o que o designer faz numa versão → [fazer, voltar atrás]
+	const MUDANCAS = {
+		'layer nova': [function (c) { c.addLayer(layer('arte', null)); }, function (c) { c._layers.pop(); }],
+		'layer apagada': [function (c) { c.guardada = c._layers.pop(); }, function (c) { c._layers.push(c.guardada); }],
+		'texto': [function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.text = 'JOAO G.'; }, function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.text = 'JOAO'; }],
+		'corpo da fonte': [function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.fontSize = 90; }, function (c) { delete c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.fontSize; }],
+		'nome da comp': [function (c) { c.name = 'APROVADA'; }, function (c) { c.name = 'RDP - JOAO'; }],
+		'duração': [function (c) { c.duration = 12; }, function (c) { delete c.duration; }],
+		'entrada da layer': [function (c) { c.layer(1).inPoint = 2; }, function (c) { delete c.layer(1).inPoint; }],
+		'saída da layer': [function (c) { c.layer(1).outPoint = 2; }, function (c) { delete c.layer(1).outPoint; }],
+		'layer desligada': [function (c) { c.layer(1).enabled = false; }, function (c) { c.layer(1).enabled = true; }],
+		'efeito': [function (c) { c.layer(1).at('ADBE Effect Parade/ADBE Drop Shadow'); }, function (c) { c.layer(1).property('ADBE Effect Parade').children.pop(); }],
+		'opacidade': [function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').value = 40; }, function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').value = 100; }],
+		'expressão': [function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').expression = 'time'; }, function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').expression = ''; }]
+	};
+
+	for (const nome in MUDANCAS) {
+		const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+		const c = project.itemByID(l.ids[0]);
+
+		MUDANCAS[nome][0](c);
+
+		const pede = chamar('duplicarDesfazer', { lote: 'L1' });
+
+		eq([pede.desfeitas, pede.aviso && pede.aviso.mudaram, project.numItems], [0, 1, 3], nome);
+		MUDANCAS[nome][1](c);
+		eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2, nome + ', desfeita');
+	}
+});
+
+test('desfazer o lote: mudou de novo entre os dois cliques: pergunta outra vez; em uso e mexida, o aviso traz os dois', function () {
+	const l = loteDe(['JOAO', 'MARIA', 'TONI'], '/projetos/A.aep');
+	const c = project.itemByID(l.ids[0]);
+
+	c.addLayer(layer('arte', null));
+
+	const um = chamar('duplicarDesfazer', { lote: 'L1' });
+
+	c.addLayer(layer('mais arte', null));
+
+	const dois = chamar('duplicarDesfazer', { lote: 'L1', confirmado: um.aviso.chave });
+
+	eq([dois.desfeitas, dois.aviso && dois.aviso.mudaram], [0, 1], 'mudou de novo');
+	comp('ABERTURA', '', [layer('a', project.itemByID(l.ids[1])), layer('b', project.itemByID(l.ids[2]))]);
+
+	const tres = chamar('duplicarDesfazer', { lote: 'L1', confirmado: dois.aviso.chave });
+
+	eq([tres.desfeitas, tres.aviso && tres.aviso.mudaram, tres.aviso.versoes, tres.aviso.comps], [0, 1, 2, ['ABERTURA']], 'os dois');
+	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: tres.aviso.chave }).desfeitas, 3, 'confirmado');
+});
+
+test('desfazer o lote: a versão que não dá para ler pede o segundo clique', function () {
+	const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+
+	project.itemByID(l.ids[0]).layer = function () { throw new Error('não deu para ler'); };
+
+	const pede = chamar('duplicarDesfazer', { lote: 'L1' });
+
+	eq([pede.desfeitas, pede.aviso && pede.aviso.mudaram], [0, 1], 'o pedido');
+	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: pede.aviso.chave }).desfeitas, 2, 'confirmado');
+});
+
+test('desfazer o lote: a versão que o After não reconhece mais (voltou como outra) é dita pelo nome, e segue no lote', function () {
+	const l = loteDe(['JOAO', 'MARIA', 'TONI'], '/projetos/A.aep');
+
+	project.itemByID(l.ids[1]).remove();
+	comp('RDP - MARIA', '').id = l.ids[1]; // o Ctrl+Z trouxe outro objeto com o mesmo id
+	ctx.isValid = function (item) { return project._items.indexOf(item) >= 0; };
+
+	try {
+		const r = chamar('duplicarDesfazer', { lote: 'L1' });
+
+		eq([r.desfeitas, r.total, r.falhas.length, r.falhas[0].id, r.falhas[0].name], [2, 3, 1, l.ids[1], 'RDP - MARIA']);
+
+		const de_novo = JSON.parse(ctx.PADX_call('duplicarDesfazer', JSON.stringify({ lote: 'L1' })));
+
+		ok(!de_novo.ok && /^#PAD_175/.test(de_novo.error), 'de novo: ' + JSON.stringify(de_novo));
+	} finally {
+		delete ctx.isValid;
+	}
+});
+
+test('desfazer o lote num projeto nunca salvo: com a original e tudo o que havia antes apagados, ainda é o mesmo projeto', function () {
+	const l = loteDe(['JOAO', 'MARIA'], '');
+
+	l.comp.remove();
+	eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2);
+	eq(project.numItems, 0);
+});
+
+test('desfazer o lote depois de o host ser recarregado: o lote continua valendo', function () {
+	loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+	vm.runInContext(readSource(path.join(HOST, 'duplicar.jsx')), ctx, { filename: 'duplicar.jsx' });
+	eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2);
 });
 
 test('desfazer o lote: todas já apagadas (o Cmd+Z do After): nenhuma sai, sem erro', function () {
@@ -1284,23 +1403,23 @@ test('desfazer o lote em uso: pede a confirmação sem mexer; confirmado, sai ta
 	const abertura = comp('ABERTURA', '', [layer('a', project.itemByID(l.ids[0])), layer('b', project.itemByID(l.ids[1])), layer('c', l.comp)]);
 	const pede = chamar('duplicarDesfazer', { lote: 'L1' });
 
-	eq([pede.desfeitas, pede.total, pede.emUso.versoes, pede.emUso.comps, pede.emUso.naFila], [0, 3, 2, ['ABERTURA'], false], 'o pedido');
+	eq([pede.desfeitas, pede.total, pede.aviso.versoes, pede.aviso.comps, pede.aviso.naFila], [0, 3, 2, ['ABERTURA'], false], 'o pedido');
 	eq(project.numItems, 5, 'nada saiu');
 
 	// o uso mudou entre os dois cliques: pede de novo
 	comp('ENCERRAMENTO', '', [layer('d', project.itemByID(l.ids[2]))]);
 
-	const outra = chamar('duplicarDesfazer', { lote: 'L1', confirmado: pede.emUso.chave });
+	const outra = chamar('duplicarDesfazer', { lote: 'L1', confirmado: pede.aviso.chave });
 
-	eq([outra.desfeitas, outra.emUso.versoes, outra.emUso.comps], [0, 3, ['ABERTURA', 'ENCERRAMENTO']], 'pede de novo');
+	eq([outra.desfeitas, outra.aviso.versoes, outra.aviso.comps], [0, 3, ['ABERTURA', 'ENCERRAMENTO']], 'pede de novo');
 	eq(project.numItems, 6, 'nada saiu ainda');
 
-	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: outra.emUso.chave }).desfeitas, 3, 'confirmado');
+	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: outra.aviso.chave }).desfeitas, 3, 'confirmado');
 	eq(nomesDasComps(), ['RDP - ANA', 'ABERTURA', 'ENCERRAMENTO'], 'o que fica');
 	eq(abertura.numLayers, 1, 'a layer das que saíram sai junto (o After faz)');
 });
 
-test('desfazer o lote: a que está na fila de render também pede a confirmação; uma versão dentro da outra, não', function () {
+test('desfazer o lote: a que está na fila de render também pede a confirmação; uma versão dentro da outra não é uso', function () {
 	const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
 
 	project.itemByID(l.ids[0]).addLayer(layer('x', project.itemByID(l.ids[1])));
@@ -1308,9 +1427,13 @@ test('desfazer o lote: a que está na fila de render também pede a confirmaçã
 
 	const pede = chamar('duplicarDesfazer', { lote: 'L1' });
 
-	eq([pede.desfeitas, pede.emUso.versoes, pede.emUso.comps, pede.emUso.naFila], [0, 1, [], true], 'na fila');
+	eq([pede.desfeitas, pede.aviso.versoes, pede.aviso.comps, pede.aviso.naFila], [0, 1, [], true], 'na fila');
 	project.renderQueue = { numItems: 0 };
-	eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2, 'fora da fila, uma dentro da outra');
+
+	const dentro = chamar('duplicarDesfazer', { lote: 'L1' });
+
+	eq([dentro.aviso.versoes, dentro.aviso.mudaram], [0, 1], 'fora da fila: não é uso, mas a que recebeu a outra mudou');
+	eq(chamar('duplicarDesfazer', { lote: 'L1', confirmado: dentro.aviso.chave }).desfeitas, 2, 'confirmado');
 });
 
 test('desfazer o lote com outro projeto aberto: recusa (#PAD_160) sem mexer nele, e segue valendo no de antes', function () {
@@ -1397,6 +1520,50 @@ test('duplicar: a versão que quebra no meio não deixa a comp pela metade no pr
 	} finally {
 		ctx.overwriteCompName = antes;
 	}
+});
+
+test('duplicar: a comp pela metade que o After não deixa tirar é dita pelo nome, e o Desfazer a tira sem contar', function () {
+	const c = duplicavel('RDP - ANA', ['ANA']);
+	const nome = ctx.overwriteCompName;
+	const tirar = CompItem.prototype.remove;
+	const uma = function (t, restam) { return JSON.parse(ctx.PADX_call('duplicar', JSON.stringify({ id: c.id, layers: [1], versions: [[t]], names: [], lote: 'L3', restam: restam }))); };
+
+	uma('JOAO', 1);
+	ctx.overwriteCompName = function () { throw new Error('quebrou'); };
+	CompItem.prototype.remove = function () { throw new Error('presa'); };
+
+	try {
+		const r = uma('MARIA', 0);
+
+		ok(!r.ok && /quebrou \(a comp RDP - ANA 2 ficou pela metade no projeto\)/.test(r.error), JSON.stringify(r));
+	} finally {
+		ctx.overwriteCompName = nome;
+		CompItem.prototype.remove = tirar;
+	}
+
+	const d = chamar('duplicarDesfazer', { lote: 'L3' });
+
+	eq([d.desfeitas, d.total, d.falhas], [1, 1, []]);
+	eq(nomesDasComps(), ['RDP - ANA']);
+});
+
+test('duplicar: criada a comp, a guarda do projeto que não deu para ler não vira erro', function () {
+	const c = duplicavel('RDP - ANA', ['ANA']);
+	const antes = ctx.padGuardarProjeto;
+	const uma = function (t, restam) { return JSON.parse(ctx.PADX_call('duplicar', JSON.stringify({ id: c.id, layers: [1], versions: [[t]], names: [], lote: 'L4', restam: restam }))); };
+
+	uma('JOAO', 1);
+	ctx.padGuardarProjeto = function () { throw new Error('guarda'); };
+
+	try {
+		const r = uma('MARIA', 0);
+
+		ok(r.ok && r.data.count === 1, JSON.stringify(r));
+	} finally {
+		ctx.padGuardarProjeto = antes;
+	}
+
+	eq(chamar('duplicarDesfazer', { lote: 'L4' }).desfeitas, 2);
 });
 
 test('o host não é recarregado no meio do lote; com a última versão, já pode', function () {

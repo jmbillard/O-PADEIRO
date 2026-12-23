@@ -23,8 +23,9 @@ mesmo clique em Duplicar levam o mesmo lote: o host anota as comps dele, e o dup
 
 */
 
-// O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name }] }.
-// 'X = X || null': o host recarregado no meio não o perde
+// O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name,
+// retrato (padDuplicarRetrato, no fim da versão), metade (quebrou no meio e o After não deixou tirar) }] }.
+// 'X = X || null': o host recarregado entre o Duplicar e o Desfazer não o perde
 var PADX_duplicarLote = PADX_duplicarLote || null;
 
 // a comp aberta (a ativa), ou null
@@ -303,17 +304,12 @@ PADX.duplicar = function (a) {
 				copy.name = padUniqueName(named ? copy.name : padDuplicarName(parts, comp.name, lines), taken);
 			}
 		} catch (err) {
-			// não deixa uma comp pela metade no projeto
-			try {
-				copy.remove();
-			} catch (e) { }
-
-			throw err;
+			padDuplicarTirarMetade(copy, lote, err);
 		}
 
 		created.push(copy.name);
 		ids.push(copy.id);
-		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name });
+		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name, retrato: padDuplicarRetrato(copy) });
 	}
 
 	padGroup('A FORMINHA: duplicar e preencher', function () {
@@ -322,7 +318,11 @@ PADX.duplicar = function (a) {
 
 	if (lote) {
 		lote.origem = { id: comp.id, item: comp };
-		lote.guarda = padGuardarProjeto(); // com os itens de agora (e o caminho, se o projeto foi salvo)
+
+		// com os itens de agora (e o caminho, se o projeto foi salvo). sem conseguir ler, vale a de antes: a comp já foi criada
+		try {
+			lote.guarda = padGuardarProjeto();
+		} catch (err) { }
 	}
 
 	return { count: created.length, names: created, ids: ids, errors: errors };
@@ -339,6 +339,93 @@ function padDuplicarLote(id, restam) {
 	padConferirProjeto(PADX_duplicarLote.guarda, 'a forminha', 'e duplique as que faltam.');
 
 	return PADX_duplicarLote;
+}
+
+// A versão que quebrou no meio não fica no projeto. Se o After não deixar tirar, ela entra no lote (o Desfazer tenta de
+// novo) e a mensagem diz o nome dela. sempre lança
+function padDuplicarTirarMetade(copy, lote, err) {
+	try {
+		copy.remove();
+	} catch (e) {
+		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name, retrato: padDuplicarRetrato(copy), metade: true });
+
+		throw new Error(err.message + ' (a comp ' + copy.name + ' ficou pela metade no projeto)');
+	}
+
+	throw err;
+}
+
+// O retrato de uma comp num texto só, para saber se alguém mexeu nela depois de criada: o nome, o tamanho, a duração e, em
+// cada layer, o nome, a fonte, se está ligada, a entrada e a saída, os efeitos, as máscaras, a transformação (o valor, as
+// chaves e a expressão) e o texto. é raso de propósito, para ser rápido: o parâmetro de um efeito, por exemplo, não entra.
+// '' = não deu para ler (o Desfazer pergunta)
+function padDuplicarRetrato(comp) {
+	var out = [];
+
+	try {
+		out.push(comp.name, comp.duration, comp.width, comp.height, comp.numLayers);
+		for (var i = 1; i <= comp.numLayers; i++) padDuplicarRetratoDoLayer(comp.layer(i), out);
+	} catch (err) {
+		return '';
+	}
+
+	return out.join('\n');
+}
+
+var PAD_DUPLICAR_TRANSFORM = ['ADBE Position', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'];
+
+function padDuplicarRetratoDoLayer(layer, out) {
+	var efeitos = layer.property('ADBE Effect Parade');
+	var mascaras = layer.property('ADBE Mask Parade');
+	var transform = layer.property('ADBE Transform Group');
+	var i;
+
+	out.push(layer.name, layer.source ? layer.source.id : 0, layer.enabled, layer.inPoint, layer.outPoint, layer.startTime);
+	out.push(mascaras ? mascaras.numProperties : 0, efeitos ? efeitos.numProperties : 0);
+	for (i = 1; efeitos && i <= efeitos.numProperties; i++) out.push(efeitos.property(i).name, efeitos.property(i).enabled);
+	for (i = 0; transform && i < PAD_DUPLICAR_TRANSFORM.length; i++) out.push(padDuplicarRetratoDaProp(transform.property(PAD_DUPLICAR_TRANSFORM[i])));
+
+	if (!(layer instanceof TextLayer)) return;
+
+	var prop = layer.property('ADBE Text Properties').property('ADBE Text Document');
+	var doc = prop.valueAtTime(0, true); // sem a expressão: o texto que ela calcula muda com o tempo da comp
+
+	out.push(doc.text, prop.numKeys, prop.expression);
+
+	// a fonte e o corpo: o After pode não dizer (a fonte que falta)
+	try {
+		out.push(doc.font, doc.fontSize);
+	} catch (err) { }
+}
+
+// a posição com as dimensões separadas, por exemplo, pode não se ler: vale '?' nas duas vezes, e não pergunta à toa
+function padDuplicarRetratoDaProp(prop) {
+	try {
+		return [prop.valueAtTime(0, true), prop.numKeys, prop.expression].join('|');
+	} catch (err) {
+		return '?';
+	}
+}
+
+// As versões que mudaram depois de criadas (ou que não deu para ler): { quantas, chave } (chave: muda se mudarem de novo)
+function padDuplicarMudadas(itens) {
+	var quantas = 0;
+	var chave = [];
+
+	for (var i = 0; i < itens.length; i++) {
+		var agora = padDuplicarRetrato(padItemByID(itens[i].id)); // a do projeto aberto, não a referência guardada
+
+		if (agora != '' && agora === itens[i].retrato) continue;
+
+		var soma = 5381;
+
+		for (var c = 0; c < agora.length; c++) soma = (soma * 33 + agora.charCodeAt(c)) % 2147483647;
+
+		quantas++;
+		chave.push(itens[i].id + '~' + soma);
+	}
+
+	return { quantas: quantas, chave: chave.join(' ') };
 }
 
 // Onde as comps do lote já estão em uso fora dele: { versoes: quantas, comps: [nome], naFila, chave } (chave: muda quando
@@ -389,9 +476,10 @@ function padDuplicarUso(itens) {
 
 // Desfaz o lote: tira do projeto, num passo só de desfazer do After, as comps que ele criou e ainda estão lá (a que foi
 // renomeada também: é pelo item, não pelo nome). a: { lote, confirmado }
-// → { desfeitas, total, falhas: [{ id, name, error }] } ou, com alguma já em uso (numa comp de fora do lote ou na fila de
-// render), { desfeitas: 0, total, falhas: [], emUso } sem mexer em nada: a janela pede o segundo clique e manda a
-// emUso.chave em confirmado
+// → { desfeitas, total, falhas: [{ id, name, error }] } (falhas: as que ficaram no projeto) ou, com alguma já em uso (numa
+// comp de fora do lote ou na fila de render) ou mexida depois de criada, { desfeitas: 0, total, falhas: [], aviso } sem
+// mexer em nada: a janela pede o segundo clique e manda a aviso.chave em confirmado. aviso: { versoes (em uso), comps, naFila,
+// mudaram, chave }. a comp que ficou pela metade sai junto, mas não conta: nunca foi uma versão
 PADX.duplicarDesfazer = function (a) {
 	var lote = PADX_duplicarLote;
 	var undoKey = appOs == 'Mac' ? 'Cmd+Z' : 'Ctrl+Z';
@@ -401,24 +489,33 @@ PADX.duplicarDesfazer = function (a) {
 	padConferirProjeto(lote.guarda, 'a forminha', 'e clique em Desfazer de novo.');
 
 	var vivos = [];
-	var estranhos = 0;
+	var estranhos = [];
+	var total = 0;
 	var i;
 
 	for (i = 0; i < lote.itens.length; i++) {
 		if (padItemVivo(lote.itens[i])) vivos.push(lote.itens[i]);
-		else if (padItemByID(lote.itens[i].id)) estranhos++; // o id é de outro item: o projeto foi reaberto
+		else if (padItemByID(lote.itens[i].id)) estranhos.push(lote.itens[i]); // o id é de outro item: o projeto foi reaberto
+		else continue;
+
+		if (!lote.itens[i].metade) total++;
 	}
 
-	if (!vivos.length && estranhos) throw new Error('#PAD_175 - a forminha: não dá para reconhecer as versões deste lote (o projeto foi reaberto?). nada foi apagado: tire as versões no painel Project.');
+	if (!vivos.length && estranhos.length) throw new Error('#PAD_175 - a forminha: não dá para reconhecer as versões deste lote (o projeto foi reaberto?). nada foi apagado: tire as versões no painel Project.');
 
-	var uso = padDuplicarUso(vivos);
+	var aviso = padDuplicarUso(vivos);
+	var mudadas = padDuplicarMudadas(vivos);
 
-	if (uso.versoes && uso.chave != a.confirmado) return { desfeitas: 0, total: vivos.length, falhas: [], emUso: uso };
+	aviso.mudaram = mudadas.quantas;
+	if (mudadas.quantas) aviso.chave += ' ' + mudadas.chave;
+
+	if ((aviso.versoes || aviso.mudaram) && aviso.chave != a.confirmado) return { desfeitas: 0, total: total, falhas: [], aviso: aviso };
 
 	var aberta = app.project.activeItem;
 	var voltar = false;
 	var ficam = [];
 	var falhas = [];
+	var desfeitas = 0;
 
 	for (i = 0; i < vivos.length; i++) {
 		if (aberta && aberta.id == vivos[i].id) voltar = true;
@@ -431,12 +528,21 @@ PADX.duplicarDesfazer = function (a) {
 
 				try {
 					vivos[v].item.remove();
+					if (!vivos[v].metade) desfeitas++;
 				} catch (err) {
 					ficam.unshift(vivos[v]);
 					falhas.unshift({ id: vivos[v].id, name: nome, error: err.message });
 				}
 			}
 		});
+	}
+
+	var nenhumaSaiu = ficam.length == vivos.length;
+
+	// as que o After não reconhece mais (um Ctrl+Z as trouxe de volta como outras) ficam no projeto: são ditas
+	for (i = 0; i < estranhos.length; i++) {
+		ficam.push(estranhos[i]);
+		falhas.push({ id: estranhos[i].id, name: estranhos[i].name, error: 'o After não reconhece mais esta comp. apague no painel Project' });
 	}
 
 	lote.itens = ficam;
@@ -448,9 +554,9 @@ PADX.duplicarDesfazer = function (a) {
 		} catch (err) { }
 	}
 
-	if (falhas.length && falhas.length == vivos.length) throw new Error('#PAD_175 - a forminha: o After não deixou tirar ' + falhas[0].name + ' (' + falhas[0].error + ').');
+	if (falhas.length && nenhumaSaiu) throw new Error('#PAD_175 - a forminha: o After não deixou tirar ' + falhas[0].name + ' (' + falhas[0].error + ').');
 
-	return { desfeitas: vivos.length - falhas.length, total: vivos.length, falhas: falhas };
+	return { desfeitas: desfeitas, total: total, falhas: falhas };
 };
 
 // Abre uma das comps criadas no visualizador. a: { id }
