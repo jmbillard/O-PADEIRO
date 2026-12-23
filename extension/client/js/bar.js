@@ -480,23 +480,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progress('coletar', '…', null);
 
 			try {
-				var plan = await call('coletarBegin', { path: path || '' });
-				var total = plan.ids.length;
-				var sum = { target: plan.target, files: 0, sequences: 0, frames: 0, skipped: [], missing: plan.missing };
-
-				for (var i = 0; i < total; i += COLETAR_BATCH) {
-					progress('coletar', Math.min(total, i + 1) + '/' + total, i / total);
-
-					var step = await call('coletarStep', { target: plan.target, ids: plan.ids.slice(i, i + COLETAR_BATCH) });
-
-					sum.files += step.files;
-					sum.sequences += step.sequences;
-					sum.frames += step.frames;
-					sum.skipped = sum.skipped.concat(step.skipped);
-				}
-
-				progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
-				res = await callComAvisos('coletarEnd', sum);
+				res = await PAD_BRIDGE.coletarEmPassos({ path: path, lote: COLETAR_BATCH }, function (item, total) {
+					if (item) progress('coletar', item + '/' + total, (item - 1) / total);
+					else progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
+				});
 				d = res.data || {};
 			} catch (err) {
 				progressEnd('coletar', false);

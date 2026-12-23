@@ -2082,7 +2082,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		// o coletar da barra, em partes (O CATADOR conta um a um)
-		coletarBegin: function () {
+		coletarBegin: function (a) {
+			if (mode === 'unsaved' && !(a && a.path)) throw new Error('#PAD_095 - salve o projeto antes de coletar (os arquivos vão para a pasta dele), ou use o clique direito para escolher a pasta.');
+
 			return { target: '/Volumes/VFX/PROGRAMAS/DOMINGAO COM HUCK/2026', ids: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], missing: [] };
 		},
 
@@ -2091,7 +2093,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				setTimeout(r, 350);
 			});
 
-			return { files: a.ids.length, sequences: 0, frames: 0, skipped: [] };
+			return { files: a.ids.length, sequences: 0, frames: 0, skipped: [], resta: [] };
 		},
 
 		coletarEnd: async function (a) {
