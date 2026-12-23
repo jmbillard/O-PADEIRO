@@ -2473,10 +2473,9 @@ test('migrar: o original de fora trocado durante a cópia não é tomado pelo co
 	eq(read(arte.file.fsName), 'V2', 'depois do desfazer');
 });
 
-test('desfazer: o diário ou o registro vazio, cortado ou sem a linha do começo: recusa (#PAD_108) sem apagar nada', function () {
+test('desfazer: o diário ou o registro vazio ou cortado: recusa (#PAD_108) sem apagar nada', function () {
 	[DIARIO, LOG].forEach(function (qual) {
-		['vazio', 'metade', 'texto pela metade', 'zero', 'sem v'].forEach(function (modo) {
-			if (qual === LOG && modo === 'sem v') return;
+		['vazio', 'metade', 'texto pela metade', 'zero'].forEach(function (modo) {
 			reset();
 
 			const a = projetoA();
@@ -2489,7 +2488,6 @@ test('desfazer: o diário ou o registro vazio, cortado ou sem a linha do começo
 			const inteiro = read(qual);
 
 			if (modo === 'zero') disk.files[qual].data = '';
-			if (modo === 'sem v') disk.files[qual].data = inteiro.slice(inteiro.indexOf('\n') + 1);
 
 			const antes = tree(R);
 			const leitura = File.prototype.read;
@@ -2497,7 +2495,7 @@ test('desfazer: o diário ou o registro vazio, cortado ou sem a linha do começo
 			File.prototype.read = function (n) {
 				const t = leitura.call(this, n);
 
-				if (this.fsName !== qual || modo === 'zero' || modo === 'sem v') return t;
+				if (this.fsName !== qual || modo === 'zero') return t;
 				if (modo === 'texto pela metade' && this.encoding === 'BINARY') return t; // só a segunda leitura falha
 
 				return modo === 'vazio' ? '' : t.slice(0, t.length >> 1);
@@ -2779,15 +2777,14 @@ test('coletar: num disco que diferencia, logo.png e LOGO.png iguais por dentro g
 });
 
 test('desfazer: o registro (ou o diário) estragado de verdade é guardado com outro nome na segunda tentativa, com aviso', function () {
-	[[LOG, 'metade'], [LOG, 'zero'], [DIARIO, 'zero'], [DIARIO, 'sem v']].forEach(function (c) {
+	[[LOG, 'lixo'], [LOG, 'zero'], [DIARIO, 'zero'], [DIARIO, 'lixo']].forEach(function (c) {
 		reset();
 		projetoA();
 		if (c[0] === DIARIO) disk.refuse = /_migracao_padeiro\.(json|novo-[\d-]+\.json)/;
 		migrar();
 		disk.refuse = null;
 
-		const inteiro = read(c[0]);
-		const partes = { metade: inteiro.slice(0, inteiro.length >> 1), zero: '', 'sem v': inteiro.slice(inteiro.indexOf('\n') + 1) };
+		const partes = { lixo: '}lixo{}\n', zero: '' };
 
 		disk.files[c[0]].data = partes[c[1]];
 
@@ -2812,6 +2809,147 @@ test('desfazer: o registro (ou o diário) estragado de verdade é guardado com o
 		eq(read(R + '/' + guardado[0]), partes[c[1]], 'a migração não o leva');
 		does('migrateUndo');
 		eq(read(R + '/' + guardado[0]), partes[c[1]], 'o desfazer não o apaga');
+	});
+});
+
+// Um computador migra um pedaço, outro (com a pasta aberta) desfaz, e o que migrava segue e cai. migra, desfaz: o host
+// de cada um (aqui é um After só: a migração de quem migra fica guardada enquanto o outro desfaz)
+test('dois computadores: o que migra recria o diário sem o começo e cai: o desfazer volta tudo e avisa', function () {
+	const a = projetoA();
+
+	for (let i = 0; i < 8; i++) {
+		put(R + '/img/f' + i + '.png', 'f' + i);
+		a.add('f' + i, R + '/img/f' + i + '.png');
+	}
+
+	const antes = tree(R);
+
+	does('migrateBegin');
+	does('migrateStep', { count: 2 });
+
+	const plano = vm.runInContext('padMigration', ctx);
+
+	does('migrateUndo');
+	eq([tree(R), has(DIARIO)], [antes, false], 'o outro desfez');
+
+	ctx.padDeAntes = plano;
+	vm.runInContext('padMigration = padDeAntes;', ctx);
+	plano.guarda = ctx.padGuardarProjeto();
+	does('migrateStep', { count: 4 });
+	ok(linhasDoDiario().length && linhasDoDiario().every(function (l) { return l[0] !== 'v'; }), 'o diário sem o começo');
+	vm.runInContext('padMigration = null;', ctx); // o After dele caiu
+
+	const res = run('migrateUndo');
+
+	ok(res.ok, JSON.stringify(res));
+	ok(res.notes.some(function (n) { return /#PAD_108.*incompleto/.test(n); }), 'avisa: ' + res.notes);
+	eq([tree(R), res.data.failed], [antes, []], 'tudo de volta');
+	ok(a.items.every(function (it) { return has(it.file.fsName); }), 'nenhum item sem arquivo');
+});
+
+test('dois computadores: o diário da de antes, sem o começo, também desfaz', function () {
+	projetoA();
+	mk(R + '/02_ARQUIVOS/IMAGENS');
+	disk.files[R + '/02_ARQUIVOS/IMAGENS/a.png'] = disk.files[R + '/img/a.png'];
+	delete disk.files[R + '/img/a.png'];
+	put(DIARIO, '["m","img/a.png","02_ARQUIVOS/IMAGENS/a.png"]\n');
+
+	const res = run('migrateUndo');
+
+	ok(res.ok, JSON.stringify(res));
+	eq([read(R + '/img/a.png'), has(DIARIO)], ['imagem a', false], 'voltou');
+});
+
+test('desfazer: o registro cortado no disco: na segunda tentativa volta o que se lê dele, a cópia fica, e o aviso diz', function () {
+	const a = projetoA();
+
+	put(R + '/img/b.png', 'imagem b');
+	a.add('b.png', R + '/img/b.png');
+	put('/Users/d/fora/c.png', 'imagem c');
+	a.add('c.png', '/Users/d/fora/c.png');
+	migrar();
+
+	const inteiro = read(LOG);
+	const cortado = inteiro.slice(0, inteiro.indexOf('"queue"') + 4); // as cópias chegaram, os outros projetos não
+
+	disk.files[LOG].data = cortado;
+	refuses('migrateUndo', {}, 'PAD_108');
+	eq(read(LOG), cortado, 'a primeira não mexe');
+
+	const res = run('migrateUndo');
+	const guardado = tree(R).filter(function (f) { return /estragado/.test(f); });
+
+	ok(res.ok, JSON.stringify(res));
+	eq([read(R + '/img/a.png'), read(R + '/img/b.png')], ['imagem a', 'imagem b'], 'os movidos voltaram');
+	ok(tree(R).some(function (f) { return /c\.png$/.test(f); }) && has('/Users/d/fora/c.png'), 'a cópia fica: outro projeto pode usar');
+	eq([guardado.length, read(R + '/' + guardado[0]), has(LOG)], [1, cortado, false], 'o cortado guardado');
+	ok(res.notes.some(function (n) { return /#PAD_108.*incompleto/.test(n) && n.indexOf(guardado[0]) > 0; }), 'avisa: ' + res.notes);
+});
+
+test('desfazer: o registro cortado que não pôde ser refeito volta para o lugar; o que falta desfazer continua marcado', function () {
+	const a = projetoA();
+
+	put(R + '/img/b.png', 'imagem b');
+	a.add('b.png', R + '/img/b.png');
+	migrar();
+
+	const inteiro = read(LOG);
+	const cortado = inteiro.slice(0, inteiro.indexOf('"queue"') + 4);
+
+	disk.files[LOG].data = cortado;
+	refuses('migrateUndo', {}, 'PAD_108');
+	disk.refuse = /_migracao_padeiro\.novo-/;
+	refuses('migrateUndo', {}, 'PAD_108');
+	eq([read(LOG), tree(R).filter(function (f) { return /estragado/.test(f); })], [cortado, []], 'de volta ao lugar');
+	disk.refuse = null;
+
+	put(R + '/img/b.png', 'outro'); // o lugar de antes ocupado: este não volta
+	refuses('migrateUndo', {}, 'PAD_108');
+	eq(does('migrateUndo').failed.length, 1, 'um ficou');
+	ok(/estragado/.test(JSON.parse(read(LOG)).parcial), 'o que ficou continua marcado: ' + read(LOG));
+	delete disk.files[R + '/img/b.png'];
+	eq(does('migrateUndo').failed, [], 'agora sim');
+	eq([read(R + '/img/b.png'), has(LOG)], ['imagem b', false], 'voltou');
+});
+
+test('desfazer: o registro cortado antes da primeira linha conta como leitura curta: fica no lugar', function () {
+	projetoA();
+	migrar();
+
+	const inteiro = read(LOG);
+
+	disk.files[LOG].data = inteiro.slice(0, 20);
+	for (let i = 0; i < 4; i++) refuses('migrateUndo', {}, 'PAD_108');
+	eq(read(LOG), inteiro.slice(0, 20), 'no lugar');
+	disk.files[LOG].data = inteiro;
+	does('migrateUndo');
+	eq(itens(), [R + '/img/a.png'], 'desfeito');
+});
+
+test('desfazer: a rede que ora lê o registro, ora não: o registro bom nunca é posto de lado', function () {
+	[LOG, DIARIO].forEach(function (qual) {
+		for (let bits = 0; bits < 256; bits++) {
+			reset();
+			projetoA();
+			if (qual === DIARIO) disk.refuse = /_migracao_padeiro\.(json|novo-[\d-]+\.json)/;
+			migrar();
+			disk.refuse = null;
+
+			const ler = ctx.padLerInteiro;
+			let n = 0;
+
+			// cada leitura do registro falha ou não, conforme os bits
+			ctx.padLerInteiro = function (p) {
+				return p === qual && bits >> (n++ % 8) & 1 ? null : ler(p);
+			};
+
+			try {
+				for (let i = 0; i < 4 && !run('migrateUndo').ok; i++);
+			} finally {
+				ctx.padLerInteiro = ler;
+			}
+			ok(!tree(R).some(function (f) { return /estragado/.test(f); }), qual + ', ' + bits);
+		}
 	});
 });
 
