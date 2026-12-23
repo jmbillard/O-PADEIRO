@@ -28,7 +28,7 @@ abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esq
 
 tudo numa tela só, em três passos: **qual atração?** (o campo e a lista), **onde?** (a pasta do projeto, com as regras em chips) e **abrir ou criar?** (o **JÁ NA PASTA**, o **o que é** e o botão). quem acha a atração faz: digitar → `Tab` (completa com a primeira linha) → (as pastas, se quiser) → `Enter` → digitar o que é → `Enter`. a janela abre com 440 × 840 px (cabe a tela inteira, com a lista do output aberta) e não encolhe abaixo de 380 × 580; o que não couber rola, e o botão fica no rodapé. *(os tamanhos vêm do manifest: valem depois de rodar o instalador de novo.)*
 
-> 🚩 *teclado:* nas listas, `↓` / `↑` andam pelas opções e `Enter` escolhe a marcada; `Tab` completa com a marcada ou, sem nenhuma, com a primeira linha da lista (o seu card, o filme ou a atração; com a barra, a pasta do nível). o card de outra pessoa fica de fora do `Tab`: a atração dele aparece também em **atrações**, e o card só entra com o clique (criar ou salvar com ele põe você no card). o `Tab` logo depois de digitar espera a busca responder antes de completar; sem nada achado, o foco passa para a primeira opção da lista (o primeiro chip da **nova atração**, e `Enter` cria nele). a opção marcada pelas setas sobe quando fica atrás do rodapé.
+> 🚩 *teclado:* nas listas, `↓` / `↑` andam pelas opções e `Enter` escolhe a marcada; `Tab` completa com a marcada ou, sem nenhuma, com a primeira linha da lista (o seu card, o filme ou a atração; com a barra, a pasta do nível). o card de outra pessoa fica de fora do `Tab`: a atração dele aparece também em **atrações**, e o card só entra com o clique (criar ou salvar com ele põe você no card). o `Tab` logo depois de digitar espera a busca responder antes de completar; sem nada achado, o foco passa para a primeira opção da lista (o primeiro chip da **nova atração**, e `Enter` cria nele). o `Enter` com uma **atração parecida** na lista marca a que já existe, e outro `Enter` entra nela ([abaixo](#a-atração-parecida)); dado antes de a lista chegar, ele espera por ela. a tecla presa não conta como outro `Enter`. a opção marcada pelas setas sobe quando fica atrás do rodapé.
 
 ### 1 · qual atração?
 
@@ -57,6 +57,16 @@ com menos de 3 letras não vale, e só o primeiro nome não basta (nomes repetem
 
 - **como acha** → pelo nome completo (o nome ou um *pattern* da atração é o começo do que foi digitado: *MAIS VOCE* para `MAIS VOCE 30 10`) ou pelo nome em parte, palavra a palavra (cada palavra digitada é uma palavra do nome, na ordem; só a última, ou a que vem antes de um número, pode estar pela metade: `la na minha` → *Lá na Minha Terra*; `GREP 6 11` → *G REPORTER*), a partir de 3 letras. quando a completa acha, as parciais ficam de fora.
 - **data na claquete** → a barra entre dois números não separa pastas: `QUEM AMA 17/11` fica junto, como uma atração só.
+
+#### a atração parecida
+
+para `domingao` e `Enter` duas vezes não criar uma DOMINGAO ao lado de DOMINGÃO COM HUCK, o primeiro `Enter` com alguma atração na lista **marca a primeira linha de ATRAÇÕES** (*já existe · Enter entra nela*) e avisa embaixo dos tipos; o segundo entra nela.
+
+- **é outra atração mesmo** → `↓` até o tipo e `Enter`, ou o clique no tipo. o aviso *DOMINGAO é uma atração nova · já existe DOMINGÃO COM HUCK* fica embaixo do campo até criar, com o botão **usar a que existe** (o o que é e o ano escolhidos ficam).
+- **o que não muda** → o `Tab`; o nome igual (entra na atração); o tipo escrito no começo (`vt reunião` vai direto no tipo, e o aviso aparece se há uma parecida); nada parecido na lista (o primeiro tipo em realce). o card de outra pessoa nunca é marcado, e um filme parecido, sozinho, também não.
+- **a lista que muda sozinha** (os filmes ou os recentes que chegam) → a marca segue a mesma linha; se a linha saiu, nada fica marcado e o `Enter` começa de novo.
+
+a tabela das teclas está em [projetista-fluxo.md](projetista-fluxo.md#4--o-enter-no-campo-sem-a-barra).
 
 #### 🕘 projetos recentes
 

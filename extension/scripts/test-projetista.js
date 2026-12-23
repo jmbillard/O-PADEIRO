@@ -78,6 +78,11 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
     recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
     resposta sem o mapa), o login; o metadado do projeto não muda;
+  - EN1 a EN9: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
+    a primeira linha de ATRAÇÕES, o segundo entra nela; a nova pede a seta ou o clique no tipo, e o aviso fica, com a
+    volta a um clique; sem parecida, com o nome igual e com o tipo no começo, nada muda; na rede lenta, o Enter espera a
+    lista e só marca; a lista que muda entre os dois Enter, o texto que muda e a tecla presa nunca entram no que a pessoa
+    não viu marcado; na janela mínima, a marcada fica à vista;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -1350,6 +1355,320 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await tela2(ed), 'claquete');
 			assert.strictEqual(await foco(ed), 'claq', 'o pedido da gaveta não deu foco ao campo');
 			await ed.context().close();
+		});
+
+		// ---- o Enter com uma atração parecida na lista ----
+
+		// a lista e o aviso, como a pessoa vê
+		const lista = (p) => p.evaluate(() => {
+			const visivel = (e) => !!e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
+			const texto = (e) => (visivel(e) ? e.innerText.trim() : '');
+			const m = [...document.querySelectorAll('#atr-list .is-hover')].filter(visivel);
+
+			return {
+				campo: document.getElementById('claq').value,
+				marcadas: m.map((e) => (e.querySelector('.combo-title') || e).textContent.trim()),
+				card: m.some((e) => e.matches('.card-row')),
+				chip: m.some((e) => e.matches('.tipo-chip')),
+				nota: m.map((e) => texto(e.querySelector('.combo-meta'))).join(''),
+				aviso: texto(document.querySelector('#atr-list .tipo-aviso')),
+				parecida: texto(document.getElementById('parecida')).replace(/\s+/g, ' ')
+			};
+		});
+		const digita = async (p, texto) => {
+			await p.click('#claq');
+			await p.fill('#claq', '');
+			await p.type('#claq', texto, { delay: 15 });
+		};
+		const enter = async (p, espera) => {
+			await p.press('#claq', 'Enter');
+			await p.waitForTimeout(espera == null ? 500 : espera);
+		};
+		// a busca com a demora e as atrações que o teste manda (window.BUSCA: { ms, muda(matches) }) e os filmes recentes
+		// presos até window.SOLTA_FILMES() (quando chegam, a janela busca de novo: a lista muda sozinha)
+		const buscaDeTeste = {
+			fn: () => {
+				let host;
+				let atr;
+
+				window.BUSCA = { ms: 0, muda: null };
+				Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => host, set: (v) => {
+					const call = v.call;
+
+					v.call = async function (method, args) {
+						const r = await call.apply(this, arguments);
+
+						if (method !== 'projectLookup') return r;
+						if (window.BUSCA.ms) await new Promise((ok) => setTimeout(ok, window.BUSCA.ms));
+
+						return window.BUSCA.muda ? Object.assign({}, r, { matches: window.BUSCA.muda(r.matches) }) : r;
+					};
+					host = v;
+				} });
+				Object.defineProperty(window, 'PAD_ATTRACTIONS', { configurable: true, get: () => atr, set: (v) => {
+					const ler = v.recentFilms;
+
+					v.recentFilms = () => new Promise((ok) => {
+						window.SOLTA_FILMES = () => ler().then(ok);
+					});
+					atr = v;
+				} });
+			}
+		};
+
+		await check('EN1: com uma atração parecida, o primeiro Enter marca a primeira linha de ATRAÇÕES e o segundo entra nela', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.marcadas, t.aviso], [[], ''], 'antes do Enter, a lista é a de sempre');
+			await enter(page);
+			t = await lista(page);
+			assert.deepStrictEqual(t.marcadas, ['DOMINGÃO COM HUCK']);
+			assert.strictEqual(t.card, false, 'marcou o card de outra pessoa');
+			assert.strictEqual(t.nota, 'já existe · Enter entra nela');
+			assert.strictEqual(t.aviso, 'já existe DOMINGÃO COM HUCK. é outra atração? escolha o tipo e DOMINGAO nasce ao lado dela.');
+			assert.strictEqual(t.campo, 'domingao', 'o texto digitado sumiu');
+			await enter(page, 1500);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/');
+			assert.strictEqual(t.parecida, '');
+			await page.context().close();
+		});
+
+		await check('EN2: a seta até o tipo (ou o clique) cria a nova ao lado; o aviso fica, e a volta é um clique', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			await page.press('#claq', 'ArrowDown');
+
+			let t = await lista(page);
+
+			assert.ok(t.chip, 'a seta não chegou ao tipo: ' + t.marcadas);
+			assert.ok(t.aviso, 'o aviso sumiu com a seta');
+			assert.strictEqual(await page.locator('#atr-list .is-parecida .combo-meta').innerText(), 'já existe', 'a linha sem a marca ainda promete o Enter');
+			await enter(page, 1800);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGAO');
+			assert.strictEqual(t.parecida, 'DOMINGAO é uma atração nova já existe DOMINGÃO COM HUCK usar a que existe');
+			// o o que é digitado e o ano trocado não tiram o aviso
+			await page.fill('#arq-what', 'chamada');
+			await page.locator('#claq-rules button').first().click();
+			await page.waitForTimeout(1000);
+			assert.ok((await lista(page)).parecida, 'o aviso sumiu antes de criar');
+			await page.click('#parecida button');
+			await page.waitForTimeout(1500);
+			t = await lista(page);
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK'); // recolhido: a pasta do ano que vem ainda não tem nada dentro
+			assert.ok((await page.$eval('#claq-path', (e) => e.title)).indexOf('DOMINGAO COM HUCK/' + (new Date().getFullYear() + 1)) > 0, 'a volta perdeu o ano trocado');
+			assert.strictEqual(t.parecida, '');
+			assert.strictEqual(await page.inputValue('#arq-what'), 'chamada', 'o o que é se perdeu na volta');
+
+			// o clique direto no tipo, sem Enter, também avisa
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1500);
+			assert.ok((await lista(page)).parecida, 'o clique no tipo não avisou');
+			// outro nome no campo: o aviso era da outra
+			await digita(page, 'festa da lua');
+			await page.waitForTimeout(1300);
+			await page.locator('#atr-list .tipo-chip').first().click();
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).parecida], ['FESTA DA LUA', '']);
+			await page.context().close();
+		});
+
+		await check('EN3: sem parecida, com o nome igual, com o tipo no começo e só com o card de outra pessoa, o Enter é o de antes', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			for (const texto of ['festa da lua', 'summer']) {
+				await digita(page, texto);
+				await page.waitForTimeout(1300);
+				await enter(page);
+
+				const t = await lista(page);
+
+				assert.deepStrictEqual([t.marcadas, t.chip, t.aviso], [['PROGRAMAS'], true, ''], texto);
+			}
+			await enter(page, 1500); // o segundo cria no tipo em realce, sem aviso
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).parecida], ['SUMMER', '']);
+
+			await digita(page, 'domingao com huck');
+			await page.waitForTimeout(1300);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/', 'o nome igual não entrou');
+
+			await digita(page, 'programas domingao');
+			await page.waitForTimeout(1300);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'PROGRAMAS DOMINGAO', 'o tipo no começo não foi direto');
+			await page.context().close();
+		});
+
+		await check('EN4: rede lenta: o Enter espera a lista e só marca, por mais que se repita; o que a marca traz entra só depois de vista', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await page.evaluate(() => {
+				window.BUSCA.ms = 3800; // mais que os 3 s de antes
+			});
+			await digita(page, 'domingao');
+			await enter(page, 700);
+			await enter(page, 700);
+			await enter(page, 100);
+			assert.deepStrictEqual((await lista(page)).marcadas, [], 'decidiu sem a lista');
+			// no instante em que a marca aparece, um Enter dado sem ver
+			await page.evaluate(() => new Promise((ok) => {
+				const olha = () => {
+					if (!document.querySelector('#atr-list .is-hover')) return setTimeout(olha, 5);
+					document.getElementById('claq').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+					ok();
+				};
+
+				olha();
+			}));
+			await page.waitForTimeout(500);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', ['DOMINGÃO COM HUCK']]);
+			await page.evaluate(() => {
+				window.BUSCA.ms = 0;
+			});
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/');
+
+			// o texto que continua depois do Enter: o Enter era do texto de antes
+			await page.evaluate(() => {
+				window.BUSCA.ms = 1200;
+			});
+			await digita(page, 'domin');
+			await enter(page, 100);
+			await page.type('#claq', 'gao', { delay: 15 });
+			await page.waitForTimeout(2600);
+			t = await lista(page);
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', []]);
+			await page.context().close();
+		});
+
+		await check('EN5: a lista que muda entre os dois Enter: a marca segue a mesma atração ou some; o segundo nunca entra em outra', async () => {
+			const NOVA = { name: 'DOMINGAO DA GENTE', path: '/Volumes/VFX/PROGRAMAS/DOMINGAO DA GENTE', out: '', display: '/Volumes/VFX/PROGRAMAS/DOMINGAO DA GENTE', film: false, isFilm: false, tipo: '', score: 9, trello: null, patterns: [] };
+			const cena = async (some) => {
+				const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await digita(page, 'domingao');
+				await page.waitForTimeout(1300);
+				await enter(page);
+				assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
+				await page.evaluate((a) => {
+					window.BUSCA.muda = (ms) => [a.nova].concat(a.some ? [] : ms);
+					window.SOLTA_FILMES();
+				}, { nova: NOVA, some: some });
+				await page.waitForTimeout(1800);
+				assert.ok(await page.locator('#atr-list .combo-item', { hasText: 'DOMINGAO DA GENTE' }).count(), 'a lista não mudou');
+
+				return page;
+			};
+			// uma nova por cima: a marca continua na mesma
+			let page = await cena(false);
+
+			assert.deepStrictEqual((await lista(page)).marcadas, ['DOMINGÃO COM HUCK']);
+			await enter(page, 1500);
+			assert.strictEqual((await lista(page)).campo, 'DOMINGÃO COM HUCK/');
+			await page.context().close();
+
+			// a marcada saiu: nada marcado, e o Enter só marca a que está lá agora
+			page = await cena(true);
+
+			let t = await lista(page);
+
+			assert.deepStrictEqual([t.marcadas, t.aviso], [[], '']);
+			await enter(page);
+			t = await lista(page);
+			assert.deepStrictEqual([t.campo, t.marcadas], ['domingao', ['DOMINGAO DA GENTE']]);
+			await page.context().close();
+		});
+
+		await check('EN6: a tecla presa não é o segundo Enter; digitar tira a marca na hora', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await page.evaluate(() => {
+				for (let i = 0; i < 6; i++) document.getElementById('claq').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: i > 0, bubbles: true, cancelable: true }));
+			});
+			await page.waitForTimeout(500);
+			assert.deepStrictEqual([(await lista(page)).campo, (await lista(page)).marcadas], ['domingao', ['DOMINGÃO COM HUCK']]);
+			// a lista ainda é a de antes, mas o texto já é outro: o Enter não entra na que estava marcada
+			await page.type('#claq', 'x');
+			assert.deepStrictEqual((await lista(page)).marcadas, []);
+			await enter(page, 1300);
+
+			const t = await lista(page);
+
+			assert.deepStrictEqual([t.campo, t.chip], ['domingaox', true]);
+			await page.context().close();
+		});
+
+		await check('EN7: a lista redesenhada com o mesmo texto não perde a marca das setas', async () => {
+			const page = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+			await page.press('#claq', 'ArrowDown');
+			await page.press('#claq', 'ArrowDown');
+
+			const antes = (await lista(page)).marcadas;
+
+			await page.evaluate(() => window.SOLTA_FILMES());
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual((await lista(page)).marcadas, antes);
+			await page.context().close();
+		});
+
+		await check('EN8: na janela mínima (380 × 580), a marcada fica inteira à vista, acima do rodapé', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await page.setViewportSize({ width: 380, height: 580 });
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+
+			const r = await page.evaluate(() => {
+				const m = document.querySelector('#atr-list .is-hover').getBoundingClientRect();
+
+				return { topo: m.top, base: m.bottom, rodape: document.querySelector('#sc-claquete .wz-foot').getBoundingClientRect().top };
+			});
+
+			assert.ok(r.topo >= 0 && r.base <= r.rodape, JSON.stringify(r));
+			await page.context().close();
+		});
+
+		await check('EN9: com o mouse num tipo, o caminho dele aparece no lugar do aviso, sem a lista pular; saindo, o aviso volta', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await digita(page, 'domingao');
+			await page.waitForTimeout(1300);
+			await enter(page);
+
+			const altura = () => page.$eval('#atr-list', (e) => e.offsetHeight);
+			const antes = await altura();
+
+			await page.locator('#atr-list .tipo-chip').first().hover();
+			await page.waitForTimeout(300);
+			assert.strictEqual((await lista(page)).aviso, '');
+			assert.ok(/PROGRAMAS.*DOMINGAO/.test(await page.locator('#atr-list .tipo-path').innerText()));
+			assert.strictEqual(await altura(), antes, 'a lista pulou');
+			await page.locator('#atr-list .combo-item').first().hover();
+			await page.waitForTimeout(300);
+			assert.ok((await lista(page)).aviso);
+			await page.context().close();
 		});
 
 		// ---- a 2ª revisão do fluxo do Projetista ----

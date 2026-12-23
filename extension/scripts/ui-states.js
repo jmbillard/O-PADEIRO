@@ -59,6 +59,18 @@ async function projectPick(page, text, row) {
 	await page.waitForTimeout(1500);
 }
 
+// digita um nome parecido com o de uma atração que já existe e Enter (a que existe fica marcada); nova: escolhe o tipo
+// assim mesmo (a seta até ele e Enter)
+async function projectSimilar(page, nova) {
+	await projectPick(page, 'domingao');
+	await page.press('#claq', 'Enter');
+	await page.waitForTimeout(500);
+	if (!nova) return;
+	await page.press('#claq', 'ArrowDown');
+	await page.press('#claq', 'Enter');
+	await page.waitForTimeout(1500);
+}
+
 // O ARQUIVISTA abre vazio: a pasta é digitada no campo (o mock responde com uma pasta de exemplo)
 async function filesFolder(page) {
 	await page.fill('#fl-path', '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO MULTISHOW/2026/_serviço');
@@ -214,6 +226,17 @@ const CHECKS = [
 	}],
 	['projeto: atração', 'projetista.html?mock'],
 	['projeto: nova', 'projetista.html?mock', (p) => projectTo(p, 'nova')],
+	// o Enter com uma atração parecida na lista: ela marcada, com o aviso; e a nova criada assim mesmo, com a volta
+	['projeto: atração parecida marcada', 'projetista.html?mock', (p) => projectSimilar(p)],
+	['projeto: atração parecida marcada (380 px)', 'projetista.html?mock', async (p) => {
+		await p.setViewportSize({ width: 380, height: 580 });
+		await projectSimilar(p);
+	}],
+	['projeto: atração nova com uma parecida', 'projetista.html?mock', (p) => projectSimilar(p, true)],
+	['projeto: atração nova com uma parecida (380 px)', 'projetista.html?mock', async (p) => {
+		await p.setViewportSize({ width: 380, height: 580 });
+		await projectSimilar(p, true);
+	}],
 	['projeto: card do trello', 'projetista.html?mock', async (p) => {
 		await p.fill('#claq', 'domingao');
 		await p.waitForTimeout(1200);

@@ -69,3 +69,25 @@ O caminho que sai é o do tipo preenchido (`{ano}` do projeto), com a pasta do p
 | editor (projeto aberto), chip do tipo | o mesmo do item 2 | o mesmo do item 2 | como no item 2 | pastas, ou recolhe em F9 e F10 |
 | filme (lista ou card) | o nome do filme | a pasta do tipo FILME, com a letra e o ano de produção | o que ainda não existe | recolhe |
 | projeto sem tipo… | o nome digitado ou o da pasta | a pasta escolhida no navegador | não | recolhe |
+
+## 4 · o Enter no campo, sem a barra
+
+A regra é `PAD_BUSCA_DA_ATRACAO.enter` (`extension/regras/busca-da-atracao.js`), pela lista que a busca já mostra. **Parecida** é toda linha do grupo ATRAÇÕES; os filmes e os cards não contam. A primeira linha da tabela que servir é a que vale.
+
+| o digitado | o primeiro Enter | outro Enter |
+| --- | --- | --- |
+| o nome igual ao de uma só (sem olhar o acento e a caixa) | entra nela | |
+| um tipo no começo (`vt reunião`) | cria direto no tipo | |
+| com parecida na lista (também duas de nome igual) | marca a primeira linha de ATRAÇÕES e avisa que ela já existe | entra nela; a do índice sem tipo abre os tipos, com o nome dela |
+| nada parecido | realça o primeiro tipo | cria nele |
+
+Para a atração nova com parecida na lista: `↓` até o tipo e Enter, ou o clique nele. A nova leva a parecida com ela (`attr.parecida`), e o aviso fica até criar, com a volta (**usar a que existe**). O tipo fixo não avisa: o nome vira um quadro, não uma atração.
+
+O segundo Enter nunca entra em algo que a pessoa não viu marcado:
+
+- **a lista ainda não chegou** (rede lenta) → o Enter espera por ela até 15 s e só marca, por mais que se repita; o que vem nos primeiros 250 ms da marca não vale. Outra tecla, outro texto ou o campo recolhido cancelam a espera;
+- **a lista mudou** (os filmes ou os recentes chegaram) → a marca segue a mesma opção, pelo nome e pelo caminho; se ela saiu, nada fica marcado e o Enter começa de novo;
+- **o texto mudou** → a marca sai na hora, antes de a lista nova chegar;
+- **a tecla presa** → não é outro Enter.
+
+No editor, o Enter com a lista aberta continua ficando com o digitado.
