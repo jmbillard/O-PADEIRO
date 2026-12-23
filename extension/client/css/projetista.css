@@ -1284,6 +1284,7 @@ body.project-page {
 }
 
 .wz-file-name i {
+  color: var(--text-secondary);
   font-style: normal;
   font-weight: 400;
 }
@@ -1829,6 +1830,7 @@ body.project-page {
 
 /* JÁ NA PASTA: a subpasta antes do nome, os do card em destaque (fundo suave e a etiqueta CARD) */
 .wz-file-name small {
+  color: var(--text-secondary);
   font-size: inherit;
   font-weight: 500;
 }

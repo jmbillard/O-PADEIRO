@@ -140,7 +140,7 @@
 }
 
 .cw-where i {
-  color: var(--type, var(--text-tertiary));
+  color: var(--text-tertiary); /* a cor do tipo fica no ícone dele: nem toda lê como texto */
   font-style: normal;
   font-weight: 800;
 }

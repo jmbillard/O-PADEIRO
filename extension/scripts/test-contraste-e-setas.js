@@ -164,6 +164,29 @@ Object.keys(TEMAS).forEach((nome) => {
 	});
 });
 
+// o balão do tour, no escuro: o véu preto dele em cima do degradê, com a tinta a 88% (o texto) por cima
+test('o véu do balão do tour, no escuro, deixa o texto ler', () => {
+	const rule = /:root\[data-theme="dark"\] \.tour-card \{([^}]*)\}/.exec(read('css/theme.css'));
+	const veils = rule ? (rule[1].match(/--on-brand\) \/ (\d+)%/g) || []).map((v) => +/(\d+)%/.exec(v)[1] / 100) : [];
+	const low = [];
+
+	assert.ok(veils.length, 'não achei o véu do .tour-card escuro no css/theme.css');
+	Object.keys(TEMAS).forEach((nome) => {
+		const color = themeVars(TEMAS[nome], 'dark');
+		const ink = color('--on-brand');
+
+		(TEMAS[nome].background === 'solid' ? ['--blue-500'] : ['--blue-400', '--blue-mid', '--blue-600']).forEach((stop) => {
+			veils.forEach((veil) => {
+				const base = over(ink, color(stop), veil);
+				const c = contrast(over(ink, base, 0.88), base);
+
+				if (c < MINIMO) low.push(nome + ', ' + stop + ', véu de ' + Math.round(veil * 100) + '%: ' + c.toFixed(2) + ':1');
+			});
+		});
+	});
+	assert.ok(!low.length, low.join('\n'));
+});
+
 test('os tons repetidos no js/theme.js são os do CSS', () => {
 	const theme = read('js/theme.js');
 
@@ -247,7 +270,9 @@ test('o js/setas.js desenha as setas do HTML', () => {
 	ctx.window = ctx;
 	vm.runInNewContext(read('js/setas.js'), ctx);
 	assert.ok(node.innerHTML && ctx.PAD_SETAS.voltar.indexOf(node.innerHTML) > 0);
-	assert.notStrictEqual(ctx.PAD_SETAS.voltar, ctx.PAD_SETAS.desfazer);
+	// o próprio desenho: voltar é a linha reta com a ponta à esquerda; desfazer, a ponta à esquerda com a volta (o arco)
+	assert.ok(/M19 12H5M11 6l-6 6 6 6/.test(ctx.PAD_SETAS.voltar) && !/[aAcCqQ]\d/.test(ctx.PAD_SETAS.voltar), 'voltar não é a seta reta para a esquerda');
+	assert.ok(/M9 14 4\.5 9\.5 9 5/.test(ctx.PAD_SETAS.desfazer) && /M4\.5 9\.5H14a5\.5/.test(ctx.PAD_SETAS.desfazer), 'desfazer não é a seta curva para a esquerda');
 });
 
 console.log('\n' + (failed ? failed + ' caso(s) com problema.' : 'tudo certo.'));
