@@ -3537,10 +3537,40 @@ REGRAS.push({
 			eq(api.pelaClaquete('constructor', ['constructor']), 11);
 			eq(api.pelaClaquete('', ['X']), 0);
 		});
+
+		// a tabela do Enter (docs/projetista-fluxo.md): [o caso, o digitado, as achadas, as da lista, o tipo no começo, o passo, i]
+		test('enter: o que o Enter faz com o digitado e a lista da busca', function () {
+			[
+				['com parecida na lista: marca a primeira', 'domingao', ['Domingão com Huck'], ['Domingão com Huck'], false, 'marca', 0],
+				['o acento e a caixa não fazem parecida', 'domingão com huck', ['DOMINGAO COM HUCK'], ['DOMINGAO COM HUCK'], false, 'entra', 0],
+				['nome igual depois de outra: entra na igual', 'bbb', ['BBB 26', 'BBB'], ['BBB 26', 'BBB'], false, 'entra', 1],
+				['duas de nome igual: marca, nunca entra sozinho', 'bbb', ['BBB', 'BBB'], ['BBB', 'BBB'], false, 'marca', 0],
+				['o filme de nome igual (fora de ATRAÇÕES): entra', 'encanto', ['ENCANTO', 'ENCANTO DE NATAL'], ['ENCANTO DE NATAL'], false, 'entra', 0],
+				['só um filme parecido: os tipos', 'encan', ['ENCANTO'], [], false, 'tipos', -1],
+				['nada achado: os tipos', 'festa da lua', [], [], false, 'tipos', -1],
+				['o tipo no começo: direto no tipo, mesmo com parecida', 'vt reunião', ['VT REUNIÃO GERAL'], ['VT REUNIÃO GERAL'], true, 'tipo', -1],
+				['nome igual vale mais que o tipo no começo', 'vt reunião', ['VT REUNIAO'], ['VT REUNIAO'], true, 'entra', 0],
+				['só símbolos: nunca igual a um nome vazio', '!!!', ['???'], [], false, 'tipos', -1]
+			].forEach(function (c) {
+				eq(api.enter({ digitado: c[1], achadas: c[2], atracoes: c[3], tipoNoComeco: c[4] }), { passo: c[5], i: c[6] }, c[0]);
+			});
+			eq(api.enter({ digitado: 'x' }), { passo: 'tipos', i: -1 });
+		});
+
+		test('parecida: a que já existe e fica no aviso da atração nova', function () {
+			eq(api.parecida('DOMINGAO', [{ name: 'DOMINGÃO COM HUCK' }, { name: 'DOMINGO NA TV' }]), 0);
+			eq(api.parecida('BBB', [{ name: 'BBB' }]), 0); // o mesmo nome em outro tipo também é duplicata
+			eq(api.parecida('BBB', [{ name: 'BBB', noBase: true }]), -1); // a do índice sem tipo: escolher o tipo é entrar nela
+			eq(api.parecida('BBB', [{ name: 'BBB', noBase: true }, { name: 'BBB 26' }]), 1);
+			eq(api.parecida('BBB', []), -1);
+			eq(api.parecida('BBB'), -1);
+		});
 	},
 	es3: function (api) {
 		eq(api.pelaClaquete('Mais Você hoje', ['mais voce']), 8);
 		eq(JSON.stringify(api.chavesDaPasta('/a/PROGRAMAS/X/2026')), '[{"f":"X","s":"1"}]');
+		eq(api.enter({ digitado: 'domingao', achadas: ['Domingão com Huck'], atracoes: ['Domingão com Huck'] }).passo, 'marca');
+		eq(api.parecida('domingao', [{ name: 'Domingão com Huck' }]), 0);
 	}
 });
 

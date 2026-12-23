@@ -29,6 +29,18 @@ regras/tokens-do-caminho.js, nomeDoAep).
     tudo junto, é o começo da claquete tudo junto, palavra a palavra ('MAIS VOCE 30 10' e ['MAIS VOCE'] → 8); 0 sem
     nenhum
 
+  enter({ digitado, achadas, atracoes, tipoNoComeco }) → { passo, i } o que o Enter faz com o digitado, pela lista que a
+    busca já mostra (a tabela em docs/projetista-fluxo.md). achadas: os nomes de tudo o que a busca achou; atracoes: os
+    das linhas de ATRAÇÕES, na ordem da lista; tipoNoComeco: o digitado começa com um tipo ('vt reunião')
+    - 'entra': uma só de nome igual (achadas[i]);
+    - 'tipo': cria direto no tipo do começo;
+    - 'marca': há parecida na lista: marca a primeira (atracoes[i]), e só o Enter de novo entra nela;
+    - 'tipos': nada parecido: abre os tipos da atração nova (i: -1).
+
+  parecida(nome, atracoes) → o índice da atração que já existe e fica no aviso da atração nova de nome `nome`: a
+    primeira da lista ([{ name, noBase }]); -1 sem nenhuma. a do índice sem tipo (noBase) de nome igual não conta:
+    escolher o tipo é entrar nela
+
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. Usa a PAD_TOKENS_DO_CAMINHO (pedida ao carregar). O painel
 carrega por <script> (js/attractions.js; o modo de teste, js/mock-host.js, no lugar do PADX.projectLookup) e o teste em
 Node por require: node extension/scripts/test-regras.js. O host inclui por #include (PADX.projectLookup, pelo
@@ -147,12 +159,38 @@ pelaClaquete).
 		return score;
 	}
 
+	function enter(o) {
+		var alvo = nome(o.digitado);
+		var achadas = o.achadas || [];
+		var iguais = [];
+
+		for (var i = 0; i < achadas.length; i++) {
+			if (alvo && nome(achadas[i]) === alvo) iguais.push(i);
+		}
+
+		if (iguais.length === 1) return { passo: 'entra', i: iguais[0] };
+		if (o.tipoNoComeco) return { passo: 'tipo', i: -1 };
+		if (o.atracoes && o.atracoes.length) return { passo: 'marca', i: 0 };
+
+		return { passo: 'tipos', i: -1 };
+	}
+
+	function parecida(nova, atracoes) {
+		for (var i = 0; i < (atracoes || []).length; i++) {
+			if (!(atracoes[i].noBase && nome(atracoes[i].name) === nome(nova))) return i;
+		}
+
+		return -1;
+	}
+
 	var api = {
 		chave: chave,
 		pontos: pontos,
 		pontosNoMeio: pontosNoMeio,
 		chavesDaPasta: chavesDaPasta,
-		pelaClaquete: pelaClaquete
+		pelaClaquete: pelaClaquete,
+		enter: enter,
+		parecida: parecida
 	};
 
 	root.PAD_BUSCA_DA_ATRACAO = api;
