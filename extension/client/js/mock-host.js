@@ -2263,17 +2263,16 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					if (it.dir === r.dir && it.name === r.name && it.ext === r.ext) {
 						if (it.use) used++;
 						rename(it, r.name, r.to);
-						ops.push({ dir: r.dir, ext: r.ext, kind: it.kind, from: r.name, to: r.to, use: !!it.use, id: r.id, vez: a.vez });
+						ops.push({ dir: r.dir, ext: r.ext, kind: it.kind, from: r.name, to: r.to, use: !!it.use });
 						feitos.push(r.id);
 					}
 				});
 			});
 			var prev = window.PAD_MOCK_FILES_UNDO;
 
-			// a que parou no meio (restam) é continuada: o desfazer volta as duas
-			if (prev && !a.append && !(prev.restam && prev.folder === a.path)) prev = null;
+			if (prev && !a.append && !(a.vez && prev.vez === a.vez)) prev = null;
 
-			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), restam: a.restam || 0, ops: (prev ? prev.ops : []).concat(ops) };
+			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), vez: a.vez, ops: (prev ? prev.ops : []).concat(ops) };
 
 			return { count: ops.length, feitos: feitos, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO, warnings: window.PAD_MOCK_FILES_SEM_REGISTRO ? ['#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.'] : [], registrado: !window.PAD_MOCK_FILES_SEM_REGISTRO };
 		},
@@ -2282,11 +2281,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		filesReligar: function (a) {
 			return { religados: (a.ops || []).filter(function (op) {
 				return op.use;
-			}).length, porReligar: 0, warnings: [], renomeados: ((window.PAD_MOCK_FILES_UNDO || {}).ops || []).filter(function (op) {
-				return a.vez && op.vez === a.vez;
-			}).map(function (op) {
-				return op.id;
-			}) };
+			}).length };
 		},
 
 		// PAD_MOCK_FILES_UNDO_FAIL = n: os n primeiros itens a voltar não voltam (travados) e ficam no registro
