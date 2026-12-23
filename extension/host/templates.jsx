@@ -216,7 +216,7 @@ PADX.templateInfo = function (a) {
 	var info = {
 		uri: projectFile.absoluteURI,
 		name: deleteFileExt(projectFile.displayName),
-		folder: Folder.decode(projectFile.parent.fsName),
+		folder: projectFile.parent.fsName, // o fsName já vem decodificado: um '%' no nome não passa pelo decode
 		preview: files.preview.exists ? files.preview.fsName : null,
 		video: null,
 		hasConfig: files.config.exists,

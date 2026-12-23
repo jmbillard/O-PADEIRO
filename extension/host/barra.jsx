@@ -78,6 +78,7 @@ function padResolveRenamed(path) {
 
 // A pasta do output do último item da fila de render que tem um ('' sem nenhum): o conversor começa nela (o pedido
 // 'conversor' da barra)
+// (o fsName já vem decodificado: um '%' no nome não passa pelo decodeURI)
 PADX.lastOutputFolder = function () {
 	var outputFile = null;
 
@@ -85,7 +86,7 @@ PADX.lastOutputFolder = function () {
 		outputFile = getLastOutputFile();
 	} catch (err) { }
 
-	return { path: outputFile == null ? '' : decodeURI(outputFile.parent.fsName) };
+	return { path: outputFile == null ? '' : outputFile.parent.fsName };
 };
 
 // Abre a pasta do output da fila de render: a do último item; se ela não existe (nem renomeada), a do item de antes,
