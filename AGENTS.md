@@ -12,6 +12,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - Os subagentes rodam em segundo plano. O agente principal fica livre para conversar, responder dúvidas e acompanhar.
 - Ao voltar, o resultado de cada subagente é conferido pelo gestor (diff, testes, capturas) antes de ser apresentado
   ou enviado.
+- Depois de cada implementação, outro agente, que não participou dela, confere tentando quebrar: entradas estranhas,
+  passos fora de ordem, falha no meio, Mac e Windows. Só entra no branch o que passar; o que ele quebrar volta para
+  correção e é conferido de novo.
 - O gestor faz direto só: ler e conferir (diff, testes, capturas); juntar e enviar o trabalho dos subagentes
   (resolvendo conflito só de texto); mexer em issues, PRs e artefatos; e trocar um texto ou valor já localizado (um
   rótulo, um padrão, uma linha de documento) sem investigar.
