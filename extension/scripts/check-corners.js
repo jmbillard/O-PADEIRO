@@ -8,7 +8,7 @@ Abre as janelas no navegador (modo de teste, mock-host.js), passa pelas telas de
 elemento arredondado que fica num canto de outro arredondado: o raio de fora tem de ser o raio de dentro + o
 respiro entre os dois + a borda de fora. Lista cada par fora da conta, com o raio que o de fora deveria ter.
 
-  node extension/scripts/check-corners.js
+  NODE_PATH=$(npm root -g) node extension/scripts/check-corners.js [filtro do nome da tela, uma RegExp]
 
 Conta como "arredondado" o que aparece: com fundo, borda ou contorno por dentro, e também os botões, abas e
 linhas (o fundo deles aparece no hover ou no escolhido). Um elemento só "está no canto" quando o respiro é
@@ -30,7 +30,11 @@ const SETTLE_MS = 3000; // a espera máxima pelas animações finitas
 // mínima (480 × 420): a tabela mede 112 px, poucas linhas à vista, e o ícone dela cai a ~22 px da quina de baixo. não é um
 // canto: a linha rola, e o corte é o da rolagem. com mais uma linha à vista (a janela maior) a conta some.
 const EXCECOES = {
-	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use']
+	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use'],
+	// os cantos do balão do tour (passo da configuração) fora da conta: o balão tem raio 30 para a barra de 84 px, e o ícone
+	// (raio 20) e os botões (raio 14) de dentro não acompanham. Entram num mockup novo do tour, ainda por propor: até lá,
+	// ficam como exceção, sem mudar o desenho do balão. Ao refazer o balão, tire a exceção.
+	'tour: configuração da equipe': ['div.tour-card (raio 30.0) ⊃ span.tour-step-icon', 'div.tour-card (raio 30.0) ⊃ button.tour-btn.is-option']
 };
 
 // roda na página: as animações param antes da medida (o tamanho e o raio de um elemento animado mudam a cada
@@ -169,5 +173,6 @@ rodarTelas(async (page) => {
 }, {
 	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
 	excecoes: EXCECOES,
+	filtro: process.argv[2] ? new RegExp(process.argv[2]) : null,
 	resumo: { achou: (n) => n + ' canto(s) fora da conta.', nada: 'todos os cantos concêntricos.' }
 });

@@ -11,16 +11,24 @@ da comp e a validação antes de gravar.
   aplicarCaixa('joão da silva', 'titleCase') → 'João Da Silva'  (caixa desconhecida ou 'freeCase': como veio)
   blocos('ANA\n\nBIA\n\n')              → ['ANA', 'BIA']  (um por versão)
   campos('ANA|ATRIZ', '|')              → ['ANA', 'ATRIZ']  (um por layer)
+  versoes('ANA\nATRIZ\n\nBIA', '', 2)   → [['ANA', 'ATRIZ'], ['BIA']]  (A FORMINHA: os blocos já em layers)
   limparNome('TARJA - JOÃO D\'ÁVILA')   → 'TARJA - JOAO D AVILA'
   validar(cfg)                          → [{ campo: 'configName', texto: 'preencha o que é.' }, …]  ([] = pode gravar)
 
-blocos divide o input nas linhas vazias. As vazias do começo e do fim (com ou sem espaços) não viram bloco; no meio, a
-linha só com espaços não separa. O número do botão, a prévia e o que o host cria saem daqui.
+blocos divide o input nas linhas vazias, também a que só tem espaço ou tab (o que vem colado de uma planilha ou do Word).
+Decisão do usuário: até aqui, n'A FORMA, a linha só com espaço não separava e deixava vazio um layer do meio da versão; para
+isso ficou o separador do template ('ANA| |SP'). Um bloco nunca é vazio. O número do botão, a prévia e o que o host cria saem daqui, n'A FORMA e n'A FORMINHA. As quebras
+voltam todas como \n. Uma quebra só no começo não separa: é o primeiro campo vazio ('\nCARGO' esconde o 1º layer).
 
 campos divide um bloco pelo separador do template, que é texto literal ('|', '.' e '(' valem por eles mesmos), sem
 diferenciar a caixa; cada espaço do separador vale qualquer espaço ou quebra de linha. '\n' é um campo por linha, e
 sem separador o bloco é um campo só. A quebra de linha também pode vir por extenso (a barra e a letra n, ou \r\n), e a
 do Windows (\r\n) é uma só.
+
+versoes divide o input d'A FORMINHA: os mesmos blocos e, em cada um, o texto de cada layer, sem os espaços das pontas.
+Com 1 layer, o bloco inteiro; com 2 ou mais, uma linha por layer ou, com um separador, as partes entre as linhas que
+são só ele (no meio de uma linha ele não separa: JEAN-LUC com o '-'). O texto vazio no meio fica no lugar dele; os do fim
+saem. O que sobra além dos layers fica na lista: a janela avisa.
 
 limparNome é a limpeza do nome da comp: a prévia do painel (O CONFEITEIRO e o editor de config) e o que o host grava
 (String.replaceSpecialCharacters, que chama esta regra) dão o mesmo nome. A letra com acento ou outro sinal fica sem
@@ -149,20 +157,64 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 		return s;
 	}
 
-	// só espaços e quebras (também o espaço fixo, que o \s do ExtendScript pode não conhecer)
+	// só espaços, tabs e quebras (também o espaço fixo, que o \s do ExtendScript pode não conhecer)
 	function emBranco(texto) {
 		return /^[\s\u00A0\uFEFF]*$/.test(texto);
 	}
 
+	// sem os espaços das pontas, pela mesma conta do emBranco
+	function aparar(texto) {
+		return String(texto).replace(/^[\s\u00A0\uFEFF]+/, '').replace(/[\s\u00A0\uFEFF]+$/, '');
+	}
+
 	function blocos(texto) {
-		var partes = String(texto == null ? '' : texto).split(/[\n\r]{2,}/);
-		var de = 0;
-		var ate = partes.length;
+		var linhas = String(texto == null ? '' : texto).replace(/\r\n?/g, '\n').split('\n');
+		var out = [];
+		var bloco = [];
 
-		while (de < ate && emBranco(partes[de])) de++;
-		while (ate > de && emBranco(partes[ate - 1])) ate--;
+		function fechar() {
+			var t = bloco.join('\n');
 
-		return partes.slice(de, ate);
+			if (!emBranco(t)) out.push(t);
+			bloco = [];
+		}
+
+		for (var i = 0; i < linhas.length; i++) {
+			// a vazia na ponta do texto é uma quebra só: fica no bloco (o campo vazio), não separa
+			if (emBranco(linhas[i]) && i > 0 && i < linhas.length - 1) fechar();
+			else bloco.push(linhas[i]);
+		}
+
+		fechar();
+
+		return out;
+	}
+
+	function versoes(texto, separador, layers) {
+		var partes = blocos(texto);
+		var sep = aparar(separador == null ? '' : separador);
+		var out = [];
+
+		for (var b = 0; b < partes.length; b++) {
+			var linhas = partes[b].split('\n');
+			var textos = [''];
+
+			for (var i = 0; i < linhas.length; i++) {
+				var linha = aparar(linhas[i]);
+
+				if (layers > 1 && (sep === '' ? i > 0 : linha === sep)) textos.push('');
+				if (linha === '' || (layers > 1 && sep !== '' && linha === sep)) continue;
+
+				var n = textos.length - 1;
+
+				textos[n] += (textos[n] === '' ? '' : '\n') + linha;
+			}
+
+			while (textos.length && textos[textos.length - 1] === '') textos.pop();
+			if (textos.length) out.push(textos);
+		}
+
+		return out;
 	}
 
 	function campos(bloco, separador) {
@@ -236,6 +288,7 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 		aplicarCaixa: aplicarCaixa,
 		blocos: blocos,
 		campos: campos,
+		versoes: versoes,
 		validar: validar
 	};
 

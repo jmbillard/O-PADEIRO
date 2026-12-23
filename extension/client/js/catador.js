@@ -365,9 +365,9 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		try {
 			// só os que aparecem na lista (o filtro)
-			var res = await callComAvisos('coletarProject', { path: path || '', ids: pending().map(function (it) {
+			var res = await PAD_BRIDGE.coletarEmPassos({ path: path, ids: pending().map(function (it) {
 				return it.id;
-			}) });
+			}) }, function () { });
 			var d = res.data || {};
 			var parts = [];
 
@@ -429,7 +429,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			(res.found || []).forEach(function (f) {
 				to[f.id] = f;
 			});
-			state.finds = { to: to };
+			state.finds = { to: to, busca: res.busca };
 
 			var parts = [];
 
@@ -474,7 +474,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 				to[it.id] = state.finds.to[it.id].to;
 			});
 
-			var res = await call('coletarReligar', { ids: hits.map(function (it) {
+			var res = await call('coletarReligar', { busca: state.finds.busca, ids: hits.map(function (it) {
 				return it.id;
 			}), to: to });
 			var parts = [];
@@ -1185,7 +1185,9 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		status('desfazendo a migração…');
 
 		try {
-			var res = await call('migrateUndo');
+			var feito = await callComAvisos('migrateUndo');
+			var res = feito.data;
+			var warnings = feito.messages; // ex.: os projetos que o registro não conhece
 			var parts = [plural(res.restored, 'arquivo de volta', 'arquivos de volta') + ' ao lugar de antes'];
 
 			if (res.religados) parts.push(plural(res.religados, 'item religado', 'itens religados'));
@@ -1195,12 +1197,14 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			if (res.mantidos && res.mantidos.length) parts.push(plural(res.mantidos.length, 'cópia ficou na pasta', 'cópias ficaram na pasta') + ' (editada, em uso ou sem o original: ' + res.mantidos.slice(0, 5).join(', ') + (res.mantidos.length > 5 ? '…' : '') + ')');
 			if (res.newer && res.newer.length) parts.push(plural(res.newer.length, 'projeto salvo depois da migração ficou como está', 'projetos salvos depois da migração ficaram como estão') + ' (' + res.newer.join(', ') + '; o original de antes continua guardado nos arquivos externos)');
 
+			// o aviso na frente: a linha corta no fim
+			parts = warnings.map(migWarning).concat(parts);
 			state.mig.plan = await call('migratePlan');
 			state.mig.done = false;
 			state.mig.note = parts.join(' · ') + '.';
 			state.busy = false;
 			renderMigration();
-			migResult(res, parts);
+			migResult(res, parts, warnings.length);
 		} catch (err) {
 			state.busy = false;
 			migWait('');

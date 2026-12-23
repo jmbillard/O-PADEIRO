@@ -128,7 +128,7 @@ function LightLayer() {}
 function CameraLayer() {}
 
 const ctx = vm.createContext({
-	File, Folder, TextLayer, CompItem, FolderItem, LightLayer, CameraLayer,
+	File, Folder, TextLayer, CompItem, FootageItem: function () {}, FolderItem, LightLayer, CameraLayer,
 	Shape: function () {}, KeyframeEase: function () {}, ExternalObject: function () {},
 	PREFType: { PREF_Type_MACHINE_INDEPENDENT: 0 },
 	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 1500000, sleep: function () {} },
@@ -363,7 +363,7 @@ test('o fim do coletar copia as fontes (PADX.coletarEnd → fontCopyTo)', functi
 	withFontProject(function () {
 		new Folder('/rede/COLETA').create();
 
-		const res = ctx.PADX.coletarEnd({ target: '/rede/COLETA' });
+		const res = ctx.PADX.coletarEnd({ coleta: ctx.PADX.coletarBegin({ path: '/rede/COLETA' }).coleta });
 		const copied = Object.keys(disk.files).filter((f) => f.indexOf('/rede/COLETA/') === 0 && /GloboTexto-Bold\.otf$/.test(f));
 
 		if (!res || !res.fonts || copied.length != 1) throw new Error(JSON.stringify(res) + ' ' + copied.join());

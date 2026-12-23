@@ -98,7 +98,6 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
-	var baseKey = padChaveDoLugar(base); // + o nome em minúsculas + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -111,7 +110,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	};
 
 	for (i = 0; i < entries.length; i++) {
-		var name = decodeURI(entries[i].name);
+		var name = padDecodedName(entries[i]);
 
 		names.push(name);
 		if (PAD_FILES_SKIP_NAME.test(name)) continue;
@@ -181,7 +180,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		for (i = 0; i < g.nums.length; i++) {
 			if (g.nums[i] < min) min = g.nums[i];
 			if (g.nums[i] > max) max = g.nums[i];
-			if (used[baseKey + g.files[i].toLowerCase() + '/']) inUse = true;
+			if (used[padChaveDoLugar(base + '/' + g.files[i])]) inUse = true;
 		}
 
 		var two = function (n) {
@@ -215,7 +214,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		listed[solo[i]] = true;
 		var sg = padFilesSuggest(sp.base);
 
-		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + solo[i].toLowerCase() + '/'] });
+		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[padChaveDoLugar(base + '/' + solo[i])] });
 	}
 
 	finish();
@@ -478,7 +477,7 @@ PADX.filesList = function (a) {
 
 	padFilesRead(folder, '', a.sub === true, padFilesUsed(), out, state);
 
-	return { path: padDisplayPath(folder.fsName), name: decodeURI(folder.name), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data), religados: feito.religados, aviso: padFilesAviso(data, feito), projeto: padProjectFilePath() };
+	return { path: padDisplayPath(folder.fsName), name: padDecodedName(folder), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data), religados: feito.religados, aviso: padFilesAviso(data, feito), projeto: padProjectFilePath() };
 };
 
 // o que dá para desfazer: { count, folder, when } ou null
@@ -494,7 +493,7 @@ function padFilesUndoInfo(data) {
 // provisório, porque nos discos que não diferenciam a caixa o nome novo "já existe". → { why: '' ou o motivo, name: o nome com
 // que ficou } (o provisório, se a rede caiu entre as duas trocas: o registro guarda, para o desfazer achar)
 function padFilesMove(ref, parentPath, newName, isFolder) {
-	var oldName = decodeURI(ref.name);
+	var oldName = padDecodedName(ref);
 
 	if (oldName == newName) return { why: '', name: oldName };
 
@@ -535,7 +534,7 @@ function padFilesPlanejar(base, it) {
 	for (var f = 0; f < frames.length; f++) {
 		if (!(frames[f] instanceof File)) continue;
 
-		var fname = decodeURI(frames[f].name);
+		var fname = padDecodedName(frames[f]);
 		var fp = padFilesSplit(fname, false);
 		var fm = /^(.*?)([\s._\-]*)(\d{3,})$/.exec(fp.base);
 

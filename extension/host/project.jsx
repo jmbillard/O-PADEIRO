@@ -196,7 +196,7 @@ PADX.projectFilmsDone = function (a) {
 				for (var f = 0; f < files.length; f++) {
 					if (!(files[f] instanceof Folder)) continue;
 
-					var nm = decodeURI(files[f].name);
+					var nm = padDecodedName(files[f]);
 					var k = PAD_TOKENS_DO_CAMINHO.nomeDoAep(nm.replace(/\(\d{4}\)/g, ' '));
 					var y = nm.match(/\((\d{4})\)\s*$/);
 
@@ -267,7 +267,7 @@ function padNewProjectPlan(a, mount) {
 	var root;
 
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
-	root = mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path));
+	root = padDecodedPath(mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path)));
 
 	if (!root) throw new Error('#PAD_091 - sem pasta de destino: escolha a pasta.');
 
@@ -275,7 +275,7 @@ function padNewProjectPlan(a, mount) {
 	var rootFolder = new Folder(root);
 	var rootExists = padListedFolder(root);
 
-	if (padIsProjectsFolderName(decodeURI(rootFolder.name))) {
+	if (padIsProjectsFolderName(padDecodedName(rootFolder))) {
 		// a de projetos pedida não existe, mas há outra com outra grafia ao lado (pediu …/PROJETOS e existe
 		// …/01_PROJETOS): é essa, a que já existe (o .aep que está nela aparece no JÁ NA PASTA), ou a da estrutura da
 		// pasta de cima, se nenhuma existir (nada de criar uma segunda pasta de projetos)
@@ -316,7 +316,7 @@ function padExistingProjectsFolder(root, sub) {
 	var found = null;
 
 	for (var i = 0; i < items.length; i++) {
-		if (padIsProjectsFolderName(decodeURI(items[i].name)) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) found = new Folder(items[i].fsName);
+		if (padIsProjectsFolderName(padDecodedName(items[i])) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) found = new Folder(items[i].fsName);
 	}
 
 	return found || padProjectsVariant(root, sub);
@@ -341,7 +341,7 @@ function padAepListInto(folder, sub, depth, out) {
 	var items = folder.getFiles() || [];
 
 	for (var i = 0; i < items.length; i++) {
-		var name = decodeURI(items[i].name);
+		var name = padDecodedName(items[i]);
 
 		if (/^\./.test(name)) continue;
 
@@ -418,8 +418,8 @@ PADX.projectFolders = function (a) {
 
 	var folder = new Folder(root);
 
-	if (!a.plain && padIsProjectsFolderName(decodeURI(folder.name))) folder = folder.parent;
-	if (a.list === false) return { root: padDisplayPath(folder.fsName), rootName: decodeURI(folder.name), exists: null, folders: [], rootFs: folder.fsName, listed: false };
+	if (!a.plain && padIsProjectsFolderName(padDecodedName(folder))) folder = folder.parent;
+	if (a.list === false) return { root: padDisplayPath(folder.fsName), rootName: padDecodedName(folder), exists: null, folders: [], rootFs: folder.fsName, listed: false };
 
 	var skip = padFolderSkip(!!a.plain);
 	var folders = [];
@@ -435,7 +435,7 @@ PADX.projectFolders = function (a) {
 		var items = folder.exists ? folder.getFiles() || [] : [];
 
 		for (i = 0; i < items.length; i++) {
-			name = decodeURI(items[i].name);
+			name = padDecodedName(items[i]);
 
 			if (!(items[i] instanceof Folder || new Folder(items[i].fsName).exists) || !padFolderUseful(name, !!a.plain, skip)) continue;
 
@@ -447,7 +447,7 @@ PADX.projectFolders = function (a) {
 		return x.name.toUpperCase() < y.name.toUpperCase() ? -1 : 1;
 	});
 
-	return { root: padDisplayPath(folder.fsName), rootName: decodeURI(folder.name), exists: a.names instanceof Array ? true : folder.exists, folders: folders, rootFs: folder.fsName, listed: true };
+	return { root: padDisplayPath(folder.fsName), rootName: padDecodedName(folder), exists: a.names instanceof Array ? true : folder.exists, folders: folders, rootFs: folder.fsName, listed: true };
 };
 
 // Os quadros da organização nova numa atração, para os exemplos da janela: as pastas 'depth' níveis abaixo da
@@ -482,7 +482,7 @@ PADX.projectQuadros = function (a) {
 		} catch (err) { }
 
 		for (var k = 0; k < items.length; k++) {
-			var n = decodeURI(items[k].name);
+			var n = padDecodedName(items[k]);
 
 			if (items[k] instanceof Folder && !/^\./.test(n) && !PAD_PASTA_LIXO.ehLixo(n)) out.push(items[k]);
 		}
@@ -503,7 +503,7 @@ PADX.projectQuadros = function (a) {
 		var kids = folders(level[i]);
 
 		for (j = 0; j < kids.length; j++) {
-			var name = decodeURI(kids[j].name);
+			var name = padDecodedName(kids[j]);
 			var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(name);
 
 			if (!key || seen[key] || !new Folder(kids[j].fsName + '/' + sub).exists) continue;
@@ -543,10 +543,10 @@ PADX.projectPlan = function (a) {
 
 	return {
 		root: padDisplayPath(plan.root),
-		rootName: decodeURI(rootFolder.name),
+		rootName: padDecodedName(rootFolder),
 		rootExists: plan.rootExists,
 		projects: padDisplayPath(plan.projects),
-		projectsName: decodeURI(new Folder(plan.projects).name),
+		projectsName: padDecodedName(new Folder(plan.projects)),
 		projectsExists: plan.projectsExists,
 		projectsFs: plan.projectsExists ? new Folder(plan.projects).fsName : '',
 		listed: a.list !== false,
@@ -644,7 +644,7 @@ function padMacPrivacyHint() {
 
 // a mensagem diz qual pasta falta (a primeira que não existe no caminho) e o que o sistema respondeu
 function padCheckWritable(path) {
-	var folder = padWaitFolder(path, 3000);
+	var folder = padWaitFolder(path, padPastaRecusada(path) ? 0 : 3000); // já recusada: não há o que esperar
 
 	if (folder.exists) return;
 
@@ -653,7 +653,7 @@ function padCheckWritable(path) {
 	while (missing.parent && !missing.parent.exists) missing = missing.parent;
 
 	// 'pedido': o caminho inteiro que o padeiro quis usar (para o diagnóstico: de onde veio o nome da pasta)
-	throw new Error('#PAD_091 - não foi possível criar a pasta ' + decodeURI(missing.name) + ' em ' + padDisplayPath(missing.parent ? missing.parent.fsName : path) + (padLastMkdir ? ' (' + padLastMkdir + ')' : ' (sem permissão ou rede fora?)') + padMacPrivacyHint() + '.' + padFolderPeek(missing.parent) + ' [pedido: ' + padDisplayPath(path) + ']');
+	throw new Error('#PAD_091 - não foi possível criar a pasta ' + padDecodedName(missing) + ' em ' + padDisplayPath(missing.parent ? missing.parent.fsName : path) + (padLastMkdir ? ' (' + padLastMkdir + ')' : ' (sem permissão ou rede fora?)') + padMacPrivacyHint() + '.' + padFolderPeek(missing.parent) + ' [pedido: ' + padDisplayPath(path) + ']');
 }
 
 // Para o diagnóstico: o que o After Effects e o sistema veem dentro da pasta (até 8 nomes de cada)
@@ -664,7 +664,7 @@ function padFolderPeek(folder) {
 	var items = folder.getFiles() || [];
 	var shell = '';
 
-	for (var i = 0; i < items.length && i < 8; i++) names.push(decodeURI(items[i].name) + (items[i] instanceof Folder ? '/' : ''));
+	for (var i = 0; i < items.length && i < 8; i++) names.push(padDecodedName(items[i]) + (items[i] instanceof Folder ? '/' : ''));
 
 	try {
 		shell = String(system.callSystem(appOs == 'Win'
@@ -695,13 +695,13 @@ PADX.projectCreate = function (a) {
 	if (file.exists && a.mode == 'increment') {
 		for (var n = 2; file.exists && n < 100; n++) file = new File(projects + '/' + base + ' ' + n + '.aep');
 	} else if (file.exists) {
-		throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + decodeURI(new Folder(projects).name) + '.');
+		throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + padDecodedName(new Folder(projects)) + '.');
 	}
 
 	// a pasta de output: criada se pedido (outputCreate); vai para os metadados só a que existir (pular: não grava)
-	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null;
+	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null; // a mesma leitura da pasta do projeto
 
-	if (output && !output.exists && a.outputCreate) padEnsureFolder(output.fsName);
+	if (output && !output.exists && a.outputCreate) output = padEnsureFolder(output.fsName);
 
 	// os dados só ficam no projeto se ele for salvo na pasta: se salvar falhar, voltam os de antes
 	var packet = app.project.xmpPacket;
@@ -714,7 +714,7 @@ PADX.projectCreate = function (a) {
 		pasta: padDisplayPath(plan.root),
 		output: output && output.exists ? padDisplayPath(output.fsName) : '',
 		criado: padToday()
-	}, decodeURI(file.name).replace(/\.aep$/i, ''));
+	}, padDecodedName(file).replace(/\.aep$/i, ''));
 
 	try {
 		try {
@@ -794,7 +794,7 @@ PADX.projectStatus = function () {
 		var fileName = '';
 
 		try {
-			fileName = file ? decodeURI(file.name) : '';
+			fileName = file ? padDecodedName(file) : '';
 		} catch (err3) { }
 		why = !file ? 'o projeto ainda não foi salvo' : fileName + ' não tem a atração nos dados do padeiro' + (meta.versao ? '' : ' (nenhum dado do padeiro no arquivo)');
 	}
@@ -825,15 +825,17 @@ function padFileTime(file) {
 // Qual é o projeto aberto, para a janela dizer de volta no Salvar (padProjetoLido): um número por projeto aberto, o
 // mesmo enquanto ele for o mesmo (salvar ou o Salvar como não muda; abrir outro, sim). guardado entre uma avaliação do
 // host e outra ('X = X || null')
-var padUltimoLido = padUltimoLido || null; // { id, guarda }
+var padUltimoLido = padUltimoLido || null; // { id, guarda, atracao }
 
 function padProjetoLido() {
 	var last = padUltimoLido;
-	// o nunca salvo e vazio, que ganhou itens: o mesmo
-	var same = !!last && padMesmoProjeto(last.guarda);
+	var atracao = String(padMetaRead().atracao || '');
+	// o nunca salvo e vazio, que ganhou itens: o mesmo, a não ser que os itens tenham vindo com os dados de uma atração (o
+	// After abriu e converteu um projeto antigo no lugar dele)
+	var same = !!last && padMesmoProjeto(last.guarda) && !(last.guarda.vazio && app.project.numItems > 0 && atracao != (last.atracao || ''));
 	var id = same ? last.id : Math.max(new Date().getTime(), last ? last.id + 1 : 0);
 
-	padUltimoLido = { id: id, guarda: padGuardarProjeto() };
+	padUltimoLido = { id: id, guarda: padGuardarProjeto(), atracao: atracao };
 
 	return id;
 }
@@ -863,7 +865,7 @@ PADX.projectCurrent = function () {
 		output: padNoVolumeSuffix(m.output),
 		root: padNoVolumeSuffix(m.pasta) || (file ? padDisplayPath(padColetarRoot(file, settings)) : ''),
 		file: file ? padDisplayPath(file.fsName) : '',
-		fileName: file ? decodeURI(file.name) : '',
+		fileName: file ? padDecodedName(file) : '',
 		modified: padFileTime(file), // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
 		hasItems: app.project.numItems > 0,
 		sigla: padSigla(),

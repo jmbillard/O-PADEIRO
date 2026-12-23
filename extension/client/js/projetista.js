@@ -3830,7 +3830,7 @@ projetos com o nome certo).
 	// atração + o que é. um projeto salvo sem os dados do padeiro (adopt) entra direto aqui: a busca roda sozinha
 	// com o nome do arquivo e a primeira atração achada já vem marcada (o resto do nome vai para o o que é).
 	function renderEditor(cur, adopt) {
-		var key = (adopt ? 'a|' : 'c|') + (cur.file || (cur.unsaved ? 'convertido|' + cur.atracao : ''));
+		var key = (adopt ? 'a|' : 'c|') + (cur.file || (cur.unsaved ? 'convertido|' + cur.atracao : '') + '|' + (cur.aberto || ''));
 
 		$('ed-hint').hidden = !adopt;
 		// com os dados, mas salvo fora da pasta dele (ex: "salvar como" na Área de Trabalho): Salvar leva o .aep de volta
@@ -4722,7 +4722,7 @@ projetos com o nome certo).
 			return;
 		}
 
-		var key = cur.created ? 'c|' + cur.file : (cur.unsaved ? 'u|' + cur.atracao : 'n|' + cur.file);
+		var key = cur.created ? 'c|' + cur.file : (cur.unsaved ? 'u|' + cur.atracao + '|' + (cur.aberto || '') : 'n|' + cur.file);
 		var changed = !state.current || state.currentKey !== key;
 		var semArquivo = !cur.file && !cur.unsaved && !cur.created;
 
