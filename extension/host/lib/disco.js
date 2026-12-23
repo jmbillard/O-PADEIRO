@@ -149,6 +149,39 @@ function padLerJson(file, padrao) {
 	}
 }
 
+// O texto do arquivo, só se ele veio inteiro: os bytes lidos são tantos quantos o arquivo tem, e o texto (UTF-8) é o deles.
+// → o texto | null (vazio, ou a rede devolveu menos, também tentando de novo). o acento e a quebra de linha não entram na
+// comparação: mudam de tamanho na leitura do texto. nem o que vem depois da última quebra: a gravação que parou no meio
+// pode ter cortado um acento ali
+function padLerInteiro(path) {
+	var clean = function (text) {
+		return text.replace(/[^\r\n]*$/, '').replace(/[^\x20-\x7e]/g, '');
+	};
+
+	for (var i = 0; i < 3; i++) {
+		if (i) $.sleep(150);
+
+		try {
+			var file = new File(path);
+			var size = file.length;
+			var bytes = '';
+
+			file.encoding = 'BINARY';
+
+			if (size > 0 && file.open('r')) {
+				bytes = String(file.read());
+				file.close();
+			}
+
+			var text = bytes.length == size && size > 0 ? readFileContent(new File(path)) : '';
+
+			if (text && clean(text) === clean(bytes)) return text;
+		} catch (err) { }
+	}
+
+	return null;
+}
+
 // Grava o valor como JSON (UTF-8), sem deixar o arquivo pela metade (padGravarTrocando); lança se não gravou. file: um
 // File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
 function padGravarJson(file, valor, recuo) {
@@ -376,18 +409,18 @@ function padFreeFile(folderPath, fileName, src, mesmo) {
 // 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes (padSameBytes).
 // a data não entra na conta: a cópia pode ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na
 // dúvida (não deu para ler), não é o mesmo. quick: no vídeo grande, os trechos iguais bastam quando a data também é a mesma
-// (só para reaproveitar uma cópia; para apagar, é sempre o arquivo inteiro)
-function padSameFile(dest, src, quick) {
-	var size;
-	var sameDate;
-
-	try {
-		size = src.length;
-		if (!dest.exists || dest.length != size) return false;
-		sameDate = dest.modified.getTime() == src.modified.getTime();
-	} catch (err) {
-		return false;
+// (só para reaproveitar uma cópia; para apagar, é sempre o arquivo inteiro). marks: as marcas dos dois, [dest, src], se
+// quem chama já as tem (cada tamanho e cada data é uma consulta à rede)
+function padSameFile(dest, src, quick, marks) {
+	if (!marks) {
+		if (!dest.exists) return false;
+		marks = [padFileMark(dest), padFileMark(src)];
 	}
+
+	var size = marks[1][0];
+	var sameDate = marks[0][1] == marks[1][1];
+
+	if (marks[0][0] != size) return false;
 
 	if (quick && size > PAD_SAME_BYTES_WHOLE && PAD_SAME_BYTES_VIDEO.test(padSlash(src.fsName))) {
 		if (!padSameBytes(dest, src, size, PAD_SAME_BYTES_SPOTS)) return false;
@@ -492,6 +525,18 @@ function padFileMark(file) {
 	}
 }
 
+function padFileDate(file) {
+	try {
+		return new File(file.fsName).modified.getTime();
+	} catch (err) {
+		return 0;
+	}
+}
+
+function padMesmaMarca(a, b) {
+	return a[0] == b[0] && a[1] == b[1];
+}
+
 // O arquivo está como na marca (tamanho e data)? a rede pode arredondar a data: até 2 s vale como a mesma
 function padUnchangedSince(file, length, time) {
 	if (!time || !file.exists) return false;
@@ -541,6 +586,36 @@ function padNomesNaPasta(path) {
 	return names;
 }
 
+// As listas das pastas que o padSaoDois já leu, enquanto o plano da migração é montado (null: lê sempre)
+var padListasDoPlano = null;
+
+// Roda fn com a lista de cada pasta lida uma vez só: com os itens em outra caixa que o disco (IMG/ e img/), o padSaoDois
+// lista a mesma pasta para cada arquivo
+function padComAsListas(fn) {
+	var before = padListasDoPlano;
+
+	padListasDoPlano = before || {};
+
+	try {
+		return fn();
+	} finally {
+		padListasDoPlano = before;
+	}
+}
+
+// { nome: true } do que há na pasta
+function padNomesExatos(path) {
+	if (padListasDoPlano && padListasDoPlano.hasOwnProperty(path)) return padListasDoPlano[path];
+
+	var names = padNomesNaPasta(path) || [];
+	var out = {};
+
+	for (var i = 0; i < names.length; i++) out[names[i]] = true;
+	if (padListasDoPlano) padListasDoPlano[path] = out;
+
+	return out;
+}
+
 // Dois caminhos que só diferem na caixa ou no jeito do acento são dois arquivos? num disco que diferencia (o Mac formatado
 // assim, um servidor Linux), a pasta mostra os dois nomes; nos outros, um só
 function padSaoDois(a, b) {
@@ -557,25 +632,37 @@ function padSaoDois(a, b) {
 	if (!above || !PAD_CAMINHOS.mesmoNome(nameOne, nameTwo)) return false;
 
 	if (nameOne !== nameTwo) {
-		var names = padNomesNaPasta(above[0]) || [];
-		var found = 0;
+		var names = padNomesExatos(above[0]);
 
-		for (var i = 0; i < names.length; i++) {
-			if (names[i] === nameOne || names[i] === nameTwo) found++;
-		}
-		if (found > 1) return true;
+		if (names.hasOwnProperty(nameOne) && names.hasOwnProperty(nameTwo)) return true;
 	}
 
 	return padSaoDois(above[0], above[1]);
 }
 
-// Copia e confere o tamanho; a cópia cortada (a rede caiu, o disco encheu) sai. dest: um lugar livre. → true se copiou
+// Copia e confere o tamanho; a cópia cortada (a rede caiu, o disco encheu) sai. a data da origem é tirada antes de ler e
+// conferida depois: mudou no meio (um render passando por cima), a cópia não vale, e tenta mais uma vez. o tamanho de antes
+// não é pedido (cada um é uma consulta à rede): se ele mudou durante a cópia, o da cópia não bate com o de depois.
+// dest: um lugar livre. → { ok, gravando (a origem não parou de mudar), dest, src (as marcas, padFileMark) }
 function padCopiarInteiro(src, dest) {
-	if (src.copy(dest.fsName) && new File(dest.fsName).length == src.length) return true;
+	var date = padFileDate(src);
+	var size = -1;
+	var gravando = false;
 
-	padApagar(dest.fsName);
+	for (var i = 0; i < 2; i++) {
+		var copied = src.copy(dest.fsName);
+		var there = padFileMark(dest);
+		var now = padFileMark(src);
 
-	return false;
+		if (copied && now[1] == date && there[0] == now[0]) return { ok: true, gravando: false, dest: there, src: now };
+
+		padApagar(dest.fsName);
+		gravando = now[1] != date || (size >= 0 && size != now[0]);
+		date = now[1];
+		size = now[0];
+	}
+
+	return { ok: false, gravando: gravando };
 }
 
 function padSlash(path) {
@@ -604,7 +691,7 @@ function padMoveFile(from, to) {
 	if (dst.exists && !src.exists) return true;
 	if (dst.exists) return false; // os dois existem: algo no meio do caminho; não apaga nada
 
-	if (!padCopiarInteiro(src, dst)) return false;
+	if (!padCopiarInteiro(src, dst).ok) return false;
 
 	return src.remove();
 }

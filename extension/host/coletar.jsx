@@ -28,17 +28,25 @@ function padColetarMemoria() {
 }
 
 // As cópias que o padeiro fez ou já comparou desde que o After abriu: { a cópia: [origem, marca dela, marca da origem] }.
-// com as duas marcas (tamanho e data) como estavam, coletar de novo não lê os arquivos
+// com as duas marcas (tamanho e data) como estavam, coletar de novo não lê os arquivos.
+// o que isto não pega, e fica aceito (a versão de antes já confiava no tamanho e na data): o arquivo trocado por outro do
+// mesmo tamanho com a data preservada (o Finder copiando do backup). só lendo tudo, toda vez, daria para saber
 var PAD_COPIAS_MAX = 50000;
+// a origem mexida há menos do que isto não é lembrada: um render refeito em seguida pode ficar com a mesma data. 2 s é a
+// resolução pior (exFAT; o HFS+ e parte dos servidores, 1 s), com folga para o relógio do servidor
+var PAD_COPIA_NOVA_MS = 5000;
 var padCopias = padCopias || { n: 0, lista: {} };
 
-function padColetarLembrar(dest, src) {
+// markDest, markSrc: as marcas de quando a cópia foi feita ou comparada. a da origem é a de ANTES de ler, conferida depois
+// (tirada só no fim, a de um render que passou por cima no meio ficaria ligada à cópia do velho)
+function padColetarLembrar(dest, src, markDest, markSrc) {
+	if (!markDest[1] || !markSrc[1] || new Date().getTime() - markSrc[1] < PAD_COPIA_NOVA_MS) return;
 	if (padCopias.n >= PAD_COPIAS_MAX) padCopias = { n: 0, lista: {} };
 
 	var d = padSlash(dest.fsName);
 
 	if (!padCopias.lista.hasOwnProperty(d)) padCopias.n++;
-	padCopias.lista[d] = [padSlash(src.fsName)].concat(padFileMark(dest), padFileMark(src));
+	padCopias.lista[d] = [padSlash(src.fsName)].concat(markDest, markSrc);
 }
 
 // 'dest' é a cópia de 'src', ou o próprio?
@@ -50,11 +58,15 @@ function padColetarMesmo(dest, src) {
 	if (d === s || (PAD_CAMINHOS.chave(d, mapa) == PAD_CAMINHOS.chave(s, mapa) && !padSaoDois(d, s))) return true;
 
 	var seen = padCopias.lista.hasOwnProperty(d) ? padCopias.lista[d] : null;
+	var markDest = padFileMark(dest);
+	var markSrc = padFileMark(src);
 
-	if (seen && seen[0] === s && padSameMark(dest, seen[1], seen[2]) && padSameMark(src, seen[3], seen[4])) return true;
-	if (!padSameFile(dest, src, true)) return false;
+	if (seen && seen[0] === s && padMesmaMarca(markDest, [seen[1], seen[2]]) && padMesmaMarca(markSrc, [seen[3], seen[4]])) return true;
+	if (!padSameFile(dest, src, true, [markDest, markSrc])) return false;
+	// a origem mudou enquanto era lida (um render passando por cima): o que foi comparado não vale mais
+	if (!padMesmaMarca(markSrc, padFileMark(src))) return false;
 
-	padColetarLembrar(dest, src);
+	padColetarLembrar(dest, src, markDest, markSrc);
 
 	return true;
 }
@@ -62,7 +74,7 @@ function padColetarMesmo(dest, src) {
 // Copia a sequência do item para a subpasta dela, em passos: 'until' é até quando trabalhar (sem ele, até o fim). a
 // subpasta é a do nome da sequência ou, se lá já há um quadro de mesmo nome que não é o mesmo arquivo (outra sequência
 // com o mesmo nome) ou quadros que esta não tem (o item os ganharia), a livre (_2, _3...).
-// → null (falta: chame de novo) | { ok, frames }
+// → null (falta: chame de novo) | { ok, frames, gravando }
 function padCopySequence(item, folderPath, memo, until) {
 	var work = memo.trabalho;
 
@@ -91,8 +103,9 @@ function padCopySequence(item, folderPath, memo, until) {
 		var there = new File(work.path + '/' + padDecodedName(files[work.at]));
 
 		tried = true;
-		if (there.exists && !padColetarMesmo(there, files[work.at])) padSequencePlace(work, '');
-		else work.at++;
+		if (!there.exists) work.at++;
+		else if (padColetarMesmo(there, files[work.at])) work.same[work.at++] = true;
+		else padSequencePlace(work, '');
 	}
 
 	var folder = padEnsureFolder(work.path);
@@ -104,14 +117,23 @@ function padCopySequence(item, folderPath, memo, until) {
 			return null;
 		}
 
+		tried = true;
+		if (work.same[work.at]) continue; // já comparado
+
 		var src = files[work.at];
 		var dest = new File(folder.fsName + '/' + padDecodedName(src));
 
-		tried = true;
-		if (dest.exists && padColetarMesmo(dest, src)) continue;
-		if (dest.exists || !padCopiarInteiro(src, dest)) return { ok: false };
+		if (dest.exists) {
+			if (padColetarMesmo(dest, src)) continue;
 
-		padColetarLembrar(dest, src);
+			return { ok: false };
+		}
+
+		var copy = padCopiarInteiro(src, dest);
+
+		if (!copy.ok) return copy;
+
+		padColetarLembrar(dest, src, copy.dest, copy.src);
 	}
 
 	var newFirst = new File(folder.fsName + '/' + padDecodedName(work.seq.first));
@@ -132,6 +154,7 @@ function padSequencePlace(work, remembered) {
 		work.path = work.folderPath + '/' + work.seq.base + (work.n > 1 ? '_' + work.n : '');
 	}
 	work.at = 0;
+	work.same = {}; // { o quadro já comparado: true }
 	work.exists = padListedFolder(work.path);
 	if (work.exists && padSobraQuadro(work)) padSequencePlace(work, '');
 }
@@ -205,6 +228,11 @@ function padColetarSo(queue, ids) {
 	queue.ids = only;
 }
 
+// O nome do item na lista dos que não foram coletados, com o motivo quando a origem não parou de mudar
+function padColetarPulado(item, copy) {
+	return item.name + (copy.gravando ? ' (o arquivo ainda está sendo gravado: espere o render terminar e colete de novo)' : '');
+}
+
 // Copia um item para a pasta do tipo dele e troca o caminho no projeto. soma em res. until: até quando trabalhar (só a
 // sequência para no meio). → false se falta terminar
 function padColetarItem(item, root, paths, res, memo, until) {
@@ -218,7 +246,7 @@ function padColetarItem(item, root, paths, res, memo, until) {
 			if (!seq) return false;
 
 			if (!seq.ok) {
-				res.skipped.push(item.name);
+				res.skipped.push(padColetarPulado(item, seq));
 				return true;
 			}
 
@@ -234,11 +262,13 @@ function padColetarItem(item, root, paths, res, memo, until) {
 		if (!dest || !dest.exists || !padColetarMesmo(dest, item.file)) dest = padFreeFile(folder.fsName, padDecodedName(item.file), item.file, padColetarMesmo);
 
 		if (!dest.exists) {
-			if (!padCopiarInteiro(item.file, dest)) {
-				res.skipped.push(item.name);
+			var copy = padCopiarInteiro(item.file, dest);
+
+			if (!copy.ok) {
+				res.skipped.push(padColetarPulado(item, copy));
 				return true;
 			}
-			padColetarLembrar(dest, item.file);
+			padColetarLembrar(dest, item.file, copy.dest, copy.src);
 		}
 
 		memo.pastas[from] = dest.fsName;

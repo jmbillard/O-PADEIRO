@@ -58,7 +58,7 @@ var PAD_MIGRATION_BACKUP = '_originais_migracao'; // os .aep como eram antes de 
 var PAD_MIGRATION_JOURNAL = '_migracao_padeiro.andamento';
 
 // os arquivos do registro na raiz da pasta, com as sobras de uma gravação que parou no meio (padGravarTrocando)
-var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|troca\.json|novo-[\d\-]+\.json)$/i;
+var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|troca\.json|novo-[\d\-]+\.json|novo-[\d\-]+\.andamento)$/i;
 
 // 'X = X || null': o host recarregado no meio (o código mudou na rede) não perde a migração em andamento
 var padMigration = padMigration || null; // o plano da migração em andamento: { root, ops, done, failed, guarda, ... }
@@ -112,6 +112,22 @@ function padMigrationGravar(root, log) {
 	return padGravarAcessorio(root + '/' + PAD_MIGRATION_LOG, out, '', true);
 }
 
+// Começa o diário: ele aparece na pasta já com as primeiras linhas (o After caindo no meio não deixa um diário vazio, que
+// o desfazer não saberia separar de um que a rede não leu). → true se gravou
+function padJournalCriar(root, lines) {
+	var text = '';
+
+	for (var i = 0; i < lines.length; i++) text += JSON.stringify(lines[i]) + '\n';
+
+	try {
+		padGravarTrocando(root + '/' + PAD_MIGRATION_JOURNAL, text);
+	} catch (err) {
+		return false;
+	}
+
+	return true;
+}
+
 // Põe na lista a linha do diário: a repetida (o mesmo arquivo, agora com a marca) troca a de antes. key: a posição do
 // que não se repete
 function padJournalPut(list, row, key, at) {
@@ -124,14 +140,23 @@ function padJournalPut(list, row, key, at) {
 	}
 }
 
-// Lê o diário como um registro: { version, date, project, moves, copies, queue, backups, journal: true } | null
+// O registro (ou o diário) que está na pasta e não veio inteiro: seguir com o que veio apagaria ele, e o que falta não
+// teria mais como voltar
+function padMigrationIlegivel(name) {
+	return new Error('#PAD_108 - migrar: o registro para desfazer (' + name + ') está na pasta, mas não pôde ser lido inteiro (a rede caiu?). nada foi mexido: tente desfazer de novo daqui a pouco.');
+}
+
+// Lê o diário como um registro: { version, date, project, moves, copies, queue, backups, journal: true } | null. lança se
+// ele não veio inteiro: a primeira linha é sempre a do começo ('v'), e entra junto com o arquivo (migrateBegin)
 function padJournalRead(root) {
 	var file = new File(root + '/' + PAD_MIGRATION_JOURNAL);
 
 	if (!file.exists) return null;
 
 	var log = { version: 1, date: 0, project: null, moves: [], copies: [], queue: [], backups: [], journal: true };
-	var lines = String(readFileContent(file) || '').split(/\r\n|\r|\n/);
+	var text = padLerInteiro(file.fsName);
+	var lines = String(text || '').split(/\r\n|\r|\n/);
+	var begun = false;
 	var copyAt = {};
 	var backupAt = {};
 
@@ -146,8 +171,10 @@ function padJournalRead(root) {
 			continue; // uma linha cortada (parou no meio da gravação): o arquivo dela não chegou a ser movido
 		}
 
-		if (row[0] == 'v') log.date = row[3] || row[2];
-		else if (row[0] == 'a') {
+		if (row[0] == 'v') {
+			begun = true;
+			log.date = row[3] || row[2];
+		} else if (row[0] == 'a') {
 			if (!log.aeps) log.aeps = [];
 			if (row.length > 1) log.aeps.push(row.slice(1));
 		} else if (row[0] == 'm') log.moves.push([row[1], row[2]]);
@@ -157,18 +184,46 @@ function padJournalRead(root) {
 		else if (row[0] == 'b') padJournalPut(log.backups, row.slice(1), 0, backupAt);
 	}
 
+	if (!begun) throw padMigrationIlegivel(PAD_MIGRATION_JOURNAL);
+
 	return log;
 }
 
+// Lê um dos dois arquivos do registro. → { log | null, cut (está lá, e não veio inteiro) }
+function padMigrationLer(path) {
+	if (!new File(path).exists) return { log: null, cut: false };
+
+	var text = padLerInteiro(path);
+	var log = null;
+
+	try {
+		log = JSON.parse(text);
+	} catch (err) { }
+
+	if (!log || !log.moves) return { log: null, cut: true };
+
+	return { log: log, cut: false };
+}
+
 // O registro da migração da pasta (o do fim ou, se ela parou no meio, o diário): null sem nenhum que se leia. a gravação
-// que parou no meio pode ter deixado o registro só no arquivo da troca (padGravarTrocando)
+// que parou no meio pode ter deixado o registro só no arquivo da troca (padGravarTrocando). lança se o que está lá não
+// veio inteiro (padMigrationIlegivel)
 function padMigrationLog(root) {
 	var path = root + '/' + PAD_MIGRATION_LOG;
-	var log = padLerJson(new File(path), null);
+	var read = padMigrationLer(path);
+	var cut = read.cut;
 
-	if (!log || !log.moves) log = padLerJson(new File(padArquivoDaTroca(path).fsName), null);
+	if (!read.log) read = padMigrationLer(padArquivoDaTroca(path).fsName);
 
-	if (!log || !log.moves) return padJournalRead(root);
+	var log = read.log;
+
+	if (!log) {
+		// o diário que ainda está lá tem tudo o que o registro teria (o que já voltou, o desfazer pula)
+		log = padJournalRead(root);
+		if (!log && (cut || read.cut)) throw padMigrationIlegivel(PAD_MIGRATION_LOG);
+
+		return log;
+	}
 
 	log.date = log.data || log.date;
 	log.project = log.aberto || log.project;
@@ -326,6 +381,12 @@ function padMigrateScan(folder, rel, depth, state) {
 // all: soma o que os outros projetos da pasta usam (lido pelo migrateRead*)
 // move: as pastas grandes que o designer mandou mover também (as outras ficam como estão: plan.bulk, plan.kept)
 function padMigrateBuild(all, move) {
+	return padComAsListas(function () {
+		return padMigrateMontar(all, move);
+	});
+}
+
+function padMigrateMontar(all, move) {
 	var mapa = padMapaDeDrives();
 	var file = app.project.file;
 
@@ -584,6 +645,16 @@ function padMigrateSeqFolders(ops, rootPath, taken, mapa) {
 	return changed;
 }
 
+// O diário da migração parada no meio, para o desenho. o que não pôde ser lido agora vale como parado, sem a contagem: o
+// desfazer diz o que houve
+function padMigrateParada(root) {
+	try {
+		return padJournalRead(root);
+	} catch (err) {
+		return { moves: [], copies: [] };
+	}
+}
+
 // O plano para o desenho da janela: as pastas de hoje, a estrutura nova e os fluxos entre elas.
 // → { root, name, total, stay, conflicts, others, outside, partial, undo (há um registro para desfazer),
 //     sources: [{ name ('' = soltos na raiz), count }], dests: [{ path, depth, type, count, extra (fora da árvore) }],
@@ -594,7 +665,7 @@ PADX.migratePlan = function (a) {
 	var plan = padMigrateBuild(a && a.all, a && a.move);
 	var folders = padStructureFolders(plan.settings);
 	var hasLog = padMigrationHasLog(plan.root);
-	var journal = hasLog ? null : padJournalRead(plan.root);
+	var journal = hasLog ? null : padMigrateParada(plan.root);
 	// undo: há o que desfazer (o registro, ou o diário de uma migração que parou no meio: interrupted, com quantos
 	// arquivos já tinham sido movidos); blocked: o motivo de a pasta não poder ser migrada; loose: o .aep está solto
 	var res = { root: padDisplayPath(plan.root), name: plan.name, total: plan.ops.length, stay: plan.stay, conflicts: plan.conflicts, others: plan.others, outside: plan.outside, partial: plan.partial, all: plan.all, bulk: plan.bulk, kept: plan.kept, undo: hasLog || !!journal, interrupted: !!journal, interruptedCount: journal ? padJournalCount(plan.root, journal) : 0, blocked: plan.blocked, loose: plan.loose, sources: [], dests: [], links: [] };
@@ -778,6 +849,13 @@ PADX.migrateReadBegin = function () {
 	return { total: list.length };
 };
 
+// Soma em 'all' o que mais um projeto usa
+function padMigrateSomar(all, used) {
+	for (var k in used) {
+		if (used.hasOwnProperty(k) && (!all[k] || padSaoDois(all[k].path, used[k].path))) all[all[k] ? padMigrateChaveExata(k, used[k].path) : k] = { id: 0, kind: used[k].kind, seq: used[k].seq, first: used[k].first, path: used[k].path };
+	}
+}
+
 // Lê um projeto: abre, anota o que ele usa e fecha sem salvar. → { done, total, failed }
 PADX.migrateReadStep = function () {
 	var read = padMigrationRead;
@@ -790,11 +868,9 @@ PADX.migrateReadStep = function () {
 		var path = read.list[read.at++];
 
 		if (padMigrateOpen(path)) {
-			var used = padMigrateUsed();
-
-			for (var k in used) {
-				if (used.hasOwnProperty(k) && (!read.used[k] || padSaoDois(read.used[k].path, used[k].path))) read.used[read.used[k] ? padMigrateChaveExata(k, used[k].path) : k] = { id: 0, kind: used[k].kind, seq: used[k].seq, first: used[k].first, path: used[k].path };
-			}
+			padComAsListas(function () {
+				padMigrateSomar(read.used, padMigrateUsed());
+			});
 		} else read.failed.push(padDecodedName(new File(path)));
 
 		padMigrateClose();
@@ -843,7 +919,7 @@ PADX.migrateBegin = function (a) {
 	for (var s = 0; s < plan.aeps.length; s++) first.push(['a'].concat(plan.aeps[s]));
 	first.push(['a']); // a lista está inteira (vazia, inclusive)
 
-	if (!padJournalAdd(plan.root, first)) throw new Error('#PAD_110 - migrar: não foi possível gravar o registro na pasta do projeto (sem permissão de escrita?). nada foi movido.');
+	if (!padJournalCriar(plan.root, first)) throw new Error('#PAD_110 - migrar: não foi possível gravar o registro na pasta do projeto (sem permissão de escrita?). nada foi movido.');
 
 	var folders = padStructureFolders(plan.settings);
 
@@ -906,8 +982,11 @@ PADX.migrateStep = function (a) {
 			var dst = new File(plan.root + '/' + op.to);
 
 			padEnsureFolder(dst.parent.fsName);
-			if (padCopiarInteiro(src, dst)) {
-				op.mark = padFileMark(dst).concat(padFileMark(src));
+
+			var copy = padCopiarInteiro(src, dst);
+
+			if (copy.ok) {
+				op.mark = copy.dest.concat(copy.src);
 				plan.moved.push(op);
 				lines.push(['f', padSlash(op.from), op.to].concat(op.mark));
 			} else plan.failed.push(padSlash(op.from).replace(/^.*\//, ''));

@@ -564,7 +564,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_090` | projeto: sem atração, sem título do filme ou sem ID e nome |
 | `#PAD_091` | projeto: sem pasta de destino, projeto ainda não salvo, nome do arquivo vazio ou pasta que não pôde ser criada (o padeiro tenta três jeitos: criar direto, pelo sistema e, por último, criar neste computador e levar para a rede) |
 | `#PAD_092` | projeto: já existe um `.aep` com esse nome na pasta |
-| `#PAD_093` | coletar: itens que não puderam ser coletados (sem permissão, arquivo ausente) |
+| `#PAD_093` | coletar: itens que não puderam ser coletados (sem permissão, arquivo ausente, arquivo ainda sendo gravado por um render: espere terminar e colete de novo) |
 | `#PAD_094` | configuração: árvore do coletar inválida (nome vazio, repetido ou com `\ / : * ? " < > \|`, pasta pai inexistente, ciclo, tipo em duas pastas) ou sem nenhum tipo |
 | `#PAD_095` | coletar: projeto não salvo (use o clique direito para escolher a pasta) |
 | `#PAD_096` | modo local (ligado ou sem a rede): sem cópia da configuração neste computador, ou tentativa de editar a configuração da equipe |
@@ -578,7 +578,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_105` | migrar: a pasta é grande demais para ler de uma vez; nada foi movido |
 | `#PAD_106` | migrar: a pasta já foi migrada, ou uma migração parou no meio (desfaça antes) |
 | `#PAD_107` | migrar: passo fora de ordem (a leitura ou a migração não foi começada) |
-| `#PAD_108` | migrar: não há registro de migração na pasta para desfazer |
+| `#PAD_108` | migrar: não há registro de migração na pasta para desfazer, ou ele está lá e não pôde ser lido inteiro (a rede): nada foi mexido, tente de novo. se continuar assim com a rede boa, chame quem cuida do padeiro e não apague o registro |
 | `#PAD_109` | migrar todos os projetos: o projeto aberto tem mudanças não salvas (ou mudou durante a leitura) |
 | `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido; no meio, a migração para e o desfazer volta o que já foi movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
