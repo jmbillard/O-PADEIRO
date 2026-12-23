@@ -18,6 +18,8 @@ Carrega pedaços do painel (client/js) num contexto à parte (vm), com o mínimo
 - a chave do Padeiro (promeiro.js): a fila guardada fica quando a chave está pendente; um 401 passageiro não pede
   outra chave; o 401 confirmado (duas vezes, com o corpo do PROMeiro) pede; a recusa pela chave não tira da fila a
   ação que ninguém espera;
+- O ARQUIVISTA (files.js): o lote seguinte só se junta ao registro do desfazer que foi gravado, e a falha aparece;
+- os blocos e os campos do input: o número do botão, as prévias do nome e o host de teste seguem a mesma regra;
 - a barra (bar.js): os arquivos de código que ela confere saem dos <script src> do bar.html;
 - o host de teste (mock-host.js): a fila corta os textos como o host (host/promeiro.jsx: padPromeiroText).
 
@@ -73,6 +75,15 @@ function page(files, extra) {
 	files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f }));
 
 	return ctx;
+}
+
+// um pedaço do código de verdade (uma função de dentro da página), para rodar com o resto de mentira
+function trecho(file, re) {
+	const m = fs.readFileSync(path.join(EXT, file), 'utf8').match(re);
+
+	assert.ok(m, file + ': não achei ' + re);
+
+	return m[0].trim();
 }
 
 // os <script src> e as folhas de estilo de uma página, como o document.querySelectorAll
@@ -399,6 +410,92 @@ function fakeDoc(html) {
 
 			assert.ok(/PAD_UTIL\.codeFilesOf\(document, location\.href\)/.test(src));
 			assert.ok(!/'client\/js\/bar\.js'/.test(src), 'a lista à mão ainda tem os scripts da página');
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\nO ARQUIVISTA (files.js: rename)');
+	// ---------------------------------------------------------------
+	{
+		// a função de verdade, com o painel em volta de mentira. respostas: o que o host devolve em cada lote
+		const renomear = async (respostas) => {
+			const src = trecho('client/js/files.js', /\tasync function rename\(\) \{[\s\S]*?\n\t\}/);
+			const itens = Array.from({ length: respostas.length * 10 }, (x, i) => ({ id: i, dir: '', name: 'a' + i, ext: 'png', kind: 'file' }));
+			const lotes = [];
+			const fim = {};
+			const ctx = page(['client/js/util.js'], {
+				state: { path: '/x', items: itens }, BATCH: 10, finals: () => itens.map((it) => ({ state: 'chg', name: it.name + 'b' })), renames: () => true,
+				$: () => ({}), progress() { }, load: async () => { }, plural: (n, a, b) => n + ' ' + (n === 1 ? a : b),
+				status: (text, kind) => { fim.text = text; fim.kind = kind; },
+				call: async (m, a) => {
+					if (m !== 'filesRename') return { religados: 0 };
+					lotes.push(a.append);
+
+					return Object.assign({ count: 10, ops: [{}], errors: [] }, respostas[lotes.length - 1]);
+				}
+			});
+
+			await vm.runInContext('(' + src + ')()', ctx);
+
+			return { lotes, fim };
+		};
+
+		await test('os lotes se juntam ao registro do desfazer só depois de um que gravou nele', async () => {
+			const bom = await renomear([{ registrado: true }, { registrado: true }]);
+
+			assert.deepStrictEqual([bom.lotes, bom.fim.kind], [[false, true], '']);
+			assert.deepStrictEqual((await renomear([{ registrado: false, warnings: ['#PAD_172 - x'] }, { registrado: true }, { registrado: true }])).lotes, [false, false, true]);
+			assert.deepStrictEqual((await renomear([{ count: 0 }, {}, {}])).lotes, [false, false, true], 'o host de antes (sem registrado)');
+		});
+
+		await test('o registro que não gravou aparece no rodapé, como erro, com o código', async () => {
+			const r = await renomear([{ registrado: false, warnings: ['#PAD_172 - o registro não pôde ser gravado.'] }]);
+
+			assert.strictEqual(r.fim.kind, 'error');
+			assert.ok(/10 renomeados · o registro não pôde ser gravado · PAD_172$/.test(r.fim.text), r.fim.text);
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\nos blocos e os campos (app.js, config-editor.js, confeiteiro.js, mock-host.js)');
+	// ---------------------------------------------------------------
+	{
+		const REGRAS = ['regras/texto.js', 'regras/config-do-template.js'];
+		const no = () => ({ filhos: [], set textContent(t) { this.filhos = []; }, appendChild(x) { this.filhos.push(x); } });
+		const el = (tag, cls, t) => t;
+		const LIMPO = (t) => t.trim();
+		const casos = [['ANA\n\nBIA', 2], ['ANA\n\n', 1], ['\n\nANA\n\nBIA\n\n \n\n', 2], ['\n \n\n', 0], ['', 0]];
+
+		await test('o número do botão conta os blocos, sem as linhas vazias das pontas', () => {
+			const src = trecho('client/js/app.js', /\tfunction countInputs\(\) \{[\s\S]*?\n\t\}/);
+
+			casos.forEach(([texto, n]) => {
+				const ctx = page(REGRAS, { $: () => ({ value: texto }) });
+
+				assert.strictEqual(vm.runInContext('(' + src + ')()', ctx), n, JSON.stringify(texto));
+			});
+		});
+
+		await test('o preenchimento do host de teste cria o mesmo número de versões', async () => {
+			const ctx = page(REGRAS.concat(['regras/tokens-do-caminho.js', 'regras/configuracao.js', 'client/js/mock-host.js']), { location: { search: '?mock', href: 'file:///x/client/index.html', pathname: '/x/client/index.html', host: '' } });
+
+			for (const [texto, n] of casos.filter((c) => c[1])) assert.strictEqual((await ctx.PAD_MOCK_HOST.call('fillBegin', { uri: '/mock/x.aep', text: texto })).total, n, JSON.stringify(texto));
+		});
+
+		await test('a prévia do nome (o editor da config e O CONFEITEIRO) divide pelo separador literal, como o host', () => {
+			const editor = trecho('client/js/config-editor.js', /\t\tfunction updatePreview\(\) \{[\s\S]*?\n\t\t\}/);
+			const conf = ['getSeparator', 'applyTextCase', 'firstExampleBlock', 'exampleInputs', 'finalName'].map((f) => trecho('client/js/confeiteiro.js', new RegExp('\\tfunction ' + f + '\\(.*\\) \\{[\\s\\S]*?\\n\\t\\}'))).join('\n');
+
+			['|', '.', '+', '(', '---', '\\n'].forEach((sep) => {
+				const exemplo = '\n\nANA' + (sep === '\\n' ? '\n' : sep) + 'ATRIZ\n\nOUTRO';
+				const campos = { exemple: exemplo, separator: sep, textCase: 'upperCase', prefix: 'TARJA', 'f-separator': sep, 'f-case': 'upperCase', 'f-example': exemplo, 'f-prefix': 'TARJA' };
+				const ed = { namePreview: no() };
+				const ctx = page(REGRAS, { text: (k) => campos[k], $: (id) => ({ value: campos[id] }), ed, el, normalizeBreaks: (t) => t, cleanName: LIMPO, RENAME_SEPARATOR: ' - ', state: { layers: [1, 2] } });
+
+				vm.runInContext('(' + editor + ')()', ctx);
+				assert.strictEqual(ed.namePreview.filhos[1], 'TARJA - ANA ATRIZ', 'o editor, com ' + sep);
+				assert.strictEqual(vm.runInContext(conf + '\nfinalName()', ctx), 'TARJA - ANA ATRIZ', 'O CONFEITEIRO, com ' + sep);
+			});
 		});
 	}
 

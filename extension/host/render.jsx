@@ -244,7 +244,8 @@ PADX.queueBegin = function (a) {
 	}
 
 	for (var u = 0; u < outputs.length; u++) {
-		var key = PAD_CAMINHOS.chave(new Folder(outputs[u]).fsName, padMapaDeDrives());
+		// com o servidor e o volume na conta: \\srvA\PROMO e \\srvB\PROMO são dois lugares
+		var key = PAD_CAMINHOS.chaveDoLugar(new Folder(outputs[u]).fsName, padMapaDeDrives());
 
 		if (seen[key]) continue;
 

@@ -1061,7 +1061,7 @@ test('linhas vazias no começo e no fim do input não viram versão; as do meio 
 });
 
 test('o separador de campos é texto literal (|, ., +, (, ---, com espaço), sem diferenciar a caixa; o \\n segue por linha', function () {
-	[['|', 'ANA|ATRIZ'], ['.', 'ANA.ATRIZ'], ['+', 'ANA+ATRIZ'], ['(', 'ANA(ATRIZ'], ['[x]', 'ANA[X]ATRIZ'], ['---', 'ANA---ATRIZ'], ['---', 'ANA\n---\nATRIZ'], [' e ', 'ANA E ATRIZ'], ['\n', 'ANA\nATRIZ']].forEach(function (c, i) {
+	[['|', 'ANA|ATRIZ'], ['.', 'ANA.ATRIZ'], ['+', 'ANA+ATRIZ'], ['(', 'ANA(ATRIZ'], ['[x]', 'ANA[X]ATRIZ'], ['---', 'ANA---ATRIZ'], ['---', 'ANA\n---\nATRIZ'], [' e ', 'ANA E ATRIZ'], ['\n', 'ANA\nATRIZ'], ['\\n', 'ANA\nATRIZ']].forEach(function (c, i) {
 		const aep = template('SEP' + i, { separator: c[0], inputLayers: [{ layerIndex: 1, method: 'textContent' }, { layerIndex: 2, method: 'textContent' }] }, function () {
 			return [comp('SEP' + i, 'TEMPLATE', [layer('NOME', null, {}, 'x'), layer('CARGO', null, {}, 'y')])];
 		});
@@ -1112,6 +1112,28 @@ test('dois outputs fora do ar (ou o modo local): um só render no output local; 
 	eq(ctx.templateData.outputPath.length, 4, 'as pastas do _script.js');
 	eq(begin.data.outputs.length, 2, 'as pastas que o painel mostra');
 	ctx.PADX_run = null;
+});
+
+test('dois outputs com o mesmo caminho em servidores (ou discos) diferentes: os dois ficam', function () {
+	[['//srvA/PROMO/out', '//srvB/PROMO/out'], ['/Volumes/SSD-1/out', '/Volumes/SSD-2/out']].forEach(function (dois) {
+		const antes = [ctx.padMountedPath, ctx.padReachOutputFolder, ctx.padPath];
+
+		ctx.padMountedPath = ctx.padPath = function (p) { return p; };
+		ctx.padReachOutputFolder = function () { return true; };
+		ctx.PADX_run = { templateData: { outputPath: dois.concat(dois[0]) }, newComps: [], newOutputs: [] };
+
+		try {
+			const r = call('queueBegin', { outputTemplate: 'H.264' });
+
+			ok(r.ok, r.error);
+			eq(ctx.PADX_run.outputs, dois);
+		} finally {
+			ctx.padMountedPath = antes[0];
+			ctx.padReachOutputFolder = antes[1];
+			ctx.padPath = antes[2];
+			ctx.PADX_run = null;
+		}
+	});
 });
 
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
