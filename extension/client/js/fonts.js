@@ -119,7 +119,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 						state.key = '';
 						render();
 					}
-				});
+				}).catch(function () { }); // não deu para ler: ficam as de antes
 			}
 
 			render();

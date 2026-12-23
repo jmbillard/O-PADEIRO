@@ -69,6 +69,11 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// não existe, e não "não deu para ler" (a rede fora)
+	function isMissing(err) {
+		return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+	}
+
 	function stat(file) {
 		return p(function (cb) {
 			fs.stat(file, cb);
@@ -77,11 +82,20 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// null: não existe ou está pela metade. o que não deu para ler rejeita: tomado por vazio, o registro da equipe
+	// seria gravado de novo sem as versões (e as trocas) que já tem
 	function readJson(file) {
 		return p(function (cb) {
 			fs.readFile(file, 'utf8', cb);
-		}).then(JSON.parse).catch(function () {
-			return null;
+		}).then(function (text) {
+			try {
+				return JSON.parse(text);
+			} catch (err) {
+				return null;
+			}
+		}, function (err) {
+			if (isMissing(err)) return null;
+			throw err;
 		});
 	}
 
@@ -436,7 +450,10 @@ Estado de cada fonte (check):
 			var cur = queue.shift();
 			var entries = await p(function (cb) {
 				fs.readdir(cur.dir, { withFileTypes: true }, cb);
-			}).catch(function () {
+			}).catch(function (err) {
+				// a rede não respondeu: o índice pela metade não é guardado (a fonte pareceria não estar no projeto)
+				if (!isMissing(err) && err.code !== 'EACCES' && err.code !== 'EPERM') throw err;
+
 				return [];
 			});
 
@@ -629,7 +646,9 @@ Estado de cada fonte (check):
 		var list = function (dir) {
 			return p(function (cb) {
 				fs.readdir(dir, cb);
-			}).catch(function () {
+			}).catch(function (err) {
+				if (!isMissing(err)) throw err; // a lista vazia ficaria guardada
+
 				return [];
 			}).then(function (names) {
 				return names.filter(function (n) {
@@ -682,13 +701,12 @@ Estado de cada fonte (check):
 	async function rememberSwaps(bank, swaps) {
 		if (!bank || !swaps.length) return;
 
-		var data = await readSwaps(bank);
-
-		swaps.forEach(function (s) {
-			data[s.from] = s.to;
-		});
-
 		try {
+			var data = await readSwaps(bank);
+
+			swaps.forEach(function (s) {
+				data[s.from] = s.to;
+			});
 			await mkdirs(nodePath.join(expand(bank), REGISTRY));
 			await writeJson(swapsFile(bank), data);
 			fs.unlink(nodePath.join(expand(bank), '_trocas.json'), function () { });

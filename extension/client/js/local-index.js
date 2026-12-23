@@ -95,6 +95,17 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 		});
 
 		return new Promise(function (resolve, reject) {
+			var failed = false;
+
+			// a rede não respondeu: um índice sem essas pastas não troca o anterior
+			function fail(err) {
+				failed = true;
+				try {
+					api.fs.unlinkSync(file + '.part'); // outra janela já pode indexar
+				} catch (err2) { }
+				reject(err);
+			}
+
 			function report(path) {
 				if (opts.onProgress && nodes.length - lastReport >= 250) {
 					lastReport = nodes.length;
@@ -130,6 +141,9 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 					api.fs.readdir(job.dir, { withFileTypes: true }, (function (job) {
 						return function (err, entries) {
 							running--;
+							if (failed) return;
+							// a pasta que saiu e a sem permissão ficam de fora, como antes
+							if (err && !/^(ENOENT|ENOTDIR|EACCES|EPERM)$/.test(err.code)) return fail(err);
 
 							if (!err) {
 								entries.forEach(function (entry) {

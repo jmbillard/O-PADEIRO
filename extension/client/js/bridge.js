@@ -955,22 +955,30 @@ painel não sabe se está no teste.
 		});
 	}
 
+	// strict (stat e readdir): null só quando não existe; o que não deu para ler (a rede fora) rejeita
+	function orNull(err, strict, resolve, reject) {
+		if (strict && err.code !== 'ENOENT' && err.code !== 'ENOTDIR') reject(err);
+		else resolve(null);
+	}
+
 	// o arquivo no disco → { size, birthtimeMs, mtimeMs, isFile } ou null (não existe, não lê, ou sem o Node)
-	function stat(path) {
-		return new Promise(function (resolve) {
+	function stat(path, strict) {
+		return new Promise(function (resolve, reject) {
 			if (!nodeFs) return resolve(null);
 			nodeFs.stat(path, function (err, st) {
-				resolve(err ? null : { size: st.size, birthtimeMs: st.birthtimeMs, mtimeMs: st.mtimeMs, isFile: st.isFile() });
+				if (err) return orNull(err, strict, resolve, reject);
+				resolve({ size: st.size, birthtimeMs: st.birthtimeMs, mtimeMs: st.mtimeMs, isFile: st.isFile() });
 			});
 		});
 	}
 
 	// os nomes na pasta, ou null (não lê, ou sem o Node)
-	function readdir(path) {
-		return new Promise(function (resolve) {
+	function readdir(path, strict) {
+		return new Promise(function (resolve, reject) {
 			if (!nodeFs) return resolve(null);
 			nodeFs.readdir(path, function (err, names) {
-				resolve(err ? null : names);
+				if (err) return orNull(err, strict, resolve, reject);
+				resolve(names);
 			});
 		});
 	}
