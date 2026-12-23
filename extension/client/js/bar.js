@@ -1103,17 +1103,24 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	};
 
 	// o clique com o mouse não deixa o foco no botão da barra (nem no puxador da gaveta que abriu): com ele, o Enter do
-	// teclado numérico (a prévia do After, no Mac) clicaria de novo. quem anda pelo teclado mantém o foco
+	// teclado numérico (a prévia do After, no Mac) clicaria de novo. quem anda pelo teclado mantém o foco, e o clique de
+	// um leitor de tela (sem mouse: detail 0) também
 	var mouseDown = false;
+	var clicked = null; // o botão clicado: as setas partem dele (barNav), sem devolver o foco
 
-	function dropMouseFocus() {
+	function dropMouseFocus(e) {
 		var focused = document.activeElement;
+		var byMouse = e.type === 'click' ? e.detail > 0 : mouseDown;
 
-		if (mouseDown && focused && focused.matches('button') && $('bar').contains(focused)) focused.blur();
+		if (!byMouse || !focused || !focused.matches('button') || !$('bar').contains(focused)) return;
+
+		clicked = focused;
+		focused.blur();
 	}
 
 	document.addEventListener('mousedown', function () {
 		mouseDown = true;
+		clicked = null;
 	}, true);
 	document.addEventListener('keydown', function () {
 		mouseDown = false;
@@ -1985,10 +1992,23 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		setInterval(paintSeason, 60000); // a virada do dia (25 → 26, 31 → 1º)
 
 		// ← → andam pela barra (logo, link e ferramentas)
-		PAD_KEYS.listNav({
+		var barNav = PAD_KEYS.listNav({
 			root: $('bar'),
-			items: '.bar-logo, .bar-icon, .bar-btn',
+			// sem as da gaveta fechada: o foco não entra nelas, e a seta parava ali
+			items: function () {
+				return Array.prototype.filter.call($('bar').querySelectorAll('.bar-logo, .bar-icon, .bar-btn'), function (node) {
+					return getComputedStyle(node).visibility !== 'hidden';
+				});
+			},
 			horizontal: true
+		});
+
+		document.addEventListener('keydown', function (e) {
+			var delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+
+			if (!delta || !clicked || document.activeElement !== document.body) return;
+			if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+			if (barNav.move(clicked, delta)) e.preventDefault();
 		});
 
 		var links = PAD_UTIL.vigiar(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
