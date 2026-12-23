@@ -733,6 +733,24 @@ test('a sobra .troca que não se apaga não trava os próximos salvamentos', fun
 	});
 });
 
+test('quem salvava caiu no meio da troca, com uma sobra antiga ao lado: vale o arquivo de antes, não a sobra', function () {
+	const stamp = abre().stamp;
+
+	put(REDE + '/O_PADEIRO_GLOBAL_config.troca.json', doc(['SOBRA'])); // com a data mais nova que a do arquivo
+	disk.semApagar = /\.troca/;
+	disk.semTroca = function (de) { return de !== EQUIPE; };
+	ok(!salva(['TRES'], stamp).ok && !disk.files[EQUIPE], 'a queda');
+
+	disk.semTroca = disk.semApagar = null;
+	outroComputador();
+
+	const res = abre();
+
+	eq(lista(res), 'UM,DOIS', 'o que os outros leem');
+	ok(salva(['QUATRO'], res.stamp).ok, 'o próximo salvar');
+	eq([nomes(disk.files[EQUIPE].data), sobras(REDE).filter(function (f) { return /troca/.test(f); })], ['QUATRO', []], 'e as sobras saem');
+});
+
 test('a rede cai logo depois da troca: não diz "salvo" nem que a de antes vale', function () {
 	const stamp = abre().stamp;
 

@@ -357,17 +357,16 @@ function padLugaresDaTroca(path) {
 	return res;
 }
 
-// O arquivo de antes, fora do lugar no meio de uma troca (o mais novo, se há uma sobra antiga). → File ou null
+// O arquivo de antes, fora do lugar no meio de uma troca. Com os dois nomes, vale o segundo: ele só é usado quando o
+// primeiro é a sobra de uma troca antiga. → File ou null
 function padArquivoDaTroca(path) {
-	var found = null;
-
-	for (var i = 0; i < PAD_MARCAS_DA_TROCA.length; i++) {
+	for (var i = PAD_MARCAS_DA_TROCA.length - 1; i >= 0; i--) {
 		var side = new File(padComMarca(path, PAD_MARCAS_DA_TROCA[i]));
 
-		if (side.exists && (!found || side.modified.getTime() > found.modified.getTime())) found = side;
+		if (side.exists) return side;
 	}
 
-	return found;
+	return null;
 }
 
 // Para ler: o arquivo ou, se quem gravava caiu no meio da troca, o de antes. → File (que pode não existir)
