@@ -66,8 +66,18 @@
 			</button>
 		</div>
 
-		<div class="bar-toast" id="toast" role="status" aria-live="polite" hidden></div>
 	</main>
+
+	<!-- o aviso fica fora da barra (que tem o degradê de corte nas pontas) -->
+	<div class="bar-toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+	<!-- a barra que não cabe: a seta na ponta que tem mais (o bar.js mostra e esconde; o css põe cada uma no lugar) -->
+	<button type="button" class="bar-rolar is-ini" id="bar-rolar-ini" aria-label="voltar ao começo da barra" hidden>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
+	</button>
+	<button type="button" class="bar-rolar is-fim" id="bar-rolar-fim" aria-label="mostrar o resto da barra" hidden>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
+	</button>
 
 	<script src="js/motion.js"></script>
 	<script src="js/tooltip.js"></script>
@@ -92,6 +102,8 @@
 	<script src="js/tour.js"></script>
 	<script src="js/promeiro.js"></script>
 	<script src="js/bar.js"></script>
+	<!-- a seta na ponta da barra que não cabe -->
+	<script src="js/bar-rolagem.js"></script>
 </body>
 
 </html>

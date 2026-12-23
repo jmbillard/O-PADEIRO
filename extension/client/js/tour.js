@@ -147,7 +147,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 				cls: state.busy ? 'is-busy' : '',
 				kicker: '1 de 3 · configuração da equipe',
 				title: state.busy ? 'procurando…' : 'onde fica a configuração da equipe?',
-				text: state.error ? esc(state.error) : 'o O_PADEIRO_GLOBAL_config.json, na rede: as mesmas produções e regras para todos.',
+				text: state.error ? esc(state.error) : 'O_PADEIRO_GLOBAL_config.json: as regras da equipe, na rede.',
 				error: !!state.error,
 				actions: opt('achar na rede', 'escolher o arquivo', 'find', I.find) + opt('criar uma nova', 'numa pasta da rede', 'create', I.create) + opt('só aqui', 'modo local', 'local', I.local)
 			};
@@ -414,6 +414,19 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 			line.classList.add('is-hit');
 		}
 	}
+
+	// Esc sai do passo como o botão discreto dele (agora não, pular, sair) e, no último, fecha; nos passos da
+	// configuração (que não têm saída) e com o balão esperando o host, não faz nada
+	document.addEventListener('keydown', function (e) {
+		if (e.key !== 'Escape' || !state.on || state.busy || e.defaultPrevented) return;
+
+		var saida = card.querySelector('.tour-skip, [data-go="close"]');
+
+		if (!saida) return;
+
+		e.preventDefault();
+		go(saida.dataset.go);
+	});
 
 	bar.addEventListener('click', intercept, true);
 	bar.addEventListener('contextmenu', intercept, true);

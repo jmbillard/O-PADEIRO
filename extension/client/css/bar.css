@@ -1338,3 +1338,112 @@ body.bar-page {
     font-size: 0.62rem;
   }
 }
+
+/* =========================================================
+   a barra que não cabe: o que sai da tela some num degradê e a seta, na ponta que tem mais, rola até lá
+   (o bar.js põe tem-mais-ini / tem-mais-fim no body e mostra as setas; só aparecem quando algo não cabe)
+   ========================================================= */
+
+.bar-rolar {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgb(var(--on-brand) / 55%);
+  border-radius: 50%;
+  background: transparent;
+  color: rgb(var(--on-brand));
+  cursor: pointer;
+  place-items: center;
+  transform: translateY(-50%);
+}
+
+.bar-rolar[hidden],
+body.is-touring .bar-rolar {
+  display: none;
+}
+
+.bar-rolar.is-fim {
+  right: 8px;
+}
+
+.bar-rolar.is-ini {
+  left: 8px;
+}
+
+.bar-rolar:hover {
+  background: rgb(var(--on-brand) / 14%);
+}
+
+.bar-rolar:focus-visible {
+  outline: 1px solid rgb(var(--on-brand) / 80%);
+  outline-offset: 2px;
+}
+
+.bar-rolar svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+/* o degradê: 46 px de nada e 46 px até o botão aparecer inteiro (as setas ocupam 8 + 34 + 8 = 50) */
+body.tem-mais-fim .bar {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 92px), transparent calc(100% - 46px));
+}
+
+body.tem-mais-ini .bar {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  mask-image: linear-gradient(to left, #000 calc(100% - 92px), transparent calc(100% - 46px));
+}
+
+body.tem-mais-ini.tem-mais-fim .bar {
+  -webkit-mask-image: linear-gradient(to right, transparent 46px, #000 92px, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  mask-image: linear-gradient(to right, transparent 46px, #000 92px, #000 calc(100% - 92px), transparent calc(100% - 46px));
+}
+
+/* em pé: a seta fica embaixo (a de cima, no começo) e o degradê corre na vertical */
+@media (max-aspect-ratio: 1/1) {
+  .bar-rolar {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .bar-rolar.is-fim {
+    top: auto;
+    right: auto;
+    bottom: 8px;
+  }
+
+  .bar-rolar.is-ini {
+    top: 8px;
+    left: 50%;
+  }
+
+  .bar-rolar svg {
+    transform: rotate(90deg);
+  }
+
+  body.tem-mais-fim .bar {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 92px), transparent calc(100% - 46px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  }
+
+  body.tem-mais-ini .bar {
+    -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 92px), transparent calc(100% - 46px));
+    mask-image: linear-gradient(to top, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  }
+
+  body.tem-mais-ini.tem-mais-fim .bar {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 46px, #000 92px, #000 calc(100% - 92px), transparent calc(100% - 46px));
+    mask-image: linear-gradient(to bottom, transparent 46px, #000 92px, #000 calc(100% - 92px), transparent calc(100% - 46px));
+  }
+}

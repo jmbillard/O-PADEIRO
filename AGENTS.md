@@ -95,6 +95,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   (fora do CI: lê os webhooks de verdade, só GET; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
+- **A barra:** a seta na ponta da barra que não cabe (`bar-rolagem.js`), o tamanho do manifest e o tour (texto numa linha, `Esc`) têm os casos em
+  `extension/scripts/test-barra.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`. As telas `barra: seta …` e `barra: duas setas …`
+  de `ui-states.js` passam pelas checagens de layout (`check-overlap.js '^barra|^tour'`).
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
   `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
 - **Desempenho:** o relógio de uma janela usa o `vigiar` e lê pelo `PAD_BRIDGE.poll` (só leitura, nunca uma ação). Antes de enviar
