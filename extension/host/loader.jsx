@@ -21,8 +21,9 @@ ele não é recarregado: a janela usa o de agora e confere de novo depois ('ocup
 */
 
 // um fluxo sem nenhum sinal há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo.
-// o coletar encadeia os lotes sozinho; o preencher espera a pessoa decidir o render, mas A FORMA aberta dá sinal a cada 2 s
-// (selectedProducao); na migração, a pessoa lê o plano entre uma etapa e outra
+// o coletar encadeia os lotes sozinho; no preencher, a pessoa pode demorar para decidir o render, mas a janela que o
+// começou dá sinal a cada minuto (fillSignal), escondida ou não, até ele terminar; na migração, ela lê o plano entre uma etapa
+// e outra
 var PADX_FLOW_MS = { preencher: 5 * 60 * 1000, migrar: 30 * 60 * 1000, coletar: 60 * 1000 };
 
 // Os arquivos de código de uma pasta e das subpastas, com a data em segundos: ['host/env.jsx:1700000000', …]
@@ -75,11 +76,19 @@ function PADX_sameSignature(a, b) {
 
 // O fluxo de cada método que guarda estado no host entre uma chamada e outra ('' = nenhum)
 function PADX_flowOf(method) {
+	if (method == 'fillSignal') return ''; // só estica a hora (PADX_hostLoaded)
 	if (/^(fill|queue)[A-Z]|^runEnd$/.test(method)) return 'preencher';
 	if (/^migrate(Read|Others)?(Begin|Step|End)$/.test(method)) return 'migrar';
 	if (/^coletar(Begin|Step|End)$/.test(method)) return 'coletar';
 
 	return '';
+}
+
+// A janela que mandou a chamada ({ janela } nos argumentos do fillBegin e do fillSignal)
+function PADX_windowOf(argsJson) {
+	var m = /"janela":"([^"]+)"/.exec(String(argsJson || ''));
+
+	return m ? m[1] : '';
 }
 
 // Alguma janela está no meio de um fluxo? O preenchimento e a migração, pelo que o host guarda deles; o coletar, que não
@@ -141,8 +150,14 @@ function PADX_hostLoaded() {
 			var flows = $.global.PADX_FLOWS;
 
 			// o coletar que deu erro acabou: a barra não chama o coletarEnd
-			if (flow) flows[flow] = { at: new Date().getTime(), over: method == 'coletarEnd' || String(answer).indexOf('{"ok":true') != 0 };
-			if (method == 'selectedProducao' && flows.preencher) flows.preencher.at = new Date().getTime();
+			if (flow) {
+				var owner = flows[flow] ? flows[flow].owner : '';
+
+				if (method == 'fillBegin') owner = PADX_windowOf(argsJson);
+				flows[flow] = { at: new Date().getTime(), owner: owner, over: method == 'coletarEnd' || String(answer).indexOf('{"ok":true') != 0 };
+			}
+			// o sinal só vale para o preenchimento da própria janela: A FORMA fechada no meio e reaberta não segura o de antes
+			if (method == 'fillSignal' && flows.preencher && flows.preencher.owner && flows.preencher.owner == PADX_windowOf(argsJson)) flows.preencher.at = new Date().getTime();
 		}
 	};
 

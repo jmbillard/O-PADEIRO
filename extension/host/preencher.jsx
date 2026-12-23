@@ -803,6 +803,12 @@ PADX.fillUndo = function () {
 	return { removed: removed };
 };
 
+// A janela que preenche avisa que continua aberta: outra janela não recarrega o host no meio (loader.jsx)
+// a: { janela } a mesma do fillBegin
+PADX.fillSignal = function () {
+	return {};
+};
+
 // Executa o script do template ('_script.js'), se houver, e encerra a execução.
 PADX.runEnd = function (a) {
 	var run = PADX_run;

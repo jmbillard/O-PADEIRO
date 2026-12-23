@@ -358,6 +358,13 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		await switchProduction(index >= 0 ? index : 0);
 	}
 
+	// o preenchimento desta janela continua aberto (a decisão do render também): o host não é recarregado no meio
+	var JANELA = String(Date.now()) + Math.random().toString(36).slice(2, 8);
+
+	async function signalRun() {
+		if (runIsOpen()) await poll('fillSignal', { janela: JANELA }).catch(function () { });
+	}
+
 	async function watchProduction() {
 		if (document.hidden || state.busy || runIsOpen() || state.loading || state.editor) return;
 
@@ -1928,7 +1935,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		setStage('3 · preenchendo', null, 'importando o template…');
 
 		try {
-			begin = await call('fillBegin', { uri: state.info.uri, text: text, quiet: quiet });
+			begin = await call('fillBegin', { uri: state.info.uri, text: text, quiet: quiet, janela: JANELA });
 			pushRecent(state.selected);
 		} catch (err) {
 			setBusy(false);
@@ -2752,6 +2759,8 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		if (state.treeStatus !== 'error') await loadProductions();
 
 		var production = PAD_UTIL.vigiar(watchProduction, 2000);
+
+		PAD_UTIL.vigiar(signalRun, 60000);
 
 		window.addEventListener('focus', function () {
 			production();

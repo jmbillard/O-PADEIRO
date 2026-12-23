@@ -1078,6 +1078,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		// voltar e desfazer (fila de render): o projeto como antes de preencher
+		fillSignal: function () {
+			return {};
+		},
+
 		fillUndo: async function () {
 			await wait(500);
 
