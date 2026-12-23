@@ -202,7 +202,8 @@ function novoAfter() {
 	return {
 		ctx, host,
 		avancar: (dias) => { ctx.relogio = dias * 24 * 3600 * 1000; },
-		reabrir: () => vm.runInContext('padFilesApp = "outro" + Math.random();', ctx)
+		// abrir o After de novo leva mais do que os 30 s em que o outro ainda pode estar renomeando
+		reabrir: () => { ctx.relogio += 60 * 1000; vm.runInContext('padFilesApp = "outro" + Math.random();', ctx); }
 	};
 }
 
@@ -419,7 +420,7 @@ async function acaso(modo, cena) {
 	diz(foto() === alvoDoDesfazer, 'o desfazer não devolveu tudo (' + J.tela.texto + '):');
 	diz(!soltos(p).length, 'item sem arquivo depois de desfazer (' + J.tela.texto + '):');
 	// o item cujo arquivo foi apagado continua anotado quando o desfazer volta só a segunda
-	diz(!J.state.undo && (alvoDoDesfazer !== antes || !registro().falta), 'o registro ficou com o que não falta:')
+	diz(!J.state.undo && (alvoDoDesfazer !== antes || !(registro().religar || []).length), 'o registro ficou com o que não falta:')
 }
 
 (async () => {
@@ -841,21 +842,123 @@ async function acaso(modo, cena) {
 		}
 	});
 
-	await test('um nome que passa de um arquivo para outro (a → b, b → c): sem certeza, o item que abre não é tocado, e a tela diz', async () => {
+	await test('um nome que passa de um arquivo para outro (b → c, a → b): na hora, os dois acertam, na ida e no desfazer', async () => {
 		limparDisco();
 		['a', 'b'].forEach((n) => por(PASTA + '/' + n + '.png', 'f'));
 
 		const p = projeto([PASTA + '/a.png', PASTA + '/b.png'], '/docs/A.aep');
 		const antes = foto();
-		const res = host('filesRename', { path: PASTA, vez: 'v', items: [['b', 'c'], ['a', 'b']].map((n, i) => ({ id: i, dir: '', name: n[0], ext: 'png', kind: 'file', to: n[1] })) }).data;
+		const trocar = (religar) => host('filesRename', { path: PASTA, vez: 'v', religar, items: [['b', 'c'], ['a', 'b']].map((n, i) => ({ id: i, dir: '', name: n[0], ext: 'png', kind: 'file', to: n[1] })) }).data;
+		const res = trocar();
 
-		assert.deepStrictEqual([res.count, p.itens[0].file.fsName, p.itens[1].trocas], [2, PASTA + '/b.png', 0]);
-		assert.ok(/^#PAD_190 - confira no projeto: b\.png abre, mas o nome já foi de outro arquivo/.test(res.warnings[0]), res.warnings[0]);
+		assert.deepStrictEqual([res.religados, res.warnings, soltos(p).length], [2, [], 0]);
 
 		const back = host('filesUndo').data;
 
-		assert.deepStrictEqual([foto(), p.itens.map((i) => i.trocas)], [antes, [1, 0]]);
-		assert.ok(/^#PAD_190 - confira no projeto: \S+ e mais 1 abre/.test(back.warnings[0]), back.warnings[0]);
+		assert.deepStrictEqual([back.religados, back.warnings, soltos(p).length, foto()], [2, [], 0, antes]);
+
+		// a janela fechou antes de religar: o religar atrasado não toca o item que abre, e diz
+		trocar(false);
+
+		const list = host('filesList', { path: PASTA }).data;
+
+		assert.deepStrictEqual([p.itens[0].file.fsName, p.itens[1].file.fsName], [PASTA + '/b.png', PASTA + '/b.png']);
+		assert.ok(/^#PAD_190 - confira no projeto: b\.png abre, mas o nome já foi de outro arquivo/.test(list.aviso), list.aviso);
+	});
+
+	await test('com trocas de antes por religar, continuar e desfazer não tocam o arquivo importado com o nome de antes', async () => {
+		const trocar = (de, para, religar) => host('filesRename', { path: PASTA, vez: 'v', religar, items: [{ id: 1, dir: '', name: de, ext: 'png', kind: 'file', to: para }] }).data;
+
+		for (const acao of [() => trocar('x', 'y'), () => host('filesUndo').data]) {
+			limparDisco();
+			['a', 'x'].forEach((n) => por(PASTA + '/' + n + '.png', 'f'));
+			projeto([PASTA + '/a.png'], '/docs/A.aep');
+			trocar('a', 'b', false); // a janela fechou antes de religar
+			por(PASTA + '/a.png', 'f');
+
+			const p = projeto([PASTA + '/a.png'], '/docs/A.aep');
+
+			acao();
+			assert.deepStrictEqual([p.itens[0].trocas, soltos(p).length], [0, 0]);
+		}
+	});
+
+	await test('a cadeia desfeita com trocas por religar: o item que pode estar no arquivo do outro é dito', async () => {
+		limparDisco();
+		['a', 'b'].forEach((n) => por(PASTA + '/' + n + '.png', 'f'));
+
+		const p = projeto([PASTA + '/a.png'], '/docs/A.aep');
+
+		host('filesRename', { path: PASTA, vez: 'v', religar: false, items: [['b', 'c'], ['a', 'b']].map((n, i) => ({ id: i, dir: '', name: n[0], ext: 'png', kind: 'file', to: n[1] })) });
+		p.itens[0].file = new File(PASTA + '/b.png'); // religado à mão
+		assert.ok(/^#PAD_190 - confira no projeto: a\.png abre/.test(host('filesUndo').data.warnings[0]));
+	});
+
+	await test('parar, dar a outro arquivo o nome que vagou, continuar e desfazer: cada item no arquivo dele', async () => {
+		cem(12);
+		por(PASTA + '/zz.png', 'f');
+
+		const p = projeto([PASTA + '/_foto 00.png', PASTA + '/zz.png'], '/docs/A.aep');
+		const antes = foto();
+		const J = await janela(noLote(1, () => J.parar()));
+
+		await J.load(PASTA);
+		await J.rename();
+		assert.ok(/^parado/.test(J.tela.texto), J.tela.texto);
+		J.state.items.find((i) => /^zz$/i.test(i.name)).custom = '_foto 00';
+		await J.rename();
+		assert.deepStrictEqual([!!no(PASTA + '/_foto 00.png'), soltos(p).length], [true, 0], J.tela.texto);
+		await J.undo();
+		assert.deepStrictEqual([foto(), soltos(p).length], [antes, 0], J.tela.texto);
+	});
+
+	await test('o confira no projeto que o religar disse continua na tela depois de reler a pasta', async () => {
+		cem(3);
+
+		const J = await janela((m, a, r) => {
+			const res = r();
+
+			if (m === 'filesReligar') res.data.warnings = ['#PAD_190 - confira no projeto: b.png abre, mas o nome já foi de outro arquivo.'];
+
+			return res;
+		});
+
+		await J.load(PASTA);
+		await J.rename();
+		assert.ok(/confira no projeto: b\.png .*PAD_190$/.test(J.tela.texto), J.tela.texto);
+	});
+
+	await test('o que falta religar só é dito a quem interessa: não ao outro After no meio, nem do projeto que não usa os arquivos', async () => {
+		const outro = novoAfter();
+
+		cem(30, '/docs/A.aep');
+		projeto([], '/docs/B.aep', outro);
+
+		const vistos = [];
+		const J = await janela((m, a, r) => {
+			const res = r();
+
+			if (m === 'filesRename') vistos.push(outro.host('filesStart').data.aviso);
+
+			return res;
+		});
+
+		await J.load(PASTA);
+		await J.rename();
+		assert.deepStrictEqual(vistos, ['', '', '']);
+
+		cem(3);
+		projeto([], '/docs/A.aep');
+
+		const K = await janela((m, a, r) => {
+			if (m === 'filesReligar') projeto([], '/docs/B.aep');
+
+			return r();
+		});
+
+		await K.load(PASTA);
+		await K.rename();
+		assert.strictEqual(K.tela.texto, '3 renomeados');
 	});
 
 	await test('só a caixa muda: o item é religado, mesmo abrindo', async () => {
@@ -929,7 +1032,7 @@ async function acaso(modo, cena) {
 		assert.strictEqual(novos(), 0);
 	});
 
-	await test('dois After: na mesma pasta os lotes se somam; em pastas diferentes, quem substitui diz', async () => {
+	await test('dois After: na mesma pasta os lotes se somam; em pastas diferentes, vale a última', async () => {
 		for (const outra of [PASTA, '/rede/Q']) {
 			const outro = novoAfter();
 			const a = cem(20, '/docs/A.aep');
@@ -949,40 +1052,13 @@ async function acaso(modo, cena) {
 			assert.ok(/^20 renomeados · 3 religados/.test(J.tela.texto) && /^20 renomeados · 2 religados/.test(K.tela.texto), J.tela.texto + ' | ' + K.tela.texto);
 			assert.deepStrictEqual([soltos(a).length, soltos(b).length], [0, 0]);
 			if (outra === PASTA) {
-				// como sempre foi: o primeiro lote de quem começou depois substitui o do outro (e diz); dali em diante, somam
-				assert.ok(/PAD_193/.test(J.tela.texto + K.tela.texto), J.tela.texto + ' | ' + K.tela.texto);
+				// o primeiro lote de quem começou depois substitui o do outro; dali em diante, somam
 				await J.undo();
 				assert.strictEqual(naRede().filter((n) => /\/_/.test(n.path)).length, 30, J.tela.texto);
-			} else {
-				assert.ok(/outro After renomeou arquivos agora há pouco em \/rede\/.*PAD_193$/.test(J.tela.texto + '|' + K.tela.texto) || /PAD_193/.test(J.tela.texto), J.tela.texto + ' | ' + K.tela.texto);
 			}
 		}
 	});
 
-	await test('a renomeação de outro After, terminada há mais de minutos, é substituída sem aviso; a deste, também', async () => {
-		try {
-			for (const [dias, avisa] of [[0, true], [0.1, false]]) {
-				const outro = novoAfter();
-
-				cem(3);
-				projeto([], '/docs/B.aep', outro);
-				outro.host('filesRename', { path: PASTA, vez: 'o', items: [{ id: 1, dir: '', name: '_foto 01', ext: 'png', kind: 'file', to: 'x' }] });
-				AFTER.avancar(dias);
-
-				const J = await janela();
-
-				await J.load(PASTA);
-				await J.rename();
-				assert.strictEqual(/PAD_193$/.test(J.tela.texto), avisa, J.tela.texto);
-				por(PASTA + '/_foto 70.png', 'f');
-				await J.load(PASTA);
-				await J.rename();
-				assert.ok(!/PAD_193/.test(J.tela.texto), J.tela.texto);
-			}
-		} finally {
-			AFTER.avancar(0);
-		}
-	});
 
 	await test('a pasta não responde quando a leitura vai conferir o lote que caiu: ele continua anotado', async () => {
 		const p = cem(10, '/docs/A.aep');

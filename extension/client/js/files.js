@@ -491,8 +491,7 @@ renomeia.
 			state.truncated = !!res.truncated;
 			state.others = res.others || {};
 			state.undo = res.undo || null;
-			// com o que foi lido: se outro projeto for aberto antes de confirmar, é este que fica por religar
-			state.projeto = (res.items || []).some(function (it) { return it.use; }) ? res.projeto : '';
+			state.projeto = res.projeto; // se outro for aberto antes de confirmar, é este que fica por religar
 			state.items = (res.items || []).map(function (it, i) {
 				var was = state.kept[keyOf(it)];
 
@@ -557,10 +556,10 @@ renomeia.
 		});
 	}
 
-	// os avisos da ação, com o do religar que a leitura da pasta, logo depois, disse: se ela religou, o de antes não vale
+	// os avisos da ação, com o do religar que a leitura da pasta disse depois: ela refaz o de antes, fora o de conferir
 	function avisosDepois(warnings, lida) {
 		return warnings.filter(function (w) {
-			return !lida || !/^#PAD_19[01]\b/.test(w);
+			return !lida || !/^#PAD_19[01] - (?!confira)/.test(w);
 		}).concat(lida && lida.aviso ? [lida.aviso] : []);
 	}
 
@@ -612,12 +611,13 @@ renomeia.
 		// depois de um lote que gravou nele: se os primeiros não renomearam nada, o registro ainda é o de antes
 		// (outra renomeação), e juntar nele faria o desfazer voltar aquela também
 		var wrote = false;
+		var usa = state.items.some(function (it) { return it.use; });
 		var vez = state.vez || 'j' + Date.now() + '-' + Math.floor(Math.random() * 100000);
 		var ops = [];
 
 		try {
 			for (var at = 0; at < list.length && !state.parando; at += BATCH) {
-				var res = await call('filesRename', { path: state.path, items: list.slice(at, at + BATCH), vez: vez, projeto: state.projeto, append: wrote, religar: false });
+				var res = await call('filesRename', { path: state.path, items: list.slice(at, at + BATCH), vez: vez, projeto: state.projeto, usa: usa, append: wrote, religar: false });
 
 				// sem o registro gravado, o guardado é de outra renomeação: o lote seguinte também não junta nele
 				if (res.count > 0) wrote = res.registrado !== false;
