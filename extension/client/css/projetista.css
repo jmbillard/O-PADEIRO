@@ -1527,7 +1527,7 @@ body.project-page {
   margin-top: 8px;
   padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 26px; /* concêntrico: o raio do botão (14) + respiro (11) + borda (1) */
   background: var(--waiting-bg);
 }
 
