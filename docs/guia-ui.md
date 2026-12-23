@@ -126,7 +126,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 
 - **entradas** → o que aparece entra suave (opacidade + um leve deslocamento).
 - **reordenar, mover, tirar** → o que fica desliza do lugar antigo para o novo (FLIP: mede antes, redesenha, anima a diferença). vale para as listas da configuração e as árvores do coletar e do organizar.
-- **excluir** → o item some (fade) e os de baixo sobem deslizando (`collapseThen`).
+- **excluir** → o item some (fade) e os de baixo sobem deslizando (o `hidden`, que o `motion.js` anima).
 - **mostrar / esconder** → expande e recolhe (altura + opacidade), nunca pula.
 - **curvas e tempos** → `--ease-enter` e `--ease-soft`; 180–320 ms nos detalhes, ~600 ms só para a janela inteira.
 - **na abertura** de uma janela ou aba nada anima de novo (só as mudanças).

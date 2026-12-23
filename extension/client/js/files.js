@@ -254,12 +254,12 @@ renomeia.
 		row.replaceChild(fresh.querySelector(':scope > .fl-st'), row.querySelector(':scope > .fl-st'));
 	}
 
-	// uma linha da tabela: a chave, o tipo, o nome de hoje, o novo nome (o campo), o resto do nome e a situação
-	// o que a linha mostra além do nome digitado (typed): igual, ela fica como está
+	// o que a linha mostra além do nome digitado: igual, ela fica como está
 	function result(it, f) {
 		return JSON.stringify([f.state, f.suffix || '', it.custom != null, !!it.use, reason(it, f), f.state === 'dup' ? dupNote(f) : '', state.busy]);
 	}
 
+	// uma linha da tabela: a chave, o tipo, o nome de hoje, o novo nome (o campo), o resto do nome e a situação
 	function makeRow(it, f) {
 		var st = f.state;
 		var row = el('div', 'fl-row is-' + st + (it.custom != null ? ' is-edited' : ''));

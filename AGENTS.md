@@ -98,6 +98,11 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
 - **Organização (ARQUIVISTA e vizinhas):** o Parar, o segundo clique (`PAD_UTIL.segundoClique`), o caminho colado e o foco depois da ação têm os casos em `extension/scripts/test-arquivista.js` e `test-organizacao.js`, e o que acontece com os arquivos e o projeto (parar, a rede caindo, outro projeto aberto, o desfazer), em `test-arquivista-no-host.js` (só Node): rodar antes de enviar uma mudança n'O ARQUIVISTA, n'O CATADOR, n'O CONTRARREGRA, n'O TIPÓGRAFO ou n'O VERSIONADOR, com `NODE_PATH=$(npm root -g)`. Toda confirmação com um segundo clique usa o `segundoClique`, nunca o clique cru.
+- **Fontes (O TIPÓGRAFO e a barra):** onde procurar a fonte que falta na pasta do projeto, o que conta como instalada e o aviso têm os
+  casos em `extension/scripts/test-fontes-do-projeto.js` (só Node: `node extension/scripts/test-fontes-do-projeto.js`; rodar antes de enviar uma
+  mudança em `extension/regras/fontes-do-projeto.js`, em `fontbank.js` ou em `fontes.jsx`); resolver as fontes na barra e n'O TIPÓGRAFO, o foco depois
+  do clique na barra, a dica do botão principal e a lista aberta, em `extension/scripts/test-fontes-e-foco.js` (navegador, com
+  `NODE_PATH=$(npm root -g)`: rodar antes de enviar uma mudança nesses pedaços da barra, de `fonts.js` ou de `dropdown.js`).
 - **A barra:** o tamanho do manifest (cabe todos os botões) e o tour (texto numa linha, `Esc`, ferramenta acesa à vista) têm os casos em
   `extension/scripts/test-barra.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`. As telas `barra: …` e `tour: …`
   de `ui-states.js` passam pelas checagens de layout (`check-overlap.js` e `check-corners.js`, com o filtro `'^barra|^tour'`).

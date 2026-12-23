@@ -471,7 +471,6 @@ PADX.savePrefsPersonalizadas = function (a) {
 	return padPersonalizadas();
 };
 
-// Lista de produções (nome, pasta de templates e ícone).
 // De que arquivo da equipe é a configuração aberta: o da rede, também quando o que se lê agora é a cópia deste computador
 // ou o de antes, no meio da troca de quem está salvando (o rascunho do editor só vale para o arquivo em que nasceu)
 function padArquivoDaEquipe(file) {
@@ -481,6 +480,7 @@ function padArquivoDaEquipe(file) {
 	return file.fsName;
 }
 
+// Lista de produções (nome, pasta de templates e ícone).
 PADX.configuracaoDaEquipe = function () {
 	var configFile = padConfigFile();
 	var list;

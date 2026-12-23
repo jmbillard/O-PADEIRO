@@ -75,7 +75,7 @@ ele some quando você salva, descarta ou volta os campos ao que estava na rede. 
 
 a aba **templates** é a lista de produções. uma **produção** é uma pasta que contém (ou vai conter) templates do padeiro, organizados em subpastas como a equipe preferir.
 
-a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL_config.json`, na pasta do padeiro na rede. (as versões antigas usavam `O_PADEIRO_config.json`: na primeira vez, o padeiro copia esse arquivo com o nome novo, e daí em diante cada versão grava o seu, sem uma estragar a configuração da outra.) quando alguém muda a lista, os painéis de todo mundo atualizam sozinhos.
+a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL_config.json`, na pasta do padeiro na rede. (as versões antigas usavam `O_PADEIRO_config.json`: na primeira vez, o padeiro copia esse arquivo com o nome novo, e daí em diante a versão nova grava só o `O_PADEIRO_GLOBAL_config.json`. Com o arquivo antigo ainda na pasta e algum computador numa versão anterior do padeiro, a configuração da equipe pode voltar para a antiga: por isso, antes de atualizar a equipe, confira que o `O_PADEIRO_GLOBAL_config.json` está lá e que ninguém mais usa o padeiro legado, e então tire o `O_PADEIRO_config.json` da pasta.) quando alguém muda a lista, os painéis de todo mundo atualizam sozinhos.
 
 
 1. clique em '*+ nova produção*'.
