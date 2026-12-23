@@ -1033,6 +1033,61 @@ test('o host recarregado entre abrir e salvar ainda recusa; com o After reinicia
 	eq(nomes(disk.files[EQUIPE].data), 'DELA', 'na rede');
 });
 
+test('a memória das listas: três janelas e cinco salvares cabem; dali em diante sai a mais velha', function () {
+	const quantas = function () { return vm.runInContext('PAD_LISTAS_MOSTRADAS.length', ctx); };
+	const primeira = abre().stamp;
+
+	for (let i = 0; i < 2; i++) {
+		espera();
+		put(EQUIPE, doc(['JANELA ' + i]));
+		abre();
+	}
+	for (let i = 0; i < 5; i++) {
+		espera();
+		ok(salva(['SALVO ' + i], abre().stamp).ok, 'o salvar ' + i);
+	}
+	eq(quantas(), 8, 'na memória');
+	comData(function () { return null; }, function () { ok(/^#PAD_065/.test(salva(['MINHA'], primeira).error || ''), 'a primeira janela, sem a data'); });
+	for (let i = 0; i < 20; i++) {
+		espera();
+		ok(salva(['MAIS ' + i], abre().stamp).ok, 'mais um ' + i);
+	}
+	eq(quantas(), 8, 'na memória, depois de mais 20');
+	ok(/^#PAD_065/.test(salva(['MINHA'], primeira).error || ''), 'a que saiu da memória, pela data');
+
+	const ultima = abre().stamp;
+
+	put(EQUIPE, doc(['DELA']));
+	espera();
+	comData(function () { return null; }, function () { ok(/^#PAD_065/.test(salva(['MINHA'], ultima).error || ''), 'a mais nova fica, sem a data'); });
+});
+
+test('o vigia não compara o conteúdo a cada volta, também depois da queda da rede, do host recarregado e com duas listas da mesma data', function () {
+	const vigia = function (quando) {
+		run('selectedProducao');
+		vm.runInContext('var compara_ = padMesmaLista, comparou = 0; padMesmaLista = function (a, b) { comparou++; return compara_(a, b); };', ctx);
+		for (let i = 0; i < 5; i++) { espera(); run('selectedProducao'); }
+		eq(vm.runInContext('padMesmaLista = compara_; comparou', ctx), 0, quando);
+	};
+	const file = disk.files[EQUIPE];
+
+	abre();
+	vigia('normal');
+	put(EQUIPE, '{');
+	espera();
+	abre();
+	disk.files[EQUIPE] = file;
+	espera();
+	vigia('a leitura quebrou e voltou');
+	vm.runInContext('padConfigInvalidate();', ctx);
+	vigia('relido');
+	carrega(ctx);
+	vigia('o host recarregado');
+	put(EQUIPE, doc(['OUTRA']), file.mtime);
+	vm.runInContext('padConfigInvalidate();', ctx);
+	vigia('a mesma data, outra lista');
+});
+
 test('não deu para confirmar: a mensagem diz também que outra pessoa pode ter salvado junto', function () {
 	const stamp = abre().stamp;
 

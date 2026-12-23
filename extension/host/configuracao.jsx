@@ -378,18 +378,29 @@ function padStampDoLido() {
 
 // As listas que já foram ao painel, com o stamp de cada uma: [{ stamp, date, data }]. No salvar, a lista na rede tem de ser
 // a do stamp que o editor mandou: só a data não basta (o cache da rede repete a velha, ou ela não vem).
-// 'X = X || []': o host recarregado entre abrir e salvar não perde a conta
+// 'X = X || []': o host recarregado entre abrir e salvar não perde a conta.
+// guarda 8: três janelas abertas, cada uma com uma lista, e mais cinco salvares (cada uma é a configuração inteira, com os
+// ícones). a que saiu daqui ainda é conferida pela data
 var PAD_LISTAS_MOSTRADAS = PAD_LISTAS_MOSTRADAS || [];
-var PAD_LISTAS_MOSTRADAS_MAX = 30;
+var PAD_LISTAS_MOSTRADAS_MAX = 8;
 
 // O stamp da lista: a data dela. a mesma data com outro conteúdo ganha uma fração: um stamp nunca vale por duas listas
 function padStampDaLista(date, data) {
 	var list = PAD_LISTAS_MOSTRADAS;
 	var stamp = date;
+	var i;
 
-	for (var i = 0; i < list.length; i++) {
+	// o vigia pergunta a cada 2 s: o mesmo objeto responde sem comparar o conteúdo
+	for (i = 0; i < list.length; i++) {
+		if (list[i].date == date && list[i].data === data) return list[i].stamp;
+	}
+
+	for (i = 0; i < list.length; i++) {
 		if (list[i].date != date) continue;
-		if (padMesmaLista(list[i].data, data)) return list[i].stamp;
+		if (padMesmaLista(list[i].data, data)) {
+			list[i].data = data; // relido da rede (ela voltou, o host recarregou): o próximo pedido já acha o objeto
+			return list[i].stamp;
+		}
 		stamp = list[i].stamp + 0.01;
 	}
 
