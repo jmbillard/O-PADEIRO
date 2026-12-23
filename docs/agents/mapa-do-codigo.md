@@ -103,10 +103,11 @@ Todas entram no host; a coluna diz quem usa de fato.
 **Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
 `padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
 computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
-Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica no `.troca.json`, que
-`padSharedConfigFile` sabe ler (`padArquivoOuTroca` nos outros). Tirar o arquivo do lugar é a trava entre dois computadores: nada apaga o que está no lugar, e o
-`antes` ({ texto, data }) recusa com `#PAD_065` se outra pessoa gravou. A versão anterior fica no `.bak.json`. Para religar e para comparar outputs, a chave é a
-`PAD_CAMINHOS.chaveDoLugar` (com o servidor e o disco); a `chave` junta servidores e serve para saber se algo está dentro da pasta do projeto. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
+Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica em
+`<nome>.troca-<hora>-<número>.json` (um nome só daquela troca), que quem lê acha pela lista da pasta (`padArquivoOuTroca`; havendo mais de um, o mais novo).
+Tirar o arquivo do lugar é a trava entre dois computadores, e a troca não depende de o `File.rename` recusar um nome que existe: quem conserta a troca de quem caiu apaga
+antes a passagem dela, e só diz "salvo" quem ainda achou o de antes no nome da sua troca. O `antes` ({ texto, data }) recusa com `#PAD_065` se outra pessoa gravou. A versão anterior fica no `.bak.json`. Para religar e para comparar outputs, a chave é a
+`padChaveDoLugar` (`lib/disco.js`: a regra `PAD_CAMINHOS.chaveDoLugar`, com o servidor, o disco e os volumes montados); a `chave` junta servidores e serve para saber se algo está dentro da pasta do projeto. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
 
 **Deste computador:** `Folder.userData/O PADEIRO script` (`~/Library/Application Support` no Mac, `%APPDATA%` no Windows;
 a constante é `scriptPreferencesPath`):
