@@ -1133,8 +1133,8 @@ body.project-page {
 
 /* a pasta de projetos no fim do caminho (01 PROJETOS), mais clara que a raiz */
 .dest-tail {
+  color: var(--text-tertiary);
   font-style: normal;
-  opacity: 0.55;
 }
 
 /* a pasta que ainda não existe (é criada com o projeto): o nome em azul, e a etiqueta no fim da linha, fora do
@@ -1286,7 +1286,6 @@ body.project-page {
 .wz-file-name i {
   font-style: normal;
   font-weight: 400;
-  opacity: 0.7;
 }
 
 .wz-file time {
@@ -1832,7 +1831,6 @@ body.project-page {
 .wz-file-name small {
   font-size: inherit;
   font-weight: 500;
-  opacity: 0.75;
 }
 
 .wz-file.is-card {

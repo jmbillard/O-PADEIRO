@@ -284,6 +284,7 @@
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   background: rgb(var(--on-brand) / 16%);
+  color: rgb(var(--on-brand)); /* cheia: o véu da pílula tira contraste */
   font-size: 0.62rem;
   letter-spacing: 0.04em;
 }
@@ -307,7 +308,7 @@
   padding: 1px 6px;
   border: 1px solid rgb(var(--on-brand) / 25%);
   border-radius: 6px;
-  color: rgb(var(--on-brand) / 88%);
+  color: rgb(var(--on-brand)); /* cheia: a linha escolhida tem um véu atrás */
   font-size: 0.56rem;
   font-weight: 750;
   letter-spacing: 0.06em;
@@ -1158,7 +1159,7 @@ body.motion-ready .eyebrow {
   max-width: 45%;
   flex: 0 1 auto;
   overflow: hidden;
-  color: rgb(var(--on-brand) / 58%);
+  color: rgb(var(--on-brand) / 88%);
   font-size: 0.62rem;
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -1284,7 +1285,7 @@ body.motion-ready .eyebrow {
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  color: #8a6a2a;
+  color: var(--waiting);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

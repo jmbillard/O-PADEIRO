@@ -1163,7 +1163,7 @@ body {
   font: inherit;
   font-size: 0.95rem;
   line-height: 1;
-  opacity: 0.7;
+  opacity: 0.85;
   transition:
     opacity 160ms ease,
     background-color 160ms ease,
@@ -1474,7 +1474,7 @@ body {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--border-strong);
+  color: var(--text-tertiary);
   cursor: grab;
   touch-action: none;
   transition: color 160ms ease;
@@ -1641,7 +1641,7 @@ body {
   background: transparent;
   color: inherit;
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0.85;
 }
 
 .tag-chip-x:hover:not(:disabled) {
@@ -1801,7 +1801,7 @@ body {
   padding: 6px 0;
   border: 0;
   background: transparent;
-  color: rgb(var(--on-brand) / 52%);
+  color: rgb(var(--on-brand) / 88%);
   cursor: pointer;
   font-size: 0.68rem;
   font-weight: 750;

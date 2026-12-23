@@ -550,7 +550,7 @@ ul {
 .pr-aviso small {
   display: block;
   margin-top: 4px;
-  color: var(--tinta3);
+  color: var(--tinta2); /* a --tinta3 não lê sobre a --neutro */
   font-size: 11.5px;
 }
 
