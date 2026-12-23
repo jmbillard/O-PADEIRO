@@ -29,7 +29,8 @@ Estado de cada fonte (check):
 
   PAD_FONTBANK.available()           → há Node (no navegador de teste, não)
   PAD_FONTBANK.check(info)           → Promise { fonts: [fonte + { state, inBank, inProject, bankFile, projectFile,
-                                       installFile, installFrom }], bankOk, projectFonts }
+                                       installFile, installFrom, bankError }], bankOk, bankError, projectFonts }.
+                                       bankError: o registro da fonte (ou o banco inteiro) que não deu para ler
   PAD_FONTBANK.upload(info, fonte)   → Promise (copia para o que faltar)
   PAD_FONTBANK.bankFonts(bank)       → Promise [{ name, family, style, file }] (as fontes do banco, para a troca)
   PAD_FONTBANK.postScriptNames(buf)  → [nomes PostScript de dentro do arquivo] (todas as de um .ttc)
@@ -508,21 +509,26 @@ Estado de cada fonte (check):
 
 		var read = 0;
 		var unread = [];
+		var bankError = '';
 
 		for (var i = 0; i < info.fonts.length; i++) {
 			var font = Object.assign({}, info.fonts[i]);
 			var entry = null;
 
 			// um registro que não abre, com o banco respondendo, é só daquela fonte (font.bankError): as outras seguem, e o
-			// upload, que lê de novo, não grava por cima dele. a rede fora é um erro só, do banco inteiro
+			// upload, que lê de novo, não grava por cima dele. a rede fora é um erro só, do banco inteiro (bankError): ele não é
+			// mais lido, e a cópia para a pasta do projeto segue
 			if (bankOk) {
 				try {
 					entry = await readEntry(bank, font.name);
 					read++;
 				} catch (err) {
-					if (err.code === 'ETIMEDOUT' || !(await stat(bank))) throw err;
 					font.bankError = err.message;
 					unread.push(err);
+					if (err.code === 'ETIMEDOUT' || !(await stat(bank))) {
+						bankError = err.message;
+						bankOk = false;
+					}
 				}
 			}
 
@@ -568,9 +574,12 @@ Estado de cada fonte (check):
 
 			out.push(font);
 		}
-		if (unread.length > 1 && !read) throw unread[0]; // nenhum abriu: é o banco
+		if (unread.length > 1 && !read) { // nenhum abriu: é o banco
+			bankError = unread[0].message;
+			bankOk = false;
+		}
 
-		return { fonts: out, bankOk: bankOk, bank: bank, projectFonts: projectFonts };
+		return { fonts: out, bankOk: bankOk, bankError: bankError, bank: bank, projectFonts: projectFonts };
 	}
 
 	function stamp(d) {
@@ -593,6 +602,8 @@ Estado de cada fonte (check):
 
 			await copy(font.location, nodePath.join(projectFonts, projectName(font, font.ext)));
 		}
+
+		if (checked.bankError) return; // o banco não deu para ler: quem conferiu diz, uma vez
 
 		// o banco ainda não existe (o padrão, BANCO DE FONTES ao lado da extensão, na primeira vez): é criado no primeiro
 		// envio, só se a pasta de cima existe (a rede está lá; nunca uma pasta solta num volume desmontado)

@@ -88,7 +88,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	// inteira: lê as fontes do projeto de novo mesmo sem edição nele (ao abrir, no foco, depois de resolver e a cada minuto: a
 	// fonte instalada por fora não conta como edição). o relógio pergunta com a chave da última leitura, e o host só responde
 	// que nada mudou; o banco e a pasta do projeto são conferidos sempre, pelo Node
-	async function load(inteira) {
+	async function load(inteira, afterUpload) {
 		try {
 			var full = inteira !== false || !state.info || !state.info.chave || Date.now() - state.infoAt > FULL_MS;
 			var info = await poll('fontsProject', full ? {} : { chave: state.info.chave });
@@ -124,14 +124,15 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 			render();
 
-			// o registro de uma fonte que não abriu (o erro diz o arquivo): as outras seguem
+			// o registro de uma fonte que não abriu (o erro diz o arquivo): as outras seguem. da que vai ser enviada, o envio diz
 			var unread = state.fonts.filter(function (f) {
-				return f.bankError;
+				return f.bankError && !(isUp(f) && info.uploadDesteComputador);
 			})[0];
 
-			if (unread) bankNotice(unread.bankError);
+			if (checked.bankError) bankNotice(checked.bankError);
+			else if (unread) bankNotice(unread.bankError);
 			else if (state.notice && $('fw-status').textContent === state.notice && !state.fonts.some(isUp)) status('');
-			uploadPending(checked);
+			if (!afterUpload) uploadPending(checked); // o que faltou vai na próxima conferência
 		} catch (err) {
 			status(err.message, 'error');
 		}
@@ -173,13 +174,10 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 		state.uploading = true;
 
-		var sent = 0;
-
 		for (var i = 0; i < pending.length; i++) {
 			setMoving(pending[i].name, 'up');
 			try {
 				await FB.upload(info, pending[i], checked);
-				sent++;
 			} catch (err) {
 				bankNotice('#PAD_074 - não foi possível enviar ' + pending[i].name + ': ' + err.message);
 			}
@@ -187,9 +185,8 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		}
 
 		state.uploading = false;
-		if (!sent) return; // nada foi: a próxima conferência tenta de novo
 		state.key = '';
-		load();
+		load(undefined, true);
 	}
 
 	// sem arquivo: a troca já abre, com a sugestão escolhida (dá para trocar ou apagar)

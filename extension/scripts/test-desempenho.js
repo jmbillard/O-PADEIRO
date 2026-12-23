@@ -306,7 +306,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await assert.rejects(ctx.PAD_NODE.stat('/Volumes/B/x', true), { code: 'ETIMEDOUT' });
 			await assert.rejects(ctx.PAD_NODE.readdir('/Volumes/B/_registro', true), { code: 'ETIMEDOUT' });
 			await assert.rejects(B.bankFonts('/Volumes/B'), { code: 'ETIMEDOUT' });
-			await assert.rejects(B.check({ bank: '/Volumes/B', fonts: [{ name: 'X', missing: true }] }), { code: 'ETIMEDOUT' });
+			assert.ok(/ETIMEDOUT/.test((await B.check({ bank: '/Volumes/B', fonts: [{ name: 'X', missing: true }] })).bankError));
 			await B.rememberSwaps('/Volumes/B', [{ from: 'C', to: 'D' }]);
 			assert.deepStrictEqual(wrote, [], 'as trocas da equipe gravadas por cima');
 			assert.ok(!store['pad.fontbank.list'], 'a lista pela metade guardada');
@@ -344,22 +344,81 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			// sem índice de antes, a raiz que não existe só fica de fora
 			assert.strictEqual((await L.build(file, ['/raiz', '/nunca'])).count, 5);
 
-			const good = fs.readFileSync(file, 'utf8');
-
 			gone = (p) => /^\/raiz/.test(p);
-			await assert.rejects(L.build(file, ['/raiz', '/outra']), { code: 'ENOENT' });
-			assert.strictEqual(fs.readFileSync(file, 'utf8'), good, 'a raiz fora trocou o índice');
+
+			const only = await L.build(file, ['/raiz']);
+
+			assert.ok(/ENOENT \/raiz/.test(only.error), 'a raiz fora não foi dita');
+			assert.strictEqual(L.load(file).count, 4, 'a raiz fora saiu do índice');
 			assert.ok(!L.building(file));
 
 			// o volume sai depois de a raiz ser lida: tudo dentro dela some
 			let read = 0;
 
 			gone = (p) => /^\/raiz/.test(p) && read++ > 0;
-			await assert.rejects(L.build(file, ['/raiz']), { code: 'ENOENT' });
-			assert.strictEqual(fs.readFileSync(file, 'utf8'), good, 'o índice pela metade trocou o anterior');
+			assert.ok((await L.build(file, ['/raiz'])).error);
+			assert.strictEqual(L.load(file).count, 4, 'o índice pela metade trocou o anterior');
 
 			gone = (p) => p === '/raiz/A';
 			assert.strictEqual((await L.build(file, ['/raiz', '/nunca'])).count, 4);
+		});
+
+		await test('o índice local com mais de uma raiz: a que saiu fica como estava, as outras são atualizadas; uma dentro da outra vale uma vez', async () => {
+			const file = path.join(TMP, 'indice-de-raizes.json');
+			const dir = (n) => ({ name: n, isDirectory: () => true, isFile: () => false });
+			const tree = { '/v/A': ['a1', 'SUB'], '/v/A/SUB': ['s1'], '/v/A/SUB/s1': [], '/v/A/a1': [], '/v/B': ['b1'], '/v/B/b1': [] };
+			let gone = () => '';
+			const own = Object.assign({}, fs, { readdir: (p, o, cb) => { const c = gone(p) || (tree[p] ? '' : 'ENOENT'); setImmediate(() => (c ? cb(Object.assign(new Error(c + ' ' + p), { code: c })) : cb(null, tree[p].map(dir)))); } });
+			const L = page(['client/js/bridge.js', 'client/js/local-index.js'], { root: EXT, fs: own, host: () => 'ok' }).PAD_LOCAL_INDEX;
+			const paths = () => Array.from(L.load(file).items, (i) => i.path).sort().join(' ');
+			const A = '/v/A /v/A/SUB /v/A/SUB/s1 /v/A/a1';
+			const low = (t) => t.toLowerCase().split(' ').sort().join(' '); // a caixa das letras não conta
+
+			for (const code of ['ENOENT', 'EIO']) {
+				gone = () => '';
+				tree['/v/A'] = ['a1', 'SUB'];
+				await L.build(file, ['/v/A', '/v/B']);
+				tree['/v/A'] = ['a1', 'SUB', 'NOVA'];
+				tree['/v/A/NOVA'] = [];
+				gone = (p) => (/^\/v\/B/.test(p) ? code : '');
+
+				const res = await L.build(file, ['/v/A', '/v/B']);
+
+				assert.ok(/\/v\/B/.test(res.error) && !/\/v\/A/.test(res.error), res.error);
+				assert.strictEqual(paths(), '/v/A /v/A/NOVA /v/A/SUB /v/A/SUB/s1 /v/A/a1 /v/B /v/B/b1');
+				assert.strictEqual(res.count, 7);
+				// as raízes gravadas são as escolhidas: a busca aberta de novo não refaz tudo
+				assert.strictEqual(JSON.stringify(L.load(file).roots), '["/v/A","/v/B"]');
+			}
+			// a raiz tirada da configuração sai, mesmo fora do ar
+			assert.strictEqual((await L.build(file, ['/v/A'])).error, '');
+			assert.ok(!/\/v\/B/.test(paths()));
+
+			// uma dentro da outra, em qualquer ordem, e a mesma pasta escrita de outro jeito
+			tree['/v/A'] = ['a1', 'SUB'];
+			for (const roots of [['/v/A', '/v/A/SUB'], ['/v/A/SUB', '/v/A'], ['/v/A', '/v/a/sub/', '/v/A/']]) {
+				gone = (p) => (/^\/v\/a\/sub/.test(p) ? 'EACCES' : '');
+				if (roots.length === 2) {
+					await L.build(file, roots);
+					assert.strictEqual(paths(), A, 'juntas: ' + roots);
+				} else await L.build(file, ['/v/A', '/v/A/SUB']);
+				gone = (p) => (/^\/v\/A/i.test(p) ? 'ENOENT' : '');
+				assert.ok((await L.build(file, roots)).error);
+				assert.strictEqual(low(paths()), low(A), 'fora: ' + roots);
+			}
+			// fora do ar, a de dentro entra na configuração ou sai dela: nada some nem repete
+			await L.build(file, ['/v/A']);
+			assert.strictEqual(low(paths()), low(A));
+			await L.build(file, ['/v/A', '/v/A/SUB']);
+			assert.strictEqual(low(paths()), low(A));
+			// o índice gravado antes, com a de dentro repetida
+			fs.writeFileSync(file, JSON.stringify({ v: 'local', roots: [], n: [[-1, '/v/A', 0], [-1, '/v/A/SUB', 0], [0, 'a1', 0], [0, 'SUB', 0], [1, 's1', 0], [3, 's1', 0]] }));
+			await L.build(file, ['/v/A']);
+			assert.strictEqual(paths(), A);
+			// só a de dentro fora
+			gone = (p) => (/^\/v\/A\/SUB/.test(p) ? 'ENOENT' : '');
+			await L.build(file, ['/v/A', '/v/A/SUB']);
+			assert.strictEqual(paths(), A);
 		});
 
 		await test('o registro ilegível de uma fonte não para as outras, nem é gravado por cima; a rede fora é um erro só', async () => {
@@ -394,18 +453,26 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				assert.ok(/"velha"/.test(fs.readFileSync(reg('F'), 'utf8')));
 			}
 
-			// a rede fora: rejeita, uma vez só
-			code = 'ETIMEDOUT';
-			await assert.rejects(B.check(info), { code: 'ETIMEDOUT' });
-			code = 'UNKNOWN';
-			bad = (p) => /_registro/.test(p);
-			await assert.rejects(B.check(info), { code: 'UNKNOWN' }, 'nenhum registro abre: é o banco');
-
+			// a rede fora, nenhum registro abrindo ou o banco que saiu no meio: um erro só, e a cópia para a pasta do projeto segue
+			const project = path.join(TMP, 'fontes-do-projeto');
 			let reads = 0;
 
-			bad = (p) => p === reg('F') && ++reads > 0;
-			bankOff = () => reads > 0;
-			await assert.rejects(B.check(info), { code: 'UNKNOWN' }, 'o banco saiu no meio');
+			fs.mkdirSync(project, { recursive: true });
+			Object.assign(info, { copyToProject: true, projectFonts: project });
+			for (const caso of ['ETIMEDOUT', 'todos', 'saiu']) {
+				fs.readdirSync(project).forEach((n) => fs.unlinkSync(path.join(project, n)));
+				code = caso === 'ETIMEDOUT' ? caso : 'EACCES';
+				reads = 0;
+				bad = caso === 'todos' ? (p) => /_registro/.test(p) : (p) => p === reg('F') && ++reads > 0;
+				bankOff = caso === 'saiu' ? () => reads > 0 : false;
+
+				const checked = await B.check(info);
+
+				assert.ok(checked.bankError && !checked.bankOk, caso);
+				for (const f of checked.fonts) if (f.state === 'up') await B.upload(info, f, checked); // nenhum erro por fonte
+				assert.strictEqual(fs.readdirSync(project).length, 3, caso + ': a cópia para o projeto parou');
+				assert.ok(/"velha"/.test(fs.readFileSync(reg('F'), 'utf8')) && !/F\.otf/.test(fs.readFileSync(reg('F'), 'utf8')));
+			}
 		});
 
 		await test('Copiar output: a rede que cai não é "o arquivo não existe"', async () => {
@@ -1084,21 +1151,28 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				F.available = () => true;
 				F.bankFonts = async () => [];
 				F.readSwaps = async () => ({});
+				window.CHECKS = 0;
 				F.check = async (info) => {
 					info.uploadDesteComputador = true;
+					window.CHECKS++;
 
-					return { bank: '/b', bankOk: true, fonts: info.fonts.map((f, i) => Object.assign({}, f, { missing: false, state: SENT[i] ? 'ok' : 'up', i: i }, i === 0 && bad ? { bankError: 'EACCES: F.json' } : {})) };
+					return { bank: '/b', bankOk: true, bankError: bad === 'banco' ? 'EIO: o banco' : '', fonts: info.fonts.map((f, i) => Object.assign({}, f, { missing: false, state: SENT[i] ? 'ok' : 'up', i: i }, i === 0 && bad ? { bankError: 'EACCES: F.json' } : {}, bad === 'banco' ? { state: 'up' } : {})) };
 				};
-				F.upload = async (info, f) => { window.TRIES++; if (f.i === 0 && bad) throw new Error('EACCES: F.json'); SENT[f.i] = 1; };
+				F.upload = async (info, f) => { window.TRIES++; if (f.i === 0 && bad === true) throw new Error('EACCES: F.json'); SENT[f.i] = 1; };
 				window.dispatchEvent(new Event('focus'));
 				await new Promise((r) => setTimeout(r, 900));
 
-				return { tries: TRIES, sent: Object.keys(SENT).length, status: document.getElementById('fw-status').textContent };
+				return { checks: CHECKS, tries: TRIES, sent: Object.keys(SENT).length, status: document.getElementById('fw-status').textContent };
 			}, bad);
 			const off = await run(true);
 
 			assert.ok(off.sent > 0 && off.tries <= off.sent + 3, JSON.stringify(off));
 			assert.ok(/não foi possível enviar .+EACCES.+PAD_074/.test(off.status), off.status);
+
+			// o banco inteiro fora: um aviso só, e as que continuam por enviar não são tentadas sem parar
+			const all = await run('banco');
+
+			assert.ok(all.checks <= 4 && /^EIO: o banco/.test(all.status), JSON.stringify(all));
 
 			const on = await run(false);
 
