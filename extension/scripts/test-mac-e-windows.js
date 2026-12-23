@@ -580,6 +580,34 @@ test('Mac: aspas simples, com %, $ e apóstrofo no nome', () => {
 	});
 });
 
+// a pasta do último output (a barra, o conversor) e a pasta do template (A FORMA): o fsName já vem decodificado, e um
+// '%' no nome (solto, ou seguido de dois dígitos) não pode quebrar nem trocar o nome
+[['Mac', '/Volumes/VFX/OUT/100% FLU'], ['Win', '//srv/VFX/OUT/100% FLU'], ['Mac', '/Volumes/VFX/OUT/PROMO%41'], ['Win', '//srv/VFX/OUT/PROMO%41']].forEach(([sistema, folder]) => {
+	test(sistema + ': a pasta do último output (' + folder.replace(/.*\//, '') + ') sai como é', () => {
+		const host = novoHost({ os: sistema });
+
+		host.addFolder(folder);
+		host.eval('getLastOutputFile = function () { return new File({ fsName: ' + JSON.stringify(folder + '/final.mov') + ' }); };');
+
+		const res = host.run('lastOutputFolder', {});
+
+		assert.ok(res.ok, res.error);
+		assert.strictEqual(res.data.path, new host.ctx.Folder({ fsName: folder }).fsName);
+	});
+
+	test(sistema + ': a pasta do template (' + folder.replace(/.*\//, '') + ') sai como é', () => {
+		const host = novoHost({ os: sistema });
+		const aep = folder + '/TARJA.aep';
+
+		host.addFile(aep, 'aep');
+
+		const res = host.run('templateInfo', { uri: new host.ctx.File({ fsName: aep }).absoluteURI });
+
+		assert.ok(res.ok, res.error);
+		assert.strictEqual(res.data.folder, new host.ctx.Folder({ fsName: folder }).fsName);
+	});
+});
+
 // ---------------------------------------------------------------
 console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 // ---------------------------------------------------------------
