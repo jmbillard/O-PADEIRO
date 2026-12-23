@@ -37,7 +37,8 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
   mapa de drives e a do código. Cada servidor, volume ou
   letra usa no máximo 2 das 3: um caído não segura os outros (dois caídos, sim). Quem espera a vaga por 60 s recebe um erro de leitura
   (`ETIMEDOUT`). **Só `ENOENT` e `ENOTDIR` são "não existe"**: outro erro não vira lista vazia nem é gravado por cima (`PAD_NODE.stat` e
-  `readdir` com `strict` rejeitam). Código novo usa ele, não o `require('fs')`.
+  `readdir` com `strict` rejeitam). Código novo usa ele, não o `require('fs')`. A operação já começada e presa segura a vaga até o
+  sistema devolvê-la (o Node não cancela): quem lê põe um prazo no que espera e aceita a primeira resposta (`readExisting`, `projetista.js`).
 - Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
   O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
