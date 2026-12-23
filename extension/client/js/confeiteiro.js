@@ -1164,10 +1164,13 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		$('btn-save').title = PAD_KEYS.modLabel + '+S';
 		// começar de novo apaga o formulário inteiro: pede um segundo clique (em até 4 s), como o descartar da
 		// configuração. o primeiro só avisa
-		$('btn-reset').addEventListener('click', function () {
+		var segundo = PAD_UTIL.segundoClique(); // o clique duplo no ↻ só pergunta
+
+		$('btn-reset').addEventListener('click', function (e) {
 			var btn = $('btn-reset');
 
 			if (btn.classList.contains('is-confirm')) {
+				if (!segundo.vale(e)) return;
 				clearTimeout(state.resetTimer);
 				btn.classList.remove('is-confirm');
 				$('toast').hidden = true;
@@ -1175,6 +1178,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			}
 
 			btn.classList.add('is-confirm');
+			segundo.armar();
 			toast(null, 'limpar o formulário inteiro? clique de novo no ↻ para confirmar.');
 			state.resetTimer = setTimeout(function () {
 				btn.classList.remove('is-confirm');

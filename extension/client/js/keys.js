@@ -10,6 +10,7 @@ Mesmo vocabulário em todos os painéis:
   Esc          limpa a busca ou fecha
   Ctrl/Cmd+F   foca a busca
   Ctrl/Cmd+S   salva (onde existir)
+A tecla presa (e.repeat) não clica: um botão só responde ao Enter e ao espaço apertados de novo.
 
 No CEP, as teclas só chegam ao painel se ele pedir: sem 'registerKeyEventsInterest' as setas,
 o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a agulha, salvar o projeto...).
@@ -244,6 +245,13 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 			button.click();
 		});
 	}
+
+	// o Enter (ou o espaço) preso num botão repete o clique dele: atravessaria uma confirmação, que espera um segundo clique de
+	// propósito, no mesmo botão. nenhum botão de nenhuma janela clica na repetição (os campos de texto ficam de fora)
+	document.addEventListener('keydown', function (e) {
+		if (!e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+		if (e.target && e.target.closest && e.target.closest('button, summary, a[href], [role="button"], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]')) e.preventDefault();
+	}, true);
 
 	registerKeys();
 

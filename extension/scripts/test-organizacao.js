@@ -11,7 +11,9 @@ mock-host.js (não é o After de verdade):
     segundo clique faz. (A configuração, O PRODUTOR, tem a sua checagem na janela dela.)
   - A6: a pasta das cópias do VERSIONADOR colada com aspas vale como a pasta sem elas;
   - A9: depois de agir, o foco fica onde estava: no CATADOR (o resolver desliga o botão enquanto procura), no
-    CONTRARREGRA (aplicar uma etiqueta refaz os botões) e no TIPÓGRAFO (escolher a troca refaz o campo).
+    CONTRARREGRA (aplicar uma etiqueta refaz os botões) e no TIPÓGRAFO (escolher a troca refaz o campo; a lista não
+    reabre, e o Enter seguinte não troca a fonte);
+  - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
 
@@ -172,6 +174,66 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.keyboard.press('Enter');
 			await page.waitForTimeout(500);
 			assert.strictEqual(await foco(page), nome, 'o foco foi para ' + await foco(page));
+
+			// a lista fica fechada, e o Enter seguinte não escolhe outra; o clique, a seta e digitar abrem
+			const abertas = () => page.$$eval('.fw-panel', (l) => l.filter((x) => !x.hidden).length);
+
+			assert.strictEqual(await abertas(), 0, 'a lista reabriu');
+			await campo.click();
+			assert.strictEqual(await abertas(), 1, 'o clique não abriu a lista');
+			await page.locator('.fw-items button').nth(3).click();
+			await page.waitForTimeout(300);
+
+			const escolhida = await campo.inputValue();
+
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(300);
+			assert.deepStrictEqual([await campo.inputValue(), await abertas()], [escolhida, 0], 'o Enter seguinte trocou a fonte');
+			await page.keyboard.press('ArrowDown');
+			assert.strictEqual(await abertas(), 1, 'a seta não abriu a lista');
+			await page.context().close();
+		});
+
+		await check('A9 (CATADOR): depois de religar os achados, o foco volta ao botão', async () => {
+			const page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 });
+
+			await page.waitForFunction(() => !document.getElementById('cw-religar').disabled);
+			await page.click('#cw-religar');
+			await page.waitForFunction(() => /^Religar/.test(document.getElementById('cw-go').textContent) && !document.getElementById('cw-go').disabled, null, { timeout: 15000 });
+			await page.focus('#cw-go');
+			await page.keyboard.press('Enter');
+			await page.waitForFunction(() => /religado/.test(document.getElementById('fw-status').textContent), null, { timeout: 15000 });
+			await page.waitForTimeout(500);
+			assert.strictEqual(await foco(page), 'cw-go', 'o foco foi para ' + await foco(page));
+			await page.context().close();
+		});
+
+		await check('o Enter preso no Migrar só pede a confirmação', async () => {
+			const page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 });
+
+			await page.click('#app-menu > summary');
+			await page.click('[data-action="migrate"]');
+			await page.waitForFunction(() => /^Migrar: \d+/.test(document.getElementById('cw-go').textContent));
+			await page.waitForTimeout(2300);
+			await page.focus('#cw-go');
+			for (let i = 0; i < 40; i++) {
+				await page.keyboard.down('Enter');
+				await page.waitForTimeout(25);
+			}
+			await page.keyboard.up('Enter');
+			assert.strictEqual((await chamadas(page, 'migrateBegin')).length, 0, 'a tecla presa migrou');
+			await page.context().close();
+		});
+
+		await check('A1 (CONFEITEIRO): o clique duplo no ↻ só pergunta', async () => {
+			const page = await abrir(browser, 'confeiteiro.html?mock', { width: 480, height: 760 });
+			const perguntando = () => page.$eval('#btn-reset', (e) => e.classList.contains('is-confirm'));
+
+			await page.dblclick('#btn-reset');
+			assert.strictEqual(await perguntando(), true, 'o clique duplo limpou o formulário');
+			await page.waitForTimeout(800);
+			await page.click('#btn-reset');
+			assert.strictEqual(await perguntando(), false, 'depois da pausa, o segundo clique não limpou');
 			await page.context().close();
 		});
 	} finally {

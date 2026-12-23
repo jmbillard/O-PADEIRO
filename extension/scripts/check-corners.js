@@ -27,7 +27,7 @@ const TOLERANCE = 2.5; // px de folga na conta
 const SETTLE_MS = 3000; // a espera máxima pelas animações finitas
 
 // as conhecidas: a tela → os trechos do problema (aparecem como "(conhecido)" e não falham). O ARQUIVISTA renomeando na janela
-// mínima (480 × 420): a tabela fica com 84 px, uma linha só, e o ícone dela cai a ~22 px da quina de baixo. não é um
+// mínima (480 × 420): a tabela mede 112 px, poucas linhas à vista, e o ícone dela cai a ~22 px da quina de baixo. não é um
 // canto: a linha rola, e o corte é o da rolagem. com mais uma linha à vista (a janela maior) a conta some.
 const EXCECOES = {
 	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use']
