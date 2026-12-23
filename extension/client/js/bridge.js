@@ -671,11 +671,13 @@ painel não sabe se está no teste.
 	function findSystemVolumes(real) {
 		if (platform() !== 'darwin') return;
 
-		real.readdir('/Volumes', { withFileTypes: true }, function (err, items) {
-			(items || []).forEach(function (d) {
-				if (d.isSymbolicLink()) systemVolumes[d.name.toLowerCase()] = true;
+		try {
+			real.readdir('/Volumes', { withFileTypes: true }, function (err, items) {
+				(items || []).forEach(function (d) {
+					if (d.isSymbolicLink()) systemVolumes[d.name.toLowerCase()] = true;
+				});
 			});
-		});
+		} catch (err) { } // sem a lista, o disco do sistema conta como rede: o painel abre do mesmo jeito
 	}
 
 	function nextNetwork() {

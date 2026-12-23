@@ -289,6 +289,11 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.deepStrictEqual(await local('darwin', EXT, '', ['/Volumes/VFX/a', '/Volumes/VFX-1/a', '/Volumes/Macintosh HD/a', '/Library/Fonts/a', '/Users/Shared/a', '/private/var/a']),
 				['/Volumes/Macintosh HD/a', '/Library/Fonts/a', '/Users/Shared/a', '/private/var/a']);
 
+			// sem conseguir listar os volumes, a ponte abre assim mesmo
+			const broken = Object.assign({}, fs, { readdir: () => { throw new Error('EPERM'); } });
+
+			assert.ok(page(['client/js/bridge.js'], { root: EXT, fs: broken, os: { platform: () => 'darwin' }, host: () => 'ok' }).PAD_NODE.available());
+
 			const win = ['C:\\Users\\ana\\a', 'D:\\a', 'E:/a', 'K:\\a', 'l:/a', '\\\\srv\\casa\\ana', '//srv/a', '\\\\?\\C:\\a', '\\\\?\\UNC\\srv\\a'];
 
 			assert.deepStrictEqual(await local('win32', EXT, 'LK', win), ['C:\\Users\\ana\\a', 'D:\\a', 'E:/a', '\\\\?\\C:\\a']);
