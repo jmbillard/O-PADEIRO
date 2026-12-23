@@ -67,13 +67,12 @@ function padFilesSuggest(name) {
 // e /Volumes/VFX-1/…; outro servidor ou outro disco, não) → true
 function padFilesUsed() {
 	var used = {};
-	var mapa = padMapaDeDrives();
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
 
 		try {
-			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.chaveDoLugar(item.file.fsName, mapa)] = true;
+			if (item instanceof FootageItem && item.file) used[padChaveDoLugar(item.file.fsName)] = true;
 		} catch (err) { }
 	}
 
@@ -82,7 +81,7 @@ function padFilesUsed() {
 
 // a pasta tem algum arquivo usado no projeto aberto (em qualquer nível dentro dela)? renomeá-la também religa
 function padFilesUsedInside(used, path) {
-	var head = PAD_CAMINHOS.chaveDoLugar(path, padMapaDeDrives()); // com a barra no fim
+	var head = padChaveDoLugar(path); // com a barra no fim
 
 	for (var k in used) {
 		if (used.hasOwnProperty(k) && k != head && k.indexOf(head) == 0) return true;
@@ -105,7 +104,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
-	var baseKey = PAD_CAMINHOS.chaveDoLugar(base, padMapaDeDrives()); // + o nome em minúsculas + '/': a chave de cada arquivo
+	var baseKey = padChaveDoLugar(base); // + o nome em minúsculas + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -498,9 +497,8 @@ function padFilesMap(path, ops) {
 // drives, o volume com sufixo): compara pela chave e monta o novo com o caminho da pasta renomeada, na caixa certa.
 // sem nenhuma renomeação que valha, o próprio caminho
 function padFilesMapByKey(path, ops, keys) {
-	var mapa = padMapaDeDrives();
 	var p = PAD_CAMINHOS.barras(path);
-	var key = PAD_CAMINHOS.chaveDoLugar(p, mapa);
+	var key = padChaveDoLugar(p);
 
 	for (var i = 0; i < ops.length; i++) {
 		if (key.indexOf(keys[i]) != 0) continue;
@@ -510,7 +508,7 @@ function padFilesMapByKey(path, ops, keys) {
 		var parts = p.split('/');
 
 		p = [ops[i].to].concat(parts.slice(parts.length - inside)).join('/');
-		key = PAD_CAMINHOS.chaveDoLugar(p, mapa);
+		key = padChaveDoLugar(p);
 	}
 
 	return p;
@@ -518,10 +516,9 @@ function padFilesMapByKey(path, ops, keys) {
 
 // a chave da pasta ou do arquivo de antes de cada renomeação (uma vez para todos os itens do projeto)
 function padFilesOpKeys(ops) {
-	var mapa = padMapaDeDrives();
 	var keys = [];
 
-	for (var i = 0; i < ops.length; i++) keys.push(PAD_CAMINHOS.chaveDoLugar(ops[i].from, mapa));
+	for (var i = 0; i < ops.length; i++) keys.push(padChaveDoLugar(ops[i].from));
 
 	return keys;
 }

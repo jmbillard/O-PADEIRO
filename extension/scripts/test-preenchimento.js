@@ -123,7 +123,9 @@ function Folder(p) {
 Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
 Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
-Folder.prototype.getFiles = function () { return []; };
+Folder.prototype.getFiles = function () {
+	return Object.keys(disk.files).filter((f) => f.replace(/\/[^\/]*$/, '') === this.fsName).map(function (f) { return new File(f); });
+};
 
 // ---------------------------------------------------------------
 // o projeto do After de mentira
@@ -1137,6 +1139,22 @@ test('dois outputs com o mesmo caminho em servidores (ou discos) diferentes: os 
 });
 
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
+test('a config do template fora do lugar (quem salvava caiu no meio da troca): o template preenche com a de antes', function () {
+	const config = RODAPE.replace(/\.ae[pt]$/, '_config.json');
+	const troca = config.replace('.json', '.troca-1700000000000-1.json');
+
+	disk.files[troca] = disk.files[config];
+	delete disk.files[config];
+
+	try {
+		newProject();
+		eq(preencher(RODAPE, 'ANA').versions.length, 1);
+	} finally {
+		disk.files[config] = disk.files[troca];
+		delete disk.files[troca];
+	}
+});
+
 test('a atração do template vem do _config.json; sem config ou sem atração, vazia', function () {
 	disk.files['/lista/COM.aep'] = '';
 	disk.files['/lista/COM_config.json'] = JSON.stringify({ atracao: { name: 'Tela Quente' } });

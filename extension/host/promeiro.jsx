@@ -210,7 +210,7 @@ function padPromeiroQueueWrite(list) {
 	if (!list.length) {
 		if (file.exists) file.remove();
 		// a sobra de uma gravação que caiu no meio traria a fila entregue de volta
-		for (var side = padArquivoDaTroca(file.fsName); side && side.remove(); side = padArquivoDaTroca(file.fsName)) { }
+		for (var i = 0, sides = padArquivosDaGravacao(file.fsName, 'troca'); i < sides.length; i++) padApagar(sides[i].file.fsName);
 
 		return;
 	}

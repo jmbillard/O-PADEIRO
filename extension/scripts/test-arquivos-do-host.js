@@ -325,6 +325,36 @@ test('arquivista: o item de outro disco (SSD-2) ou de outro servidor com o mesmo
 	});
 });
 
+test('arquivista no Mac: o share fora do mapa que montou como ACERVO-1 é religado; o item que ainda abre fica como está', function () {
+	const muda = function (item, montado) {
+		disk.folders = { '/Volumes': true, '/Volumes/ACERVO': true, '/Volumes/ACERVO/ARTE': true };
+		if (montado) disk.folders['/Volumes/ACERVO-1'] = true;
+		disk.files = {};
+		put('/Volumes/ACERVO/ARTE/b.png', 'B');
+		if (montado) put(item, 'B');
+		vm.runInContext('PAD_VOLUMES_DE_AGORA.em = 0;', ctx); // a lista dos volumes vale 2 s
+
+		let fim = '';
+
+		noProjeto([item], function (itens) {
+			ok(run('filesRename', { path: '/Volumes/ACERVO/ARTE', items: [{ dir: '', name: 'b', ext: 'png', kind: 'file', to: 'NOVO' }] }).ok, 'renomear');
+			fim = itens[0].file.fsName;
+		});
+
+		return fim;
+	};
+
+	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', false) === '/Volumes/ACERVO/ARTE/NOVO.png', 'o que não abre mais é religado');
+	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', true) === '/Volumes/ACERVO-1/ARTE/b.png', 'os dois montados são dois lugares');
+	// o mesmo lugar (VFX é do mapa), mas o item ainda abre pelo caminho dele
+	disk.folders['/Volumes/VFX'] = true;
+	put('/Volumes/VFX-1/ARTE/b.png', 'B');
+	put('/Volumes/VFX/ARTE/NOVO.png', 'B');
+	noProjeto(['/Volumes/VFX-1/ARTE/b.png'], function (itens) {
+		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]) === 0, 'religou o que abre: ' + itens[0].file.fsName);
+	});
+});
+
 test('arquivista: 3.000 itens de outras pastas não perguntam nada ao disco', function () {
 	const muitos = [];
 

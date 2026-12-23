@@ -2177,6 +2177,30 @@ REGRAS.push({
 			eq(L('/Volumes/Macintosh HD/a'), '/volumes/macintosh hd/a/');
 			eq(api.chaveDoLugar('/Volumes/VFX-1/a'), '/volumes/vfx-1/a/'); // sem o mapa
 
+			// fora do mapa, o sufixo sai pelo que está montado: [a, b, volumes, o mesmo lugar?]
+			[
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO'], true], // o projeto de quando ele montou como -1
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO-1'], true],
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO', 'ACERVO-1'], false], // dois discos
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', [], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1', 'SSD-2'], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1'], false],
+				['/Volumes/VFX-1/a', '/Volumes/VFX/a', ['VFX', 'VFX-1'], true] // o compartilhamento do mapa
+			].forEach((c) => eq(api.chaveDoLugar(c[0], M2, c[2]) === api.chaveDoLugar(c[1], M2, c[2]), c[3], c.join(' ')));
+
+			// o share que o mapa põe em dois servidores é um lugar só; o servidor que o mapa não liga a ele, não
+			const DOIS = { drives: [{ letter: 'L', path: '//srvD/VFX/l' }], shares: [{ share: 'VFX', server: 'srvE' }], defaultServer: 'srvD' };
+
+			['//srvD/VFX/l/a', '//srvE/VFX/l/a', '/Volumes/VFX/l/a'].forEach((p) => eq(api.chaveDoLugar(p, DOIS), api.chaveDoLugar('L:/a', DOIS), p));
+			eq(api.chaveDoLugar('//srvD/PROMO/a', DOIS) === api.chaveDoLugar('//srvE/PROMO/a', DOIS), false);
+
+			// dois nomes completos de domínios diferentes, com e sem o mapa; o curto vale pelo do mapa
+			[[M2, 'srva', 'srvA.empresa.com', 'srvA.outra.com'], [{}, 'srvf', 'srvF.um.com', 'srvF.dois.com']].forEach(function (c) {
+				const k = (h) => api.chaveDoLugar('//' + h + '/VFX/a', c[0]);
+
+				eq([k(c[2]) === k(c[3]), k(c[1]) === k(c[2]), k(c[3]) === k(c[3].toUpperCase())], [false, true, true], c[2]);
+			});
+
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
 			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
@@ -3603,6 +3627,8 @@ REGRAS.push({
 			eq(api.campos('ANA\nATRIZ', ''), ['ANA\nATRIZ']);
 			eq(api.campos('ANA', undefined), ['ANA']);
 			eq(api.campos('ANA\nATRIZ', '\\n'), ['ANA', 'ATRIZ']); // a barra e a letra n, por extenso
+			['\\r\\n', '\\r', '\r\n', '\r'].forEach((sep) => eq(api.campos('ANA\nATRIZ', sep), ['ANA', 'ATRIZ'], JSON.stringify(sep)));
+			eq(api.campos('ANA\r\nATRIZ', '\n'), ['ANA', 'ATRIZ']); // a quebra do Windows é uma só
 			eq(api.campos('ANA\\B', '\\'), ['ANA', 'B']);
 		});
 

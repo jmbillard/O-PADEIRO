@@ -94,10 +94,10 @@ function File(p) {
 	this.encoding = 'UTF-8';
 }
 // some: os caminhos que este computador não vê agora (o "não existe" lembrado pela rede do Mac)
-Object.defineProperty(File.prototype, 'exists', { get() { passo(this.fsName); return disk.files.hasOwnProperty(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
+Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { passo(this.fsName); return disk.files.hasOwnProperty(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
-Object.defineProperty(File.prototype, 'modified', { get() { passo(this.fsName); return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
-Object.defineProperty(File.prototype, 'length', { get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
+Object.defineProperty(File.prototype, 'modified', { configurable: true, get() { passo(this.fsName); return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
+Object.defineProperty(File.prototype, 'length', { configurable: true, get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
 File.prototype.open = function (mode) {
 	passo(this.fsName);
 	if (mode == 'w' && disk.nega && disk.nega.open && disk.nega.open.test(this.fsName)) return false;
@@ -133,12 +133,13 @@ File.prototype.remove = function () {
 	return delete disk.files[this.fsName];
 };
 File.prototype.copy = function (dest) { put(String(dest.fsName || dest), disk.files[this.fsName].data); return true; };
-// como no ExtendScript: não passa por cima de um arquivo que existe; o File passa a apontar para o nome novo
+// o File passa a apontar para o nome novo. com um arquivo já nesse nome, recusa ou (disk.porCima) passa por cima, calado: não
+// se sabe o que o After faz em cada sistema, e a troca tem de aguentar os dois
 File.prototype.rename = function (nome) {
 	const novo = this.path + '/' + nome;
 
 	passo(this.fsName);
-	if (!disk.files[this.fsName] || disk.files.hasOwnProperty(novo)) return false;
+	if (!disk.files[this.fsName] || (disk.files.hasOwnProperty(novo) && !disk.porCima)) return false;
 	if (disk.semTroca && disk.semTroca(this.fsName, novo)) return false;
 	disk.files[novo] = disk.files[this.fsName];
 	delete disk.files[this.fsName];
@@ -160,7 +161,11 @@ function Folder(p) {
 Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
 Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
-Folder.prototype.getFiles = function () { return []; };
+Folder.prototype.getFiles = function () {
+	const daPasta = Object.keys(disk.files).filter((f) => parentOf(f) === this.fsName && !(disk.some && disk.some.test(f)));
+
+	return daPasta.map(function (f) { return new File(f); });
+};
 Folder.decode = function (s) { return decodeURI(s); };
 
 function novoContexto() { return vm.createContext({
@@ -223,6 +228,8 @@ function run(method, args, quem) {
 const REDE = '/Volumes/VFX/padeiro';
 const EQUIPE = REDE + '/O_PADEIRO_GLOBAL_config.json';
 const COPIA = REDE + '/O_PADEIRO_GLOBAL_config.bak.json';
+// a sobra de uma troca antiga (padGravarTrocando, lib/disco.js)
+const TROCA = REDE + '/O_PADEIRO_GLOBAL_config.troca-1600000000000-1.json';
 const ANTIGO = REDE + '/O_PADEIRO_config.json';
 const DADOS = vm.runInContext('scriptPreferencesPath', ctx);
 const COPIA_DAQUI = DADOS + '/config_copy.json';
@@ -246,7 +253,7 @@ function novoDisco() {
 	disk.folders[DADOS] = true;
 	disk.clock = 1.7e12;
 	disk.some = disk.corta = disk.semEscrita = disk.semTroca = disk.depoisDaTroca = disk.noSleep = null;
-	disk.noPasso = disk.nega = disk.semCriar = disk.semApagar = disk.leituraDoWindows = null;
+	disk.porCima = disk.noPasso = disk.nega = disk.semCriar = disk.semApagar = disk.leituraDoWindows = null;
 	put(DADOS + '/shared_config.txt', EQUIPE);
 	put(EQUIPE, doc(['UM', 'DOIS']));
 	outroComputador();
@@ -303,6 +310,164 @@ function sobras(pasta) {
 
 function salva(quais, stamp) {
 	return run('saveConfiguracaoDaEquipe', { productions: producoes(quais), stamp: stamp });
+}
+
+// ---------------------------------------------------------------
+// vários computadores intercalados, passo a passo de disco
+// ---------------------------------------------------------------
+
+// O host não sabe parar no meio. Para passar a vez, o passo seguinte lança e o que ele fizer depois não vale; na vez
+// dele, o programa roda de novo do começo, com as respostas guardadas dos passos que já deu. 'ativo' é quem está rodando.
+let ativo = null;
+
+// a hora de todos. parado: o tempo não ajuda ninguém a perceber que ficou para trás (o pior caso)
+const relogio = { agora: 1.7e12, parado: false };
+
+function intercalavel(fn) {
+	if (!ativo) return fn();
+
+	const c = ativo;
+
+	if (c.n < c.log.length) return c.log[c.n++];
+	if (c.parou || c.log.length >= c.ate) {
+		c.parou = true;
+		throw new Error('(a vez é de outro)');
+	}
+
+	ativo = null; // o que o próprio passo faz por dentro não é outro passo
+
+	const v = fn();
+
+	ativo = c;
+	if (!relogio.parado) relogio.agora += 10; // cada passo na rede
+	c.log.push(v);
+	c.n++;
+
+	return v;
+}
+
+['open', 'write', 'remove', 'close', 'read'].forEach(function (nome) {
+	const original = File.prototype[nome];
+
+	File.prototype[nome] = function (x) { return intercalavel(() => original.call(this, x)); };
+});
+
+['exists', 'modified', 'length'].forEach(function (nome) {
+	const original = Object.getOwnPropertyDescriptor(File.prototype, nome).get;
+
+	Object.defineProperty(File.prototype, nome, { get() { return intercalavel(() => original.call(this)); } });
+});
+
+const listar = Folder.prototype.getFiles;
+const renomear = File.prototype.rename;
+
+Folder.prototype.getFiles = function () {
+	return intercalavel(() => listar.call(this).map((f) => f.fsName)).map(function (f) { return new File(f); });
+};
+File.prototype.rename = function (nome) {
+	const foi = intercalavel(() => renomear.call(new File(this.fsName), nome));
+
+	if (foi) {
+		this.fsName = this.path + '/' + nome;
+		this.name = nome;
+	}
+
+	return foi;
+};
+
+// números sempre iguais para a mesma semente
+function sorteio(semente) {
+	let s = semente >>> 0;
+
+	return function () {
+		s = (s * 1664525 + 1013904223) >>> 0;
+
+		return s / 4294967296;
+	};
+}
+
+const COMPUTADORES = [];
+
+function computador(i) {
+	if (!COMPUTADORES[i]) {
+		const c = COMPUTADORES[i] = { ctx: novoContexto(), dados: '' };
+
+		c.ctx.$.global = c.ctx;
+		Folder.userData = new Folder('/pc' + i);
+		carrega(c.ctx);
+		Folder.userData = new Folder('/userdata');
+		c.dados = vm.runInContext('scriptPreferencesPath', c.ctx);
+		// a hora e o sorteio do nome também entram nas respostas guardadas (sem isso, cada volta daria outro nome)
+		vm.runInContext('Date = (function (D) { return function (v) { return new D(arguments.length ? v : __agora()); }; })(Date); Math.random = function () { return __sorteio(); };', c.ctx);
+		c.ctx.__agora = function () { return intercalavel(function () { return relogio.agora; }); };
+		c.ctx.$.sleep = function (ms) { intercalavel(function () { if (!relogio.parado) relogio.agora += ms; return 0; }); };
+	}
+
+	return COMPUTADORES[i];
+}
+
+// Todos abrem o editor e salvam a partir da mesma leitura. cortes: quantos passos cada vez dura, na ordem dos
+// computadores (acabados os cortes, cada um vai até o fim). lerEm: a cada tantos passos, mais alguém lê a configuração.
+// → { rede, res: [a resposta de cada um], leituras: [o que os outros leram] }
+function todosSalvando(quantos, cortes, sorte, lerEm) {
+	const cs = [];
+	const leituras = [];
+
+	for (let i = 0; i < quantos; i++) {
+		const c = computador(i);
+
+		disk.folders['/pc' + i] = disk.folders[c.dados] = true;
+		put(c.dados + '/shared_config.txt', EQUIPE);
+		vm.runInContext(MEMORIA_LIMPA, c.ctx);
+		c.log = [];
+		c.ate = Infinity;
+		c.stamp = 0;
+		c.res = null;
+		c.ctx.__sorteio = function () { return intercalavel(sorte); };
+		c.anda = function (passos) {
+			c.n = 0;
+			c.parou = false;
+			c.ate = c.log.length + passos;
+			vm.runInContext(MEMORIA_LIMPA, c.ctx);
+			ativo = c;
+
+			let res = null;
+
+			try {
+				res = run('saveConfiguracaoDaEquipe', { productions: producoes(['PC' + i]), stamp: c.stamp }, c.ctx);
+			} catch (err) {
+				if (!c.parou) throw err;
+			} finally {
+				ativo = null;
+			}
+			if (!c.parou) c.res = res;
+		};
+		cs.push(c);
+	}
+	cs.forEach(function (c) { c.stamp = disk.files[EQUIPE].mtime; });
+
+	let passos = 0;
+
+	for (let k = 0, vez = 0; cs.some(function (c) { return !c.res; }); k++, vez = (vez + 1) % quantos) {
+		if (cs[vez].res) continue;
+
+		let falta = k < cortes.length ? cortes[k] : Infinity;
+
+		while (falta > 0 && !cs[vez].res) {
+			const agora = Math.min(falta, lerEm ? lerEm - (passos % lerEm) : falta);
+
+			cs[vez].anda(agora);
+			passos += agora;
+			falta -= agora;
+			if (lerEm && falta >= 0) {
+				outroComputador();
+				leituras.push(lista(abre()));
+			}
+			if (agora === Infinity) break;
+		}
+	}
+
+	return { rede: disk.files[EQUIPE] ? nomes(disk.files[EQUIPE].data) : '(sem arquivo)', res: cs.map(function (c) { return c.res; }), leituras: leituras };
 }
 
 // ---------------------------------------------------------------
@@ -622,7 +787,9 @@ test('duas salvando juntas: a outra salva inteira em cada passo desta; há sempr
 test('a outra salva entre a conferência da data e a troca: #PAD_065, e a dela fica', function () {
 	const stamp = abre().stamp;
 	let feito = false;
+	let tirou = 0;
 
+	disk.semTroca = function (de) { tirou += de === EQUIPE ? 1 : 0; };
 	disk.noPasso = function (p) {
 		if (feito || !/config\.novo-/.test(p)) return;
 		feito = true;
@@ -633,7 +800,227 @@ test('a outra salva entre a conferência da data e a troca: #PAD_065, e a dela f
 
 	ok(feito && /^#PAD_065/.test(res.error || ''), JSON.stringify(res).slice(0, 200));
 	eq(nomes(disk.files[EQUIPE].data), 'DA OUTRA');
-	eq(sobras(REDE), []);
+	eq([tirou, sobras(REDE)], [0, []], 'o dela nem saiu do lugar');
+});
+
+// de quem salva: a troca (o arquivo de antes) e a passagem (o novo) têm o mesmo número
+const DELA = { troca: REDE + '/O_PADEIRO_GLOBAL_config.troca-1700000000000-5.json', passagem: REDE + '/O_PADEIRO_GLOBAL_config.novo-1700000000000-5.json' };
+
+function meuLado() {
+	return Object.keys(disk.files).filter(function (f) { return /GLOBAL_config\.troca-/.test(f) && f !== DELA.troca; })[0];
+}
+
+[false, true].forEach(function (porCima) {
+	const nome = porCima ? ' (o rename passa por cima)' : ' (o rename recusa)';
+
+	test('com o meu já fora do lugar, aparece lá o de outra pessoa: #PAD_065, e o dela fica' + nome, function () {
+		const stamp = abre().stamp;
+
+		disk.porCima = porCima;
+		disk.depoisDaTroca = function () {
+			if (!disk.files[EQUIPE] && meuLado()) put(EQUIPE, doc(['DELA']));
+		};
+
+		const res = salva(['MINHA'], stamp);
+
+		ok(/^#PAD_065/.test(res.error || ''), JSON.stringify(res).slice(0, 300));
+		eq([nomes(disk.files[EQUIPE].data), sobras(REDE)], ['DELA', []]);
+	});
+
+	test('a outra pessoa ainda está trocando: espera ela acabar; o dela fica, e a resposta é o #PAD_065' + nome, function () {
+		const stamp = abre().stamp;
+		let vezes = 0;
+
+		disk.porCima = porCima;
+		disk.files[DELA.troca] = disk.files[EQUIPE];
+		delete disk.files[EQUIPE];
+		put(DELA.passagem, doc(['DELA']));
+		disk.noSleep = function () {
+			if (++vezes !== 3) return;
+			disk.files[EQUIPE] = disk.files[DELA.passagem];
+			delete disk.files[DELA.passagem];
+			delete disk.files[DELA.troca];
+		};
+
+		const res = salva(['MINHA'], stamp);
+
+		ok(vezes >= 3 && /^#PAD_065/.test(res.error || ''), vezes + ' ' + JSON.stringify(res).slice(0, 300));
+		eq([nomes(disk.files[EQUIPE].data), sobras(REDE)], ['DELA', []]);
+	});
+
+	test('a outra pessoa parou no meio da troca e volta depois de eu salvar: o dela não entra por cima do meu' + nome, function () {
+		const stamp = abre().stamp;
+
+		disk.porCima = porCima;
+		disk.files[DELA.troca] = disk.files[EQUIPE];
+		delete disk.files[EQUIPE];
+		put(DELA.passagem, doc(['DELA']));
+
+		const res = salva(['MINHA'], stamp);
+
+		ok(res.ok, res.error);
+		eq([new File(DELA.passagem).rename('O_PADEIRO_GLOBAL_config.json'), nomes(disk.files[EQUIPE].data), sobras(REDE)], [false, 'MINHA', []]);
+	});
+
+	test('o meu entra, mas o de antes sumiu do nome desta troca: não diz "salvo"' + nome, function () {
+		const stamp = abre().stamp;
+
+		disk.porCima = porCima;
+		disk.depoisDaTroca = function (novo) {
+			if (novo === EQUIPE && meuLado()) delete disk.files[meuLado()];
+		};
+		ok(/^#PAD_055 - não deu para confirmar/.test(salva(['MINHA'], stamp).error || ''));
+	});
+});
+
+test('outra pessoa abre e tira o meu do lugar antes de eu conferir: ele entrou, e é "salvo"', function () {
+	const stamp = abre().stamp;
+
+	disk.depoisDaTroca = function (novo) {
+		if (novo !== EQUIPE) return;
+		put(DELA.troca, disk.files[EQUIPE].data);
+		delete disk.files[EQUIPE];
+	};
+
+	const res = salva(['MINHA'], stamp);
+
+	ok(res.ok, res.error);
+	disk.depoisDaTroca = null;
+	outroComputador();
+	eq(lista(abre()), 'MINHA', 'o que os outros leem no meio da troca dela');
+});
+
+test('outra pessoa salva logo depois de mim: a data que volta não é a do dela (salvar de novo daqui dá #PAD_065)', function () {
+	const stamp = abre().stamp;
+	let feito = false;
+
+	disk.noPasso = function (p) {
+		if (feito || p !== EQUIPE || nomes((disk.files[EQUIPE] || { data: doc(['-']) }).data) !== 'MINHA' || meuLado()) return;
+		feito = true;
+		put(EQUIPE, doc(['MINHA', 'DELA']));
+	};
+
+	const res = salva(['MINHA'], stamp);
+
+	ok(feito && res.ok, feito + ' ' + res.error);
+	ok(/^#PAD_065/.test(salva(['MINHA', 'OUTRA'], res.data.stamp).error || ''), 'o segundo salvar');
+	eq(nomes(disk.files[EQUIPE].data), 'MINHA,DELA');
+});
+
+[false, true].forEach(function (preso) { test('uma resposta "não existe" falsa, em qualquer ponto do salvar: ' + (preso ? 'com o arquivo preso e uma sobra ao lado, o erro é o #PAD_055' : 'salva') + ', nunca o #PAD_065', function () {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+	const recusas = [];
+	let total = 1;
+
+	try {
+		for (let at = 0; at < total; at++) {
+			novoDisco();
+
+			const stamp = abre().stamp;
+			let n = 0;
+
+			espera();
+			if (preso) {
+				put(TROCA, doc(['SOBRA']), 1);
+				disk.semTroca = function (de) { return de === EQUIPE; };
+			}
+			Object.defineProperty(File.prototype, 'exists', { configurable: true, get() {
+				return /^\/Volumes\/.*GLOBAL_config/.test(this.fsName) && n++ === at ? false : real.get.call(this);
+			} });
+
+			const res = salva(['MINHA'], stamp);
+
+			Object.defineProperty(File.prototype, 'exists', real);
+			total = Math.max(total, n);
+			if (preso ? !/^#PAD_055.*em uso/.test(res.error || '') : !res.ok) recusas.push(at + ': ' + (res.error || 'salvo'));
+			else if (preso) eq(nomes(disk.files[EQUIPE].data), 'UM,DOIS', 'ponto ' + at);
+			else eq(nomes(disk.files[EQUIPE].data), 'MINHA', 'ponto ' + at);
+		}
+	} finally {
+		Object.defineProperty(File.prototype, 'exists', real);
+	}
+	ok(total > 10, 'só ' + total + ' perguntas (o teste não testou nada)');
+	eq(recusas, []);
+}); });
+
+test('o meu entrou e outra pessoa já salvou e está trocando: o de antes não volta para o lugar vazio dela', function () {
+	const stamp = abre().stamp;
+	let passagem = '';
+	let perguntas = 0;
+
+	disk.semTroca = function (de, para) { if (para === EQUIPE) passagem = de; };
+	disk.depoisDaTroca = function (novo) {
+		if (novo === EQUIPE && passagem) put(EQUIPE, doc(['DELA']));
+	};
+	disk.noPasso = function (p) {
+		if (!passagem || p !== passagem || !disk.files[EQUIPE] || ++perguntas < 2) return;
+		disk.files[DELA.troca] = disk.files[EQUIPE];
+		delete disk.files[EQUIPE];
+	};
+
+	const res = salva(['MINHA'], stamp);
+
+	ok(/^#PAD_065/.test(res.error || ''), res.error);
+	eq([!!disk.files[EQUIPE], nomes(disk.files[DELA.troca].data)], [false, 'DELA'], 'o lugar segue vazio, à espera dela');
+});
+
+test('ler: a troca que acaba entre a pergunta e a lista da pasta: vale o arquivo novo, não uma sobra', function () {
+	const listar = Folder.prototype.getFiles;
+
+	put(TROCA, doc(['SOBRA']), 1);
+	delete disk.files[EQUIPE];
+	Folder.prototype.getFiles = function () {
+		const list = listar.call(this);
+
+		if (!disk.files[EQUIPE]) put(EQUIPE, doc(['NOVA']));
+
+		return list;
+	};
+
+	try {
+		eq(vm.runInContext('padSharedConfigFile().fsName', ctx), EQUIPE);
+	} finally {
+		Folder.prototype.getFiles = listar;
+	}
+});
+
+test('as sobras: só saem as bem mais velhas que o arquivo da equipe, e só as dele', function () {
+	const dia = 86400000;
+	const nova = REDE + '/O_PADEIRO_GLOBAL_config.troca-1600000000000-2.json';
+	const outro = REDE + '/OUTRO_config.troca-1600000000000-3.json';
+
+	put(TROCA, doc(['VELHA']), disk.clock - 2 * dia);
+	put(TROCA.replace('troca', 'novo'), '{', disk.clock - 2 * dia);
+	put(nova, doc(['DE HOJE']), disk.clock - 1000);
+	put(outro, '{}', disk.clock - 2 * dia);
+	ok(salva(['A'], abre().stamp).ok);
+	eq(sobras(REDE).sort(), [nova, outro].sort());
+});
+
+test('sem o arquivo no lugar e com duas trocas na pasta: vale a mais nova; na mesma data, a da hora mais nova', function () {
+	const a = REDE + '/O_PADEIRO_GLOBAL_config.troca-1700000000001-1.json';
+	const b = REDE + '/O_PADEIRO_GLOBAL_config.troca-1700000000002-1.json';
+
+	delete disk.files[EQUIPE];
+	put(a, doc(['NOVA']), 1.7e12);
+	put(b, doc(['VELHA']), 1.6e12);
+	eq(lista(abre()), 'NOVA', 'pela data');
+	put(a, doc(['VELHA']), 1.6e12);
+	outroComputador();
+	eq(lista(abre()), 'VELHA', 'pela hora');
+	put(b, doc(['DA HORA']), 1.6e12);
+	outroComputador();
+	eq(lista(abre()), 'DA HORA', 'pela hora do nome');
+});
+
+test('a queda percebida primeiro pelo editor: o #PAD_150 vai uma vez só, no erro da resposta', function () {
+	abre();
+	put(EQUIPE, '{ "PRO');
+	espera();
+
+	const editor = run('configuracaoDaEquipe');
+
+	eq([/^#PAD_150/.test(editor.data.error), editor.notes || null], [true, null]);
 });
 
 test('o arquivo ilegível por um minuto: o stamp do painel não muda (não recarrega) e o #PAD_150 sai uma vez', function () {
@@ -663,6 +1050,49 @@ test('o arquivo ilegível por um minuto: o stamp do painel não muda (não recar
 	put(EQUIPE, '{');
 	espera();
 	eq((run('selectedProducao').notes || []).length, 1, 'outra queda, outro aviso');
+});
+
+// quantas rodadas de cada caso misturado (CASOS=20000 para uma caçada)
+const CASOS = Number(process.env.CASOS) || 150;
+
+// o que nunca pode acontecer, em qualquer ordem dos passos → '' ou o que deu errado
+function confereTodos(r) {
+	const salvos = r.res.map(function (x, i) { return x.ok ? 'PC' + i : ''; }).filter(Boolean);
+	const lidoErrado = r.leituras.filter(function (l) { return !/^(UM,DOIS|PC\d)$/.test(l); });
+
+	if (!/^(UM,DOIS|PC\d)$/.test(r.rede)) return 'a rede ficou com ' + r.rede;
+	if (salvos.length > 1) return salvos.join(' e ') + ' viram "salvo"';
+	if (salvos.length && salvos[0] !== r.rede) return salvos[0] + ' viu "salvo", e ficou ' + r.rede;
+	if (lidoErrado.length) return 'outro computador leu ' + lidoErrado[0];
+
+	return '';
+}
+
+[['recusa', 'recusa o nome que existe'], ['porCima', 'passa por cima do que existe, calado']].forEach(function (modo) {
+	test('dois e três computadores salvando, com os passos de disco misturados; o rename ' + modo[1], function () {
+		const erros = [];
+		let salvou = 0;
+
+		for (let caso = 0; caso < CASOS; caso++) {
+			const sorte = sorteio(caso * 7919 + 1);
+			const quantos = 2 + (caso % 2);
+			const cortes = [];
+
+			for (let k = 0; k < 9; k++) cortes.push(Math.floor(k < quantos ? sorte() * 110 : Math.pow(sorte(), 2) * 40));
+			novoDisco();
+			disk.porCima = modo[0] === 'porCima';
+			relogio.parado = caso % 4 < 2;
+
+			const r = todosSalvando(quantos, cortes, sorte, caso % 5 ? 0 : 23);
+			const errado = confereTodos(r);
+
+			ok(!errado, 'caso ' + caso + ' ' + JSON.stringify(cortes) + ': ' + errado + ' ' + JSON.stringify(r.res.map(function (x) { return x.error || 'salvo'; })));
+			salvou += r.res.some(function (x) { return x.ok; }) ? 1 : 0;
+			r.res.forEach(function (x) { if (!x.ok && !/^#PAD_065/.test(x.error)) erros.push(caso + ': ' + x.error); });
+		}
+		ok(salvou > CASOS * 0.9, 'só ' + salvou + ' de ' + CASOS + ' rodadas salvaram');
+		ok(erros.length <= CASOS * 0.01, 'quem perde a corrida recebe o #PAD_065: ' + erros.slice(0, 3).join('\n'));
+	});
 });
 
 console.log('\nas falhas do disco');
@@ -717,8 +1147,6 @@ test('o rename que falha duas vezes (o antivírus com o arquivo aberto) e depois
 });
 
 test('a sobra .troca que não se apaga não trava os próximos salvamentos', function () {
-	const TROCA = REDE + '/O_PADEIRO_GLOBAL_config.troca.json';
-
 	put(TROCA, doc(['VELHA']), 1);
 	disk.semApagar = /\.troca/;
 
@@ -736,7 +1164,7 @@ test('a sobra .troca que não se apaga não trava os próximos salvamentos', fun
 test('quem salvava caiu no meio da troca, com uma sobra antiga ao lado: vale o arquivo de antes, não a sobra', function () {
 	const stamp = abre().stamp;
 
-	put(REDE + '/O_PADEIRO_GLOBAL_config.troca.json', doc(['SOBRA'])); // com a data mais nova que a do arquivo
+	put(TROCA, doc(['SOBRA']), disk.files[EQUIPE].mtime - 2 * 86400000);
 	disk.semApagar = /\.troca/;
 	disk.semTroca = function (de) { return de !== EQUIPE; };
 	ok(!salva(['TRES'], stamp).ok && !disk.files[EQUIPE], 'a queda');
@@ -782,8 +1210,8 @@ test('{} e [] não trocam um .bak.json bom; o [] é recusado como ilegível', fu
 test('o After caiu gravando os ajustes ou a config do template: valem os de antes (.troca)', function () {
 	ok(run('savePrefsDesteComputador', { sigla: 'ABC' }).ok, 'os ajustes');
 	put(REDE + '/T.aep', '');
-	put(REDE + '/T_config.troca.json', JSON.stringify({ configName: 'A TARJA', outputPath: [] }));
-	disk.files[DADOS + '/computador_config.troca.json'] = disk.files[DADOS + '/computador_config.json'];
+	put(REDE + '/T_config.troca-1700000000000-7.json', JSON.stringify({ configName: 'A TARJA', outputPath: [] }));
+	disk.files[DADOS + '/computador_config.troca-1700000000000-7.json'] = disk.files[DADOS + '/computador_config.json'];
 	delete disk.files[DADOS + '/computador_config.json'];
 	outroComputador();
 	eq(run('prefsDesteComputador').data.sigla, 'ABC', 'a sigla');
@@ -791,6 +1219,11 @@ test('o After caiu gravando os ajustes ou a config do template: valem os de ante
 	const info = run('templateInfo', { uri: REDE + '/T.aep' });
 
 	eq([info.data.hasConfig, info.data.config && info.data.config.configName], [true, 'A TARJA'], info.error || 'o template');
+
+	// na lista da pasta, o Mac devolve o acento separado da letra
+	put(REDE + '/AÇÃO.aep', '');
+	put(REDE + '/' + 'AÇÃO'.normalize('NFD') + '_config.troca-1700000000000-7.json', JSON.stringify({ configName: 'COM ACENTO', outputPath: [] }));
+	eq(run('templateInfo', { uri: REDE + '/AÇÃO.aep' }).data.config.configName, 'COM ACENTO', 'o nome com acento');
 });
 
 test('o instalador: com o .troca ou só o .bak ao lado, o arquivo da versão antiga não volta', function () {
@@ -800,11 +1233,11 @@ test('o instalador: com o .troca ou só o .bak ao lado, o arquivo da versão ant
 	};
 
 	put(ANTIGO, doc(['VELHISSIMA']));
-	put(REDE + '/O_PADEIRO_GLOBAL_config.troca.json', doc(['UM']));
+	put(TROCA, doc(['UM']));
 	delete disk.files[EQUIPE];
 	eq([instala(), !!disk.files[EQUIPE]], [true, false], 'com o .troca');
 
-	delete disk.files[REDE + '/O_PADEIRO_GLOBAL_config.troca.json'];
+	delete disk.files[TROCA];
 	put(COPIA, doc(['UM']));
 	eq([instala(), !!disk.files[EQUIPE]], [false, false], 'só com o .bak');
 
@@ -913,6 +1346,16 @@ test('a fila do PROMeiro boa, com uma leitura que falhou: nada sai do lugar; só
 	put(FILA, '[{ "avi');
 	eq(run('promeiroQueue').data.itens, [], 'a cortada, só ler');
 	ok(disk.files[FILA] && !Object.keys(disk.files).some(function (f) { return /ilegivel/.test(f); }), 'saiu do lugar só por ler');
+});
+
+test('a fila do PROMeiro que esvazia leva junto a sobra de uma gravação que caiu', function () {
+	const FILA = DADOS + '/promeiro-fila.json';
+
+	put(FILA, '[]');
+	put(FILA.replace('.json', '.troca-1700000000000-1.json'), '[{ "aviso": "pad-0" }]');
+	put(FILA.replace('.json', '.troca-1700000000000-2.json'), '[{ "aviso": "pad-1" }]');
+	vm.runInContext('padPromeiroQueueWrite([])', ctx);
+	eq(Object.keys(disk.files).filter(function (f) { return /promeiro-fila/.test(f); }), []);
 });
 
 test('O CONFEITEIRO por cima de um template que já existe, em pasta com % e #: #PAD_045, e a config de antes fica', function () {
