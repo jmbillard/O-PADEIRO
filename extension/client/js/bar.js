@@ -780,6 +780,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		var svg = svgIcon(name);
 
 		if (STILL[name]) STILL[name](svg);
+		svg.removeAttribute('data-pad-icon'); // o desenho parado é daqui: não volta ao do arquivo (util.js: repaintIcon)
 		Array.prototype.forEach.call(svg.querySelectorAll('[class]'), function (n) {
 			n.removeAttribute('class');
 		});
@@ -1449,8 +1450,8 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	async function watchColetar(force) {
 		var turn = ++coletarSync.turn; // a volta mais nova marca a próxima: com o After ocupado, uma só fica esperando
 
-
 		clearTimeout(coletarSync.timer);
+
 		if (!document.hidden) {
 			try {
 				var res = await poll('coletarStatus', { force: !!force });

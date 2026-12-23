@@ -236,42 +236,55 @@
 
 	// Os ícones da biblioteca (o seletor de ícones dos tipos e das produções): um arquivo por ícone na pasta
 	// icons/ (nome.svg, ou nome.json para uma animação Lottie), na ordem de icons/icons.json (os que não estão nele
-	// vêm depois, pelo nome). No After Effects a pasta é lida direto; no navegador (modo de teste), o retrato
-	// icons/_snapshot.js (node extension/scripts/build-icons.js).
+	// vêm depois, pelo nome). A pasta é a fonte, mas a janela não espera por ela: desenha com o que já tem (os ícones da
+	// última leitura, guardados neste computador, ou o retrato icons/_snapshot.js, de scripts/build-icons.js) e confere a
+	// pasta por trás, pelo Node; só o ícone que mudou é lido e redesenhado. Sem o Node (o navegador), só o retrato.
 	var iconCache = null;
 	var iconAliases = {}; // nome antigo → o ícone que ficou no lugar ({ "key", "same" } no icons.json)
+	var iconFiles = {}; // os arquivos lidos: 'nome.svg' → { m, s, text } (a data, o tamanho e o conteúdo)
+	var iconTried = {}; // os que não estão no que se tem, já procurados na pasta (iconNow)
+	var ICONS_KEY = 'pad.icones';
 	// os ícones que mudaram de nome junto com o código (o termo evitado saiu do nome do arquivo): o nome antigo, lido
 	// por compatibilidade, continua achando o ícone já escolhido numa produção ou num tipo
 	var ICONES_ANTIGOS = { 'barra-collect': 'barra-coletar' }; // nome antigo → o novo, lido por compatibilidade
 
 	function iconDir() {
-		var dir = decodeURI(location.pathname).replace(/\/[^\/]*$/, '') + '/icons';
+		var dir = decodeURIComponent(location.pathname).replace(/\/[^\/]*$/, '') + '/icons';
 
 		if (location.host) return '//' + location.host + dir; // na rede (file://servidor/share/…)
 
 		return /^\/[A-Za-z]:/.test(dir) ? dir.slice(1) : dir; // Windows: /C:/… → C:/…
 	}
 
-	function readIconFolder() {
-		var fs = PAD_NODE.fs;
-		var dir = iconDir();
+	function isIconFile(name) {
+		return /\.(svg|json)$/i.test(name) && !/^_/.test(name);
+	}
+
+	function iconOf(m, file, text) {
+		return /\.json$/i.test(file)
+			? { key: m.key, label: m.label || m.key, type: 'lottie', tint: m.tint !== false, data: JSON.parse(text) }
+			: { key: m.key, label: m.label || m.key, type: 'svg', svg: text.replace(/<\?xml[^>]*>/, '').trim() };
+	}
+
+	// os arquivos lidos → { list, aliases }: a ordem e os nomes do icons.json, e depois os outros
+	function iconsFrom(files) {
 		var manifest = [];
+		var aliases = {};
+		var byKey = {};
 
 		try {
-			manifest = JSON.parse(fs.readFileSync(dir + '/icons.json', 'utf8'));
+			manifest = JSON.parse(files['icons.json'].text);
 		} catch (err) { }
 
 		manifest.forEach(function (m) {
-			if (m.same) iconAliases[m.key] = m.same;
+			if (m.same) aliases[m.key] = m.same;
 		});
 
-		var byKey = {};
-
 		// um nome.json (Lottie) passa à frente do nome.svg: dá para trocar um desenho por uma animação sem apagar o svg
-		fs.readdirSync(dir).forEach(function (f) {
+		Object.keys(files).forEach(function (f) {
 			var k = f.replace(/\.(svg|json)$/i, '');
 
-			if (!/\.(svg|json)$/i.test(f) || f === 'icons.json' || /^_/.test(f)) return;
+			if (f === 'icons.json') return;
 			if (!byKey[k] || /\.json$/i.test(f)) byKey[k] = f;
 		});
 
@@ -285,40 +298,139 @@
 			return { key: k, label: k };
 		}));
 
-		return order.map(function (m) {
-			var file = byKey[m.key];
-			var text = fs.readFileSync(dir + '/' + file, 'utf8');
-
-			return /\.json$/i.test(file)
-				? { key: m.key, label: m.label || m.key, type: 'lottie', tint: m.tint !== false, data: JSON.parse(text) }
-				: { key: m.key, label: m.label || m.key, type: 'svg', svg: text.replace(/<\?xml[^>]*>/, '').trim() };
-		});
+		return {
+			aliases: aliases,
+			list: order.map(function (m) {
+				return iconOf(m, byKey[m.key], files[byKey[m.key]].text);
+			})
+		};
 	}
 
 	function iconList() {
 		if (iconCache) return iconCache;
 
+		iconCache = window.PAD_ICON_SNAPSHOT || [];
+		iconAliases = window.PAD_ICON_ALIASES || {};
+		if (!PAD_NODE.fs) return iconCache;
+
+		// os da última leitura desta pasta
 		try {
-			if (!PAD_NODE.fs) throw new Error('sem Node');
-			iconCache = readIconFolder();
-		} catch (err) {
-			iconCache = window.PAD_ICON_SNAPSHOT || [];
-			iconAliases = window.PAD_ICON_ALIASES || {};
-		}
+			var saved = JSON.parse(localStorage.getItem(ICONS_KEY) || 'null');
+
+			if (saved && saved.dir === iconDir()) {
+				var known = iconsFrom(saved.files);
+
+				iconFiles = saved.files;
+				iconCache = known.list;
+				iconAliases = known.aliases;
+			}
+		} catch (err) { }
+
+		checkIcons();
 
 		return iconCache;
+	}
+
+	// a pasta conferida por trás: as datas de todos e o conteúdo só dos que mudaram. sem a rede, fica o que se tem
+	async function checkIcons() {
+		var fs = PAD_NODE.fs.promises;
+		var dir = iconDir();
+
+		try {
+			var files = {};
+			var read = 0;
+			var names = (await fs.readdir(dir)).filter(isIconFile);
+
+			await Promise.all(names.map(async function (f) {
+				var st = await fs.stat(dir + '/' + f);
+				var known = iconFiles[f];
+
+				if (known && known.m === st.mtimeMs && known.s === st.size) {
+					files[f] = known;
+					return;
+				}
+				files[f] = { m: st.mtimeMs, s: st.size, text: await fs.readFile(dir + '/' + f, 'utf8') };
+				read++;
+			}));
+
+			if (!read && names.length === Object.keys(iconFiles).length) return;
+
+			var now = iconsFrom(files); // um arquivo quebrado (um .json pela metade): fica o que se tem
+			var old = {};
+
+			iconCache.forEach(function (it) {
+				old[it.key] = JSON.stringify(it);
+			});
+			iconFiles = files;
+			iconCache = now.list;
+			iconAliases = now.aliases;
+			try {
+				localStorage.setItem(ICONS_KEY, JSON.stringify({ dir: dir, files: files }));
+			} catch (err) { }
+
+			now.list.forEach(function (it) {
+				if (old[it.key] && old[it.key] !== JSON.stringify(it)) repaintIcon(it.key);
+			});
+		} catch (err) { }
+	}
+
+	// o ícone que mudou na pasta, nos lugares em que já está na tela (o mesmo <svg>, com o desenho novo)
+	function repaintIcon(key) {
+		Array.prototype.forEach.call(document.querySelectorAll('svg[data-pad-icon]'), function (node) {
+			if (iconKey(node.getAttribute('data-pad-icon')) !== key) return;
+
+			var box = document.createElement('div');
+
+			box.innerHTML = iconMarkup(key);
+
+			var fresh = box.firstElementChild;
+
+			if (!fresh) return;
+			node.innerHTML = fresh.innerHTML;
+			if (fresh.getAttribute('viewBox')) node.setAttribute('viewBox', fresh.getAttribute('viewBox'));
+			node._lottie = false;
+			node.classList.toggle('pad-lottie', fresh.classList.contains('pad-lottie'));
+			node.classList.toggle('is-tint', fresh.classList.contains('is-tint'));
+			if (fresh.hasAttribute('data-lottie')) {
+				node.setAttribute('data-lottie', key);
+				mountLottie(node);
+			} else node.removeAttribute('data-lottie');
+		});
+	}
+
+	// o ícone que não está no que se tem (novo na pasta, antes de a conferência terminar): lido na hora, só ele
+	function iconNow(key) {
+		if (!PAD_NODE.fs || !key || iconTried[key] || key.length > 80 || /[\\\/'"]/.test(key)) return null;
+		iconTried[key] = true;
+
+		var found = null;
+
+		['.json', '.svg'].forEach(function (ext) {
+			if (found) return;
+
+			try {
+				found = iconOf({ key: key }, key + ext, PAD_NODE.fs.readFileSync(iconDir() + '/' + key + ext, 'utf8'));
+			} catch (err) { }
+		});
+		if (found) iconCache = iconCache.concat(found);
+
+		return found;
+	}
+
+	function iconKey(key) {
+		return ICONES_ANTIGOS[key] || iconAliases[key] || key;
 	}
 
 	function findIcon(key) {
 		var list = iconList();
 
-		key = ICONES_ANTIGOS[key] || iconAliases[key] || key;
+		key = iconKey(key);
 
 		for (var i = 0; i < list.length; i++) {
 			if (list[i].key === key) return list[i];
 		}
 
-		return null;
+		return iconNow(key);
 	}
 
 	// o desenho do ícone: o svg do arquivo (sem tamanho fixo: quem o mostra decide) ou, num Lottie, o lugar onde a
@@ -332,14 +444,14 @@
 
 		if (!it) return '';
 		// Lottie: um <svg> de verdade (as regras de tamanho dos ícones valem para ele), com a animação dentro
-		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + cls + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
+		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + cls + '" data-pad-icon="' + it.key + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
 
 		// só a tag do svg perde o tamanho fixo (os retângulos de dentro mantêm o deles); '{u}' (ids de máscaras e
 		// recortes) ganha um sufixo próprio de cada cópia
 		var copy = '-i' + ++iconCopies;
 
 		return it.svg.replace(/\{u\}/g, copy).replace(/<svg\b[^>]*>/, function (tag) {
-			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg aria-hidden="true"' + (className ? ' class="' + className + '"' : ''));
+			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg data-pad-icon="' + it.key + '" aria-hidden="true"' + (className ? ' class="' + className + '"' : ''));
 		});
 	}
 
@@ -351,6 +463,7 @@
 
 			box.innerHTML = iconMarkup(node.getAttribute('data-icon'));
 			if (box.firstElementChild) node.innerHTML = box.firstElementChild.innerHTML;
+			node.setAttribute('data-pad-icon', node.getAttribute('data-icon'));
 		});
 	}
 

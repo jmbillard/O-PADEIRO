@@ -50,6 +50,7 @@ cópia (uid).
 
 		node.setAttribute('viewBox', '0 0 24 24');
 		node.setAttribute('aria-hidden', 'true');
+		node.setAttribute('data-pad-icon', 'barra-' + name); // redesenhado se o arquivo mudou na pasta (util.js: checkIcons)
 		node.innerHTML = markup(name, uid);
 
 		return node;
