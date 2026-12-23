@@ -125,7 +125,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			render();
 			uploadPending(checked);
 		} catch (err) {
-			if (!err.semResposta) status(err.message, 'error');
+			status(err.message, 'error');
 		}
 	}
 

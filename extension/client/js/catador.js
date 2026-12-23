@@ -109,7 +109,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			state.data = await poll('coletarList');
 			render();
 		} catch (err) {
-			if (!err.semResposta) status(err.message, 'error');
+			status(err.message, 'error');
 			return;
 		}
 

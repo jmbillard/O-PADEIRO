@@ -88,7 +88,7 @@ painel não sabe se está no teste.
 
 	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
 	var pending = {};
-	var POLL_MS = 60000; // sem resposta até aqui, a consulta é largada (uma resposta que se perde não para o relógio)
+	var POLL_MS = 60000; // sem resposta até aqui, a consulta é mandada de novo (poll)
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
 	// depois dela não aproveita uma resposta de antes (poll)
@@ -109,17 +109,8 @@ painel não sabe se está no teste.
 		var key = method + '\n' + JSON.stringify(args || {});
 
 		if (!pending[key]) {
-			var timer = null;
-			var p = Promise.race([send(method, args), new Promise(function (resolve, reject) {
-				timer = setTimeout(function () {
-					var err = new Error('o After Effects não respondeu.');
-
-					err.semResposta = true; // o relógio só tenta na volta seguinte: nada a mostrar
-					reject(err);
-				}, POLL_MS);
-			})]);
+			var p = askAgain(method, args);
 			var done = function () {
-				clearTimeout(timer);
 				if (pending[key] === p) delete pending[key];
 			};
 
@@ -139,6 +130,30 @@ painel não sabe se está no teste.
 			try {
 				window.dispatchEvent(new CustomEvent('pad-notes', { cancelable: true, detail: { method: method, notes: res.notes } }));
 			} catch (err) { }
+	// A demora não é erro: num render longo, quem chamou o poll só espera (nenhuma janela precisa tratar isso). E uma
+	// resposta que se perde não para o relógio: a pergunta vai de novo depois de 1, 2, 4… minutos (cada vez mais espaçada,
+	// para não encher a fila do After ocupado), e vale a primeira resposta que chegar
+	function askAgain(method, args) {
+		return new Promise(function (resolve, reject) {
+			var wait = POLL_MS;
+			var timer = null;
+
+			function ask() {
+				timer = setTimeout(ask, wait);
+				wait *= 2;
+				send(method, args).then(function (data) {
+					clearTimeout(timer);
+					resolve(data);
+				}, function (err) {
+					clearTimeout(timer);
+					reject(err);
+				});
+			}
+
+			ask();
+		});
+	}
+
 		}
 
 		return res.data;
