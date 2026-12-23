@@ -129,6 +129,62 @@ function fakeDoc(html) {
 	}
 
 	// ---------------------------------------------------------------
+	console.log('\no segundo clique, o caminho colado e o Ctrl+Enter (util.js, keys.js)');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['client/js/util.js']);
+		const U = ctx.PAD_UTIL;
+
+		await test('segundoClique: o clique duplo e o que vem logo depois de armar não valem; depois da pausa, vale', async () => {
+			const s = U.segundoClique(40);
+
+			assert.strictEqual(s.vale({ detail: 1 }), true, 'sem armar, o clique vale');
+			s.armar();
+			assert.strictEqual(s.vale({ detail: 1 }), false, 'logo depois de armar');
+			assert.strictEqual(s.vale(), false, 'o Ctrl+Enter (sem evento de clique) logo depois de armar');
+			await sleep(60);
+			assert.strictEqual(s.vale({ detail: 1 }), true, 'depois da pausa');
+			assert.strictEqual(s.vale({ detail: 2 }), false, 'o segundo de um clique duplo, mesmo depois da pausa');
+			assert.strictEqual(s.vale({ detail: 0 }), true, 'o clique do teclado (detail 0)');
+		});
+
+		await test('segundoClique: a pausa padrão é de 700 ms', () => {
+			const s = U.segundoClique();
+
+			s.armar();
+			assert.strictEqual(s.vale({ detail: 1 }), false);
+			assert.ok(/segundoClique\(pausa\)[\s\S]{0,80}pausa == null \? 700/.test(fs.readFileSync(path.join(JS, 'util.js'), 'utf8')));
+		});
+
+		await test('limparCaminho: tira as aspas (duplas, simples, aninhadas) e os espaços das pontas; o miolo fica', () => {
+			assert.strictEqual(U.limparCaminho('"L:\\Fileserver_3\\PROGRAMAS"'), 'L:\\Fileserver_3\\PROGRAMAS');
+			assert.strictEqual(U.limparCaminho("  '/Volumes/VFX/x y'  "), '/Volumes/VFX/x y');
+			assert.strictEqual(U.limparCaminho(' " \'/a/b\' " '), '/a/b');
+			assert.strictEqual(U.limparCaminho('/Volumes/VFX/o "meio" certo'), '/Volumes/VFX/o "meio" certo');
+			assert.strictEqual(U.limparCaminho('"/a/b'), '"/a/b', 'aspa só de um lado não é de colar');
+			assert.strictEqual(U.limparCaminho(null), '');
+		});
+
+		await test('PAD_KEYS.primary: Ctrl+Enter faz o clique; a tecla presa (e.repeat) não', () => {
+			let onKey = null;
+			const k = page(['client/js/keys.js'], { document: { write() { }, addEventListener(t, f) { if (t === 'keydown') onKey = f; }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} } });
+			let cliques = 0;
+			const botao = { title: '', disabled: false, getClientRects: () => [1], hasAttribute: () => false, click: () => { cliques++; } };
+
+			k.PAD_KEYS.primary(botao);
+			const tecla = (extra) => Object.assign({ key: 'Enter', ctrlKey: true, metaKey: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, extra);
+
+			onKey(tecla());
+			assert.strictEqual(cliques, 1, 'o Ctrl+Enter não clicou');
+			const presa = tecla({ repeat: true });
+
+			onKey(presa);
+			assert.strictEqual(cliques, 1, 'a tecla presa clicou');
+			assert.strictEqual(presa.defaultPrevented, true);
+		});
+	}
+
+	// ---------------------------------------------------------------
 	console.log('\no vigia periódico (util.js: PAD_UTIL.vigiar)');
 	// ---------------------------------------------------------------
 	{

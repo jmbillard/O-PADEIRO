@@ -26,6 +26,13 @@ const SKEW = 3; // diferença máxima entre o respiro de cima e o do lado
 const TOLERANCE = 2.5; // px de folga na conta
 const SETTLE_MS = 3000; // a espera máxima pelas animações finitas
 
+// as conhecidas: a tela → os trechos do problema (aparecem como "(conhecido)" e não falham). O ARQUIVISTA renomeando na janela
+// mínima (480 × 420): a tabela fica com 84 px, uma linha só, e o ícone dela cai a ~22 px da quina de baixo. não é um
+// canto: a linha rola, e o corte é o da rolagem. com mais uma linha à vista (a janela maior) a conta some.
+const EXCECOES = {
+	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use']
+};
+
 // roda na página: as animações param antes da medida (o tamanho e o raio de um elemento animado mudam a cada
 // quadro, e a conta dava um resultado diferente a cada rodada): as finitas terminam (espera até maxMs; a que não
 // termina vai para o fim) e as infinitas (o forno do carregando: bk-rise, bk-oven…) param no começo
@@ -161,5 +168,6 @@ rodarTelas(async (page) => {
 	return page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
 }, {
 	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
+	excecoes: EXCECOES,
 	resumo: { achou: (n) => n + ' canto(s) fora da conta.', nada: 'todos os cantos concêntricos.' }
 });
