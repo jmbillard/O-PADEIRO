@@ -173,6 +173,20 @@ function novoHost({ os: system, sys }) {
 
 			return true;
 		}
+		// como no ExtendScript: o nome novo vem puro (sem a codificação %20), na mesma pasta, e não passa por cima de um arquivo
+		rename(name) {
+			if (!this.exists || /[\/]/.test(name)) return false;
+
+			const up = parentOf(this._path);
+			const target = (up === null ? '' : up.replace(/\/$/, '')) + '/' + name;
+
+			if (disk.has(key(target))) return false;
+			add(target, false).text = disk.get(key(this._path)).text;
+			disk.delete(key(this._path));
+			this._path = slash(target);
+
+			return true;
+		}
 		saveDlg() { return host.saveDlg ? new File({ fsName: host.saveDlg }) : null; }
 	}
 
@@ -500,7 +514,10 @@ function pagina(sistema, files, extra) {
 	}, extra || {}));
 
 	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
-	files.forEach((f) => vm.runInContext(readSource(path.join(CLIENT, 'js', f)), ctx, { filename: f }));
+	// o util.js e o bar.js usam o PAD_BRIDGE: nas páginas o bridge.js vem antes (bar.html), então aqui também
+	['bridge.js'].concat(files).forEach((f) => vm.runInContext(readSource(path.join(CLIENT, 'js', f)), ctx, { filename: f }));
+	// o bridge.js cria o PAD_NODE de verdade; o do teste (disco de mentira) volta no lugar dele
+	if (extra && extra.PAD_NODE) ctx.PAD_NODE = extra.PAD_NODE;
 
 	return ctx;
 }
@@ -516,7 +533,7 @@ test('a pasta de ícones com #, &, vírgula, % e acento no caminho (Mac, drive e
 		const read = [];
 		const ctx = pagina(sistema, ['util.js'], {
 			location: { search: '', href: '', pathname, host },
-			PAD_NODE: { fs: { readFileSync: () => '[]', readdirSync(dir) { read.push(dir); return []; } }, available: () => true, require: () => null }
+			PAD_NODE: { fs: { readFileSync: () => '[]', promises: { readdir(dir) { read.push(dir); return Promise.resolve([]); } } }, available: () => true, require: () => null }
 		});
 
 		try {
