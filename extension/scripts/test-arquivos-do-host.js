@@ -344,6 +344,14 @@ test('arquivista no Mac: o share fora do mapa que montou como ACERVO-1 é religa
 
 	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', false) === '/Volumes/ACERVO/ARTE/NOVO.png', 'o que não abre mais é religado');
 	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', true) === '/Volumes/ACERVO-1/ARTE/b.png', 'os dois montados são dois lugares');
+
+	// a lista dos volumes vale 2 s, e só: um volume montado depois aparece
+	const volumes = function (idade) {
+		return vm.runInContext('PAD_VOLUMES_DE_AGORA = { em: new Date().getTime() - ' + idade + ', volumes: ["VELHO"] }; padChaveDoLugar("/Volumes/ACERVO/a.png"); PAD_VOLUMES_DE_AGORA.volumes.join()', ctx);
+	};
+
+	ok(volumes(500) === 'VELHO', 'antes dos 2 s, a mesma lista');
+	ok(volumes(2500) !== 'VELHO', 'a lista velha não foi refeita');
 	// o mesmo lugar (VFX é do mapa), mas o item ainda abre pelo caminho dele
 	disk.folders['/Volumes/VFX'] = true;
 	put('/Volumes/VFX-1/ARTE/b.png', 'B');

@@ -37,7 +37,7 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 
 	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
-	if (padConfigIsCopy()) {
+	if (padConfigIsCopy() || !PAD_CONFIG_CACHE.path) {
 		$.sleep(300);
 		padConfigInvalidate();
 	}
@@ -48,12 +48,14 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 	var doc = null;
 	var failed = false;
 
-	// no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o arquivo de antes volta ao lugar)
 	for (var t = 0; t < 2 && !doc; t++) {
-		if (t) $.sleep(150);
+		if (t) {
+			$.sleep(150);
+			padVoltarDaTroca(file.fsName); // no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o de antes volta)
+		}
 
 		try {
-			if (padVoltarDaTroca(file.fsName)) doc = adaptador.ler();
+			doc = adaptador.ler();
 			failed = false;
 		} catch (err) {
 			failed = true;
@@ -94,7 +96,7 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 	// a data do que foi salvo. outra pessoa já salvou por cima: a dela não serve (o próximo salvar daqui apagaria a mudança
 	// dela sem o #PAD_065)
-	res.stamp = JSON.stringify(PAD_CONFIG_CACHE.data) == JSON.stringify(data) ? padConfigStamp() : 1;
+	res.stamp = JSON.stringify(PAD_CONFIG_CACHE.data) == JSON.stringify(data) ? padStampDoLido() : 1;
 	res.productions = data.PRODUCTIONS;
 	res.configPath = file.fsName;
 
@@ -104,14 +106,10 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 // O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador nem o que está fora do lugar no meio da
 // troca de outra pessoa (padGravarTrocando).
 function padConfigFileParaSalvar() {
-	var file = padConfigFile();
+	if (!PAD_CONFIG_CACHE.path) throw new Error(padNoSharedListError());
 
-	if (!file || file.fsName == padConfigCopyFile().fsName) {
-		$.sleep(150);
-		file = padConfigFile();
-	}
-	if (!file) throw new Error(padNoSharedListError());
-	if (file.fsName == padConfigCopyFile().fsName) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
+	var file = new File(PAD_CONFIG_CACHE.path); // conferido agora (padConfigIsCopy)
+
 	if (!/\.troca-\d+-\d+\.json$/i.test(file.fsName)) return file;
 
 	return new File(file.parent.fsName + '/' + PAD_CONFIG_NAME);
@@ -332,7 +330,11 @@ PADX.configuracaoDaEquipe = function () {
 
 	// a data já conferida aqui diz se o arquivo mudou desde a última leitura: relê na hora, e o stamp que vai ao editor é
 	// sempre o do conteúdo que ele mostra (senão a mudança de outra pessoa seria apagada sem o #PAD_065)
-	if (configFile.exists && configFile.fsName == PAD_CONFIG_CACHE.path && configFile.modified.getTime() != PAD_CONFIG_CACHE.stamp) padConfigInvalidate();
+	if (configFile.fsName == PAD_CONFIG_CACHE.path) {
+		var data = padDataDoArquivo(configFile);
+
+		if (data && data != PAD_CONFIG_CACHE.stamp) padConfigInvalidate();
+	}
 
 	try {
 		padConfigData();
@@ -348,6 +350,8 @@ PADX.configuracaoDaEquipe = function () {
 	}
 
 	list = padLerSecao('producoes'); // na ordem do arquivo (o editor arrasta para reordenar)
+
+	var stamp = padStampDoLido(); // a desta lista: o resto da resposta demora, e outra pessoa pode salvar no meio
 
 	var productions = [];
 	var mapa = padMapaDeDrives();
@@ -365,7 +369,7 @@ PADX.configuracaoDaEquipe = function () {
 	var res = {
 		configPath: configFile.fsName,
 		shared: true,
-		stamp: padConfigStamp(),
+		stamp: stamp,
 		productions: productions,
 		localProductions: padProducoesDesteComputador(), // as produções deste computador (configuração > templates)
 		localMode: padLocalMode(), // no modo local, o painel mostra só as deste computador

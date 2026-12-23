@@ -31,14 +31,6 @@ function padArquivoDesteComputador(arquivo) {
 	return new File(scriptPreferencesPath + '/' + arquivo);
 }
 
-function padDataDoArquivo(file) {
-	try {
-		return file.exists ? file.modified.getTime() : 0;
-	} catch (err) {
-		return 0;
-	}
-}
-
 function padLerDesteComputador(arquivo) {
 	var file = padArquivoDesteComputador(arquivo);
 	var c = PAD_DESTE_COMPUTADOR_CACHE[arquivo];
@@ -227,8 +219,10 @@ function padSharedConfigFile() {
 	var list = padSharedConfigCandidates();
 
 	for (var i = 0; i < list.length; i++) {
-		var file = padArquivoOuTroca(new File(list[i])); // alguém pode estar salvando agora, ou caiu no meio
+		var file = new File(list[i]);
 
+		if (file.exists) return file;
+		file = padArquivoOuTroca(file); // alguém pode estar salvando agora, ou caiu no meio
 		if (file.exists) return file;
 
 		// migração: só o arquivo antigo nesta pasta → a cópia com o nome novo (com um .bak.json, o novo já existiu: o
@@ -296,16 +290,21 @@ function padConfigData() {
 	c.checked = now;
 
 	var file = padConfigFile();
+	var stamp = file ? padDataDoArquivo(file) : 0;
 
-	if (padConfigSumiuAgora(file, now)) return c.data;
+	// saiu do lugar entre o "existe" e a data (outra pessoa salvando): pergunta de novo
+	if (file && !stamp) {
+		file = padConfigFile();
+		stamp = file ? padDataDoArquivo(file) : 0;
+	}
+
+	if (padConfigSumiuAgora(stamp ? file : null, now)) return c.data;
 
 	if (!file) {
 		c.stamp = -1;
 		c.path = '';
 		throw new Error(padNoSharedListError());
 	}
-
-	var stamp = file.modified.getTime();
 
 	var copy = padConfigCopyFile();
 
@@ -322,7 +321,7 @@ function padConfigData() {
 			var text = readFileContent(file);
 
 			c.data = padConfigDoTexto(text);
-			c.stamp = stamp;
+			c.stamp = stamp || 1; // sem a data, salvar o que se leu aqui dá #PAD_065
 			c.avisou = false;
 
 			// lida da rede: guarda a cópia para o modo local (e para quando a rede cair)
@@ -365,6 +364,12 @@ function padConfigStamp() {
 		padConfigData();
 	} catch (err) { }
 
+	return padStampDoLido();
+}
+
+// A mesma data, a do que já está na memória, sem ir à rede: para mandar ao editor junto com uma lista que acabou de sair
+// dela (outra ida poderia trazer a data nova de uma mudança que a lista não tem)
+function padStampDoLido() {
 	return PAD_CONFIG_CACHE.error ? 1 : Math.max(PAD_CONFIG_CACHE.stamp, 0);
 }
 
