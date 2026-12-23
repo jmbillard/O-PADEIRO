@@ -37,6 +37,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - PE1 a PE4: no editor, a pasta do projeto se escolhe no campo de cima, como no projeto novo: o clique na atração
     mostra as pastas dela, entrar numa pasta mostra as de dentro, e a pasta escolhida muda a pasta do projeto e o
     output (o escolhido à mão fica), mas não o nome do .aep;
+  - H12: outro projeto aberto no After entre a leitura e o Salvar do editor: a janela manda qual projeto mostra, o host
+    recusa (#PAD_160) e o editor passa a mostrar o aberto; salvar o mesmo projeto continua valendo;
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
@@ -1062,6 +1064,29 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.waitForTimeout(500);
 			assert.deepStrictEqual(await cria(ed), [], 'o editor salvou antes do clique');
 			await ed.context().close();
+		});
+
+		await check('H12: Salvar do editor com outro projeto recém-aberto no After: recusado; o mesmo projeto salva', async () => {
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			// o designer abre outro .aep e clica em Salvar antes da releitura (1,5 s)
+			await page.evaluate(() => {
+				window.PAD_MOCK_CUR = Object.assign({}, window.PAD_MOCK_CUR, { atracao: 'Mais Você', root: '/Volumes/VFX/MAIS VOCE', file: '/Volumes/VFX/MAIS VOCE/01 PROJETOS/MAIS VOCE.aep' });
+				document.getElementById('ed-save').click();
+			});
+			await page.waitForTimeout(700);
+			assert.ok(/outro projeto foi aberto.*PAD_160/.test(await page.evaluate(() => document.body.innerText)), 'a janela não avisou');
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR.atracao), 'Mais Você', 'o projeto aberto recebeu os dados do outro');
+
+			// a releitura mostra o aberto, e o Salvar dele passa
+			await page.waitForTimeout(2200);
+			await page.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+				document.getElementById('ed-save').click();
+			});
+			await page.waitForTimeout(900);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR && window.PAD_MOCK_SAVE && window.PAD_MOCK_SAVE.atracao.toUpperCase()), 'MAIS VOCÊ', 'o Salvar do mesmo projeto não passou');
+			await page.context().close();
 		});
 
 		await check('B1: Projetos na barra: o esquerdo pede o fluxo; o direito, sempre o Alterar', async () => {

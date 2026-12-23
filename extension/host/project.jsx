@@ -822,9 +822,26 @@ function padFileTime(file) {
 	}
 }
 
+// Qual é o projeto aberto, para a janela dizer de volta no Salvar (padProjetoLido): um número por projeto aberto, o
+// mesmo enquanto ele for o mesmo (salvar ou o Salvar como não muda; abrir outro, sim). guardado entre uma avaliação do
+// host e outra ('X = X || null')
+var padUltimoLido = padUltimoLido || null; // { id, guarda }
+
+function padProjetoLido() {
+	var last = padUltimoLido;
+	// o nunca salvo e vazio, que ganhou itens: o mesmo
+	var same = !!last && padMesmoProjeto(last.guarda);
+	var id = same ? last.id : Math.max(new Date().getTime(), last ? last.id + 1 : 0);
+
+	padUltimoLido = { id: id, guarda: padGuardarProjeto() };
+
+	return id;
+}
+
 // O projeto aberto: com os dados do padeiro (a atração) ou não.
+// aberto: qual é o projeto (padProjetoLido), que a janela manda de volta no projectSave
 // editores: quem já salvou [{ sigla, day }]; salvo: o último { sigla, day } ou null
-// → { created, outside, atracao, quadro, oQueE, designer, siglaDoLogin, output, root, file, fileName, hasItems, sigla }
+// → { created, outside, atracao, quadro, oQueE, designer, siglaDoLogin, output, root, file, fileName, hasItems, sigla, aberto }
 PADX.projectCurrent = function () {
 	var file = app.project.file;
 	var m = padMetaRead();
@@ -849,20 +866,25 @@ PADX.projectCurrent = function () {
 		fileName: file ? decodeURI(file.name) : '',
 		modified: padFileTime(file), // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
 		hasItems: app.project.numItems > 0,
-		sigla: padSigla()
+		sigla: padSigla(),
+		aberto: padProjetoLido()
 	};
 };
 
 // Editor (Salvar): grava os dados e salva o .aep onde ele deve ficar: na pasta de projetos da estrutura (criada se
 // faltar; as outras pastas, o coletar cria), com o nome da atração + o que é. com outro nome ou em outro lugar, salva lá (o arquivo antigo continua onde estava).
-// a: { atracao, quadro, what, designer, root, output, fileBase, fileName, tipo, card } → projectCurrent + { moved:
-// caminho antigo, envio }
+// a: { atracao, quadro, what, designer, root, output, fileBase, fileName, tipo, card, aberto } → projectCurrent +
+// { moved: caminho antigo, envio }
+// aberto: o projeto que a janela mostra (projectCurrent). se o designer abriu outro depois da última leitura, recusa
+// (#PAD_160): os dados na tela são do outro
 // envio: com o card (o Alterar ligou o projeto a um card), o aviso ao n8n para pôr o designer no card, ou null. o card
 // só vai no envio, nunca nos metadados do projeto (ADR 0001); o Alterar nunca cadastra a atração (nova: false)
 // fileBase: o nome de hoje, num projeto antigo fora do padrão (a atração e o o que é não mudaram)
 // fileName: o nome do tipo (aba TIPOS DE PROJETO > ARQUIVO, com {o_que_e}), como no projeto novo: o tipo fixo (MOOD MENSAL)
 // mantém o nome pelo padrão dele ao salvar, em vez de virar a atração + o que é
 PADX.projectSave = function (a) {
+	if (a.aberto && a.aberto != padProjetoLido()) throw new Error('#PAD_160 - projeto: outro projeto foi aberto no After depois que esta janela leu os dados, e nada foi mexido nele. confira os dados e salve de novo.');
+
 	padLastMkdir = '';
 
 	var file = app.project.file;

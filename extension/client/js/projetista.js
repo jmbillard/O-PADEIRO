@@ -4586,6 +4586,8 @@ projetos com o nome certo).
 		// os avisos do envio ainda à vista: o projeto já foi salvo
 		if (state.busy) return;
 
+		// o projeto que esta tela mostra: o host recusa se o designer abriu outro depois da última leitura (#PAD_160)
+		var aberto = state.current && state.current.aberto;
 		var p = edParts();
 
 		// as pastas digitadas e ainda não aceitas: fica o digitado (o que existe é usado, o resto é novo)
@@ -4609,7 +4611,7 @@ projetos com o nome certo).
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: quadro || edNameLevel() ? edName() : state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: quadro || edNameLevel() ? edName() : state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao), aberto: aberto });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
