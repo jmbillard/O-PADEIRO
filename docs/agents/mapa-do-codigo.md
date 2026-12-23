@@ -86,6 +86,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | regra | decide | usada por |
 | --- | --- | --- |
 | `configuracao` | a tabela de seções: arquivo, padrão, limpeza e nomes antigos de cada chave | host inteiro, janelas que editam ou buscam |
+| `juntar-secoes` | o que gravar, o que fica da rede e o que é conflito quando duas pessoas salvam | O PRODUTOR (`juntar.js`), `janela-de-configuracao.jsx` |
 | `caminhos` | do caminho guardado para os lugares onde o arquivo pode estar hoje | religar (`coletar.jsx`) |
 | `lugar-do-arquivo` | neste computador ou na rede | bolinha e lista do coletar |
 | `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
@@ -156,7 +157,8 @@ Formato: função do painel → método do host.
   `fontsInstall` instalam; `fontsReplace` troca; `padFontsSync` faz o After reler.
 - **Busca de caminhos** (`finder.js`): `loadPaths` → `searchInfo`, depois a cópia pelo Node ou `searchCopy`, e o download
   pelo Node ou `searchDownload`. **Busca nos textos:** `loadTexts` → `textCompList`, `textIndexChunk`.
-- **Configuração** (`productions.js`): `save` → `saveProductions`, `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`.
+- **Configuração** (`productions.js`): `save` → `saveConfiguracaoDaEquipe` com só as seções mudadas e a base de cada uma
+  (`configuracao/juntar.js`; no host, `padSalvarPorSecao` lê, junta e grava, e tenta de novo se outra pessoa gravou no meio), `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`.
 
 ## Mac e Windows
 

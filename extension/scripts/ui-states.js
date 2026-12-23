@@ -125,6 +125,14 @@ function presetStates() {
 	return out;
 }
 
+// O PRODUTOR com duas abas mudadas e não salvas (BUSCAR e RENOMEAR, a que fica aberta)
+async function mudarDuasAbas(p) {
+	await p.click('.tab[data-tab="search"]');
+	await p.fill('#search-webhook', 'https://n8n.exemplo.com/webhook/buscar-novo');
+	await p.click('.tab[data-tab="rename"]');
+	await p.fill('#rename-sep', ' + ');
+}
+
 // as abas da configuração, lidas do HTML (os .tab[data-tab] do productions.html): aba nova entra sozinha
 function configTabs() {
 	const html = fs.readFileSync(path.resolve(__dirname, '../client/productions.html'), 'utf8');
@@ -553,6 +561,36 @@ const CHECKS = [
 		await campo.type('s');
 		await p.waitForSelector('.tipo-categorias');
 		await p.waitForTimeout(400);
+	}],
+	// O PRODUTOR: exportar (o menu e o aviso), o conflito por seção (outra pessoa mudou o RENOMEAR) e salvar sem a rede
+	['configuração: menu exportar', 'productions.html?mock', async (p) => {
+		await p.click('#app-menu summary');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: exportada', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			PAD_BRIDGE.pickSaveFile = (title, name) => '/Users/designer/Desktop/' + name;
+		});
+		await p.click('#app-menu summary');
+		await p.click('#menu-exportar');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: conflito', 'productions.html?mock=conflict', async (p) => {
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#sec-aviso.is-warn:not([hidden])');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: salvar sem a rede', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_MOCK_SEM_REDE = true;
+		});
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#toast.is-error:not([hidden])');
+		await p.waitForTimeout(300);
 	}],
 	['editor de config', 'index.html?mock', async (p) => {
 		await openTemplate(p);

@@ -457,6 +457,42 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		}) : null;
 	}
 
+	// como o padSalvarPorSecao do host (a mesma regra: regras/juntar-secoes.js). a data da última gravação fica em
+	// 'pad.mock.equipeEm'. ?mock=conflict: antes da primeira gravação, outra pessoa muda o separador do renomear, às 14:40
+	var mockOutraSalvou = false;
+
+	function mockSalvarPorSecao(minhas, base) {
+		var T = window.PAD_CONFIGURACAO;
+		var J = window.PAD_JUNTAR_SECOES;
+
+		if (mode === 'conflict' && !mockOutraSalvou) {
+			mockOutraSalvou = true;
+
+			var dela = mockLer('regraDoRenomear');
+
+			dela.separator = ' _ ';
+			mockAdaptador.gravar(T.EQUIPE, J.noDocumento(T, mockAdaptador.ler(T.EQUIPE), { rename: dela }, { rename: mockLer('regraDoRenomear') }).doc);
+			localStorage.setItem('pad.mock.equipeEm', String(new Date().setHours(14, 40, 0, 0)));
+		}
+
+		var redeEm = Number(localStorage.getItem('pad.mock.equipeEm')) || 0;
+		var r = J.noDocumento(T, mockAdaptador.ler(T.EQUIPE), minhas, base);
+
+		if (r.gravadas.length) {
+			mockAdaptador.gravar(T.EQUIPE, r.doc);
+			localStorage.setItem('pad.mock.equipeEm', String(Date.now()));
+			if (window.PAD_MOCK_LIST) window.PAD_MOCK_LIST.stamp += 1000;
+		}
+
+		var res = { stamp: window.PAD_MOCK_LIST ? window.PAD_MOCK_LIST.stamp : 1000, configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json', gravadas: r.gravadas, conflitos: r.conflitos, redeEm: redeEm, personalizadas: mockPrefs() };
+
+		Object.keys(T.CAMPOS_DO_PAINEL).forEach(function (campo) {
+			res[campo] = T.lerDe(r.doc, T.CAMPOS_DO_PAINEL[campo]);
+		});
+
+		return res;
+	}
+
 	function mockPrefsDesteComputador() {
 		var sigla = mockLer('sigla');
 
@@ -884,6 +920,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		saveConfiguracaoDaEquipe: async function (a) {
 			await wait(delay);
 
+			if (window.PAD_MOCK_SEM_REDE) throw new Error('#PAD_185 - sem a rede: nada foi salvo na equipe.');
+			if (a.secoes) return mockSalvarPorSecao(a.secoes, a.base || {});
 			if (mode === 'conflict') throw new Error('#PAD_065 - a lista foi alterada por outra pessoa depois que você abriu o editor. use "recarregar" e refaça as alterações.');
 
 			// as seções da tabela, como o host: limpas (a mensagem da limpeza sai sem gravar nada) e gravadas de uma vez;
@@ -892,6 +930,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var doc = window.PAD_CONFIGURACAO.aplicar(mockAdaptador.ler(equipe), window.PAD_CONFIGURACAO.secoesDoPainel(a));
 
 			mockAdaptador.gravar(equipe, doc);
+			localStorage.setItem('pad.mock.equipeEm', String(Date.now()));
 			window.PAD_MOCK_LIST.stamp += 1000;
 
 			return { stamp: window.PAD_MOCK_LIST.stamp, productions: doc.PRODUCTIONS, registroDeUso: mockLer('registroDeUso'), drives: mockLer('mapaDeDrives'), rename: mockLer('regraDoRenomear'), organize: mockLer('organizar'), search: mockLer('buscaDeCaminhos'), links: mockLer('links'), tiposDeProjeto: mockLer('tiposDeProjeto'), webhookDoProjeto: mockLer('webhookDoProjeto'), projetosRecentes: mockLer('projetosRecentes'), promeiro: mockLer('promeiro'), coletar: mockLer('coletar'), bar: mockLer('barra'), appearance: mockLer('aparencia'), fonts: Object.assign({ defaultBank: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/_adm-designers/O PADEIRO/BANCO DE FONTES' }, mockLer('bancoDeFontes')), personalizadas: mockPrefs(), configPath: '//servidor/padeiro/O_PADEIRO_GLOBAL_config.json' };

@@ -32,8 +32,14 @@ function padSecoesDaEquipe() {
 	};
 }
 
-// Grava a lista compartilhada. a: { productions, stamp } — 'stamp' é a data do arquivo quando o editor o leu.
+// Grava a configuração compartilhada, de um destes dois jeitos:
+//   a: { secoes, base } → só as seções que a pessoa mudou, juntadas com o que está na rede agora (padSalvarPorSecao). É o
+//     do editor;
+//   a: { productions, …as seções, stamp } → todas de uma vez; 'stamp' é a data do arquivo quando foi lido, e a mudança de
+//     outra pessoa, em qualquer seção, recusa tudo (#PAD_065).
 PADX.saveConfiguracaoDaEquipe = function (a) {
+	if (a.secoes) return padSalvarPorSecao(a.secoes, a.base || {});
+
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 	if (padConfigIsCopy()) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
 
@@ -80,6 +86,83 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 	return res;
 };
+
+// Grava as seções que a pessoa mudou ({ campo do painel: valor }), cada uma só se a da rede ainda é a que ela leu (base):
+// a regra é a PAD_JUNTAR_SECOES. A que as duas mudaram não é gravada e volta em 'conflitos', com o valor da rede na
+// resposta. Outra pessoa gravou no meio desta gravação (o #PAD_065 da troca): lê de novo e junta outra vez.
+// → as seções como estão na rede, mais { gravadas, conflitos, redeEm: a data do arquivo antes desta gravação }
+function padSalvarPorSecao(minhas, base) {
+	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
+
+	for (var tentativa = 0; tentativa < 4; tentativa++) {
+		var r = padJuntarEGravar(minhas, base);
+
+		if (r) return r;
+
+		$.sleep(150);
+	}
+
+	throw new Error('#PAD_065 - outra pessoa está salvando a configuração agora: nada foi salvo. tente de novo.');
+}
+
+function padErroSemARede() {
+	return new Error('#PAD_185 - sem a rede: nada foi salvo na equipe.');
+}
+
+// uma tentativa: null quando outra pessoa gravou no meio
+function padJuntarEGravar(minhas, base) {
+	var file, adaptador, doc, redeEm;
+
+	if (padConfigIsCopy()) throw padErroSemARede();
+
+	try {
+		file = padConfigFileParaSalvar();
+	} catch (err) {
+		throw padErroSemARede();
+	}
+
+	adaptador = padConfigArquivo(file);
+
+	try {
+		redeEm = file.modified.getTime(); // antes de ler: se mudar no meio, a troca recusa
+		doc = adaptador.ler();
+	} catch (err) {
+		if (file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+	}
+
+	// o arquivo sumiu (a rede, a troca de outra pessoa): nunca nasce um novo só com o que esta pessoa mudou
+	if (!doc) throw padErroSemARede();
+
+	var r = PAD_JUNTAR_SECOES.noDocumento(PAD_CONFIGURACAO, doc, minhas, base);
+
+	if (r.gravadas.length) {
+		padGuardarBak(file, doc, adaptador.lido);
+		adaptador.antes = { texto: adaptador.lido, data: redeEm };
+
+		try {
+			adaptador.gravar(PAD_CONFIGURACAO.EQUIPE, r.doc);
+		} catch (err) {
+			if (/^#PAD_065/.test(err.message)) return null;
+			if (err.incerto) throw new Error('#PAD_055 - não deu para confirmar se a configuração foi gravada: a rede caiu logo depois da troca. quando ela voltar, salve de novo.');
+
+			throw new Error('#PAD_055 - não foi possível gravar a configuração (a de antes continua valendo): ' + padSemCodigo(err.message));
+		}
+	}
+
+	padConfigInvalidate(); // as outras leituras pegam o que está na rede agora
+
+	// a resposta sai do documento gravado (ou lido), não de outra leitura: a base do editor é exatamente o que ele viu
+	var res = { stamp: r.gravadas.length ? new File(file.fsName).modified.getTime() : redeEm, configPath: file.fsName, gravadas: r.gravadas, conflitos: r.conflitos, redeEm: redeEm, personalizadas: padPersonalizadas() };
+	var campos = PAD_CONFIGURACAO.CAMPOS_DO_PAINEL;
+
+	for (var campo in campos) {
+		if (campos.hasOwnProperty(campo)) res[campo] = PAD_CONFIGURACAO.lerDe(r.doc, campos[campo]);
+	}
+
+	res.fonts.defaultBank = padDefaultFontBank();
+
+	return res;
+}
 
 // O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador. No meio da troca de outra pessoa
 // (padGravarTrocando), espera ela acabar; se quem salvava caiu no meio, põe o arquivo de antes de volta no lugar.

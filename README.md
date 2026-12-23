@@ -529,6 +529,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor. se continuar, a mensagem diz como recuperar pela cópia da versão anterior (`O_PADEIRO_GLOBAL_config.bak.json`) |
 | `#PAD_170` | não foi possível gravar um arquivo (sem permissão, disco cheio, rede fora, arquivo em uso): o de antes continua valendo |
 | `#PAD_171` | PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela fica guardada com outro nome, na pasta de dados |
+| `#PAD_185` | configuração: sem a rede (ou o arquivo da equipe sumiu na hora): nada foi salvo na equipe. o que você mudou continua na janela |
 | `#PAD_187` | configuração: exportar não conseguiu gravar o arquivo escolhido (sem permissão, disco cheio, rede fora) |
 | `#PAD_188` | configuração: sem a rede (ou com o arquivo ilegível), a configuração da equipe não pôde ser lida: nada foi exportado |
 | `#PAD_189` | configuração: o arquivo escolhido para exportar é um arquivo de configuração em uso (o da equipe, a cópia dele): escolha outro nome |
@@ -537,7 +538,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |
 | `#PAD_064` | a lista de produções compartilhada (na rede) não está acessível |
-| `#PAD_065` | outra pessoa salvou a lista de produções depois que você abriu o editor |
+| `#PAD_065` | outra pessoa salvou a configuração da equipe (a lista de produções) depois que você abriu o editor, ou está salvando agora: nada foi salvo por cima |
 | `#PAD_066` `#PAD_067` `#PAD_068` | o painel não conseguiu carregar o padeiro da rede |
 | `#PAD_070` `#PAD_071` `#PAD_072` `#PAD_PATH_001` `#PAD_PATH_002` | caminho de rede inválido, volume não montado ou pasta inacessível |
 | `#PAD_142` | macOS: o volume ou o servidor tem caracteres que o padeiro não monta (só letras, números e `_ . $ -`); confira a configuração > rede |

@@ -49,6 +49,12 @@ uma faixa no topo de cada aba repete onde ela é salva (🌐 *da equipe · salvo
 
 > 🚩 o que é **deste computador** (a aba deste computador, presets de render, meus links, aparência e layout personalizados, as partes '*deste computador*') salva **sozinho**, um instante depois de cada mudança, separado do que é da equipe: um problema numa aba da equipe não segura o seu ajuste. se um campo seu ainda estiver pela metade (uma produção deste computador sem a pasta, por exemplo), o ponto no disquete continua e o **Salvar** diz o que falta.
 
+## 📍 duas pessoas editando
+
+o disquete manda para a rede só as abas da equipe que **você** mudou. o que outra pessoa salvou nas outras abas fica como está e aparece na sua janela.
+
+se as duas mudaram a mesma aba, o resto é salvo e essa fica esperando: a aba ganha um ponto laranja e uma faixa com a hora em que a rede mudou e duas versões, '*a minha*' e '*a da rede*'. clique numa para ver (dá para ir e voltar, e para editar em cima) e salve de novo: vale a que estiver na tela. sem clicar numa delas, a aba não é salva, e o que está na rede não muda. o padeiro não sabe quem mudou, só quando.
+
 ## 📍 templates
 
 a aba **templates** é a lista de produções. uma **produção** é uma pasta que contém (ou vai conter) templates do padeiro, organizados em subpastas como a equipe preferir.
@@ -71,7 +77,7 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 > • a ordem da lista é a do seletor de produção (no rodapé do painel de templates): arraste pelos pontinhos à esquerda de cada produção para reordenar (com o filtro ativo, o arraste fica escondido).\
 > • o caminho do arquivo da lista aparece no fim da lista de produções.\
 > • os ícones vêm da **biblioteca de ícones** (a pasta `extension/client/icons/`, a mesma dos tipos de projeto da aba TIPOS DE PROJETO). uma produção com um ícone antigo (imagem) continua com ele até você escolher outro.\
-> • se outra pessoa salvou a lista depois que você abriu o editor, o padeiro **não** sobrescreve o trabalho dela: recarregue e refaça as alterações. uma cópia da lista anterior fica em `O_PADEIRO_GLOBAL_config.bak.json`.\
+> • se outra pessoa salvou a configuração depois que você abriu o editor, o padeiro **não** sobrescreve o trabalho dela: veja *duas pessoas editando*, abaixo. uma cópia da lista anterior fica em `O_PADEIRO_GLOBAL_config.bak.json`.\
 > • ao salvar, o arquivo novo é gravado à parte, conferido e só então entra no lugar do de antes: se a rede cair no meio, a lista de antes continua valendo para todos.\
 > • se o arquivo da equipe não puder ser lido, o padeiro não salva por cima (`#PAD_143`): guarde o arquivo com outro nome e renomeie o `.bak.json` para `O_PADEIRO_GLOBAL_config.json`.\
 > • sem acesso ao arquivo compartilhado (rede fora), não há lista: os painéis avisam e voltam a ler sozinhos quando a rede voltar.

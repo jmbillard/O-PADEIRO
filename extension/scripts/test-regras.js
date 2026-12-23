@@ -3738,6 +3738,117 @@ REGRAS.push({
 	}
 });
 
+// juntar, seção a seção, o que esta pessoa mudou com o que outra salvou (O PRODUTOR)
+REGRAS.push({
+	arquivo: 'juntar-secoes.js',
+	global: 'PAD_JUNTAR_SECOES',
+	titulo: 'juntar as seções da configuração da equipe quando duas pessoas salvam',
+	antes: ['texto.js', 'tokens-do-caminho.js', 'configuracao.js'],
+	casos: function (api) {
+		const T = require(path.join(DIR, 'configuracao.js'));
+		const prods = (nomes) => nomes.map((n) => ({ name: n, icon: '', templatesPath: '//s/' + n }));
+		const arquivo = (extra) => Object.assign({ PRODUCTIONS: prods(['A']), RENAME: T.padrao('regraDoRenomear'), SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar', caminhosFixos: [] }, LINKS: [{ name: 'um', url: 'https://um.exemplo.com', icon: '' }], DE_FORA: 1 }, extra || {});
+		const le = (doc, campo) => T.lerDe(doc, T.CAMPOS_DO_PAINEL[campo]);
+		const lk = (n) => [{ name: n, url: 'https://' + n + '.exemplo.com', icon: '' }];
+
+		test('iguais: a ordem dos campos e o campo que falta não contam; a ordem da lista, o tipo e o vazio contam', function () {
+			eq(api.iguais({ a: 1, b: [1, { c: 2 }] }, { b: [1, { c: 2 }], a: 1 }), true);
+			eq(api.iguais({ a: 1, b: undefined }, { a: 1 }), true);
+			eq(api.iguais({ a: 1 }, { a: 1, b: undefined }), true);
+			eq(api.iguais([1, 2], [2, 1]), false);
+			eq(api.iguais([1], [1, 2]), false);
+			eq(api.iguais([], {}), false);
+			eq(api.iguais('', null), false);
+			eq(api.iguais(1, '1'), false);
+			eq(api.iguais(null, {}), false);
+			eq(api.iguais({ a: null }, { a: null }), true);
+			eq(api.iguais({ hasOwnProperty: 1 }, { hasOwnProperty: 1 }), true);
+		});
+
+		test('juntar: só eu mudei → a minha; só a rede mudou → a dela; as duas iguais → nada; as duas diferentes → conflito', function () {
+			eq(api.juntar({ a: 1, b: 1, c: 1, d: 1, e: 1 }, { a: 2, b: 1, c: 3, d: 2, e: 1 }, { a: 1, b: 2, c: 3, d: 3, e: 1 }),
+				{ gravar: ['a'], daRede: ['b'], iguais: ['c', 'e'], conflitos: ['d'] });
+		});
+
+		test('sem saber de onde a pessoa partiu, a versão diferente da rede é conflito, nunca gravada por cima', function () {
+			eq(api.juntar({}, { a: 1, b: 2 }, { a: 1, b: 3 }), { gravar: [], daRede: [], iguais: ['a'], conflitos: ['b'] });
+			eq(api.juntar(null, { b: 2 }, { b: 3 }).conflitos, ['b']);
+		});
+
+		test('no documento: a seção que só eu mudei entra, a da outra pessoa fica, e o que está fora da tabela também', function () {
+			const lido = arquivo();
+			const agora = arquivo({ LINKS: lk('dela') });
+			const minha = Object.assign(le(lido, 'rename'), { separator: ' _ ' });
+			const antes = JSON.stringify(agora);
+			const r = api.noDocumento(T, agora, { rename: minha }, { rename: le(lido, 'rename') });
+
+			eq([r.gravadas, r.conflitos], [['rename'], []]);
+			eq(r.doc.RENAME.separator, ' _ ');
+			eq(r.doc.LINKS, lk('dela'));
+			eq(r.doc.DE_FORA, 1);
+			eq(JSON.stringify(agora), antes, 'o documento lido não muda');
+		});
+
+		test('no documento: a mesma seção mudada pelas duas não é gravada, e as outras são', function () {
+			const lido = arquivo();
+			const agora = arquivo({ LINKS: lk('dela') });
+			const r = api.noDocumento(T, agora, { links: lk('minha'), productions: prods(['A', 'B']) }, { links: le(lido, 'links'), productions: le(lido, 'productions') });
+
+			eq([r.gravadas, r.conflitos], [['productions'], ['links']]);
+			eq(r.doc.LINKS, lk('dela'));
+			eq(r.doc.PRODUCTIONS, prods(['A', 'B']));
+
+			// a pessoa viu a da rede e escolheu a dela: a base agora é a da rede
+			const escolha = api.noDocumento(T, r.doc, { links: lk('minha') }, { links: lk('dela') });
+
+			eq([escolha.gravadas, escolha.doc.LINKS], [['links'], lk('minha')]);
+		});
+
+		test('no documento: a outra pessoa apagou um item que eu mudei, ou a seção sumiu do arquivo → conflito', function () {
+			const lido = arquivo();
+
+			eq(api.noDocumento(T, arquivo({ LINKS: [] }), { links: lk('minha') }, { links: le(lido, 'links') }).conflitos, ['links']);
+
+			const sem = arquivo();
+
+			delete sem.RENAME;
+			sem.LINKS = undefined;
+			eq(api.noDocumento(T, sem, { links: lk('minha') }, { links: le(lido, 'links') }).conflitos, ['links']);
+		});
+
+		test('no documento: as diferenças que a limpeza desfaz (espaços, barras, o campo do host) não são conflito', function () {
+			const lido = arquivo();
+			const base = le(lido, 'productions').map((p) => Object.assign({ path: p.templatesPath, ignored: false }, p, { icon: null }));
+
+			eq(api.noDocumento(T, lido, { productions: prods(['A', 'B']) }, { productions: base }).gravadas, ['productions']);
+			eq(api.noDocumento(T, lido, { productions: [{ name: ' A ', icon: '', templatesPath: '//s/A' }] }, { productions: base }).gravadas, []);
+		});
+
+		test('no documento: o valor que não serve lança a mensagem da limpeza, e um campo que o painel não tem é ignorado', function () {
+			const lido = arquivo();
+
+			assert.throws(function () { api.noDocumento(T, lido, { productions: [] }, { productions: le(lido, 'productions') }); }, /#PAD_051/);
+			eq(api.noDocumento(T, lido, { CHAVE: 1, toString: 2 }, {}).gravadas, []);
+		});
+
+		test('mudar o endereço da busca não troca os webhooks que saíam dele (o arquivo da equipe de antes)', function () {
+			const lido = arquivo();
+			const antes = le(lido, 'webhookDoProjeto');
+
+			assert.ok(/^https:\/\/n8n\.exemplo\.com/.test(antes.url), 'o caso não testa nada: ' + JSON.stringify(antes));
+
+			const r = api.noDocumento(T, lido, { search: { url: 'https://outro.exemplo.com/webhook/buscar', caminhosFixos: [] } }, { search: le(lido, 'search') });
+
+			eq(r.doc.SEARCH.url, 'https://outro.exemplo.com/webhook/buscar');
+			eq(le(r.doc, 'webhookDoProjeto'), antes);
+			eq(le(r.doc, 'projetosRecentes'), le(lido, 'projetosRecentes'));
+		});
+	},
+	es3: function (g) {
+		eq(JSON.parse(JSON.stringify(g.juntar({ a: 1 }, { a: 2 }, { a: 1 }))).gravar, ['a']);
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 

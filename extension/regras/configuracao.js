@@ -1620,7 +1620,7 @@ arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão con
 
 		return {
 			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, naoConfiguradas: naoConfiguradas, aplicar: aplicar, paraExportar: paraExportar, gravar: gravar, criar: criar, paraLer: paraLer,
-			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
+			secoesDoPainel: secoesDoPainel, CAMPOS_DO_PAINEL: CAMPOS_DO_PAINEL, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
 	}

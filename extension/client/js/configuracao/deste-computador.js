@@ -396,13 +396,19 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 		var saved = false;
 
 		if (JSON.stringify(C.linksDesteComputadorForSave()) !== state.linksDesteComputadorSnapshot) {
-			var res = await call('saveLinksDesteComputador', { links: C.linksDesteComputadorForSave() });
+			var links = C.linksDesteComputadorForSave();
+			var res = await call('saveLinksDesteComputador', { links: links });
 
-			state.linksDesteComputador = res.links.map(function (l) {
-				return { name: l.name, url: l.url, icon: l.icon || '' };
-			});
-			state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
-			C.renderLinks();
+			state.linksDesteComputadorSnapshot = JSON.stringify(links);
+
+			// como ficou gravado, só se nada mudou durante o salvar e ninguém está digitando na aba
+			if (JSON.stringify(C.linksDesteComputadorForSave()) === state.linksDesteComputadorSnapshot && JSON.stringify(res.links) !== state.linksDesteComputadorSnapshot && !C.digitandoEm('links')) {
+				state.linksDesteComputador = res.links.map(function (l) {
+					return { name: l.name, url: l.url, icon: l.icon || '' };
+				});
+				state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
+				C.manterFoco(C.renderLinks);
+			}
 			saved = true;
 		}
 
@@ -419,7 +425,20 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 		if (state.desteComputadorSnapshot !== '' && JSON.stringify(desteComputador) !== state.desteComputadorSnapshot) {
 			var wasLocal = JSON.parse(state.desteComputadorSnapshot).localMode;
 
-			setDesteComputador(await call('savePrefsDesteComputador', desteComputador));
+			var enviado = JSON.stringify(desteComputador);
+			var gravado = await call('savePrefsDesteComputador', desteComputador);
+			var campo = document.activeElement;
+
+			// digitado durante o salvar, ou digitando agora: a tela fica, e o que mudou depois salva em seguida
+			if (JSON.stringify(desteComputadorForSave()) !== enviado || (campo && campo.closest('.cfg-pane') && C.digitandoEm(state.tab))) {
+				state.desteComputadorSnapshot = enviado;
+				state.localIndexFile = gravado.localIndex || '';
+				state.offline = !!gravado.offline;
+			} else {
+				C.manterFoco(function () {
+					setDesteComputador(gravado);
+				});
+			}
 			saved = true;
 
 			// o modo local troca de onde vem a configuração da equipe (rede ou a cópia deste computador)
