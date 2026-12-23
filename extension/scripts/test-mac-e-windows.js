@@ -828,6 +828,159 @@ SISTEMAS.forEach((sistema) => test(sistema + ': a rede que recusa criar pastas p
 	assert.strictEqual(host.eval('padEnsureFolder(pasta).exists'), true);
 }));
 
+// ---------------------------------------------------------------
+console.log('\na recusa lembrada: até onde ela vale (disco.js, render.jsx, api.jsx)');
+// ---------------------------------------------------------------
+
+const REDE = { Mac: ['/Volumes/VFX/PROMO', '/Volumes/DOIS/PROMO', '/Users/ana/LOCAL'], Win: ['//srv/VFX/PROMO', '//srv2/DOIS/PROMO', 'D:/LOCAL'] };
+
+// a rede de mentira, com o relógio na mão: cria(caminho, ms) diz se o create funciona, mkdir(caminho, ms) se o do sistema
+// funciona; lag: quanto a pasta criada demora a aparecer. host.criadas: os create pedidos na rede; host.anda(ms)
+function rede(sistema, { cria, mkdir, lag }) {
+	const host = novoHost({ os: sistema, sys(line, h) {
+		const m = line.match(sistema === 'Mac' ? /mkdir -p '([^']+)'/ : /mkdir "([^"]+)"/);
+		const path = m && m[1].replace(/\\/g, '/');
+
+		if (path && mkdir && mkdir(path, host.ctx.agora)) h.addFolder(path);
+	} });
+	const waiting = [];
+
+	host.clock = relogio(host);
+	host.anda = (ms) => {
+		host.ctx.agora += ms;
+		waiting.filter((w) => w.at <= host.ctx.agora).forEach((w) => host.addFolder(w.path));
+	};
+	host.ctx.$.sleep = (ms) => { host.clock.slept += ms; host.anda(ms); };
+	host.ctx.criar = (fsName) => {
+		const path = fsName.replace(/\\/g, '/');
+
+		if (!/VFX|DOIS|LOCAL/.test(path) || host.has(path)) { host.addFolder(path); return true; }
+		if (!host.has(path.replace(/\/[^\/]*$/, '')) || !cria(path, host.ctx.agora)) return false;
+		if (lag) waiting.push({ path, at: host.ctx.agora + lag });
+		else host.addFolder(path);
+
+		return true;
+	};
+	host.eval('Folder.prototype.create = function () { return criar(this.fsName); }; padMetaRead = function () { return { output: gravado }; }; padMountedPath = function (p) { return p; }; padFillDateTokens = function (t) { return t; };' +
+		'getTemplateNameLayer = function () { return null; }; getPromoRename = function () { return { name: "C" }; }; padConferirProjeto = function () { }; app.project.activeItem = new CompItem();');
+
+	const module = { templates: ['H.264'], applyTemplate() { }, set file(f) { } };
+
+	host.project.renderQueue = { numItems: 0, items: { add: () => ({ outputModule: () => module, applyTemplate() { } }) } };
+	host.render = (output) => {
+		host.ctx.gravado = output;
+
+		const res = host.run('renderQueue', {});
+
+		assert.ok(res.ok, res.error);
+
+		return res.data.folder.replace(/\\/g, '/');
+	};
+	host.existe = (path) => { host.ctx.pasta = path; return host.eval('padEnsureFolder(pasta).exists'); };
+
+	return host;
+}
+
+SISTEMAS.forEach((sistema) => {
+	const [vfx, dois, local] = REDE[sistema];
+
+	test(sistema + ': o render recusado tenta de novo com a paciência de sempre (a rede voltou com atraso, ou só o mkdir cria)', () => {
+		[{ cria: (p, t) => t > 11000, lag: 700 }, { cria: () => false, mkdir: (p, t) => t > 11000 }].forEach((net) => {
+			const host = rede(sistema, net);
+
+			host.addFolder(vfx);
+			assert.notStrictEqual(host.render(vfx + '/OUT/X'), vfx + '/OUT/X');
+			host.anda(3000);
+			assert.strictEqual(host.render(vfx + '/OUT/X'), vfx + '/OUT/X');
+		});
+	});
+
+	test(sistema + ': o output recusado não leva o vizinho para o output local, no render e n\'A FORMA', () => {
+		const net = { cria: (p) => !/RUIM/.test(p), lag: 700 };
+		let host = rede(sistema, net);
+
+		host.addFolder(vfx);
+		assert.notStrictEqual(host.render(vfx + '/RUIM/X'), vfx + '/RUIM/X');
+		assert.strictEqual(host.render(vfx + '/BOA/X'), vfx + '/BOA/X');
+
+		host = rede(sistema, net);
+		host.addFolder(vfx);
+		host.ctx.saidas = [vfx + '/RUIM/X', vfx + '/BOA/X'];
+		host.eval('PADX_run = { newComps: [{ name: "C" }], newOutputs: [], guarda: null, templateData: { outputPath: saidas } };');
+
+		const begin = host.run('queueBegin', { outputTemplate: 'H.264' });
+
+		assert.ok(begin.ok, begin.error);
+		assert.strictEqual(host.eval('PADX_run.outputs[1]').replace(/\\/g, '/'), vfx + '/BOA/X');
+	});
+
+	test(sistema + ': com o servidor inteiro fora, a recusa não vale para outro servidor nem para o disco local', () => {
+		const host = rede(sistema, { cria: (p) => !/VFX/.test(p), lag: 700 });
+
+		// nada do servidor existe, nem o compartilhamento
+		if (sistema === 'Mac') host.addFolder('/Volumes');
+		host.addFolder(dois);
+		host.addFolder(local);
+		assert.strictEqual(host.existe(vfx + '/A'), false);
+
+		const before = host.clock.slept;
+
+		assert.strictEqual(host.existe(vfx + '/B'), false);
+		assert.strictEqual(host.clock.slept, before, 'o mesmo servidor não espera de novo');
+		assert.strictEqual(host.existe(dois + '/A'), true);
+		assert.strictEqual(host.existe(local + '/A'), true);
+	});
+
+	test(sistema + ': a recusa vale 15 s desde a primeira, sem se renovar a cada pasta', () => {
+		const host = rede(sistema, { cria: () => false, mkdir: (p, t) => t > 20000 });
+
+		host.addFolder(vfx);
+		assert.strictEqual(host.existe(vfx + '/A'), false); // aos 10 s
+		host.anda(8000);
+		assert.strictEqual(host.existe(vfx + '/B'), false); // aos 18 s: ainda lembrada
+		host.anda(8000);
+		assert.strictEqual(host.existe(vfx + '/C'), true); // aos 26 s: só o mkdir cria
+	});
+
+	test(sistema + ': a recusa é da operação: outra não a herda, e a consulta no meio dos passos não a apaga', () => {
+		const host = rede(sistema, { cria: () => false });
+
+		host.addFolder(vfx);
+		host.ctx.base = vfx;
+		host.eval("PADX.testeBegin = PADX.testeStep = PADX.outraStep = function (a) { return padEnsureFolder(base + '/' + a.name).exists; }; PADX.consulta = function () { return true; };");
+
+		const slept = (method, name) => {
+			const before = host.clock.slept;
+
+			assert.ok(host.run(method, { name }).ok);
+
+			return host.clock.slept - before;
+		};
+
+		assert.ok(slept('testeBegin', 'A') >= 9000);
+		assert.strictEqual(slept('testeStep', 'B'), 0);
+		assert.strictEqual(slept('consulta'), 0);
+		assert.strictEqual(slept('testeStep', 'C'), 0);
+		assert.ok(slept('outraStep', 'D') >= 9000, 'outra operação herdou a recusa');
+		assert.ok(slept('testeBegin', 'E') >= 9000, 'a mesma, começada de novo, herdou a recusa');
+	});
+});
+
+['10%AB', '20%DESCONTO', 'x%20y', '100% FLU'].forEach((name) => SISTEMAS.forEach((sistema) => {
+	test(sistema + ': o coletar copia "' + name + '", o arquivo e a sequência', () => [true, false].forEach((still) => {
+		const host = comSequencia(sistema, name, false);
+		const base = PASTA_DO_TRABALHO[sistema];
+
+		host.addFolder(base);
+		if (still) host.item.mainSource.isStill = true;
+
+		const { step } = coletar(host, base);
+
+		assert.deepStrictEqual([step.data.files, step.data.sequences, step.data.skipped], [still ? 1 : 0, still ? 0 : 1, []]);
+		assert.ok(host.item.file.exists && host.item.file.fsName.replace(/\\/g, '/').indexOf(base) === 0, host.item.file.fsName);
+	}));
+}));
+
 test('sem a pasta de fontes do projeto: a resposta tem todos os campos', () => {
 	const host = novoHost({ os: 'Win' });
 
@@ -1162,6 +1315,51 @@ test('Mac: o IP vale pelo nome quando o mapa dá os dois ao mesmo compartilhamen
 	// o servidor pela pasta: o mesmo compartilhamento em dois servidores, que não se juntam
 	assert.strictEqual(montado(lines, '192.0.2.1', 'VFX', mapa, [{ pasta: 'ACERVO', servidor: '192.0.2.1' }]).path, '');
 });
+
+test('Mac: os servidores já montados também contam como conhecidos; o volume de outro compartilhamento, não', () => {
+	// o srv é o srv.a.com ou o srv.b.com? os dois só aparecem no mount
+	assert.strictEqual(montado([linha('srv', 'VFX', 'VFX'), linha('srv.a.com', 'VFX', 'VFX-1')], 'srv.b.com', 'VFX').path, '');
+	// o servidor do PROMO no mapa não responde pelo VFX
+	const drives = [{ letter: 'L', path: '//192.0.2.1/VFX/ARTE' }];
+
+	assert.strictEqual(montado([linha('srv', 'VFX', 'VFX')], '192.0.2.1', 'VFX', { drives, shares: [{ share: 'PROMO', server: 'srv' }] }).path, '');
+	assert.strictEqual(montado([linha('srv', 'VFX', 'VFX')], '192.0.2.1', 'VFX', { drives, shares: [{ share: 'PROMO', server: 'srv2' }, { share: 'VFX', server: 'srv' }] }).path, '/Volumes/VFX');
+});
+
+test('Mac: a pasta com %20 de verdade é achada no volume certo (resolveMacVolumePath, psResolveOnMac)', () => {
+	const host = novoHost({ os: 'Mac' });
+	const resolve = (path) => { host.ctx.caminho = path; return host.eval('resolveMacVolumePath(caminho)'); };
+
+	['/Volumes/VFX/A%20B/X', '/Volumes/VFX-1/A B/X', '/Volumes/VFX-2/C%41/SO', '/Volumes/VFX/CA'].forEach(host.addFolder);
+	assert.strictEqual(resolve('/Volumes/VFX/A%20B/X'), '/Volumes/VFX/A%20B/X');
+	assert.strictEqual(resolve('/Volumes/VFX-1/A%20B/X'), '/Volumes/VFX-1/A%20B/X');
+	assert.strictEqual(resolve('/Volumes/VFX/C%41/SO'), '/Volumes/VFX-2/C%41/SO');
+	assert.strictEqual(resolve('/Volumes/VFX/C%41/SO/NOVA'), '/Volumes/VFX-2/C%41/SO/NOVA');
+
+	// montado agora pelo acessorista, com outro nome de volume
+	host.addFolder('/Volumes/OUTRO/D%41');
+	host.eval("psServidorDoCaminho = function () { return { server: 'srv', share: 'ACERVO', rest: '/D%41' }; }; psMountShare = function () { return '/Volumes/OUTRO'; };");
+	assert.strictEqual(host.eval("psResolveOnMac('/Volumes/ACERVO/D%41')"), '/Volumes/OUTRO/D%41');
+});
+
+['A%20B', 'A & B'].forEach((name) => test('Mac: em "' + name + '", o preview segue a última versão da pasta e as fontes são as coletadas', () => {
+	const host = novoHost({ os: 'Mac' });
+	const root = '/Volumes/VFX/P/' + name;
+
+	host.addFile(root + '/PREVIEWS/C_prev_v007.mp4');
+	host.ctx.previews = root + '/PREVIEWS';
+	assert.strictEqual(Number(host.eval("padRenderNextVersion(previews, 'C')")), 8);
+
+	host.addFile(root + '/FONTS/F.ttf');
+	host.ctx.raiz = root;
+	host.eval("padMetaRead = function () { return { pasta: raiz }; }; padMountedPath = padPath = function (p) { return p; }; padColetarFolderPath = function () { return 'FONTS'; }; padTemplatesList = function () { return []; };");
+	host.eval("padRequireNetwork = function () { }; app.project.file = null;");
+
+	const res = host.run('fontsInstall', { from: 'project' });
+
+	assert.ok(res.ok, res.error);
+	assert.ok(host.has('/Users/ana/Library/Fonts/F.ttf'));
+}));
 
 test('Mac: o nome do volume com " on ", parênteses, \\040, %25 e o acento separado', () => {
 	assert.strictEqual(montado([linha('srv', 'EDIT%20ON%20AIR', 'EDIT ON AIR')], 'srv', 'EDIT ON AIR').path, '/Volumes/EDIT ON AIR');

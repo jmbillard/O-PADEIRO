@@ -86,6 +86,8 @@ function padOutputLocal(padrao) {
 // montado de verdade (com a primeira pasta do caminho lá), nunca uma pasta solta em /Volumes, que esconderia o volume
 // da próxima vez que ele montar. anywhere: cria em qualquer lugar (o preview, na pasta do projeto)
 function padReachOutputFolder(path, anywhere) {
+	PAD_PASTA_RECUSADA.above = null; // cada output com todas as tentativas: a recusa de um não manda o vizinho para o local
+
 	if (!padFolderFromText(path).exists && (anywhere || padShareReachable(path))) {
 		try {
 			padEnsureFolder(path);

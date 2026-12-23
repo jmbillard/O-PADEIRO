@@ -298,24 +298,34 @@ function padApagar(path) {
 	} catch (err) { }
 }
 
-// A última pasta que não deu para criar de jeito nenhum: a de cima dela (a que existe) e a hora. a rede que recusou uma recusa
-// as outras: cada uma esperaria 10 s, e uma coleta para o After por minutos
-var PAD_PASTA_RECUSADA = { above: null, at: 0 };
-var PAD_RECUSA_VALE = 15000; // ms, desde a última recusa: a mesma operação, também a que vem em passos
+// A pasta que não deu para criar de jeito nenhum: o lugar (a de cima dela, a que existe), a hora e a operação. a rede que
+// recusou uma recusa as outras do mesmo lugar: cada uma esperaria 10 s, e uma coleta para o After por minutos
+var PAD_PASTA_RECUSADA = { above: null, at: 0, operation: '' };
+var PAD_RECUSA_VALE = 15000; // ms, desde a recusa: as pastas tentadas depois não renovam o prazo
+var PAD_OPERACAO = ''; // a chamada do painel em curso, sem o Begin/Step/End (PADX_call)
 
-// Outra pasta foi recusada há pouco no mesmo lugar?
+// Outra pasta foi recusada há pouco no mesmo lugar, nesta operação?
 function padPastaRecusada(path) {
 	var above = PAD_PASTA_RECUSADA.above;
 
-	if (above === null || new Date().getTime() - PAD_PASTA_RECUSADA.at > PAD_RECUSA_VALE) return false;
+	if (above === null || PAD_PASTA_RECUSADA.operation != PAD_OPERACAO) return false;
+	if (new Date().getTime() - PAD_PASTA_RECUSADA.at > PAD_RECUSA_VALE) return false;
 
 	return (padSlash(path) + '/').toLowerCase().indexOf(above) == 0;
 }
 
 function padAnotarRecusa(folder) {
+	var path = padSlash(folder.fsName);
 	var above = padFirstExisting(folder);
+	var place = above ? padSlash(above.fsName).replace(/\/+$/, '') : '';
+	// com o servidor fora, a que existe fica acima dele (/Volumes) ou não há nenhuma: o lugar é o compartilhamento (ou o
+	// drive), nunca o que outro servidor e o disco local também têm em cima
+	var volume = /^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:)/i.exec(path);
 
-	PAD_PASTA_RECUSADA = { above: above ? (padSlash(above.fsName).replace(/\/+$/, '') + '/').toLowerCase() : '', at: new Date().getTime() };
+	if (volume && place.length < volume[1].length) place = volume[1];
+	if (!place) place = path;
+
+	PAD_PASTA_RECUSADA = { above: (place + '/').toLowerCase(), at: new Date().getTime(), operation: PAD_OPERACAO };
 }
 
 // Cria a pasta do caminho (lido pelo padFolderFromText) e as de cima que faltarem. → a Folder; quem chama confere o exists
@@ -333,11 +343,7 @@ function padCreateFolder(folder) {
 		if (folder.parent && !folder.parent.exists && !padCreateFolder(folder.parent).exists) return folder;
 		folder.create();
 	}
-	if (refused) {
-		if (!folder.exists) padAnotarRecusa(folder);
-
-		return folder;
-	}
+	if (refused) return folder;
 	if (!folder.exists) folder = padWaitFolder(folder, 2000);
 
 	// plano B: o mkdir do sistema (o Folder.create falha calado em alguns compartilhamentos de rede)
@@ -570,7 +576,7 @@ function padSameBytes(a, b, size, some, work, until) {
 // A marca de um arquivo, para saber depois se alguém mexeu nele: [tamanho, data de modificação em ms]
 function padFileMark(file) {
 	try {
-		var now = new File(file.fsName); // o File de antes pode guardar o tamanho e a data que já leu
+		var now = new File(padLiteralPath(file.fsName)); // o File de antes pode guardar o tamanho e a data que já leu
 
 		return [now.length, now.modified.getTime()];
 	} catch (err) {
@@ -580,7 +586,7 @@ function padFileMark(file) {
 
 function padFileDate(file) {
 	try {
-		return new File(file.fsName).modified.getTime();
+		return new File(padLiteralPath(file.fsName)).modified.getTime();
 	} catch (err) {
 		return 0;
 	}
