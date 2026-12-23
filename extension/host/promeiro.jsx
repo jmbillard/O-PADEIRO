@@ -171,7 +171,7 @@ function padPromeiroQueueRead() {
 		var data = padLerJson(file);
 		var list = [];
 
-		if (!(data instanceof Array)) return [];
+		if (!(data instanceof Array)) return padPromeiroQueueDeLado(file);
 
 		for (var i = 0; i < data.length; i++) {
 			if (data[i] && typeof data[i] == 'object' && data[i].aviso) list.push(data[i]);
@@ -179,11 +179,20 @@ function padPromeiroQueueRead() {
 
 		return list;
 	} catch (err) {
-		return [];
+		return padPromeiroQueueDeLado(file);
 	}
 }
 
-// grava a fila (vazia, apaga o arquivo)
+// a fila que não se lê fica guardada com outro nome (a próxima gravação apagaria as ações que estão nela). → []
+function padPromeiroQueueDeLado(file) {
+	var name = 'promeiro-fila-ilegivel-' + new Date().getTime() + '.json';
+
+	if (file.rename(name)) padAviso('#PAD_171 - PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela ficou guardada como ' + name + ' na pasta de dados, e as ações dela não foram ao PROMeiro.');
+
+	return [];
+}
+
+// grava a fila (vazia, apaga o arquivo); lança se não gravou
 function padPromeiroQueueWrite(list) {
 	var file = padPromeiroQueueFile();
 
@@ -258,7 +267,15 @@ PADX.promeiroQueueAdd = function (a) {
 
 	list.push(item);
 	if (list.length > PAD_PROMEIRO_QUEUE_MAX) list = list.slice(list.length - PAD_PROMEIRO_QUEUE_MAX);
-	padPromeiroQueueWrite(list);
+
+	// sem gravar, o aviso não está guardado: o painel não pode dizer que está
+	try {
+		padPromeiroQueueWrite(list);
+	} catch (err) {
+		padAviso(err.message);
+
+		return { queued: false, itens: old.length };
+	}
 
 	return { queued: true, itens: list.length };
 };
@@ -326,7 +343,7 @@ function padPromeiroRefusedAdd(items) {
 
 	if (!folder.exists) folder.create();
 
-	padGravarJson(padPromeiroRefusedFile(), list, '\t');
+	padGravarAcessorio(padPromeiroRefusedFile(), list, '\t');
 }
 
 // As ações da janela recusadas de vez, a mais velha primeiro. a: { limpar } (true: a janela já mostrou, o arquivo
@@ -395,7 +412,7 @@ PADX.promeiroPedir = function (a) {
 
 	if (!folder.exists) folder.create();
 
-	padGravarJson(padPromeiroRequestFile(kind), { stamp: stamp, dados: dados });
+	padGravarAcessorio(padPromeiroRequestFile(kind), { stamp: stamp, dados: dados });
 
 	if (a.atende != null && dados.pedido) {
 		var file = padPromeiroRequestFile(padPromeiroRequestKind(a.atende));
@@ -403,7 +420,7 @@ PADX.promeiroPedir = function (a) {
 
 		if (data && Number(data.stamp) === Number(dados.pedido) && !data.atendido) {
 			data.atendido = true;
-			padGravarJson(file, data);
+			padGravarAcessorio(file, data);
 		}
 	}
 

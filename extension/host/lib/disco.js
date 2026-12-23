@@ -143,11 +143,118 @@ function padLerJson(file, padrao) {
 	}
 }
 
-// Grava o valor como JSON (UTF-8). file: um File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
+// Grava o valor como JSON (UTF-8), sem deixar o arquivo pela metade (padGravarTrocando); lança se não gravou. file: um
+// File ou um caminho; recuo: o do JSON.stringify ('\t'), ou nenhum
 function padGravarJson(file, valor, recuo) {
-	var path = file instanceof File ? file.fsName : file;
+	return padGravarTrocando(file, padJsonSemPares(recuo ? JSON.stringify(valor, null, recuo) : JSON.stringify(valor)));
+}
 
-	return saveTextFile(recuo ? JSON.stringify(valor, null, recuo) : JSON.stringify(valor), path);
+// Grava o que é acessório (a lista de recentes, um pedido entre janelas, uma marca): a falha não derruba a ação, vira
+// um aviso ao painel (calado: nem isso, quando nada se perde). → true se gravou
+function padGravarAcessorio(file, valor, recuo, calado) {
+	try {
+		padGravarJson(file, valor, recuo);
+
+		return true;
+	} catch (err) {
+		if (!calado) padAviso(err.message);
+
+		return false;
+	}
+}
+
+// O texto de um JSON com os caracteres de dois códigos (os emojis) escritos como \uXXXX: o mesmo valor, e um arquivo
+// que volta igual ao ser relido, qualquer que seja o UTF-8 do ExtendScript para eles
+function padJsonSemPares(texto) {
+	return String(texto).replace(/[\uD800-\uDFFF]/g, function (c) {
+		return '\\u' + c.charCodeAt(0).toString(16);
+	});
+}
+
+// O texto lido é o gravado? sem contar o BOM e o tipo de quebra de linha (no Windows, o ExtendScript grava \r\n)
+function padMesmoTexto(a, b) {
+	var clean = function (t) {
+		return String(t).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+	};
+
+	return clean(a) === clean(b);
+}
+
+// Grava um arquivo que não pode ficar pela metade (a configuração da equipe, os ajustes, a config do template): o texto
+// vai para um arquivo de passagem na mesma pasta, é relido e conferido, e só então os dois trocam de lugar. O File.rename
+// não passa por cima de um arquivo: o de antes sai para '<nome>.troca.<ext>' (padArquivoDaTroca, que quem lê sabe
+// procurar no instante sem o arquivo), o novo entra, e o de antes é apagado. Falhando em qualquer ponto, o de antes
+// volta e a função lança. → o File gravado
+function padGravarTrocando(file, texto) {
+	var path = file instanceof File ? file.fsName : new File(file).fsName;
+	var name = padSlash(path).replace(/^.*\//, '');
+	var side = padArquivoDaTroca(path);
+	var pass = padComMarca(path, 'novo-' + new Date().getTime() + '-' + Math.floor(Math.random() * 100000));
+	var out = false; // o de antes já saiu do lugar
+
+	try {
+		padGravarTexto(pass, texto);
+		if (!padMesmoTexto(readFileContent(new File(pass)), texto)) throw padErroDeGravacao(path, 'o que foi gravado não é o que foi enviado (a rede caiu ou o disco encheu)');
+
+		if (new File(path).exists) {
+			// a sobra de uma troca antiga: o arquivo está no lugar, ela não serve mais
+			if (side.exists) side.remove();
+			if (!padTrocarNome(path, side.name)) throw padErroDeGravacao(path, 'o arquivo está em uso ou a pasta não deixa trocar');
+			out = true;
+		}
+
+		if (!padTrocarNome(pass, name)) throw padErroDeGravacao(path, 'o arquivo novo não pôde entrar no lugar do de antes');
+		if (!padMesmoTexto(readFileContent(new File(path)), texto)) throw padErroDeGravacao(path, 'o arquivo novo não ficou inteiro');
+	} catch (err) {
+		if (out) padDesfazerTroca(path, name);
+		padApagar(pass);
+
+		throw err;
+	}
+
+	if (out) padApagar(side.fsName);
+
+	return new File(path);
+}
+
+// a troca que não terminou: o arquivo de antes de volta ao lugar
+function padDesfazerTroca(path, name) {
+	padApagar(path); // o novo, que não ficou inteiro
+	padTrocarNome(padArquivoDaTroca(path).fsName, name);
+}
+
+// '/pasta/nome.json', 'troca' → '/pasta/nome.troca.json'
+function padComMarca(path, mark) {
+	return String(path).replace(/(\.[^.\/\\]*)?$/, '.' + mark + '$1');
+}
+
+// onde o arquivo de antes fica durante a troca do padGravarTrocando
+function padArquivoDaTroca(path) {
+	var side = new File(padComMarca(path, 'troca'));
+
+	// o nome sem a codificação do File.name (%20): é o que o rename recebe
+	return { fsName: side.fsName, name: padSlash(side.fsName).replace(/^.*\//, ''), exists: side.exists, remove: function () { return side.remove(); } };
+}
+
+// Troca o nome de um arquivo na mesma pasta, tentando mais duas vezes (alguém pode estar lendo ele agora). → true se trocou
+function padTrocarNome(path, name) {
+	for (var i = 0; i < 3; i++) {
+		if (i) $.sleep(150);
+
+		try {
+			if (new File(path).rename(name)) return true;
+		} catch (err) { }
+	}
+
+	return false;
+}
+
+function padApagar(path) {
+	try {
+		var file = new File(path);
+
+		if (file.exists) file.remove();
+	} catch (err) { }
 }
 
 function padEnsureFolder(path) {
@@ -260,13 +367,12 @@ function padFreeFile(folderPath, fileName, src) {
 	return dest;
 }
 
-// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e, depois, a mesma data de
-// modificação ou, com datas diferentes (a cópia pode ganhar a data de agora), os mesmos bytes em três trechos de 64 KB
-// (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). na dúvida (não deu para ler), não é o mesmo.
+// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes em três
+// trechos de 64 KB (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). a data não entra na conta: a cópia pode
+// ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na dúvida (não deu para ler), não é o mesmo.
 function padSameFile(dest, src) {
 	try {
 		if (!dest.exists || dest.length != src.length) return false;
-		if (dest.modified.getTime() == src.modified.getTime()) return true;
 	} catch (err) {
 		return false;
 	}
@@ -312,6 +418,26 @@ function padSameBytes(a, b) {
 	}
 
 	return same;
+}
+
+// A marca de um arquivo, para saber depois se alguém mexeu nele: [tamanho, data de modificação em ms]
+function padFileMark(file) {
+	try {
+		var now = new File(file.fsName); // o File de antes pode guardar o tamanho e a data que já leu
+
+		return [now.length, now.modified.getTime()];
+	} catch (err) {
+		return [0, 0];
+	}
+}
+
+// O arquivo está como na marca (tamanho e data)? a rede pode arredondar a data: até 2 s vale como a mesma
+function padUnchangedSince(file, length, time) {
+	if (!time || !file.exists) return false;
+
+	var now = padFileMark(file);
+
+	return now[0] == length && Math.abs(now[1] - time) <= 2000;
 }
 
 function padSlash(path) {

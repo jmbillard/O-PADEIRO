@@ -4,12 +4,22 @@
 > REGRA — a config do template (o _config.json)
 ---------------------------------------------------------------
 
-O que vale num _config.json de template: as caixas de texto, a limpeza do nome da comp e a validação antes de gravar.
+O que vale num _config.json de template: as caixas de texto, a divisão do input em blocos e em campos, a limpeza do nome
+da comp e a validação antes de gravar.
 
   CAIXAS                                → [['upperCase', 'CAIXA ALTA'], ['lowerCase', 'caixa baixa'], …]
   aplicarCaixa('joão da silva', 'titleCase') → 'João Da Silva'  (caixa desconhecida ou 'freeCase': como veio)
+  blocos('ANA\n\nBIA\n\n')              → ['ANA', 'BIA']  (um por versão)
+  campos('ANA|ATRIZ', '|')              → ['ANA', 'ATRIZ']  (um por layer)
   limparNome('TARJA - JOÃO D\'ÁVILA')   → 'TARJA - JOAO D AVILA'
   validar(cfg)                          → [{ campo: 'configName', texto: 'preencha o que é.' }, …]  ([] = pode gravar)
+
+blocos divide o input nas linhas vazias. As vazias do começo e do fim (com ou sem espaços) não viram bloco; no meio, a
+linha só com espaços não separa. O número do botão, a prévia e o que o host cria saem daqui.
+
+campos divide um bloco pelo separador do template, que é texto literal ('|', '.' e '(' valem por eles mesmos), sem
+diferenciar a caixa; cada espaço do separador vale qualquer espaço ou quebra de linha. '\n' é um campo por linha, e
+sem separador o bloco é um campo só.
 
 limparNome é a limpeza do nome da comp: a prévia do painel (O CONFEITEIRO e o editor de config) e o que o host grava
 (String.replaceSpecialCharacters, que chama esta regra) dão o mesmo nome. A letra com acento ou outro sinal fica sem
@@ -138,6 +148,32 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 		return s;
 	}
 
+	// só espaços e quebras (também o espaço fixo, que o \s do ExtendScript pode não conhecer)
+	function emBranco(texto) {
+		return /^[\s\u00A0\uFEFF]*$/.test(texto);
+	}
+
+	function blocos(texto) {
+		var partes = String(texto == null ? '' : texto).split(/[\n\r]{2,}/);
+		var de = 0;
+		var ate = partes.length;
+
+		while (de < ate && emBranco(partes[de])) de++;
+		while (ate > de && emBranco(partes[ate - 1])) ate--;
+
+		return partes.slice(de, ate);
+	}
+
+	function campos(bloco, separador) {
+		var s = String(bloco == null ? '' : bloco);
+		var sep = String(separador == null ? '' : separador);
+
+		if (sep === '') return [s];
+		if (sep === '\n') return s.split(/[\n\r]/);
+
+		return s.split(new RegExp(sep.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&').replace(/[\s\u00A0]/g, '[\\s\\u00A0]'), 'i'));
+	}
+
 	function ehCaixa(caixa) {
 		for (var i = 0; i < CAIXAS.length; i++) if (CAIXAS[i][0] === caixa) return true;
 
@@ -197,6 +233,8 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 		CAIXAS: CAIXAS,
 		limparNome: limparNome,
 		aplicarCaixa: aplicarCaixa,
+		blocos: blocos,
+		campos: campos,
 		validar: validar
 	};
 

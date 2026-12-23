@@ -1470,9 +1470,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	}
 
 	function countInputs() {
-		var text = $('input').value.trim();
-
-		return text === '' ? 0 : text.split(/[\n\r]{2,}/).length;
+		return PAD_CONFIG_DO_TEMPLATE.blocos($('input').value).length; // a mesma conta do host (fillBegin)
 	}
 
 	function updateInputCount() {

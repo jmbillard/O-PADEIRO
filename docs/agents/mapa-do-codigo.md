@@ -97,7 +97,9 @@ Todas entram no host; a coluna diz quem usa de fato.
 
 **Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
 `padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
-computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`productions.jsx`).
+computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
+Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica no `.troca.json`, que
+`padSharedConfigFile` sabe ler. A versão anterior fica no `.bak.json`. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
 
 **Deste computador:** `Folder.userData/O PADEIRO script` (`~/Library/Application Support` no Mac, `%APPDATA%` no Windows;
 a constante é `scriptPreferencesPath`):
@@ -136,7 +138,8 @@ Formato: função do painel → método do host.
   Pela janela (`catador.js`): `load` → `coletarList`; `coletar` → `coletarProject` (de uma vez).
 - **Religar:** `findMissing` → `coletarReligarFind`; `religar` → `coletarReligar`.
 - **Migrar:** `openMigration` → `migratePlan`; `setAllProjects` → `migrateRead*`; `migrate` → `migrateBegin`/`Step`/`End` e
-  `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário fica em `_migracao_padeiro.json`, na pasta migrada.
+  `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
+  lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
 - **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes e um `filesReligar` no fim; `undo` → `filesUndo`.
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
@@ -219,7 +222,9 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | script (`extension/scripts/`) | tempo | cobre |
 | --- | --- | --- |
 | `test-regras` | 0,2 s | todas as regras e as entradas de `REGRAS` |
+| `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
+| `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
@@ -237,7 +242,9 @@ As telas de documentação saem de `doc-media.js`.
   cada arquivo ao editar (o `grep` pula o UTF-16). Não há `.gitattributes`.
 - **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar. `fsName` já vem decodificado.
 - **Cache da configuração:** depois de gravar, `padConfigInvalidate`; quem lê não altera o objeto.
-- **Chamada longa:** dividir em começar / passo / terminar, como `fill*`, `coletar*` e `migrate*`, para o After respirar entre uma e outra.
+- **Chamada longa:** dividir em começar / passo / terminar, como `fill*`, `coletar*` e `migrate*`, para o After respirar entre uma e outra. No
+  meio o designer pode abrir outro projeto: `padGuardarProjeto` no começo e `padConferirProjeto` em cada passo e no fim (`lib/projeto-aberto.js`).
+  O estado entre os passos é declarado `var x = x || null`, para o host recarregado no meio não o perder.
 - **Pasta de rede e internet:** preferir o Node do painel (ADR 0003); o host fica com o plano B.
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
 - **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.

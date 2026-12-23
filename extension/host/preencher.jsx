@@ -12,8 +12,9 @@ projeto a como estava antes de preencher (pelo retrato, padProjectSnapshot). O f
 
 */
 
-// Estado da execução em andamento (entre as chamadas dos passos)
-var PADX_run = null;
+// Estado da execução em andamento (entre as chamadas dos passos). 'X = X || null': o host recarregado no meio (o código
+// mudou na rede e outra janela abriu) não perde o preenchimento em andamento
+var PADX_run = PADX_run || null;
 
 // o _script.js do template (do padeiro antigo) lê o preenchimento por quatro variáveis globais: elas apontam para o
 // estado do PADX_run (as listas são as mesmas, e crescem a cada passo)
@@ -87,14 +88,14 @@ PADX.fillBegin = function (a) {
 		for (var op = 0; op < templateData.outputPath.length; op++) templateData.outputPath[op] = padFillDateTokens(templateData.outputPath[op], templateData.atracao && templateData.atracao.name);
 	}
 
-	if (text.trim() == '') throw new Error('#PAD_046 - o texto de input está vazio');
+	// um bloco por versão (as linhas vazias das pontas não contam): a mesma conta do botão do painel
+	var inputTextArray = PAD_CONFIG_DO_TEMPLATE.blocos(PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(text, templateData.textCase));
 
-	text = PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(text, templateData.textCase);
+	if (!inputTextArray.length) throw new Error('#PAD_046 - o texto de input está vazio');
 
-	var inputTextArray = text.split(/[\n\r]{2,}/);
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
-	return padGroup('O PADEIRO: importar template', function () {
+	return padFillTudoOuNada(snapshot, function () {
 		// as configurações do projeto da PROMO, só num projeto novo (vazio): num projeto que já tem coisa (em 16 ou
 		// 32 bits, com outra engine de expressão), nada muda
 		if (snapshot.items.length == 0) {
@@ -125,11 +126,7 @@ PADX.fillBegin = function (a) {
 			break;
 		}
 
-		if (!templateComp) {
-			// o que esta importação trouxe sai: o projeto fica como estava
-			padRemoveItems(imported);
-			throw new Error('#PAD_145 - comp "' + templateData.compName + '" (etiqueta TEMPLATE) não encontrada no template');
-		}
+		if (!templateComp) throw new Error('#PAD_145 - comp "' + templateData.compName + '" (etiqueta TEMPLATE) não encontrada no template');
 
 		// as comps do template com o nome de uma comp que já estava no projeto ganham _2, _3… (e as expressões do
 		// template que as citam em comp("…") passam a citar o nome novo): senão leriam a comp antiga
@@ -187,6 +184,41 @@ PADX.fillBegin = function (a) {
 		return { total: jobs.length, jobs: jobs, templateName: projectFile.displayName };
 	});
 };
+
+// O fillBegin num grupo de desfazer: se der erro no meio, o que a importação trouxe sai e as configurações voltam
+function padFillTudoOuNada(snapshot, fn) {
+	return padGroup('O PADEIRO: importar template', function () {
+		try {
+			return fn();
+		} catch (err) {
+			padRemoveItems(padNewItems(snapshot));
+			padRestoreProjectSettings(snapshot.settings);
+			throw err;
+		}
+	});
+}
+
+// As configurações do projeto que o preenchimento muda, como no retrato (padProjectSnapshot)
+function padRestoreProjectSettings(settings) {
+	try {
+		app.project.bitsPerChannel = settings.bitsPerChannel;
+		app.project.expressionEngine = settings.expressionEngine;
+		app.project.linearBlending = settings.linearBlending;
+		app.project.timeDisplayType = settings.timeDisplayType;
+	} catch (err) { }
+}
+
+// Antes de cada passo: com outro projeto aberto, recusa (#PAD_160) sem mexer nele. o que entrou no projeto desde o passo
+// de antes é do designer (importou ou criou no meio): fica de fora do preenchimento, da organização e do desfazer
+function padFillConferir(run) {
+	padConferirProjeto(run.guarda, 'preencher', 'e preencha de novo (n\'A FORMA, Desfazer tira antes o que já foi criado nele).');
+
+	var news = padNewItems(run.snapshot);
+
+	for (var i = 0; run.created && i < news.length; i++) {
+		if (!run.created[news[i].id]) run.snapshot.ids[news[i].id] = true;
+	}
+}
 
 // Tira do projeto os itens da lista: primeiro os que não são pasta, depois as pastas (o After apaga a pasta com o que
 // tem dentro; um item que já saiu com a pasta é pulado)
@@ -473,6 +505,8 @@ PADX.fillStep = function (a) {
 
 	if (!run) throw new Error('#PAD_047 - nenhum preenchimento em andamento');
 
+	padFillConferir(run);
+
 	var job = run.jobs[a.index];
 	var templateData = run.templateData;
 	var template = null;
@@ -491,19 +525,10 @@ PADX.fillStep = function (a) {
 
 			var inputText = run.inputTextArray[job.n];
 			var inputLayerList = templateData.inputLayers;
-			var infoArray = [inputText];
+			var infoArray = PAD_CONFIG_DO_TEMPLATE.campos(inputText, templateData.separator); // ex: título e subtítulo --> ['A.X.L', 'O CÃO ROBÔ']
 
 			// Comp duplicada que será editada
 			template = run.templateComp.duplicate();
-
-			if (templateData.separator != '') {
-				// Pattern de separação de informações
-				var sPattern = new RegExp(templateData.separator.replace(/\s/g, '\\s'), 'i');
-
-				if (templateData.separator == '\n') sPattern = new RegExp('[\\n\\r]', 'i');
-
-				infoArray = inputText.split(sPattern); // ex: título e subtítulo --> ['A.X.L', 'O CÃO ROBÔ']
-			}
 
 			// Define o valor do efeito
 			if (templateData.inputFx != null) {
@@ -567,6 +592,8 @@ PADX.fillFinish = function () {
 	var run = PADX_run;
 
 	if (!run) throw new Error('#PAD_047 - nenhum preenchimento em andamento');
+
+	padFillConferir(run);
 
 	var warnings = [];
 
@@ -653,6 +680,8 @@ function padNoteCreatedItems(run) {
 	for (var i = 0; i < news.length; i++) {
 		if (!run.created[news[i].id]) run.created[news[i].id] = padItemKind(news[i]);
 	}
+
+	run.guarda = padGuardarProjeto(); // com os itens de agora (e o caminho, se o projeto foi salvo)
 }
 
 function padItemKind(item) {
@@ -662,11 +691,11 @@ function padItemKind(item) {
 	return 'footage';
 }
 
-// O projeto aberto é o mesmo do preenchimento? o .aep tem de ser o mesmo e, dos itens que o preenchimento criou, os
+// O projeto aberto é o mesmo do preenchimento? tem de ser o da guarda e, dos itens que o preenchimento criou, os
 // que ainda existem têm de ser do mesmo tipo, com pelo menos um ainda lá (o que separa dois projetos não salvos,
 // cujos ids podem coincidir).
 function padSameProjectAsRun(run) {
-	if (padProjectFilePath() != run.snapshot.project) return false;
+	if (!padMesmoProjeto(run.guarda)) return false;
 
 	var found = 0;
 
@@ -762,12 +791,7 @@ PADX.fillUndo = function () {
 		}
 
 		// 4. as configurações do projeto e os metadados
-		try {
-			p.bitsPerChannel = snap.settings.bitsPerChannel;
-			p.expressionEngine = snap.settings.expressionEngine;
-			p.linearBlending = snap.settings.linearBlending;
-			p.timeDisplayType = snap.settings.timeDisplayType;
-		} catch (err) { }
+		padRestoreProjectSettings(snap.settings);
 
 		try {
 			if (snap.xmp != null) p.xmpPacket = snap.xmp;
@@ -787,6 +811,8 @@ PADX.runEnd = function (a) {
 	PADX_run = null;
 
 	if (!run || a.skipScript || !run.files.script.exists) return result;
+
+	padConferirProjeto(run.guarda, 'preencher', 'e preencha de novo: o script do template (' + run.files.script.displayName + ') não rodou.');
 
 	result.script = run.files.script.displayName;
 

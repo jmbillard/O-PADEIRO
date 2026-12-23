@@ -52,15 +52,17 @@ function padFilesSuggest(name) {
 	return PAD_REGRA_DO_RENOMEAR.suggest(padRenameRule(), name);
 }
 
-// os arquivos que o projeto aberto usa: caminho (minúsculas, barras normais) → true
+// os arquivos que o projeto aberto usa: a chave do caminho (PAD_CAMINHOS.chave: a mesma para L:\\…, \\\\servidor\\… e
+// /Volumes/VFX-1/…) → true
 function padFilesUsed() {
 	var used = {};
+	var mapa = padMapaDeDrives();
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
 
 		try {
-			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.barras(item.file.fsName).toLowerCase()] = true;
+			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.chave(item.file.fsName, mapa)] = true;
 		} catch (err) { }
 	}
 
@@ -69,10 +71,10 @@ function padFilesUsed() {
 
 // a pasta tem algum arquivo usado no projeto aberto (em qualquer nível dentro dela)? renomeá-la também religa
 function padFilesUsedInside(used, path) {
-	var head = PAD_CAMINHOS.barras(path).toLowerCase() + '/';
+	var head = PAD_CAMINHOS.chave(path, padMapaDeDrives()); // com a barra no fim
 
 	for (var k in used) {
-		if (used.hasOwnProperty(k) && k.indexOf(head) == 0) return true;
+		if (used.hasOwnProperty(k) && k != head && k.indexOf(head) == 0) return true;
 	}
 
 	return false;
@@ -88,6 +90,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
+	var baseKey = PAD_CAMINHOS.chave(base, padMapaDeDrives()); // + o nome em minúsculas + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -170,7 +173,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		for (i = 0; i < g.nums.length; i++) {
 			if (g.nums[i] < min) min = g.nums[i];
 			if (g.nums[i] > max) max = g.nums[i];
-			if (used[(base + '/' + g.files[i]).toLowerCase()]) inUse = true;
+			if (used[baseKey + g.files[i].toLowerCase() + '/']) inUse = true;
 		}
 
 		var two = function (n) {
@@ -204,7 +207,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		listed[solo[i]] = true;
 		var sg = padFilesSuggest(sp.base);
 
-		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[(base + '/' + solo[i]).toLowerCase()] });
+		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + solo[i].toLowerCase() + '/'] });
 	}
 
 	finish();
@@ -296,6 +299,30 @@ function padFilesMap(path, ops) {
 	return p;
 }
 
+// o caminho de um item do projeto → onde ele está agora, quando ele diz a mesma pasta de outro jeito (a letra do mapa de
+// drives, o volume com sufixo): compara pela chave e monta o novo com o caminho da pasta renomeada, na caixa certa.
+// sem nenhuma renomeação que valha, o próprio caminho
+function padFilesMapByKey(path, ops) {
+	var mapa = padMapaDeDrives();
+	var p = PAD_CAMINHOS.barras(path);
+	var key = PAD_CAMINHOS.chave(p, mapa);
+
+	for (var i = 0; i < ops.length; i++) {
+		var from = PAD_CAMINHOS.chave(ops[i].from, mapa);
+
+		if (key.indexOf(from) != 0) continue;
+
+		// as pastas de dentro (o que sobra depois da renomeada), do caminho original
+		var inside = key.substring(from.length).split('/').length - 1;
+		var parts = p.split('/');
+
+		p = [ops[i].to].concat(parts.slice(parts.length - inside)).join('/');
+		key = PAD_CAMINHOS.chave(p, mapa);
+	}
+
+	return p;
+}
+
 // religa no projeto aberto os arquivos que mudaram de caminho, num grupo de desfazer do After (um passo do Ctrl+Z).
 // devolve quantos foram religados
 function padFilesReligarGroup(ops, label) {
@@ -313,6 +340,10 @@ function padFilesReligar(ops) {
 
 			var was = PAD_CAMINHOS.barras(item.file.fsName);
 			var now = padFilesMap(was, ops);
+
+			// por outro caminho, só o item que ficou faltando: um arquivo que ainda abre é de outro lugar com o mesmo nome
+			if (now == was && !item.file.exists) now = padFilesMapByKey(was, ops);
+
 			var file = new File(now);
 
 			return now != was && file.exists ? file : null;
@@ -323,7 +354,8 @@ function padFilesReligar(ops) {
 }
 
 // a: { path, items: [{ dir, name, ext, kind, sep, pad, to }], append, religar }
-//   → { count, religados, errors: [{ name, error }], ops: [{ from, to, dir }], undo }
+//   → { count, religados, errors: [{ name, error }], ops: [{ from, to, dir }], undo, warnings, registrado }
+// registrado: false → o registro do desfazer não foi gravado: o lote seguinte não se junta a ele (append)
 // religar: false → não religa aqui: a janela junta as ops dos lotes e chama filesReligar no fim (um passo do Ctrl+Z)
 PADX.filesRename = function (a) {
 	var root = new Folder(padMountedPath(padPath(a.path)));
@@ -407,6 +439,7 @@ PADX.filesRename = function (a) {
 	}
 
 	var religados = 0;
+	var warnings = [];
 
 	if (ops.length) {
 		if (a.religar !== false) religados = padFilesReligarGroup(ops, PAD_FILES_RELIGAR_LABEL);
@@ -433,10 +466,12 @@ PADX.filesRename = function (a) {
 			}
 
 			padGravarJson(padFilesUndoFile(), { folder: base, count: total, when: new Date().getTime(), ops: all });
-		} catch (err) { }
+		} catch (err) {
+			warnings.push('#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.');
+		}
 	}
 
-	return { count: count, religados: religados, errors: errors, ops: ops, undo: padFilesUndoInfo() };
+	return { count: count, religados: religados, errors: errors, ops: ops, undo: padFilesUndoInfo(), warnings: warnings, registrado: !warnings.length };
 };
 
 // a: { ops: [{ from, to, dir }] } (as dos lotes de filesRename) → { religados }
@@ -484,10 +519,14 @@ PADX.filesUndo = function () {
 
 	var religados = padFilesReligarGroup(back, PAD_FILES_RELIGAR_LABEL + ' (desfazer)');
 
+	var warnings = [];
+
 	try {
 		if (left.length) padGravarJson(file, { folder: data.folder, count: left.length, when: data.when || new Date().getTime(), ops: left });
 		else file.remove();
-	} catch (err2) { }
+	} catch (err2) {
+		warnings.push('#PAD_172 - arquivos: o registro para desfazer não pôde ser atualizado com o que falta voltar.');
+	}
 
-	return { count: back.length, missing: errors.length, religados: religados, errors: errors, folder: padDisplayPath(data.folder || ''), undo: padFilesUndoInfo() };
+	return { count: back.length, missing: errors.length, religados: religados, errors: errors, folder: padDisplayPath(data.folder || ''), undo: padFilesUndoInfo(), warnings: warnings };
 };

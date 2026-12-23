@@ -31,14 +31,14 @@ function copyToClipboard(str) {
 	tempFile.encoding = 'UTF-8';
 
 	if (appOs == 'Win') {
-		writeFileContent(tempFile, '﻿' + str);
+		padGravarTexto(tempFile, '﻿' + str); // lança: sem o arquivo, seria copiado outro texto (ou nenhum)
 		system.callSystem(
 			'cmd.exe /c powershell.exe -NoProfile -c "Get-Content -Raw -Encoding UTF8 -LiteralPath \'' +
 				tempFile.fsName.replace(/'/g, "''") +
 				'\' | Set-Clipboard"'
 		);
 	} else {
-		writeFileContent(tempFile, str);
+		padGravarTexto(tempFile, str);
 		system.callSystem("LANG=en_US.UTF-8 pbcopy < '" + tempFile.fsName.replace(/'/g, "'\\''") + "'");
 	}
 
@@ -168,6 +168,32 @@ function readFileContent(file) {
 	return fileContent.toString();
 }
 
+// o erro de gravação, com o arquivo e o motivo
+function padErroDeGravacao(path, motivo) {
+	var p = PAD_CAMINHOS.barras(path);
+	var at = p.lastIndexOf('/');
+
+	return new Error('#PAD_170 - não foi possível gravar ' + p.substring(at + 1) + ' em ' + p.substring(0, at) + ': ' + (motivo || 'sem permissão, disco cheio ou rede fora') + '.');
+}
+
+// Grava o texto (UTF-8) por cima do arquivo e lança se o sistema disser que não gravou. file: um File ou um caminho
+function padGravarTexto(file, texto) {
+	var dest = file instanceof File ? file : new File(file);
+
+	dest.encoding = 'UTF-8';
+	if (dest.open('w') === false) throw padErroDeGravacao(dest.fsName, dest.error);
+
+	var wrote = dest.write(texto) !== false;
+	var why = dest.error;
+
+	if (dest.close() === false || !wrote) throw padErroDeGravacao(dest.fsName, why || dest.error);
+
+	return dest;
+}
+
+// saveTextFile e writeFileContent são dos _script.js dos templates (docs/scripts-de-template.md): devolvem o File e não
+// lançam, para o script de antes não parar no meio; a falha vira um aviso ao painel. o host grava pelo padGravarTexto (aqui)
+// ou pelo padGravarJson e pelo padGravarTrocando (disco.js), que lançam.
 function saveTextFile(fileContent, filePath) {
 	var newFile = new File(filePath);
 
@@ -176,9 +202,10 @@ function saveTextFile(fileContent, filePath) {
 }
 
 function writeFileContent(newFile, fileContent) {
-	newFile.open('w');
-	newFile.write(fileContent);
-	newFile.close();
+	var wrote = newFile.open('w') !== false;
+
+	if (wrote) wrote = newFile.write(fileContent) !== false;
+	if (newFile.close() === false || !wrote) padAviso(padErroDeGravacao(newFile.fsName, newFile.error).message);
 
 	return newFile;
 }

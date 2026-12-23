@@ -421,7 +421,11 @@ PADX.confeiteiroSave = function (a) {
 	var folder = decodeURI(project.parent.fsName);
 	var base = decodeURI(project.fsName).replace(/\.ae[pt]$/i, '');
 
-	padGravarJson(base + '_config.json', cfg, '\t');
+	try {
+		padGravarJson(base + '_config.json', cfg, '\t');
+	} catch (err) {
+		throw new Error('#PAD_045 - o template foi salvo, mas não foi possível gravar o arquivo de configuração dele (salve de novo): ' + padSemCodigo(err.message));
+	}
 
 	if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
 		new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));

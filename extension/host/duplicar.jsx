@@ -288,8 +288,12 @@ PADX.duplicar = function (a) {
 
 			if (typed != '') {
 				copy.name = typed;
-			} else if (!overwriteCompName(copy)) {
-				copy.name = padUniqueName(padDuplicarName(parts, comp.name, lines), taken);
+				taken[typed.toUpperCase()] = true;
+			} else {
+				// também o do layer de nome, sem repetir: na fila, o nome da comp é o do arquivo
+				var named = overwriteCompName(copy);
+
+				copy.name = padUniqueName(named ? copy.name : padDuplicarName(parts, comp.name, lines), taken);
 			}
 
 			created.push(copy.name);

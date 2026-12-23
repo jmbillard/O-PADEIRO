@@ -217,6 +217,8 @@ PADX.queueBegin = function (a) {
 
 	var warnings = [];
 	var outputs = [];
+	var once = []; // as mesmas pastas, uma vez cada: dois outputs na mesma pasta gravariam o mesmo arquivo
+	var seen = {};
 	var configured = run.templateData.outputPath;
 
 	var localMode = padLocalMode();
@@ -241,14 +243,23 @@ PADX.queueBegin = function (a) {
 		outputs.push(outputPath);
 	}
 
+	for (var u = 0; u < outputs.length; u++) {
+		var key = PAD_CAMINHOS.chave(new Folder(outputs[u]).fsName, padMapaDeDrives());
+
+		if (seen[key]) continue;
+
+		seen[key] = true;
+		once.push(outputs[u]);
+	}
+
 	run.outputTemplate = a.outputTemplate;
-	run.outputs = outputs;
+	run.outputs = once;
 
 	// como no padeiro antigo: o script do template ('_script.js') recebe em templateData.outputPath os
-	// caminhos já convertidos para este sistema (e a pasta padrão no lugar das inacessíveis)
+	// caminhos já convertidos para este sistema (e a pasta padrão no lugar das inacessíveis), uma por output configurado, mesmo repetidas
 	run.templateData.outputPath = outputs.slice(0);
 
-	return { total: run.newComps.length, outputs: padDisplayPaths(outputs), warnings: warnings };
+	return { total: run.newComps.length, outputs: padDisplayPaths(once), warnings: warnings };
 };
 
 // Adiciona a comp 'index' à fila de render.
@@ -256,6 +267,8 @@ PADX.queueStep = function (a) {
 	var run = PADX_run;
 
 	if (!run || !run.outputs) throw new Error('#PAD_049 - fila de render não iniciada');
+
+	padConferirProjeto(run.guarda, 'fila de render', 'e use a fila de render do After nele.');
 
 	return padGroup('O PADEIRO: fila de render', function () {
 		// O After Effects confere a última pasta de render que ele lembra ao criar o item e ao aplicar os

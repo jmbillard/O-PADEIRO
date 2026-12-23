@@ -66,9 +66,7 @@ PADX.saveTemplateLists = function (a) {
 	var all = padReadTemplateLists();
 
 	all[a.production] = { favorites: a.favorites || [], recents: a.recents || [], renderPresets: a.renderPresets || {} };
-	padGravarJson(padTemplateListsFile(), all, '\t');
-
-	return { ok: true };
+	return { ok: padGravarAcessorio(padTemplateListsFile(), all, '\t') };
 };
 
 // Cópia da última árvore de templates lida de cada produção (pasta temp deste computador): a janela de templates
@@ -91,7 +89,12 @@ PADX.templateTreeCache = function (a) {
 
 // a: { production, text }
 PADX.saveTemplateTreeCache = function (a) {
-	saveTextFile(String(a.text || ''), padTreeCacheFile(a.production).fsName);
+	// só uma cópia: sem ela, a lista é lida da pasta
+	try {
+		padGravarTexto(padTreeCacheFile(a.production).fsName, String(a.text || ''));
+	} catch (err) {
+		return { ok: false };
+	}
 
 	return { ok: true };
 };
@@ -265,12 +268,9 @@ PADX.saveTemplateConfig = function (a) {
 	var configFile = padTemplateFiles(projectFile).config;
 
 	try {
-		padGravarJson(configFile, cfg, '\t');
-
-		// confere o que foi gravado
-		padLerJson(new File(configFile.fsName));
+		padGravarJson(configFile, cfg, '\t'); // conferido antes de entrar no lugar do de antes
 	} catch (err) {
-		throw new Error('#PAD_045 - não foi possível gravar o arquivo de configuração: ' + err.message);
+		throw new Error('#PAD_045 - não foi possível gravar o arquivo de configuração: ' + padSemCodigo(err.message));
 	}
 
 	return { path: configFile.fsName };

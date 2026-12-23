@@ -265,7 +265,15 @@ PADX.coletarProject = function (a) {
 	return padColetarFinish(t.target, t.settings, res);
 };
 
-// Coleta em partes, para a barra contar (O CATADOR): começar → copiar de lote em lote → terminar.
+// Coleta em partes, para a barra contar (O CATADOR): começar → copiar de lote em lote → terminar. com outro projeto
+// aberto no meio, o passo e o fim recusam (#PAD_160): o que já foi copiado fica na pasta do projeto.
+// 'X = X || null': o host recarregado no meio (o código mudou na rede) não perde o fluxo em andamento
+var padColetarRun = padColetarRun || null; // { target, guarda }
+
+function padColetarConferir(target) {
+	if (padColetarRun && padColetarRun.target == target) padConferirProjeto(padColetarRun.guarda, 'coletar', 'e colete de novo (o que já foi copiado é aproveitado).');
+}
+
 // coletarBegin: a: { path } → { target, ids, missing }
 PADX.coletarBegin = function (a) {
 	var t = padColetarTarget(a);
@@ -275,11 +283,15 @@ PADX.coletarBegin = function (a) {
 
 	var queue = padColetarQueue(root, padColetarPaths(t.settings));
 
+	padColetarRun = { target: t.target, guarda: padGuardarProjeto() };
+
 	return { target: t.target, ids: queue.ids, missing: queue.missing };
 };
 
 // coletarStep: a: { target, ids } → { files, sequences, frames, skipped }
 PADX.coletarStep = function (a) {
+	padColetarConferir(a.target);
+
 	var settings = padLerSecao('coletar');
 	var root = padEnsureFolder(a.target);
 	var paths = padColetarPaths(settings);
@@ -298,6 +310,9 @@ PADX.coletarStep = function (a) {
 
 // coletarEnd: a: { target, files, sequences, frames, skipped, missing } → o resumo do padColetarFinish
 PADX.coletarEnd = function (a) {
+	padColetarConferir(a.target);
+	padColetarRun = null;
+
 	var settings = padLerSecao('coletar');
 
 	return padColetarFinish(a.target, settings, { files: a.files || 0, sequences: a.sequences || 0, frames: a.frames || 0, skipped: a.skipped || [], missing: a.missing || [], fonts: '' });

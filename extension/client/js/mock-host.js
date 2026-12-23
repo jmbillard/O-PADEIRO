@@ -433,6 +433,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// a sigla igual à do login (JMBILLARD, no host de teste) fica vazia, como no host
 	var MOCK_LOGIN = 'JMBILLARD';
 
+	// qual é o projeto aberto (projectCurrent.aberto): no host, um número por projeto; aqui, o arquivo dele
+	function mockAberto(cur) {
+		return (cur && cur.file) || '';
+	}
+
 	// o envio ao webhook do projeto, como o padEnvioDoProjeto do host (regras/webhook-do-projeto.js): momento 'criado',
 	// 'aberto' ou 'alterado'; a regra decide se envia (fora do modo local, com a URL ou o endereço do PROMeiro). a:
 	// { atracao, quadro, tipo, atracaoNova, card, filme }
@@ -1482,7 +1487,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		fillBegin: function (a) {
-			var items = String(a.text).split(/[\n\r]{2,}/);
+			var items = window.PAD_CONFIG_DO_TEMPLATE.blocos(a.text);
 			var jobs = items.map(function (t, n) {
 				return { n: n, f: 0, label: t.split(/[\n\r]+/).join(' / ') };
 			});
@@ -1565,7 +1570,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			if (!c && window.PAD_MOCK_SAVED) return { created: false, oQueE: '', designer: 'JMBILLARD', siglaDoLogin: 'JMBILLARD', atracao: '', output: '', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/A CLINICA', file: window.PAD_MOCK_SAVED, fileName: 'A CLINICA TESTE.aep', hasItems: true, sigla: 'JMBILLARD' };
 			if (!c) return { created: false, oQueE: '', designer: 'JMBILLARD', siglaDoLogin: 'JMBILLARD', atracao: '', root: '', file: '', fileName: '', hasItems: true, sigla: 'JMBILLARD' };
 
-			return Object.assign({ created: true, siglaDoLogin: 'JMBILLARD', fileName: c.file.split('/').pop(), modified: Date.now() - 47 * 60000, hasItems: true, sigla: 'JMBILLARD' }, c);
+			return Object.assign({ created: true, siglaDoLogin: 'JMBILLARD', fileName: c.file.split('/').pop(), modified: Date.now() - 47 * 60000, hasItems: true, sigla: 'JMBILLARD', aberto: mockAberto(c) }, c);
 		},
 
 		// as pastas de um nível (ATRAÇÃO/PASTA/… e o output): uma árvore de exemplo pelo fim do caminho
@@ -1804,6 +1809,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		projectSave: function (a) {
 			window.PAD_MOCK_SAVE = a; // o que o painel pediu (os testes conferem: test-output-da-subpasta.js)
 
+			// como o host: outro projeto aberto depois que a janela leu os dados
+			if (a.aberto && a.aberto !== mockAberto(window.PAD_MOCK_CUR)) throw new Error('#PAD_160 - projeto: outro projeto foi aberto no After depois que esta janela leu os dados, e nada foi mexido nele. confira os dados e salve de novo.');
+
 			var base = window.PAD_TOKENS_DO_CAMINHO.nomeDoProjeto(a);
 
 			if (!base) throw new Error('#PAD_090 - escolha a atração.');
@@ -2027,12 +2035,15 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { done: window.PAD_MOCK_MIG_AT, total: 362, failed: 0 };
 		},
 
-		migrateEnd: function () {
+		migrateEnd: function (a, notes) {
+			// ?mock=semregistro: a migração feita, sem conseguir gravar o registro para desfazer
+			if (mode === 'semregistro') notes.push('#PAD_162 - migrar: a pasta foi migrada, mas o registro para desfazer (_migracao_padeiro.json) não pôde ser gravado. não apague o _migracao_padeiro.andamento da pasta do projeto: agora só dá para desfazer por ele.');
+
 			var all = !!window.PAD_MOCK_ALL;
 
 			if (!all) window.PAD_MOCK_MIGRATED = true;
 
-			return { moved: 361, failed: [], religados: 23, folders: all ? 0 : 6, queue: 2, others: all ? 2 : 0, project: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/INTERPOL/01_PROJETOS/INTERPOL_ABERTURA.aep' };
+			return { moved: 361, failed: [], religados: 23, naoReligados: [], folders: all ? 0 : 6, queue: 2, others: all ? 2 : 0, project: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/INTERPOL/01_PROJETOS/INTERPOL_ABERTURA.aep' };
 		},
 
 		migrateUndo: async function () {
@@ -2042,7 +2053,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			window.PAD_MOCK_MIGRATED = false;
 			window.PAD_MOCK_UNDONE = true; // a interrompida (?mock=interrupted) também fica desfeita
 
-			return { restored: 361, failed: [], religados: 23, newer: mode === 'newer' ? ['INTERPOL VINHETA.aep'] : [] };
+			return { restored: 361, failed: [], religados: 23, naoReligados: [], mantidos: [], newer: mode === 'newer' ? ['INTERPOL VINHETA.aep'] : [] };
 		},
 
 		// a busca dos faltando: acha um (com outro de mesmo nome) e não acha o outro; ?mock=fail: nenhum
@@ -2259,7 +2270,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), ops: (prev ? prev.ops : []).concat(ops) };
 
-			return { count: ops.length, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO };
+			return { count: ops.length, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO, warnings: window.PAD_MOCK_FILES_SEM_REGISTRO ? ['#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.'] : [], registrado: !window.PAD_MOCK_FILES_SEM_REGISTRO };
 		},
 
 		// o religar no fim dos lotes (um passo do Ctrl+Z): conta os usados no projeto
