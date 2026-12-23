@@ -189,7 +189,7 @@ function installWinFonts(fontFiles) {
 	var scriptFile = new File(tempPath + '/install_fonts.ps1');
 
 	scriptFile.encoding = 'UTF-8';
-	writeFileContent(scriptFile, '\uFEFF' + ps.join('\r\n'));
+	padGravarTexto(scriptFile, '\uFEFF' + ps.join('\r\n')); // lança: sem o script, nada seria instalado
 
 	system.callSystem('cmd.exe /c powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + scriptFile.fsName + '"');
 
@@ -253,7 +253,7 @@ function padRegisterMacFonts(paths) {
 
 	try {
 		scriptFile.encoding = 'UTF-8';
-		writeFileContent(scriptFile, lines.join('\n'));
+		padGravarTexto(scriptFile, lines.join('\n'));
 		system.callSystem('osascript -l JavaScript "' + scriptFile.fsName + '"');
 	} catch (err) { }
 

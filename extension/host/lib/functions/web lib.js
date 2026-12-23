@@ -11,8 +11,13 @@ function padCurl(o) {
 	if (o.corpo !== undefined) {
 		padEnsureFolder(tempPath);
 		body = new File(tempPath + '/curl_' + new Date().getTime() + '_' + Math.floor(Math.random() * 100000) + '.json');
-		body.encoding = 'UTF-8';
-		writeFileContent(body, JSON.stringify(o.corpo));
+
+		// sem o arquivo do corpo, não há o que enviar: como sem resposta
+		try {
+			padGravarTexto(body, JSON.stringify(o.corpo));
+		} catch (err0) {
+			return '';
+		}
 	}
 
 	try {

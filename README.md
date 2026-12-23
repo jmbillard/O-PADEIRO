@@ -512,17 +512,19 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_050` | o projeto está vazio |
 | `#PAD_051` | lista de produções: dado inválido |
 | `#PAD_052` `#PAD_053` `#PAD_054` | lista de produções: produção sem nome, sem pasta de templates ou com o nome repetido |
-| `#PAD_055` | lista de produções: não foi possível gravar o arquivo |
+| `#PAD_055` | lista de produções: não foi possível gravar o arquivo (a lista de antes continua valendo) |
 | `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
 | `#PAD_146` | configuração da equipe incompleta: o arquivo da equipe na rede não tem uma seção que só existe nele (`DRIVES`, `SEARCH`, `REGISTRO_DE_USO`, `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES`, `WEBHOOKS_DO_PROJETISTA`, `SERVIDOR_POR_PASTA`), e o que depende dela fica desligado (os três webhooks d'O PROJETISTA saem do endereço do `SEARCH` quando ele termina em `/buscar`); o aviso sai uma vez por sessão do After |
 | `#PAD_147` | configuração > telemetria: o endereço da leitura dos projetos recentes inválido (sem http(s):// ou com espaços/aspas) |
 | `#PAD_148` | configuração da equipe: um endereço dos webhooks d'O PROJETISTA (`WEBHOOKS_DO_PROJETISTA`: filmes recentes, .aep que sumiu) inválido (sem http(s):// ou com espaços/aspas) |
 | `#PAD_149` | configuração da equipe: uma linha do servidor pela pasta (`SERVIDOR_POR_PASTA`) sem a pasta, sem o servidor ou com barras |
-| `#PAD_150` | configuração: um arquivo da configuração existe mas não pôde ser lido (rede fora, JSON quebrado); o que está nele fica com o padrão até a próxima leitura |
+| `#PAD_150` | configuração: um arquivo da configuração existe mas não pôde ser lido (rede fora, JSON quebrado, outra pessoa salvando); o da equipe segue com a última leitura boa (ou a cópia deste computador), e sem nenhuma, como nos outros arquivos, vale o padrão até a próxima leitura |
 | `#PAD_151` | configuração: uma seção guardada tem um valor que não serve; só o campo (ou o item da lista) que não serve fica com o padrão |
 | `#PAD_152` | webhook do projeto: o envio do projeto criado, aberto ou alterado não foi montado (um erro do padeiro); o projeto fica como estava e só o registro não vai |
 | `#PAD_153` | registro de uso: o arquivo das linhas pendentes deste computador não pôde ser lido; ele fica guardado de lado, com outro nome, na pasta de dados |
-| `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor |
+| `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor. se continuar, a mensagem diz como recuperar pela cópia da versão anterior (`O_PADEIRO_GLOBAL_config.bak.json`) |
+| `#PAD_170` | não foi possível gravar um arquivo (sem permissão, disco cheio, rede fora, arquivo em uso): o de antes continua valendo |
+| `#PAD_171` | PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela fica guardada com outro nome, na pasta de dados |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |

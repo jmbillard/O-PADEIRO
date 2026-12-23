@@ -71,7 +71,7 @@ function padRegistroMarcar(aep) {
 	var folder = new Folder(scriptPreferencesPath);
 
 	if (!folder.exists) folder.create();
-	padGravarJson(padRegistroFile(), r.marcas);
+	padGravarAcessorio(padRegistroFile(), r.marcas, '', true); // sem a marca, o projeto só é registrado outra vez
 }
 
 // Barra (em segundo plano): o registro do .aep aberto agora → { envio } (o webhook do projeto, sem card e sem cadastro),

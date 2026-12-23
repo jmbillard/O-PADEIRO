@@ -39,6 +39,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   `node extension/scripts/check-alertas.js` confere; `node extension/scripts/test-avisos-do-host.js` testa o coletar.
   Os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) têm um teste com um disco na
   memória: antes de enviar uma mudança nesses fluxos, rodar `node extension/scripts/test-arquivos-do-host.js`.
+- **Configuração da equipe e gravação de arquivos:** a gravação à parte e a troca (`padGravarTrocando`), o arquivo ilegível
+  e o outro computador lendo no meio têm um teste com um disco que falha: antes de enviar uma mudança na configuração
+  ou em como o host grava, rodar `node extension/scripts/test-configuracao-da-equipe.js`.
 - **Regras compartilhadas (ADR 0005):** as regras puras do domínio ficam em `extension/regras/`, em ES3, sem After e
   sem DOM (o host inclui por `#include`, o painel por `<script>`). Antes de enviar, rodar
   `node extension/scripts/test-regras.js`; regra nova ganha uma entrada em `REGRAS` nesse teste.

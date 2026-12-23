@@ -103,6 +103,18 @@ File.prototype.write = function (t) { disk.files[this.fsName].data += t; return 
 File.prototype.close = function () { return true; };
 File.prototype.remove = function () { delete disk.files[this.fsName]; return true; };
 File.prototype.copy = function (dest) { put(String(dest.fsName || dest), disk.files[this.fsName].data, Date.now()); return true; };
+// como no ExtendScript: não passa por cima de um arquivo que existe; o File passa a apontar para o nome novo
+File.prototype.rename = function (nome) {
+	const novo = this.path + '/' + nome;
+
+	if (!this.exists || disk.files.hasOwnProperty(novo)) return false;
+	disk.files[novo] = disk.files[this.fsName];
+	delete disk.files[this.fsName];
+	this.fsName = novo;
+	this.name = nome;
+
+	return true;
+};
 File.decode = function (s) { return decodeURI(s); };
 
 function Folder(p) {

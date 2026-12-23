@@ -71,6 +71,8 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 > • o caminho do arquivo da lista aparece no fim da lista de produções.\
 > • os ícones vêm da **biblioteca de ícones** (a pasta `extension/client/icons/`, a mesma dos tipos de projeto da aba TIPOS DE PROJETO). uma produção com um ícone antigo (imagem) continua com ele até você escolher outro.\
 > • se outra pessoa salvou a lista depois que você abriu o editor, o padeiro **não** sobrescreve o trabalho dela: recarregue e refaça as alterações. uma cópia da lista anterior fica em `O_PADEIRO_GLOBAL_config.bak.json`.\
+> • ao salvar, o arquivo novo é gravado à parte, conferido e só então entra no lugar do de antes: se a rede cair no meio, a lista de antes continua valendo para todos.\
+> • se o arquivo da equipe não puder ser lido, o padeiro não salva por cima (`#PAD_143`): guarde o arquivo com outro nome e renomeie o `.bak.json` para `O_PADEIRO_GLOBAL_config.json`.\
 > • sem acesso ao arquivo compartilhado (rede fora), não há lista: os painéis avisam e voltam a ler sozinhos quando a rede voltar.
 
 **👤 deste computador** (embaixo, só suas):
