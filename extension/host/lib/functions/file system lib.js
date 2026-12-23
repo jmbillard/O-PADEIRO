@@ -53,16 +53,43 @@ function padLiteralPath(path) {
 	return String(path).replace(/%(?=[0-9a-f]{2})/gi, '%25');
 }
 
+// A pasta de um caminho digitado, colado ou gravado: ao pé da letra ou, se ela não existe, com os códigos decodificados
+// (o endereço colado já codificado: smb://srv/VFX/MEU%20PROJETO). sem nenhuma das duas, a primeira
+function padFolderFromText(path) {
+	var folder = new Folder(padLiteralPath(path));
+
+	if (padLiteralPath(path) == String(path) || folder.exists) return folder;
+
+	var decoded = new Folder(path);
+
+	return decoded.exists ? decoded : folder;
+}
+
 // A pasta do caminho ou, se ela ainda não existir, a pasta pai mais próxima que existe.
 // Retorna null se nada no caminho existir (ex: volume não montado).
 function nearestExistingFolder(path) {
-	var folder = new Folder(padLiteralPath(path));
+	var folder = padFirstExisting(new Folder(padLiteralPath(path)));
 
+	if (padLiteralPath(path) == String(path)) return folder;
+
+	// com um %XX no texto: das duas leituras (como no padFolderFromText), a que chega mais fundo
+	var decoded = padFirstExisting(new Folder(path));
+
+	if (folder == null || (decoded != null && padDepth(decoded) > padDepth(folder))) return decoded;
+
+	return folder;
+}
+
+function padFirstExisting(folder) {
 	while (folder != null && !folder.exists) {
 		folder = folder.parent;
 	}
 
 	return folder;
+}
+
+function padDepth(folder) {
+	return PAD_CAMINHOS.barras(folder.fsName).split('/').length;
 }
 
 /**
@@ -83,7 +110,7 @@ function resolveMacVolumePath(pathStr) {
 	if (!match) return pathStr;
 
 	// o caminho original (ou a variante já informada) tem prioridade
-	if (new Folder(pathStr).exists) return pathStr;
+	if (padFolderFromText(pathStr).exists) return pathStr;
 
 	var baseName = match[1].replace(/-[1-5]$/, '');
 	var parts = (match[2] || '').split('/').filter(function (p) {
@@ -103,14 +130,14 @@ function resolveMacVolumePath(pathStr) {
 	for (var c = 0; c < candidates.length; c++) {
 		var current = '/Volumes/' + candidates[c];
 
-		if (!new Folder(current).exists) continue;
+		if (!padFolderFromText(current).exists) continue;
 
 		var depth = 0;
 
 		for (var p = 0; p < parts.length; p++) {
 			current += '/' + parts[p];
 
-			if (!new Folder(current).exists) break;
+			if (!padFolderFromText(current).exists) break;
 			depth++;
 		}
 
@@ -128,7 +155,7 @@ function resolveMacVolumePath(pathStr) {
 
 // Abre uma pasta no sistema operacional (Windows ou macOS).
 function openFolder(folderPath) {
-	var folder = Folder(padLiteralPath(resolveMacVolumePath(folderPath))); // Obtém um objeto Folder representando o caminho da pasta (já ajustado para o volume montado)
+	var folder = padFolderFromText(resolveMacVolumePath(folderPath)); // Obtém um objeto Folder representando o caminho da pasta (já ajustado para o volume montado)
 
 	if (appOs == 'Win') {
 		// Comando para abrir a pasta no Windows Explorer, com o caminho entre aspas (um espaço, '&' ou ',' no nome não

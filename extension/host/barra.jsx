@@ -19,7 +19,7 @@ PADX.openOutputs = function (a) {
 	for (var o = 0; o < paths.length; o++) {
 		// no volume realmente montado (EDIT_IN_PLACE-1 … -5; monta o share se não estiver): o caminho gravado
 		// fica sem o sufixo
-		var folder = new Folder(padMountedPath(padPath(padFillDateTokens(paths[o], a.atracao))));
+		var folder = padFolderFromText(padMountedPath(padPath(padFillDateTokens(paths[o], a.atracao))));
 		var near = folder.exists ? folder : nearestExistingFolder(folder.fsName);
 
 		// a pasta ainda não existe (o render cria): abre a mais perto que existir, dentro do volume

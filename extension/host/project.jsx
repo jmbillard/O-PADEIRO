@@ -893,7 +893,7 @@ PADX.projectSave = function (a) {
 	if (a.fileBase) plan.fileBase = String(a.fileBase);
 
 	// só a pasta de projetos (para o .aep): as outras da estrutura o coletar cria quando precisar
-	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padEnsureFolder(plan.projects).fsName;
+	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padEnsureFolder(new Folder(plan.projects).fsName).fsName;
 	var dest = new File(projects + '/' + plan.fileBase + '.aep');
 	var same = !!file && padSamePath(file.fsName, dest.fsName);
 

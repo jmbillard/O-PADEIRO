@@ -166,7 +166,7 @@ function padProjectsVariant(parent, name) {
 // Caminho da árvore ('02 ARQUIVOS/VIDEOS') dentro da raiz, usando as pastas que já existem (com outra grafia, outro
 // número na frente ou sem o plural: padChildFolder).
 function padColetarResolve(root, relPath, isProjects) {
-	var folder = padEnsureFolder(root);
+	var folder = padEnsureFolder(new Folder(root).fsName); // a mesma leitura do caminho que o padChildFolder faz
 	var parts = String(relPath || '').split('/');
 
 	for (var p = 0; p < parts.length; p++) {

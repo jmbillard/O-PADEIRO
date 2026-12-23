@@ -83,7 +83,7 @@ function padResolvedPath(path) {
 function padVolumeHas(path, first) {
 	var volume = String(path).match(/^\/Volumes\/[^\/]+/);
 
-	return !!volume && new Folder(volume[0] + '/' + first).exists;
+	return !!volume && padFolderFromText(volume[0] + '/' + first).exists;
 }
 
 // A pasta existe? pela lista da pasta de cima, sem perguntar pelo nome dela: no compartilhamento de rede do macOS,
@@ -257,8 +257,9 @@ function padApagar(path) {
 	} catch (err) { }
 }
 
+// path: o caminho como está no disco (fsName), não uma URI: um '%20' de verdade no nome fica
 function padEnsureFolder(path) {
-	var folder = new Folder(path);
+	var folder = new Folder(padLiteralPath(path));
 
 	// cria direto, sem perguntar antes se existe (na rede do macOS, perguntar por uma pasta que ainda não existe
 	// atrasa ela aparecer depois de criada). falhou: as pastas de cima primeiro (o Folder.create não cria as
@@ -296,7 +297,7 @@ function padEnsureFolder(path) {
 // (nunca uma pasta solta em /Volumes, que esconderia o volume da próxima vez que ele montar).
 function padStageFolder(path) {
 	var parts = [];
-	var above = new Folder(path);
+	var above = new Folder(padLiteralPath(path));
 
 	try {
 		if (!padShareReachable(path)) return;
@@ -313,22 +314,22 @@ function padStageFolder(path) {
 
 	stage.create();
 	for (var i = 0; i < parts.length; i++) {
-		local = new Folder(local.fsName + '/' + parts[i]);
+		local = new Folder(padLiteralPath(local.fsName + '/' + parts[i]));
 		local.create();
 	}
 	if (!local.exists) return;
 
-	var from = new Folder(stage.fsName + '/' + parts[0]).fsName;
-	var to = new Folder(above.fsName + '/' + parts[0]).fsName;
+	var from = new Folder(padLiteralPath(stage.fsName + '/' + parts[0])).fsName;
+	var to = new Folder(padLiteralPath(above.fsName + '/' + parts[0])).fsName;
 	var said = '';
 
 	try {
 		if (appOs == 'Win') {
 			said = String(system.callSystem('cmd.exe /c move "' + from.replace(/"/g, '') + '" "' + to.replace(/"/g, '') + '" 2>&1'));
-			if (!new Folder(to).exists) said = String(system.callSystem('cmd.exe /c xcopy "' + from.replace(/"/g, '') + '" "' + to.replace(/"/g, '') + '" /E /I /Y 2>&1'));
+			if (!new Folder(padLiteralPath(to)).exists) said = String(system.callSystem('cmd.exe /c xcopy "' + from.replace(/"/g, '') + '" "' + to.replace(/"/g, '') + '" /E /I /Y 2>&1'));
 		} else {
 			said = String(system.callSystem('mv -n ' + psShellQuote(from) + ' ' + psShellQuote(to) + ' 2>&1'));
-			if (!new Folder(to).exists) said = String(system.callSystem('cp -R ' + psShellQuote(from) + ' ' + psShellQuote(above.fsName + '/') + ' 2>&1'));
+			if (!new Folder(padLiteralPath(to)).exists) said = String(system.callSystem('cp -R ' + psShellQuote(from) + ' ' + psShellQuote(above.fsName + '/') + ' 2>&1'));
 		}
 	} catch (err) {
 		said = err.message;
@@ -345,12 +346,12 @@ function padStageFolder(path) {
 // Espera a pasta aparecer: no compartilhamento de rede do macOS, uma pasta recém-criada pode demorar uns segundos
 // para existir para o After Effects (o sistema guarda que ela "não existia"). listar a pasta de cima ajuda.
 function padWaitFolder(path, ms) {
-	var folder = new Folder(path);
+	var folder = new Folder(padLiteralPath(path));
 
 	for (var waited = 0; !folder.exists && waited < ms; waited += 250) {
 		if (folder.parent) folder.parent.getFiles();
 		$.sleep(250);
-		folder = new Folder(path);
+		folder = new Folder(padLiteralPath(path));
 	}
 
 	return folder;

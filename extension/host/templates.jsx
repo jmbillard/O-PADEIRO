@@ -28,7 +28,7 @@ function padReadTemplateConfig(configFile) {
 
 // Arquivos auxiliares do template (mesma base do nome do projeto).
 function padTemplateFiles(projectFile) {
-	var base = projectFile.path + '/' + deleteFileExt(projectFile.displayName);
+	var base = projectFile.path + '/' + padLiteralPath(deleteFileExt(projectFile.displayName)); // o path vem codificado; o displayName, não
 
 	return {
 		preview: new File(base + '_preview.png'),
@@ -100,7 +100,7 @@ PADX.saveTemplateTreeCache = function (a) {
 };
 
 PADX.openFolder = function (a) {
-	var folder = new Folder(padLiteralPath(padMountedPath(padPath(a.path)))); // no volume montado (VFX-1…); monta o share se preciso
+	var folder = padFolderFromText(padMountedPath(padPath(a.path))); // no volume montado (VFX-1…); monta o share se preciso
 
 	if (!folder.exists) throw new Error('#PAD_009 - pasta não encontrada: ' + folder.fsName);
 

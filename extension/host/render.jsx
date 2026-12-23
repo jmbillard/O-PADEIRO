@@ -47,7 +47,7 @@ function padRenderNextVersion(folder, base) {
 	var i;
 
 	try {
-		list = new Folder(folder).getFiles() || [];
+		list = new Folder(padLiteralPath(folder)).getFiles() || [];
 	} catch (err) { }
 
 	for (i = 0; i < list.length; i++) names.push(decodeURI(list[i].name));
@@ -86,13 +86,18 @@ function padOutputLocal(padrao) {
 // montado de verdade (com a primeira pasta do caminho lá), nunca uma pasta solta em /Volumes, que esconderia o volume
 // da próxima vez que ele montar. anywhere: cria em qualquer lugar (o preview, na pasta do projeto)
 function padReachOutputFolder(path, anywhere) {
-	if (!new Folder(path).exists && (anywhere || padShareReachable(path))) {
+	if (!padFolderFromText(path).exists && (anywhere || padShareReachable(path))) {
 		try {
 			padEnsureFolder(path);
 		} catch (err) { }
 	}
 
-	return new Folder(path).exists;
+	return padFolderFromText(path).exists;
+}
+
+// O caminho da pasta de output como está no disco: só muda o que tem um %XX no texto (padFolderFromText)
+function padOutputOnDisk(path) {
+	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;
 }
 
 // a: { preview }
@@ -138,6 +143,7 @@ PADX.renderQueue = function (a) {
 		folder = padOutputLocal('~/Desktop');
 		padEnsureFolder(folder);
 	}
+	folder = padOutputOnDisk(folder);
 
 	var names = [];
 	var badPreset = false;
@@ -174,7 +180,7 @@ PADX.renderQueue = function (a) {
 
 			// sequência de imagens (pelo nome do preset): o número do quadro no nome, como no Renomear > outputs da fila
 			var seq = /sequ|seq\b|png|tiff?|tga|exr|dpx|jpe?g|psd/i.test(preset || '');
-			var file = new File(folder + '/' + name + (seq ? '_[#####]' : '') + '.[fileextension]');
+			var file = new File(padLiteralPath(folder + '/' + name + (seq ? '_[#####]' : '') + '.[fileextension]'));
 
 			om.file = file;
 
@@ -240,7 +246,7 @@ PADX.queueBegin = function (a) {
 			outputPath = localOutput;
 		}
 
-		outputs.push(outputPath);
+		outputs.push(padOutputOnDisk(outputPath));
 	}
 
 	for (var u = 0; u < outputs.length; u++) {
@@ -294,7 +300,7 @@ PADX.queueStep = function (a) {
 				if (o > 0) item.outputModules.add();
 
 				var outputModule = item.outputModule(o + 1);
-				var file = new File(run.outputs[o] + '/[compName].[fileextension]');
+				var file = new File(padLiteralPath(run.outputs[o] + '/[compName].[fileextension]'));
 
 				outputModule.file = file;
 				outputModule.applyTemplate(run.outputTemplate);
