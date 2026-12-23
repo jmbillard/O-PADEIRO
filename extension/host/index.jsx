@@ -33,6 +33,7 @@ var PADX_HOST_PATH = new File($.fileName).parent.fsName;
 #include "../regras/busca-da-atracao.js"
 // a tabela de seções da configuração: antes das libs, que tiram dela os padrões
 #include "../regras/configuracao.js"
+#include "../regras/juntar-secoes.js"
 // a linha de comando do curl: o padCurl de lib/functions/web lib.js monta por ela
 #include "../regras/curl.js"
 // a regra do renomear: rename lib.js a usa ao carregar

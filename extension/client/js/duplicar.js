@@ -39,7 +39,6 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 	var ICON_WAIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>';
 	var ICON_GO = '<svg viewBox="0 0 24 24" aria-hidden="true" class="lt-spin"><path d="M12 4a8 8 0 1 1-8 8" /></svg>';
 	var ICON_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h5.5V10" /><path d="M19.5 4.5 11 13" /><path d="M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10" /></svg>';
-	var ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" /></svg>';
 
 	// info: o que o host leu (a comp e os layers); plan: os nomes sugeridos; edits: os nomes digitados, pelo texto
 	// da versão (apagar uma versão do meio não leva o nome digitado para a seguinte)
@@ -259,7 +258,7 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 				side.type = 'button';
 				side.title = 'voltar ao nome sugerido' + (auto ? ': ' + auto : '');
 				side.setAttribute('aria-label', 'voltar ao nome sugerido');
-				side.innerHTML = ICON_BACK;
+				side.innerHTML = PAD_SETAS.desfazer;
 				side.disabled = state.busy;
 				side.addEventListener('click', function () {
 					delete state.edits[key];

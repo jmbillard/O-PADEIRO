@@ -18,7 +18,14 @@ renomeia.
   - uma sequência de imagens é uma linha só (os números dos quadros ficam);
   - a última renomeação pode ser desfeita (o botão redondo do rodapé), mesmo depois de fechar a janela; o que não
     voltar fica guardado e o botão continua, para tentar de novo;
-  - o religar no projeto aberto acontece uma vez, no fim dos lotes: um passo só do Ctrl+Z do After.
+  - o religar no projeto aberto acontece uma vez, no fim dos lotes: um passo só do Ctrl+Z do After;
+  - o botão principal vira Parar enquanto renomeia: o lote em andamento termina (nenhum arquivo fica renomeado e sem
+    religar), o que já foi é religado e a tela diz quantos foram e quantos faltam; Renomear: N continua e o botão
+    redondo desfaz as duas partes. o Parar ignora o clique do primeiro instante (o clique duplo no Confirmar), e depois
+    de parar o botão fica desligado por uma pausa curta (quem ainda clicava no Parar não recomeça a renomeação);
+  - depois de parar ou falhar, a lista guarda as escolhas (o desligado, o nome editado) e o que já foi não entra de novo;
+  - o que não deu para religar (a rede caiu, a janela fechou, outro projeto foi aberto) fica anotado no host e é
+    religado quando a pasta volta a ser lida: a tela diz.
 
 */
 
@@ -49,7 +56,12 @@ renomeia.
 	// items: os do host, cada um com id, on (ligado) e custom (o nome editado, ou null). others: os nomes do disco que
 	// não estão na lista, por pasta (contam para o sufixo _2). kept: o que a pessoa mexeu em cada item (o nome editado
 	// e a chave), pelo caminho relativo: sobrevive a ligar e desligar as subpastas na mesma pasta
-	var state = { path: '', name: '', items: [], others: {}, kept: {}, filter: 'all', step: 0, busy: false, undo: null, truncated: false, loaded: false };
+	// renomeando: a renomeação em lotes está andando (o botão é o Parar); parando: o Parar foi clicado e o lote termina; andamento:
+	// quantos itens já voltaram do After e o total. meio: a última renomeação parou, falhou ou deixou itens: reler a mesma
+	// pasta guarda as escolhas. vez: o id da renomeação que parou ou falhou (continuar é a mesma). pausa: o botão desligado
+	// logo depois de parar
+	var state = { path: '', name: '', items: [], others: {}, kept: {}, filter: 'all', step: 0, busy: false, renomeando: false, parando: false, andamento: { done: 0, total: 0 }, undo: null, truncated: false, loaded: false, meio: false, vez: '', pausa: 0 };
+	var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Renomear, e o Parar que aparece no lugar dele
 
 	function $(id) {
 		return document.getElementById(id);
@@ -312,7 +324,7 @@ renomeia.
 			reset.type = 'button';
 			reset.title = 'voltar para a sugestão';
 			reset.setAttribute('aria-label', 'voltar para a sugestão de ' + it.name);
-			reset.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" /></svg>';
+			reset.innerHTML = PAD_SETAS.desfazer;
 			reset.addEventListener('click', function () {
 				it.custom = null;
 				state.step = 0;
@@ -369,30 +381,65 @@ renomeia.
 	function footer(count, used) {
 		var go = $('fl-go');
 
-		$('fl-back').hidden = state.step !== 1;
+		$('fl-back').hidden = state.busy || state.step !== 1; // renomeando, voltar não cancela nada: some
 		$('fl-undo').disabled = state.busy || !state.undo;
 		$('fl-undo').title = state.undo ? 'desfazer a última renomeação: ' + plural(state.undo.count, 'item', 'itens') + ' em ' + state.undo.folder : 'desfazer a última renomeação (nada para desfazer)';
-		go.classList.toggle('is-confirm', state.step === 1);
+		go.classList.toggle('is-confirm', state.step === 1 && !state.renomeando);
+		go.classList.toggle('button-primary', !state.renomeando);
+		go.classList.toggle('button-secondary', state.renomeando);
 
-		if (state.busy) return;
+		if (state.renomeando) return botaoOcupado();
+		if (state.busy) return void (go.disabled = true);
 
 		// os com problema não travam: renomeia o que dá, eles ficam como estão (e continuam na lista para resolver depois)
 		var left = count.bad ? ' · ' + plural(count.bad, 'com problema fica como está', 'com problema ficam como estão') : '';
 
-		go.textContent = state.step === 1 ? 'Confirmar: renomear ' + count.chg : count.all ? 'Renomear ' + plural(count.chg, 'item', 'itens') : 'Renomear';
-		go.disabled = !count.chg;
+		go.textContent = state.step === 1 ? 'Confirmar: renomear ' + count.chg : count.all ? 'Renomear: ' + count.chg : 'Renomear';
+		go.disabled = !count.chg || !!state.pausa;
 		if (!state.note) status(count.all ? plural(count.chg, 'muda', 'mudam') + (count.dup ? ' (' + count.dup + ' com sufixo: confira)' : '') + ' · ' + count.same + ' no padrão' + left + (count.off ? ' · ' + plural(count.off, 'desligado', 'desligados') : '') + (used ? ' · ' + used + ' em uso (religados depois)' : '') + (state.truncated ? ' · a pasta tem mais itens do que a lista mostra' : '') : '');
 	}
 
-	// o progresso: uma barra fina entre a tabela e o rodapé e a contagem no botão
+	// o botão principal enquanto renomeia: Parar; depois do clique, Parando… (desligado) até o lote terminar
+	function botaoOcupado() {
+		var go = $('fl-go');
+
+		go.textContent = state.parando ? 'Parando…' : 'Parar';
+		go.disabled = state.parando;
+		status((state.parando ? 'terminando este lote… ' : 'renomeando… ') + state.andamento.done + ' de ' + plural(state.andamento.total, 'item', 'itens'));
+	}
+
+	// o progresso: uma barra fina entre a tabela e o rodapé, a contagem na linha de status e o Parar no botão
 	function progress(done, total) {
 		var bar = $('fl-progress');
 
 		bar.hidden = total == null;
 		if (total == null) return;
+		state.andamento = { done: done, total: total };
 		bar.firstChild.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
-		$('fl-go').textContent = done + ' de ' + total;
-		status('renomeando… ' + done + ' de ' + plural(total, 'item', 'itens'));
+		botaoOcupado();
+	}
+
+	// renomeando, a janela trava no que já está na tela: a pasta, as chaves, os filtros, o desfazer e as linhas. os
+	// campos saem do Tab (desligar de vez apagaria o contorno de 50% que o CSS já dá) e perdem o foco
+	function travar(on) {
+		$('files').classList.toggle('is-busy', on);
+		Array.prototype.forEach.call(document.querySelectorAll('#fl-path, #fl-pick, .fl-opts input, .fl-chip, #fl-q'), function (c) {
+			if (on) {
+				c.tabIndex = -1;
+				if (c === document.activeElement) c.blur();
+			} else {
+				c.removeAttribute('tabindex');
+			}
+		});
+	}
+
+	// o Parar: o lote em andamento termina (a janela só olha entre um lote e outro) e a renomeação para. só a
+	// pausa conta: quem clica várias vezes seguidas quer parar
+	function parar() {
+		if (!state.renomeando || state.parando || !segundo.vale()) return;
+
+		state.parando = true;
+		botaoOcupado();
 	}
 
 	/* ---------- ler, renomear, desfazer ---------- */
@@ -410,10 +457,24 @@ renomeia.
 		});
 	}
 
+	// → a resposta do host, ou null. depois de parar ou falhar (meio), as escolhas também ficam, e a lista, se a pasta não responde
 	// keepEdits: reler a mesma pasta por causa das subpastas: os itens que continuam na lista ficam com o nome
 	// editado (e os novos chegam com a sugestão). sem keepEdits (outra pasta, depois de renomear ou desfazer), tudo
 	// volta para a sugestão
 	async function load(path, keepEdits) {
+		path = PAD_UTIL.limparCaminho(path); // o caminho colado com aspas ("Copiar como caminho" do Windows)
+
+		var before = state.items;
+		var kind = '';
+		var res = null;
+
+		clearTimeout(state.pausa);
+		state.pausa = 0;
+		if (path !== state.path) {
+			state.meio = false;
+			state.vez = '';
+		}
+		if (state.meio) keepEdits = true;
 		if (keepEdits) keep();
 		else state.kept = {};
 		state.note = '';
@@ -423,41 +484,91 @@ renomeia.
 		render();
 
 		try {
-			var res = await call('filesList', { path: path, sub: $('fl-o-sub').checked });
+			res = await call('filesList', { path: path, sub: $('fl-o-sub').checked });
 
 			state.path = res.path;
 			state.name = res.name;
 			state.truncated = !!res.truncated;
 			state.others = res.others || {};
 			state.undo = res.undo || null;
+			state.projeto = res.projeto; // se outro for aberto antes de confirmar, é este que fica por religar
 			state.items = (res.items || []).map(function (it, i) {
 				var was = state.kept[keyOf(it)];
 
 				it.id = i;
 				it.on = was ? was.on : true;
-				it.custom = was ? was.custom : null;
+				it.custom = was && was.custom !== suggest(it) ? was.custom : null;
 
 				return it;
 			});
 			$('fl-path').value = res.path;
 			$('fl-path').scrollLeft = $('fl-path').scrollWidth; // o fim do caminho (a pasta) à vista
+
+			if (res.religados) state.note = plural(res.religados, 'item religado', 'itens religados') + ' no projeto, da renomeação de antes';
+			if (res.aviso) {
+				state.note += (state.note ? ' · ' : '') + PAD_UTIL.errorText(res.aviso);
+				kind = 'error';
+			}
 		} catch (err) {
+			if (state.meio) state.items = before;
 			state.note = err.message;
-			status(err.message, 'error');
+			kind = 'error';
 		}
 
 		state.loaded = true;
 		render();
+		if (state.note) status(state.note, kind);
+
+		return res;
 	}
 
 	var BATCH = 10; // itens por chamada ao After
+
+	// os itens que o host renomeou (ids) ficam na lista como estão no disco: com o nome novo e sem nada a mudar, mesmo que a
+	// regra sugira outro (o nome editado). a pasta renomeada leva os de dentro
+	function aplicar(ids, list) {
+		var feito = {};
+		var byId = {};
+
+		ids.forEach(function (id) {
+			feito[id] = true;
+		});
+		state.items.forEach(function (it) {
+			byId[it.id] = it;
+		});
+		list.forEach(function (r) {
+			var it = byId[r.id];
+
+			if (!it || !feito[r.id]) return;
+
+			var was = (it.dir ? it.dir + '/' : '') + it.name;
+
+			delete state.kept[keyOf(it)];
+			it.name = r.to;
+			it.custom = r.to;
+			if (it.kind !== 'folder') return;
+
+			var now = (it.dir ? it.dir + '/' : '') + it.name;
+
+			state.items.forEach(function (x) {
+				if (x.dir === was || x.dir.indexOf(was + '/') === 0) x.dir = now + x.dir.slice(was.length);
+			});
+		});
+	}
+
+	// os avisos da ação, com o do religar que a leitura da pasta disse depois: ela refaz o de antes, fora o de conferir
+	function avisosDepois(warnings, lida) {
+		return warnings.filter(function (w) {
+			return !lida || !/^#PAD_19[01] - (?!confira)/.test(w);
+		}).concat(lida && lida.aviso ? [lida.aviso] : []);
+	}
 
 	async function rename() {
 		var fin = finals();
 		var list = state.items.filter(function (it) {
 			return renames(fin[it.id].state);
 		}).map(function (it) {
-			return { dir: it.dir, name: it.name, ext: it.ext, kind: it.kind, sep: it.sep || '', pad: it.pad || 0, to: fin[it.id].name };
+			return { id: it.id, dir: it.dir, name: it.name, ext: it.ext, kind: it.kind, sep: it.sep || '', pad: it.pad || 0, to: fin[it.id].name };
 		});
 
 		if (!list.length) return;
@@ -475,14 +586,24 @@ renomeia.
 			return fx !== fy ? fx - fy : depth(y) - depth(x);
 		});
 
+		var voltarFoco = PAD_UTIL.guardarFoco([$('fl-go'), $('fl-undo')]);
+
 		state.busy = true;
-		$('fl-go').disabled = true;
+		state.renomeando = true;
+		state.parando = false;
+		segundo.armar(); // o Parar logo depois do Confirmar não vale (o clique duplo)
+		state.andamento = { done: 0, total: list.length };
+		travar(true);
+		render(); // as linhas travadas, o Parar no lugar do botão e a seta de voltar fora
 		progress(0, list.length);
 
 		var note = '';
 		var kind = '';
 		var count = 0;
 		var religados = 0;
+		var tentados = 0; // os itens dos lotes que voltaram do After (inteiros: o lote em andamento sempre termina)
+		var feitos = [];
+		var falha = null;
 		var errors = [];
 		var warnings = [];
 
@@ -490,48 +611,106 @@ renomeia.
 		// depois de um lote que gravou nele: se os primeiros não renomearam nada, o registro ainda é o de antes
 		// (outra renomeação), e juntar nele faria o desfazer voltar aquela também
 		var wrote = false;
+		var usa = state.items.some(function (it) { return it.use; });
+		var vez = state.vez || 'j' + Date.now() + '-' + Math.floor(Math.random() * 100000);
 		var ops = [];
 
 		try {
-			for (var at = 0; at < list.length; at += BATCH) {
-				var res = await call('filesRename', { path: state.path, items: list.slice(at, at + BATCH), append: wrote, religar: false });
+			for (var at = 0; at < list.length && !state.parando; at += BATCH) {
+				var res = await call('filesRename', { path: state.path, items: list.slice(at, at + BATCH), vez: vez, projeto: state.projeto, usa: usa, append: wrote, religar: false });
 
 				// sem o registro gravado, o guardado é de outra renomeação: o lote seguinte também não junta nele
 				if (res.count > 0) wrote = res.registrado !== false;
+				state.undo = res.undo || null;
 				warnings = warnings.concat(res.warnings || []);
 				count += res.count || 0;
 				ops = ops.concat(res.ops || []);
+				feitos = feitos.concat(res.feitos || []);
 				errors = errors.concat(res.errors || []);
-				progress(Math.min(at + BATCH, list.length), list.length);
+				tentados = Math.min(at + BATCH, list.length);
+				progress(tentados, list.length);
 			}
 		} catch (err) {
-			errors.push({ name: 'a renomeação parou', error: err.message });
+			falha = err;
 		}
 
-		// o religar de todos os lotes de uma vez, no fim: um passo só do Ctrl+Z do After (O ARQUIVISTA: religar)
-		if (ops.length) {
+		var parado = state.parando && !falha && tentados < list.length;
+		var caiu = falha || errors.some(function (e) {
+			return /^a pasta não respondeu/.test(e.error);
+		});
+
+		// o religar de todos os lotes de uma vez, no fim, também quando parou ou falhou no meio: o que foi renomeado
+		// no disco volta ao projeto. um passo só do Ctrl+Z (O ARQUIVISTA: religar). depois de uma falha, também sem trocas
+		// recebidas: a resposta do lote pode ter se perdido, e o registro sabe o que ele fez
+		if (ops.length || falha) {
 			try {
-				religados = (await call('filesReligar', { ops: ops })).religados || 0;
+				var rel = await call('filesReligar', { vez: vez, ops: ops });
+
+				religados = rel.religados || 0;
+				warnings = warnings.concat(rel.warnings || []);
 			} catch (err) {
-				errors.push({ name: 'o religar no projeto', error: err.message });
+				if (!falha) warnings.push(err.message);
 			}
 		}
 
-		note = plural(count, 'renomeado', 'renomeados') + (religados ? ' · ' + plural(religados, 'religado', 'religados') + ' no projeto' : '');
+		var parou = state.parando;
+
+		progress(0, null);
+		state.renomeando = false;
+		state.parando = false;
+		state.vez = caiu || parado ? vez : '';
+		state.meio = !!state.vez || errors.length > 0;
+		if (state.meio) aplicar(feitos, list);
+
+		var lida = await load(state.path); // a janela continua travada até a lista voltar
+
+		if (parou) {
+			state.pausa = setTimeout(function () {
+				state.pausa = 0;
+				render(true);
+				voltarFoco();
+			}, 1500);
+		}
+		state.busy = false;
+		travar(false);
+
+		var falta = render().chg; // o mesmo número do botão
+		var codigo = '';
+
+		religados += (lida && lida.religados) || 0;
+		warnings = avisosDepois(warnings, lida);
+
+		if (falha) {
+			// o texto do erro primeiro, depois quantos foram e quantos faltam, e o código no fim ("a rede caiu: 40 renomeados, faltam 60 · PAD_058")
+			var partes = /^([\s\S]*) · (PAD_[A-Z0-9_]+)$/.exec(PAD_UTIL.errorText(falha.message));
+
+			codigo = partes ? ' · ' + partes[2] : ' · PAD_099';
+			if (lida) count = Math.max(count, list.length - falta); // a resposta de um lote pode ter se perdido
+			note = (partes ? partes[1] : String(falha.message)).replace(/\s*\n\s*/g, ' · ').replace(/[\s.]+$/, '') + ': ' + plural(count, 'renomeado', 'renomeados') + ', ' + faltamTexto(falta);
+			kind = 'error';
+		} else if (parado) {
+			note = 'parado: ' + plural(count, 'renomeado', 'renomeados') + (religados ? ' · ' + plural(religados, 'religado', 'religados') : '') + ' · ' + faltamTexto(falta);
+		} else {
+			note = plural(count, 'renomeado', 'renomeados') + (religados ? ' · ' + plural(religados, 'religado', 'religados') + ' no projeto' : '');
+		}
 		if (errors.length) {
 			note += ' · ' + plural(errors.length, 'não mudou', 'não mudaram') + ': ' + errors[0].name + ' (' + errors[0].error + ')';
 			kind = 'error';
+			codigo = codigo || (warnings.length ? '' : ' · PAD_192');
 		}
 		if (warnings.length) {
-			note += ' · ' + window.PAD_UTIL.errorText(warnings[0]);
+			note += ' · ' + PAD_UTIL.errorText(warnings[0]);
 			kind = 'error';
 		}
+		note += codigo;
 
-		progress(0, null);
-		state.busy = false;
-		await load(state.path);
 		state.note = note;
 		status(note, kind);
+		if (!state.pausa) voltarFoco(); // na pausa o foco iria ao desfazer: o Enter de quem ainda para desfaria tudo
+	}
+
+	function faltamTexto(n) {
+		return n === 1 ? 'falta 1' : 'faltam ' + n;
 	}
 
 	// A data de criação de um item (AAAA-MM-DD HH:MM), lida pelo Node do painel na hora de exportar (sem passar pelo
@@ -595,34 +774,53 @@ renomeia.
 	async function undo() {
 		if (state.busy || !state.undo) return;
 
+		var voltarFoco = PAD_UTIL.guardarFoco([$('fl-go'), $('fl-undo')]);
+
 		state.busy = true;
+		travar(true);
+		render();
 		status('desfazendo…');
 
 		var note = '';
 		var kind = '';
+		var res = {};
 
 		try {
-			var res = await call('filesUndo');
+			res = await call('filesUndo');
 
-			note = plural(res.count, 'item voltou', 'itens voltaram') + ' ao nome de antes' + (res.religados ? ' · ' + plural(res.religados, 'religado', 'religados') + ' no projeto' : '');
-			// o que não voltou fica guardado: o botão continua, para tentar de novo
-			if (res.errors && res.errors.length) {
-				note += ' · ' + plural(res.errors.length, 'ficou faltando', 'ficaram faltando') + ' (' + res.errors[0].name + ': ' + res.errors[0].error + '): resolva e desfaça de novo';
-				kind = 'error';
-			}
-			if (res.warnings && res.warnings.length) {
-				note += ' · ' + window.PAD_UTIL.errorText(res.warnings[0]);
-				kind = 'error';
-			}
 		} catch (err) {
 			note = err.message;
 			kind = 'error';
 		}
 
 		state.busy = false;
-		await load(state.path);
+		travar(false);
+
+		var lida = state.path ? await load(state.path) : null; // a janela que acabou de abrir ainda não tem pasta
+
+		if (!note) {
+			var religados = (res.religados || 0) + ((lida && lida.religados) || 0);
+			var avisos = avisosDepois(res.warnings || [], lida);
+
+			note = plural(res.count, 'item voltou', 'itens voltaram') + ' ao nome de antes' + (religados ? ' · ' + plural(religados, 'religado', 'religados') + ' no projeto' : '');
+			// o que não voltou fica guardado: o botão continua, para tentar de novo
+			if (res.errors && res.errors.length) {
+				note += ' · ' + plural(res.errors.length, 'ficou faltando', 'ficaram faltando') + ' (' + res.errors[0].name + ': ' + res.errors[0].error + '): resolva e desfaça de novo' + (avisos.length ? '' : ' · PAD_192');
+				kind = 'error';
+			}
+			if (avisos.length) {
+				note += ' · ' + PAD_UTIL.errorText(avisos[0]);
+				kind = 'error';
+			}
+		}
+
+		if (!lida) {
+			state.undo = kind && !res.undo ? state.undo : res.undo || null;
+			render();
+		}
 		state.note = note;
 		status(note, kind);
+		voltarFoco();
 	}
 
 	/* ---------- início ---------- */
@@ -687,6 +885,8 @@ renomeia.
 		});
 
 		$('fl-pick').addEventListener('click', function () {
+			if (state.busy) return;
+
 			var picked = PAD_BRIDGE.pickFolder('A pasta com os arquivos para renomear', state.path || $('fl-path').value);
 
 			if (picked) load(picked);
@@ -723,18 +923,23 @@ renomeia.
 			if (e.key !== 'Enter') return;
 
 			e.preventDefault();
+			if (state.busy || e.repeat) return; // renomeando, a pasta não troca (a leitura nova desfaria a renomeação na tela)
 			if (this.value.trim()) load(this.value.trim());
 		});
 
 		// o primeiro clique mostra quantos mudam e pede a confirmação; o segundo renomeia
-		$('fl-go').addEventListener('click', function () {
+		// (renomeando, o mesmo botão é o Parar)
+		$('fl-go').addEventListener('click', function (e) {
+			if (state.renomeando) return parar();
 			if (state.busy) return;
 			if (state.step === 0) {
 				state.step = 1;
 				state.note = '';
+				segundo.armar();
 
 				return render();
 			}
+			if (!segundo.vale(e)) return; // o segundo do clique duplo, ou o Ctrl+Enter logo atrás do primeiro: não confirma
 			state.step = 0;
 			rename();
 		});
@@ -755,7 +960,7 @@ renomeia.
 			menu.removeAttribute('open');
 
 			try {
-				if (btn.dataset.action === 'reread' && state.path) await load(state.path);
+				if (btn.dataset.action === 'reread' && state.path && !state.busy) await load(state.path);
 				if (btn.dataset.action === 'folder' && state.path) await call('openFolder', { path: state.path });
 				if (btn.dataset.action === 'csv') exportCsv();
 				if (btn.dataset.action === 'config') {
@@ -779,10 +984,12 @@ renomeia.
 			var res = await call('filesStart');
 
 			state.undo = res.undo || null;
+			state.note = res.aviso || ''; // a renomeação de antes ficou por religar
 		} catch (err) { }
 
 		state.loaded = true;
 		render();
+		if (state.note) status(state.note, 'error');
 		$('fl-path').focus();
 	}
 

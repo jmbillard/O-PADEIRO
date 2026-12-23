@@ -755,8 +755,6 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   fecham no puxador, no clique fora e no Esc
 	   --------------------------------------------------------------- */
 
-	var ARROW = '<path d="M19 12H5M11 6l-6 6 6 6"/>';
-
 	// o ícone parado no estado final do hover, desenhado assim (sem as classes que o css anima)
 	var STILL = {
 		templates: function (svg) {
@@ -1035,7 +1033,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		handle.type = 'button';
 		handle.setAttribute('aria-label', 'recolher a gaveta ' + def.label);
 		still.appendChild(stillIcon(def.icon));
-		arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ARROW + '</svg>';
+		arrow.innerHTML = PAD_SETAS.voltar; // recolher: a mesma seta reta (na vertical, o css a vira para cima)
 		handle.appendChild(still);
 		handle.appendChild(arrow);
 		handle.addEventListener('click', function () {

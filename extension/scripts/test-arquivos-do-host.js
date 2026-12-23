@@ -82,7 +82,7 @@ function File(p) {
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
-Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
+Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return disk.files.hasOwnProperty(this.fsName); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
 Object.defineProperty(File.prototype, 'modified', { get() { return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
 Object.defineProperty(File.prototype, 'length', { get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
@@ -266,9 +266,11 @@ test('coletar: a sequência com um quadro de mesmo nome e outro conteúdo vai pa
 
 // O ARQUIVISTA: o projeto aponta para a mesma pasta por outro caminho (a letra do mapa de drives, o /Volumes/VFX-1)
 function noProjeto(caminhos, fn) {
-	const itens = caminhos.map(function (p) {
+	const itens = caminhos.map(function (p, i) {
 		const it = new ctx.FootageItem();
 
+		it.id = i + 1;
+		it.name = p.replace(/.*[\\\/]/, '');
 		it.file = new File(p);
 		it.mainSource = {};
 		it.replace = function (f) { it.file = f; };
@@ -277,7 +279,7 @@ function noProjeto(caminhos, fn) {
 	});
 	const antes = ctx.app.project;
 
-	ctx.app.project = { numItems: itens.length, selection: [], file: null, item: function (i) { return itens[i - 1]; } };
+	ctx.app.project = { numItems: itens.length, selection: [], file: null, item: function (i) { return itens[i - 1]; }, itemByID: function (id) { return itens[id - 1] || null; } };
 	vm.runInContext('var mapaAntes = PAD_MAPA_DE_DRIVES; var padApplyConfigAntes = padApplyConfig; padApplyConfig = function () {}; PAD_MAPA_DE_DRIVES = { drives: [{ letter: "L", path: "//srv/VFX/imagem/drive_l" }], shares: [{ share: "VFX", server: "srv" }], defaultServer: "srv" };', ctx);
 
 	try {
@@ -323,6 +325,75 @@ test('arquivista no Mac: o item em /Volumes/VFX-1 é religado quando a pasta foi
 		const res = run('filesRename', { path: PASTA, items: [{ dir: '', name: 'b', ext: 'png', kind: 'file', to: 'B NOVO' }] });
 
 		ok(res.ok && res.data.religados === 1 && itens[0].file.fsName === PASTA + '/B NOVO.png', JSON.stringify(res).slice(0, 200) + ' ' + itens[0].file.fsName);
+	});
+});
+
+test('arquivista: o item de outro disco (SSD-2) ou de outro servidor com o mesmo caminho não é religado nem marcado', function () {
+	[['/Volumes/SSD-1/ARTE', '/Volumes/SSD-2/ARTE/b.png'], ['//srv/VFX/ARTE', '//outro/VFX/ARTE/b.png']].forEach(function (c) {
+		c[0].split('/').forEach(function (x, i, a) { disk.folders[a.slice(0, i + 1).join('/')] = true; });
+		put(c[0] + '/b.png', 'B');
+		noProjeto([c[1]], function (itens) {
+			ok(!ctx.padFilesUsedInside(ctx.padFilesUsed(), c[0]), 'marcado: ' + c[1]);
+			put(c[0] + '/novo.png', 'B');
+			ok(ctx.padFilesReligar([{ from: c[0] + '/b.png', to: c[0] + '/novo.png' }]).religados === 0 && itens[0].file.fsName === c[1], 'religado: ' + itens[0].file.fsName);
+		});
+	});
+});
+
+test('arquivista no Mac: o share fora do mapa que montou como ACERVO-1 é religado; o item que ainda abre fica como está', function () {
+	const muda = function (item, montado) {
+		disk.folders = { '/Volumes': true, '/Volumes/ACERVO': true, '/Volumes/ACERVO/ARTE': true };
+		if (montado) disk.folders['/Volumes/ACERVO-1'] = true;
+		disk.files = {};
+		put('/Volumes/ACERVO/ARTE/b.png', 'B');
+		if (montado) put(item, 'B');
+		vm.runInContext('PAD_VOLUMES_DE_AGORA.em = 0;', ctx); // a lista dos volumes vale 2 s
+
+		let fim = '';
+
+		noProjeto([item], function (itens) {
+			ok(run('filesRename', { path: '/Volumes/ACERVO/ARTE', items: [{ dir: '', name: 'b', ext: 'png', kind: 'file', to: 'NOVO' }] }).ok, 'renomear');
+			fim = itens[0].file.fsName;
+		});
+
+		return fim;
+	};
+
+	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', false) === '/Volumes/ACERVO/ARTE/NOVO.png', 'o que não abre mais é religado');
+	ok(muda('/Volumes/ACERVO-1/ARTE/b.png', true) === '/Volumes/ACERVO-1/ARTE/b.png', 'os dois montados são dois lugares');
+
+	// a lista dos volumes vale 2 s, e só: um volume montado depois aparece
+	const volumes = function (idade) {
+		return vm.runInContext('PAD_VOLUMES_DE_AGORA = { em: new Date().getTime() - ' + idade + ', volumes: ["VELHO"] }; padChaveDoLugar("/Volumes/ACERVO/a.png"); PAD_VOLUMES_DE_AGORA.volumes.join()', ctx);
+	};
+
+	ok(volumes(500) === 'VELHO', 'antes dos 2 s, a mesma lista');
+	ok(volumes(2500) !== 'VELHO', 'a lista velha não foi refeita');
+	// o mesmo lugar (VFX é do mapa), mas o item ainda abre pelo caminho dele
+	disk.folders['/Volumes/VFX'] = true;
+	put('/Volumes/VFX-1/ARTE/b.png', 'B');
+	put('/Volumes/VFX/ARTE/NOVO.png', 'B');
+	noProjeto(['/Volumes/VFX-1/ARTE/b.png'], function (itens) {
+		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]).religados === 0, 'religou o que abre: ' + itens[0].file.fsName);
+	});
+});
+
+test('arquivista: 3.000 itens de outras pastas não perguntam nada ao disco', function () {
+	const muitos = [];
+
+	for (let i = 0; i < 3000; i++) muitos.push('/Volumes/VFX/x/f' + i + '.mov');
+	noProjeto(muitos, function () {
+		const d = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+		let n = 0;
+
+		Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { n++; return d.get.call(this); } });
+
+		try {
+			ctx.padFilesReligar([{ from: '/Volumes/VFX/y/a.tga', to: '/Volumes/VFX/y/b.tga' }]);
+		} finally {
+			Object.defineProperty(File.prototype, 'exists', d);
+		}
+		ok(n === 0, n + ' perguntas ao disco');
 	});
 });
 

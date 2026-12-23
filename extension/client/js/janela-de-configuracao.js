@@ -7,7 +7,7 @@
 Edita o 'O_PADEIRO_GLOBAL_config.json' compartilhado pela equipe (as produções: nome do menu, ícone de 24 x 24 px,
 opcional, e pasta de templates; e as outras seções) e a configuração deste computador. A página continua a
 productions.html: cada computador instalado abre a página por esse nome.
-Salvar confere se o arquivo mudou desde a leitura (outra pessoa pode ter editado).
+Salvar manda só as seções que mudaram e junta com o que outra pessoa salvou depois da leitura (js/configuracao/juntar.js).
 
 Este arquivo é o centro da janela: o estado, as utilidades, ler, salvar e começar. Cada aba fica num arquivo de
 js/configuracao/, carregado depois deste, e se registra em C.registrarAba (as seções da equipe que edita: como lê e
@@ -28,8 +28,6 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		rows: [], // { id, name, icon, path, exists: null | true | false, error }
 		nextId: 1,
 		stamp: 0,
-		snapshot: '',
-		discardTimer: null,
 		saving: false,
 		registroDeUso: { mode: 'webhook', webhook: '' }, // onde cada preenchimento é registrado
 		drives: { drives: [], shares: [], defaultServer: '' }, // mapa de drives da rede (aba REDE)
@@ -155,8 +153,8 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		});
 	}
 
-	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'toast', kind, text);
+	function toast(kind, text, ms) {
+		PAD_UTIL.toast($('toast'), 'toast', kind, text, ms);
 	}
 
 	/* =========================================================
@@ -266,18 +264,20 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		if (aba.bind) binds.push(aba.bind);
 	}
 
-	function secoesForSave() {
-		var out = {};
+	// os campos da configuração da equipe na janela: a lista de produções (sem aba registrada) e as seções
+	var CAMPOS = ['productions'].concat(SECOES_DA_EQUIPE);
 
-		SECOES_DA_EQUIPE.forEach(function (chave) {
-			out[chave] = secoes[chave].forSave();
-		});
-
-		return out;
+	function valorDoCampo(campo) {
+		return campo === 'productions' ? C.listForSave() : secoes[campo].forSave();
 	}
 
-	function currentSnapshot() {
-		return JSON.stringify(Object.assign({ list: C.listForSave() }, secoesForSave()));
+	// mostra o valor no lugar do que está na tela
+	function porNoCampo(campo, valor) {
+		if (campo !== 'productions') return secoes[campo].set(valor);
+
+		state.rows = valor.map(C.newRow);
+		C.render();
+		C.checkFolders(state.rows);
 	}
 
 	// os links pessoais têm o próprio estado salvo (não dependem da lista da rede)
@@ -353,7 +353,9 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 		if (desteComputadorDirty() && !state.autosaving) autosaveDesteComputador();
 
-		var dirty = currentSnapshot() !== state.snapshot || desteComputadorDirty();
+		var dirty = C.camposMudados().length > 0 || desteComputadorDirty();
+
+		C.guardarLogo();
 
 		$('btn-save').classList.toggle('is-dirty', dirty); // o disquete ganha um ponto com alterações não salvas
 		C.renderScope();
@@ -365,48 +367,94 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 	   Carregar / salvar
 	   ========================================================= */
 
-	async function load() {
+	// descartar (true): a pessoa mandou recarregar por cima do que não salvou. sem ele, o que está por salvar vira rascunho
+	async function load(descartar) {
+		// ler no meio de um salvar misturaria a resposta dele com a leitura: espera ele acabar
+		if (state.saving) {
+			return setTimeout(function () {
+				load(descartar);
+			}, 200);
+		}
+
+		state.loading = true;
+
+		try {
+			await lerConfiguracao(descartar === true);
+		} finally {
+			state.loading = false;
+		}
+	}
+
+	async function lerConfiguracao(descartar) {
+		var foto = descartar && state.base ? C.fotoDaTela() : null;
+		var prefs = foto ? JSON.stringify(prefsForSave()) : state.prefsSnapshot;
+
 		C.loadLinksDesteComputador(); // os pessoais não dependem da rede
 		$('list').classList.remove('is-settled'); // ao ler a lista, as linhas entram animadas de novo
 
 		try {
 			var res = await call('configuracaoDaEquipe', {});
 
-			C.showFileInfo(res);
-
-			if (!res.shared) {
-				state.rows = [];
-				state.snapshot = currentSnapshot();
-				C.setAvailable(false);
-				updateDirty();
-				C.showUnavailable(res.error || '');
-				return;
-			}
-
-			C.setAvailable(true);
-			SECOES_DA_EQUIPE.forEach(function (chave) {
-				secoes[chave].set(res[chave]);
+			C.manterFoco(function () {
+				C.sairDoCampo();
+				mostrarConfiguracao(res, foto, prefs);
 			});
-			C.setPersonalizadas(res.personalizadas);
-			state.stamp = res.stamp;
-			state.rows = res.productions.map(C.newRow);
-			state.snapshot = currentSnapshot();
-			state.fromCopy = !!res.fromCopy;
-			C.renderDesteComputador();
-
-			if (res.error) toast('error', res.error);
-			else if (res.fromCopy && !res.localForced) toast('error', 'sem a rede: o padeiro entrou no modo local (a configuração da equipe é a cópia deste computador, só para ler).');
 		} catch (err) {
+			C.soltarRascunho();
 			state.rows = [];
+			C.guardarBases(null);
 			C.setAvailable(false);
 			C.showFileInfo({ configPath: '', shared: false });
 			C.showUnavailable(err.message);
 			return;
 		}
 
-		C.render();
+		if (!res.shared) return;
+
+		C.manterFoco(C.render);
 		updateDirty();
 		C.checkFolders(state.rows);
+	}
+
+	// a resposta do host na janela. foto: a tela no clique de recarregar (descartar); o que foi digitado enquanto ele
+	// respondia fica na tela, com a base de antes. sem a rede, recarregar não descarta: o que não foi salvo fica no rascunho
+	function mostrarConfiguracao(res, foto, prefs) {
+		var leu = res.shared && !res.error && (!res.fromCopy || res.localForced);
+		var digitados = foto && leu ? C.mudadosDesde(foto) : [];
+		var ficou = false;
+
+		if (foto && leu) C.descartarDaJanela();
+		else ficou = C.soltarRascunho();
+
+		C.showFileInfo(res);
+
+		if (!res.shared) {
+			state.rows = [];
+			C.guardarBases(null);
+			C.setAvailable(false);
+			updateDirty();
+			C.showUnavailable(res.error || '');
+			return;
+		}
+
+		C.setAvailable(true);
+		SECOES_DA_EQUIPE.forEach(function (chave) {
+			if (digitados.indexOf(chave) < 0) secoes[chave].set(res[chave]);
+		});
+		// a aparência e o layout deste computador, mudados e não salvos (no descartar: mudados durante a leitura), ficam
+		if (!prefs || JSON.stringify(prefsForSave()) === prefs) C.setPersonalizadas(res.personalizadas);
+		else C.activatePrefs();
+		state.stamp = res.stamp;
+		if (digitados.indexOf('productions') < 0) state.rows = res.productions.map(C.newRow);
+		C.guardarBases(res, digitados);
+		C.abrirRascunho(res);
+		state.fromCopy = !!res.fromCopy;
+		C.renderDesteComputador();
+
+		var rascunho = ficou ? ' o rascunho ficou neste computador.' : '';
+
+		if (res.error) toast('error', res.error + rascunho);
+		else if (res.fromCopy && !res.localForced) toast('error', 'sem a rede: o padeiro entrou no modo local (a configuração da equipe é a cópia deste computador, só para ler).' + rascunho);
 	}
 
 	// a lista de produções pela regra; cada linha com problema fica marcada: ela sozinha (nome e pasta) ou depois da
@@ -414,6 +462,7 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 	function validarProducoes() {
 		var list = C.listForSave();
 		var message = C.validarSecao('producoes', list);
+		var changed = false;
 
 		state.rows.forEach(function (row, i) {
 			var key = list[i].name.toUpperCase();
@@ -421,21 +470,27 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 				return key !== '' && r.name.toUpperCase() === key;
 			});
 
-			row.error = !!C.validarSecao('producoes', antes.slice(0, 1).concat([list[i]]));
+			var error = !!C.validarSecao('producoes', antes.slice(0, 1).concat([list[i]]));
+
+			changed = changed || error !== row.error;
+			row.error = error;
 		});
 
-		C.render();
+		if (changed) C.manterFoco(C.render);
 
 		return message ? [message] : [];
 	}
 
-	async function save() {
-		if (state.saving) return;
+	// porCima: a pessoa confirmou gravar as seções em conflito por cima da rede (o clique e o atalho não passam true)
+	async function save(porCima) {
+		if (state.saving || state.loading) return;
 
 		// só os links pessoais mudaram (ou a lista da rede está inacessível): grava só eles, no computador
-		if (!state.available || currentSnapshot() === state.snapshot) {
+		if (!state.available || !C.camposMudados().length) {
 			if (!desteComputadorDirty()) {
 				if (!state.available) return;
+
+				return toast(null, 'nada a salvar.');
 			} else {
 				try {
 					await C.saveDesteComputador();
@@ -478,24 +533,28 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			return toast('error', promeiroProblem);
 		}
 
+		var partes = C.camposParaSalvar(porCima === true);
+
+		// só há seções em conflito: gravar por cima do que está na rede pede a confirmação
+		if (!Object.keys(partes.secoes).length) {
+			C.mostrarAbaDe(partes.faltam);
+			return confirmar('gravar por cima ' + C.versaoDoConflito(), 'Confirmar: gravar ' + C.nomesDasAbas(partes.faltam) + ' por cima do que está na rede. salve de novo para confirmar, ou recarregue para ficar com a da rede.', function () {
+				save(true);
+			});
+		}
+
 		state.saving = true;
 		$('btn-save').disabled = true;
 		$('btn-save').classList.add('is-busy');
 
 		try {
-			var res = await call('saveConfiguracaoDaEquipe', Object.assign({ productions: C.listForSave() }, secoesForSave(), { stamp: state.stamp }));
+			var res = await call('saveConfiguracaoDaEquipe', { secoes: partes.secoes, base: partes.base });
 
 			state.stamp = res.stamp;
-			// o que o host devolveu, como ficou gravado (as fontes ficam como estão; a aparência volta à da equipe)
-			SECOES_DA_EQUIPE.forEach(function (chave) {
-				if (chave === 'appearance') secoes[chave].set(res.appearance || state.team.appearance);
-				else if (chave !== 'fonts' && res[chave]) secoes[chave].set(res[chave]);
-			});
-			state.rows = res.productions.map(C.newRow);
-			state.snapshot = currentSnapshot();
-			C.render();
+			C.aplicarSalvo(res, partes.enviados);
+			C.guardarRascunho(); // o que foi salvo sai do rascunho na hora
 			updateDirty();
-			C.checkFolders(state.rows);
+
 			var mine = false;
 
 			try {
@@ -507,29 +566,62 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 			}
 
 			updateDirty();
-			toast('success', 'salvo: da equipe (na rede)' + (mine ? ' e deste computador' : '') + '. os painéis atualizam sozinhos.');
+
+			var faltam = Object.keys(state.conflitos);
+			var naRede = res.gravadas.length > 0;
+
+			// só um espaço a mais, ou a outra pessoa já tinha salvado o mesmo
+			if (!faltam.length && !naRede && !mine) return toast(null, 'nada a salvar: a configuração já está assim na rede.');
+			if (!faltam.length && !naRede) return toast('success', 'salvo: deste computador.');
+			if (!faltam.length) return toast('success', 'salvo: da equipe (na rede)' + (mine ? ' e deste computador' : '') + '. os painéis atualizam sozinhos.');
+
+			// o que foi para a rede, e as abas em que as duas pessoas mudaram a mesma coisa
+			var salvas = [C.nomesDasAbas(res.gravadas), mine ? 'deste computador' : ''].filter(Boolean).join(' e ');
+			var nomes = C.nomesDasAbas(faltam);
+
+			toast(salvas ? 'success' : null, (salvas ? 'salvo: ' + salvas + '. ' : '') + nomes + (/ e /.test(nomes) ? ' mudaram na rede e não foram salvas.' : ' mudou na rede e não foi salva.'));
 		} catch (err) {
+			// a gravação falhou (a rede, a pasta): o que a pessoa mudou continua na janela e, se coube, no rascunho
+			var naoGravou = /^#PAD_(055|065|143|185)\b/.test(err.message);
+
 			C.showErrorTab(err.message, 'equipe');
-			toast('error', err.message);
+			toast('error', err.message + (naoGravou && C.guardarRascunho() ? ' o rascunho ficou neste computador.' : ''));
 		} finally {
 			state.saving = false;
 			$('btn-save').disabled = false;
 			$('btn-save').classList.remove('is-busy');
+			updateDirty();
 		}
 	}
 
-	// Descartar alterações pede um segundo clique (sem o confirm() nativo, pouco confiável no CEP).
-	function confirmDiscard(action) {
-		if (!updateDirty() || state.discardTimer) {
-			clearTimeout(state.discardTimer);
-			state.discardTimer = null;
-			return action();
+	// O que descarta algo pede um segundo clique (sem o confirm() nativo, pouco confiável no CEP). acao: o que está sendo
+	// confirmado: o segundo clique de uma não confirma outra; nem o de um clique duplo
+	var CONFIRMA_MS = 3500;
+	var CLIQUE_DUPLO_MS = 350;
+	var confirmando = { acao: '', em: 0 };
+
+	function confirmar(acao, texto, fn) {
+		var passou = Date.now() - confirmando.em;
+
+		if (confirmando.acao === acao && passou < CONFIRMA_MS) {
+			// a pausa recomeça: uma série de cliques (ou de Ctrl+S) seguidos nunca confirma
+			if (passou < CLIQUE_DUPLO_MS) {
+				confirmando.em = Date.now();
+				return;
+			}
+
+			confirmando = { acao: '', em: 0 };
+			return fn();
 		}
 
-		toast(null, 'há alterações não salvas: clique de novo para descartar.');
-		state.discardTimer = setTimeout(function () {
-			state.discardTimer = null;
-		}, 3500);
+		confirmando = { acao: acao, em: Date.now() };
+		toast(null, texto);
+	}
+
+	function confirmDiscard(action) {
+		if (!updateDirty()) return action();
+
+		confirmar('recarregar', 'há alterações não salvas: clique de novo para descartar.', action);
 	}
 
 	// carregar a lista de produções de um arquivo (no formato do arquivo da equipe): só a lista, salva no disquete
@@ -564,6 +656,30 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		try {
 			await call('writeProducoesFile', { path: file, productions: C.listForSave() });
 			toast('success', 'cópia da lista salva: ' + file);
+		} catch (err) {
+			toast('error', err.message);
+		}
+	}
+
+	// a configuração da equipe inteira, como está na rede, num arquivo no mesmo formato. o que não foi salvo não sai
+	async function exportar() {
+		var d = new Date();
+		var two = function (n) {
+			return (n < 10 ? '0' : '') + n;
+		};
+		var file = PAD_BRIDGE.pickSaveFile('Exportar a configuração da equipe', 'O_PADEIRO_config_' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.json', ['json']);
+
+		if (!file) return;
+
+		try {
+			var res = await call('exportarConfiguracaoDaEquipe', { path: file });
+			var text = 'configuração da equipe exportada: ' + String(res.path).replace(/^.*[\\\/]/, '') + '.';
+
+			if (C.camposMudados().length) text += ' as alterações não salvas ficaram de fora.';
+			if (res.tirados.length) text += ' saiu sem o que não serve: ' + res.tirados.join('; ') + '.';
+			if (res.fora.length) text += ' ficou de fora o que o padeiro não conhece: ' + res.fora.join(', ') + '.';
+
+			toast('success', text + ' leva os endereços dos webhooks: guarde só na rede da equipe.', res.tirados.length ? 20000 : 9000);
 		} catch (err) {
 			toast('error', err.message);
 		}
@@ -646,15 +762,23 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		state.newBtn = $('btn-new'); // a lista é redesenhada: o botão é guardado e reposto no fim dela
 		state.newBtn.addEventListener('click', addRow);
 		$('btn-save').addEventListener('click', save);
-		$('btn-carregar').addEventListener('click', carregarLista);
+		$('btn-carregar').addEventListener('click', function () {
+			if (C.camposMudados().indexOf('productions') < 0) return carregarLista();
+
+			confirmar('carregar', 'a lista tem alterações não salvas: clique de novo para trocar por outra.', carregarLista);
+		});
 		$('btn-salvar-copia').addEventListener('click', salvarCopia);
 		PAD_UTIL.bindMenu($('app-menu'), DOCS_URL);
 		$('menu-team').addEventListener('click', function () {
 			C.setEditTeam(!state.editTeam);
 		});
 
+		$('menu-exportar').addEventListener('click', exportar);
+
 		$('btn-reload').addEventListener('click', function () {
-			confirmDiscard(load);
+			confirmDiscard(function () {
+				load(true);
+			});
 		});
 
 		var filter = $('filter');
@@ -722,6 +846,10 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 
 	Object.assign(C, {
 		registrarAba: registrarAba,
+		CAMPOS: CAMPOS,
+		confirmar: confirmar,
+		valorDoCampo: valorDoCampo,
+		porNoCampo: porNoCampo,
 		$: $,
 		call: call,
 		state: state,

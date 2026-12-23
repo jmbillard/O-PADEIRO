@@ -381,11 +381,17 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		}
 
 		function pick(f) {
+			var voltarFoco = PAD_UTIL.guardarFoco(); // a lista é refeita: o campo da fonte é outro, e o foco volta para ele
+
 			state.choices[font.name] = { name: f.name, file: isInstalled(f.name) ? '' : f.file || '' };
 			input.value = f.name;
 			close();
 			state.key = '';
 			render();
+			// escolheu: o foco volta ao campo com a lista fechada (o Enter seguinte não escolhe outra)
+			state.semLista = true;
+			voltarFoco();
+			state.semLista = false;
 		}
 
 		function close() {
@@ -468,6 +474,15 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 		input.addEventListener('focus', function () {
 			input.select(); // digitar troca o nome que está lá
+			if (!state.semLista) fill();
+		});
+		// com o foco no campo e a lista fechada (acabou de escolher), o clique e a seta para baixo abrem
+		input.addEventListener('mousedown', function () {
+			if (document.activeElement === input && panel.hidden) fill();
+		});
+		input.addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' || !panel.hidden) return;
+			e.preventDefault();
 			fill();
 		});
 		input.addEventListener('input', function () {
@@ -489,7 +504,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 				return -1;
 			},
 			enter: function (at, e) {
-				if (!marked) return;
+				if (!marked || panel.hidden || (e && e.repeat)) return; // só com a lista à vista
 				e.preventDefault();
 				pick(marked);
 			},

@@ -49,6 +49,28 @@ uma faixa no topo de cada aba repete onde ela é salva (🌐 *da equipe · salvo
 
 > 🚩 o que é **deste computador** (a aba deste computador, presets de render, meus links, aparência e layout personalizados, as partes '*deste computador*') salva **sozinho**, um instante depois de cada mudança, separado do que é da equipe: um problema numa aba da equipe não segura o seu ajuste. se um campo seu ainda estiver pela metade (uma produção deste computador sem a pasta, por exemplo), o ponto no disquete continua e o **Salvar** diz o que falta.
 
+## 📍 duas pessoas editando
+
+o disquete manda para a rede só as abas da equipe que **você** mudou. o que outra pessoa salvou nas outras abas fica como está e aparece na sua janela.
+
+se as duas mudaram a mesma aba, o resto é salvo e essa não: ela continua com o ponto de alterada, e um aviso no topo dela diz que mudou na rede. pare o mouse no aviso para ver quais abas estão em conflito e até quando a rede mudou (o padeiro não sabe quem mudou).
+
+- **para ficar com a da rede** → recarregar (dois cliques).
+- **para gravar a sua por cima** → salve de novo. o padeiro pede para confirmar, e só o segundo salvar, depois de uma pausa, grava. se a rede mudou outra vez, ele avisa de novo e não grava.
+
+## 📍 o rascunho do que não foi salvo
+
+fechou a janela sem clicar no disquete? o que você mudou nas abas da equipe fica guardado **neste computador**. ao abrir o PRODUTOR de novo, uma faixa diz de quando é o rascunho e quais abas mudaram:
+
+- **recuperar** → põe as mudanças de volta nos campos. nada vai para a rede até o disquete. se outra pessoa mudou a mesma aba nesse meio-tempo, o aviso do conflito aparece (veja *duas pessoas editando*). uma aba que você já mudou nesta abertura não é trocada: ela continua no rascunho.
+- **descartar** (dois cliques) → apaga o rascunho.
+
+o rascunho fica no armazenamento da extensão: **limpar o cache do After apaga o rascunho**. antes de limpar, salve no disquete.
+
+ele some quando você salva, descarta ou volta os campos ao que estava na rede. só vale para o arquivo da equipe em que foi feito, e não leva o que é deste computador nem as chaves de acesso. com duas janelas abertas, cada uma guarda o seu.
+
+> 🚩 *obs:* se o computador não tiver onde guardar, o padeiro avisa (`#PAD_186`): salve antes de fechar a janela.
+
 ## 📍 templates
 
 a aba **templates** é a lista de produções. uma **produção** é uma pasta que contém (ou vai conter) templates do padeiro, organizados em subpastas como a equipe preferir.
@@ -62,15 +84,16 @@ a lista de produções é **uma só para a equipe**: o arquivo `O_PADEIRO_GLOBAL
 
 - **reordenar** → arraste uma produção pelos pontinhos à esquerda (`↑` `↓` com o puxador em foco também movem).
 - **buscar** (a barra no topo da aba) → mostra só as produções com o termo no nome ou no caminho.
-- **carregar de um arquivo / salvar uma cópia** (os botões com setas, ao lado da busca) → a seta para baixo carrega a lista de produções de um arquivo (no formato da configuração da equipe; clique no disquete para salvar); a seta para cima salva uma cópia da lista completa, com os ícones, em outro arquivo.
-- **recarregar** → lê a configuração de novo, descartando o que não foi salvo.
-- **⋯** → ajuda (esta página) e recarregar o painel.
+- **carregar de um arquivo / salvar uma cópia** (os botões com setas, ao lado da busca) → a seta para baixo carrega a lista de produções de um arquivo (no formato da configuração da equipe; clique no disquete para salvar; com a lista mudada e não salva, pede o segundo clique); a seta para cima salva uma cópia da lista completa, com os ícones, em outro arquivo.
+- **recarregar** → lê a configuração de novo, descartando o que não foi salvo (dois cliques; o rascunho também some). o que você digitar enquanto a rede responde fica. sem a rede, nada é descartado: o que não foi salvo fica no rascunho.
+- **⋯** → exportar a configuração da equipe, ajuda (esta página) e recarregar o painel.
+- **exportar a configuração da equipe** (no **⋯**) → grava num arquivo `.json` tudo o que está salvo na rede agora (todas as abas da equipe, no mesmo formato do arquivo dela). o que é deste computador, as chaves de acesso e as alterações não salvas ficam de fora. um item que não serve (um link sem endereço, uma produção sem nome) também não sai, e o aviso diz qual. o arquivo leva os endereços dos webhooks: guarde só na rede da equipe.
 
 > 🚩 *obs:*\
 > • a ordem da lista é a do seletor de produção (no rodapé do painel de templates): arraste pelos pontinhos à esquerda de cada produção para reordenar (com o filtro ativo, o arraste fica escondido).\
 > • o caminho do arquivo da lista aparece no fim da lista de produções.\
 > • os ícones vêm da **biblioteca de ícones** (a pasta `extension/client/icons/`, a mesma dos tipos de projeto da aba TIPOS DE PROJETO). uma produção com um ícone antigo (imagem) continua com ele até você escolher outro.\
-> • se outra pessoa salvou a lista depois que você abriu o editor, o padeiro **não** sobrescreve o trabalho dela: recarregue e refaça as alterações. uma cópia da lista anterior fica em `O_PADEIRO_GLOBAL_config.bak.json`.\
+> • se outra pessoa salvou a configuração depois que você abriu o editor, o padeiro **não** sobrescreve o trabalho dela: veja *duas pessoas editando*, acima. uma cópia da lista anterior fica em `O_PADEIRO_GLOBAL_config.bak.json`.\
 > • ao salvar, o arquivo novo é gravado à parte, conferido e só então entra no lugar do de antes: se a rede cair no meio, a lista de antes continua valendo para todos.\
 > • se o arquivo da equipe não puder ser lido, o padeiro não salva por cima (`#PAD_143`): guarde o arquivo com outro nome e renomeie o `.bak.json` para `O_PADEIRO_GLOBAL_config.json`.\
 > • sem acesso ao arquivo compartilhado (rede fora), não há lista: os painéis avisam e voltam a ler sozinhos quando a rede voltar.

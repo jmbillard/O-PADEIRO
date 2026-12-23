@@ -661,6 +661,21 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await w.PAD_BRIDGE.call('migrateOthersEnd');
 			assert.strictEqual(await again(), 1, 'acabou');
 		});
+		await test('entre os lotes d\'O ARQUIVISTA não recarrega, nem depois de um erro; religado (ou largado há um minuto), sim', async () => {
+			const w = win(true);
+
+			await w.PAD_BRIDGE.call('filesRename', { items: [], religar: false });
+			assert.strictEqual(await again(), 0, 'entre um lote e outro');
+			run('PADX_call("filesRename", "{\\"religar\\":false}")');
+			assert.strictEqual(await again(), 0);
+			await w.PAD_BRIDGE.call('filesReligar', { ops: [] });
+			assert.strictEqual(await again(), 1, 'religado');
+			await w.PAD_BRIDGE.call('filesRename', { items: [], religar: false });
+			run('PADX_FLOWS.arquivista.at -= 61 * 1000');
+			assert.strictEqual(await again(), 1, 'largado');
+			await w.PAD_BRIDGE.call('filesRename', { items: [] });
+			assert.strictEqual(await again(), 1, 'num pedido só');
+		});
 		await test('com versões do lote d\'A FORMINHA por fazer não recarrega; feito o lote, sim', async () => {
 			await win(true).PAD_BRIDGE.call('duplicar');
 			run('var PADX_duplicarLote = { aberto: true }');

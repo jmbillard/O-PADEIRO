@@ -12,8 +12,8 @@
   --surface-muted: #2a3245;
 
   --text-primary: #e8ecf4;
-  --text-secondary: #a9b2c4;
-  --text-tertiary: #7f8a9f;
+  --text-secondary: #b4bccd;
+  --text-tertiary: #8f9ab0;
   --text-label: #c4cbd8;
   --text-control: #d3d9e4;
 
@@ -44,6 +44,11 @@
 
   --shadow-soft: 0 8px 24px rgb(0 0 0 / 28%);
   --shadow-hover: 0 12px 30px rgb(0 0 0 / 34%);
+}
+
+/* o balão do tour: o véu preto mais fraco, para a tinta preta ler por cima */
+:root[data-theme="dark"] .tour-card {
+  background: linear-gradient(135deg, rgb(var(--on-brand) / 8%), rgb(var(--on-brand) / 4%));
 }
 
 /* fundo sólido: sem os brilhos sobre o degradê */

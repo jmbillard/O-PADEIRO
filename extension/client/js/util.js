@@ -668,6 +668,88 @@
 	// Windows. para os avisos ("· Cmd+Z desfaz")
 	var UNDO_KEY = /Mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ? 'Cmd+Z' : 'Ctrl+Z';
 
+	// O segundo clique de uma confirmação (migrar, renomear, limpar tudo…): o botão troca para "Confirmar" e o segundo
+	// clique, no mesmo lugar, é que vale. o clique duplo (e.detail > 1) e o que vem logo depois da troca (o Ctrl+Enter
+	// apertado duas vezes, o reflexo de quem já clicava) não valem: a pessoa precisa ter lido a pergunta.
+	//   var segundo = PAD_UTIL.segundoClique();       // pausa em ms (700 por padrão)
+	//   segundo.armar();                              // na hora em que o botão trocou para "Confirmar"
+	//   if (!segundo.vale(e)) return;                 // no clique que confirma (e: o evento do clique; opcional)
+	// o mesmo serve ao botão que aparece no lugar do outro (o Parar no lugar do Confirmar): arme quando ele aparecer
+	function segundoClique(pausa) {
+		var espera = pausa == null ? 700 : pausa;
+		var desde = 0;
+
+		return {
+			armar: function () {
+				desde = Date.now();
+			},
+			vale: function (e) {
+				if (e && e.detail > 1) return false;
+
+				return !desde || Date.now() - desde >= espera;
+			}
+		};
+	}
+
+	// O caminho colado: sem as aspas de "Copiar como caminho" do Windows (ou as simples, de arrastar do Terminal) e sem
+	// os espaços das pontas. o mesmo entendimento em todo campo de caminho (o ADAPTADOR faz o dele em converter.js)
+	function limparCaminho(text) {
+		var t = String(text == null ? '' : text).trim();
+		var m = /^(["'])([\s\S]*)\1$/.exec(t);
+
+		while (m) {
+			t = m[2].trim();
+			m = /^(["'])([\s\S]*)\1$/.exec(t);
+		}
+
+		return t;
+	}
+
+	// O foco depois de refazer a tela: guarda quem tem o foco agora e devolve a função que o devolve depois (o botão que
+	// ficou desligado durante a ação, a lista refeita). acha o elemento pelo id, ou pela tag com os data-* e o
+	// aria-label dele; se ele não existe mais ou está desligado, vai para o primeiro plano B que der (um elemento, ou
+	// uma lista deles, opcional). se a pessoa já levou o foco para outro lugar, não mexe.
+	//   var voltar = PAD_UTIL.guardarFoco([botaoPrincipal, botaoDesfazer]);  … a ação e o render …  voltar();
+	function guardarFoco(planoB) {
+		var a = document.activeElement;
+		var seletor = '';
+
+		if (a && a !== document.body && a.tagName) {
+			if (a.id) {
+				seletor = '#' + (window.CSS && CSS.escape ? CSS.escape(a.id) : a.id);
+			} else {
+				var marca = '';
+
+				Array.prototype.forEach.call(a.attributes, function (at) {
+					if (/^data-/.test(at.name) || at.name === 'aria-label') marca += '[' + at.name + '="' + String(at.value).replace(/(["\\])/g, '\\$1') + '"]';
+				});
+				if (marca) seletor = a.tagName.toLowerCase() + marca; // sem marca nenhuma, qualquer um da tag serviria: fica só o plano B
+			}
+		}
+
+		var pode = function (el) {
+			return !!el && !el.disabled && !!el.getClientRects().length;
+		};
+
+		return function () {
+			var ativo = document.activeElement;
+
+			// o desligado ainda aparece como ativo em alguns navegadores: não é foco de verdade
+			if (ativo && ativo !== document.body && !ativo.disabled) return;
+
+			var alvo = null;
+
+			try {
+				alvo = seletor ? document.querySelector(seletor) : null;
+			} catch (err) { }
+
+			var outros = planoB ? [].concat(planoB) : [];
+
+			for (var i = 0; !pode(alvo) && i < outros.length; i++) alvo = outros[i];
+			if (pode(alvo)) alvo.focus();
+		};
+	}
+
 	// as fontes enviadas ao Windows que não apareceram na pasta de fontes dele (o PowerShell não diz se deu certo)
 	function semConfirmacao(names) {
 		return 'enviadas, sem confirmação do Windows: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' e mais ' + (names.length - 3) : '') + ' (confira na pasta Fontes)';
@@ -878,7 +960,7 @@
 
 	fillIcons(document);
 
-	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, semRede: semRede, semConfirmacao: semConfirmacao, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, segundoClique: segundoClique, limparCaminho: limparCaminho, guardarFoco: guardarFoco, semRede: semRede, semConfirmacao: semConfirmacao, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
 	// os arquivos de código que a página carrega (os <script src> e as folhas de estilo dela), relativos à pasta
 	// extension, para a barra saber quando o código mudou na rede. doc: o documento; href: o endereço da página

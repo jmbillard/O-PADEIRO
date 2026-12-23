@@ -191,7 +191,7 @@ sem o After Effects, os painéis usam o `mock-host.js` (templates, produções e
 | `?mock` | o modo de teste, com as respostas de exemplo |
 | `?mock=slow` | respostas lentas (para ver os loaders) |
 | `?mock=fail` | erros nas chamadas |
-| `?mock=conflict` | conflito ao salvar a lista de produções |
+| `?mock=conflict` | outra pessoa salvou antes (o separador do renomear, às 14:40): o conflito por seção ao salvar O PRODUTOR |
 | `?mock=local` | lista compartilhada inacessível (até `window.PAD_MOCK_NETBACK = true`) |
 | `?mock=nonet` | sem acesso à rede nas preferências |
 | `?mock&nocomp` | criador de templates sem comp aberta |

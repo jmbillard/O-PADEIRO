@@ -419,3 +419,21 @@ body.files-page {
   background: var(--attention);
   color: #202636;
 }
+
+/* renomeando (o Parar): a pasta, as chaves e os filtros ficam à vista, apagados e sem clique (tela 7) */
+.files.is-busy .fl-path,
+.files.is-busy .fl-opts,
+.files.is-busy .fl-tools {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* o Parar é o botão secundário, na ponta direita do rodapé */
+.files .button.button-secondary {
+  margin-left: auto;
+}
+
+/* janela mínima: a tabela mantém a altura de algumas linhas, com a barra de progresso à vista */
+.files.is-busy .fl-table {
+  min-height: 84px;
+}
