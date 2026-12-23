@@ -119,6 +119,7 @@ painel não sabe se está no teste.
 				}, POLL_MS);
 			})]);
 			var done = function () {
+				clearTimeout(timer);
 				if (pending[key] === p) delete pending[key];
 			};
 
@@ -597,6 +598,120 @@ painel não sabe se está no teste.
 	}
 
 	var nodeFs = nodeModule('fs');
+
+	// o Node tem só 4 vagas para o disco, em todo o processo. quatro leituras presas (a rede que caiu) ocupavam todas, e
+	// nem um arquivo deste computador era lido. por isso as operações na rede dividem NETWORK_JOBS vagas, e sobra uma para
+	// o disco deste computador (os pedidos entre as janelas): a pasta do usuário e a temporária. o resto conta como rede
+	var NETWORK_JOBS = 3;
+	var networkFree = NETWORK_JOBS;
+	var networkWaiting = [];
+	var FS_JOBS = ['access', 'appendFile', 'copyFile', 'lstat', 'mkdir', 'open', 'readFile', 'readdir', 'realpath', 'rename', 'rmdir', 'stat', 'unlink', 'utimes', 'writeFile'];
+
+	function plainPath(path) {
+		return path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+	}
+
+	var localRoots = (function () {
+		var os = nodeModule('os');
+
+		return ['homedir', 'tmpdir'].map(function (name) {
+			try {
+				return plainPath(String(os[name]()));
+			} catch (err) {
+				return '';
+			}
+		}).filter(Boolean);
+	})();
+
+	function isNetwork(path) {
+		if (typeof path !== 'string') return false;
+
+		var p = plainPath(path);
+
+		return !localRoots.some(function (root) {
+			return p === root || p.indexOf(root + '/') === 0;
+		});
+	}
+
+	function nextNetwork() {
+		while (networkFree > 0 && networkWaiting.length) {
+			networkFree--;
+			networkWaiting.shift()();
+		}
+	}
+
+	// a vaga da rede: start(release) começa quando houver uma, e release (uma vez) a devolve
+	function onNetwork(start) {
+		networkWaiting.push(function () {
+			var released = false;
+
+			start(function () {
+				if (released) return;
+				released = true;
+				networkFree++;
+				nextNetwork();
+			});
+		});
+		nextNetwork();
+	}
+
+	// o fs do Node com a vaga da rede nas operações por caminho (as com promessa e as com callback). o resto é o mesmo
+	function limitedFs(real) {
+		var out = Object.create(real);
+		var promises = real.promises ? Object.create(real.promises) : real.promises;
+
+		FS_JOBS.forEach(function (name) {
+			if (typeof real[name] === 'function') out[name] = function () {
+				var args = Array.prototype.slice.call(arguments);
+				var last = args.length - 1;
+				var cb = args[last];
+
+				if (typeof cb !== 'function' || !(isNetwork(args[0]) || (last > 1 && /^(copyFile|rename)$/.test(name) && isNetwork(args[1])))) return real[name].apply(real, args);
+				onNetwork(function (release) {
+					args[last] = function () {
+						release();
+						cb.apply(null, arguments);
+					};
+					try {
+						real[name].apply(real, args);
+					} catch (err) {
+						release();
+						cb(err);
+					}
+				});
+			};
+			if (promises && typeof real.promises[name] === 'function') promises[name] = function () {
+				var args = arguments;
+
+				if (!(isNetwork(args[0]) || (/^(copyFile|rename)$/.test(name) && isNetwork(args[1])))) return real.promises[name].apply(real.promises, args);
+
+				return new Promise(function (resolve, reject) {
+					onNetwork(function (release) {
+						var job;
+
+						try {
+							job = real.promises[name].apply(real.promises, args);
+						} catch (err) {
+							job = Promise.reject(err);
+						}
+						// a vaga volta antes de quem pediu continuar
+						Promise.resolve(job).then(function (value) {
+							release();
+							resolve(value);
+						}, function (err) {
+							release();
+							reject(err);
+						});
+					});
+				});
+			};
+		});
+		if (promises) Object.defineProperty(out, 'promises', { value: promises });
+
+		return out;
+	}
+
+	if (nodeFs) nodeFs = limitedFs(nodeFs);
 
 	// a resposta de um pedido: o status, os cabeçalhos (em minúsculas) e o corpo, como texto ou base64
 	function response(status, headers, bytes) {
