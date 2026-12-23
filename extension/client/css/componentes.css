@@ -881,7 +881,8 @@ body {
   opacity: 0.5;
 }
 
-.select.is-enhanced:has(.dropdown-trigger[aria-expanded="true"])::after {
+/* a lista aberta: a classe vem do dropdown.js (o :has() só existe no Chromium 105) */
+.select.is-enhanced.is-open::after {
   transform: translateY(-30%) rotate(-135deg);
 }
 

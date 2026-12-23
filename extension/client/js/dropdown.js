@@ -328,6 +328,7 @@ Com a lista aberta, digitar filtra os itens (o termo aparece no lugar do rótulo
 		window.addEventListener('blur', closeOpen);
 
 		trigger.setAttribute('aria-expanded', 'true');
+		trigger.parentNode.classList.add('is-open');
 		highlight(active);
 
 		openState = {
@@ -339,6 +340,7 @@ Com a lista aberta, digitar filtra os itens (o termo aparece no lugar do rótulo
 				window.removeEventListener('resize', closeOpen);
 				window.removeEventListener('blur', closeOpen);
 				trigger.setAttribute('aria-expanded', 'false');
+				trigger.parentNode.classList.remove('is-open');
 				trigger.classList.remove('is-filtering');
 				popover.remove();
 				openState = null;
