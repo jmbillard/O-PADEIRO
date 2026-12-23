@@ -103,7 +103,7 @@ depois de preencher, o padeiro mostra cada versão criada e põe na fila com o *
 
 - **ordem** → arraste cada comp pelo puxador (os pontinhos à esquerda) para mudar a ordem da fila; os números acompanham.
 - **lixeira** (à direita de cada comp) → tira a comp da fila de render; ela continua no projeto. '*desfazer*', logo abaixo da lista, devolve.
-- **Desfazer** (no rodapé, à esquerda) → antes de criar a fila, desfaz o preenchimento inteiro: o template importado e as versões criadas saem do projeto, as pastas e as configurações voltam a como estavam, e o painel volta para o input, com o texto digitado (é só ajustar e preencher de novo).
+- **Desfazer** (no rodapé, à esquerda) → antes de criar a fila, desfaz o preenchimento inteiro: o template importado e as versões criadas saem do projeto, as pastas e as configurações voltam a como estavam, e o painel volta para o input, com o texto digitado (é só ajustar e preencher de novo). o que você criou ou importou no projeto enquanto isso fica. vale também depois de salvar com outro nome; com **outro projeto aberto**, ele recusa e não mexe em nada (o preencher também para, se você abrir outro projeto no meio).
 - **criar fila de render** → adiciona as comps à fila com o output certo. com tudo certo, o painel de templates **fecha sozinho**.
 - **concluir sem fila** → termina sem criar a fila. com tudo certo, o painel também **fecha sozinho**.
 

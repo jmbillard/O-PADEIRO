@@ -257,6 +257,8 @@ PADX.queueStep = function (a) {
 
 	if (!run || !run.outputs) throw new Error('#PAD_049 - fila de render não iniciada');
 
+	padConferirProjeto(run.guarda, 'fila de render', 'e use a fila de render do After nele.');
+
 	return padGroup('O PADEIRO: fila de render', function () {
 		// O After Effects confere a última pasta de render que ele lembra ao criar o item e ao aplicar os
 		// templates; se ela não existe mais, mostra "The directory originally specified in the selected

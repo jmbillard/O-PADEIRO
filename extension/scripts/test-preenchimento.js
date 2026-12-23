@@ -18,7 +18,9 @@ Os cenários:
   - a organização só dos itens desta rodada: as pastas e os itens do designer ficam como estavam.
   - o voltar e desfazer: sai só o que o preenchimento criou (a mídia importada na espera fica), e com outro projeto
     aberto ele recusa sem mexer em nada;
-  - o template sem a comp TEMPLATE: o que a importação trouxe sai;
+  - outro projeto aberto no meio (entre as versões, no fim, na fila de render ou no script): recusa (#PAD_160) sem mexer
+    nele; o Salvar como e o primeiro salvar passam; o que o designer põe no projeto entre os passos continua dele;
+  - o template sem a comp TEMPLATE: o que a importação trouxe sai e as configurações do projeto voltam;
   - o _script.js que abre um grupo de desfazer e não fecha: fechado no fim; o alert dele vira aviso só na chamada;
   - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
   - importar o template (duplo clique) organiza só o que entrou;
@@ -742,6 +744,111 @@ function names() {
 	return project._items.map(function (it) { return it.name; }).sort();
 }
 
+// o _script.js de um template (na rede): roda no runEnd, depois da fila de render
+const COM_SCRIPT = template('COM SCRIPT', {}, function () {
+	return [comp('COM SCRIPT', 'TEMPLATE', [layer('TITULO', null, {}, 'EXEMPLO')])];
+});
+
+// outro projeto aberto no lugar do que estava, com os mesmos ids (no After eles se repetem de um projeto para o outro)
+function outroProjeto(file) {
+	const ids = project._items.map(function (it) { return it.id; });
+
+	newProject();
+	project.file = file ? new File(file) : null;
+	ids.forEach(function (id, i) { comp('DO B ' + i, '').id = id; });
+
+	return { project: project };
+}
+
+test('outro projeto aberto no meio do preenchimento: o passo, o fim, a fila e o script recusam (#PAD_160) sem mexer nele', function () {
+	const volta = function (file) {
+		newProject();
+		project.file = file ? new File(file) : null;
+		ok(call('fillBegin', { uri: COM_SCRIPT, text: 'ANA\n\nBIA', quiet: true }).ok, 'o começo');
+		ok(call('fillStep', { index: 0 }).ok, 'a primeira versão');
+	};
+	const recusa = function (method, args) {
+		const antes = names();
+		const pastas = project._items.map(pathOf);
+		const res = call(method, args);
+
+		ok(!res.ok && /^#PAD_160/.test(res.error), method + ' devia recusar: ' + JSON.stringify(res));
+		eq([names(), project._items.map(pathOf)], [antes, pastas], method + ': o B não mudou');
+
+		return res.error;
+	};
+
+	disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'] = 'app.project._items[0].name = "MEXEU";';
+
+	try {
+		volta('/projetos/A.aep');
+		outroProjeto('/projetos/B.aep');
+		ok(/abra o A\.aep/.test(recusa('fillStep', { index: 1 })), 'a mensagem diz qual abrir');
+		recusa('fillFinish');
+		ctx.PADX_run.outputs = ['/saida'];
+		recusa('queueStep', { index: 0 });
+		recusa('runEnd');
+
+		// nunca salvo, trocado por outro nunca salvo
+		volta('');
+		outroProjeto('');
+		recusa('fillStep', { index: 1 });
+		recusa('fillFinish');
+	} finally {
+		delete disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'];
+		ctx.PADX_run = null;
+	}
+});
+
+test('salvar no meio (o primeiro salvar e o Salvar como): o preenchimento segue, e o voltar e desfazer também', function () {
+	newProject();
+	comp('MINHA COMP', '');
+
+	const antes = names();
+
+	ok(call('fillBegin', { uri: RODAPE, text: 'ANA\n\nBIA', quiet: true }).ok, 'o começo');
+	project.file = new File('/projetos/A.aep');
+	ok(call('fillStep', { index: 0 }).ok, 'depois do primeiro salvar');
+	project.file = new File('/projetos/A 2.aep');
+	ok(call('fillStep', { index: 1 }).ok, 'depois do Salvar como');
+	ok(call('fillFinish').ok, 'o fim');
+	project.file = new File('/projetos/A 3.aep');
+
+	const res = call('fillUndo');
+
+	ok(res.ok, 'o desfazer: ' + res.error);
+	eq(names(), antes, 'o projeto depois do desfazer');
+});
+
+test('o que o designer põe no projeto entre um passo e outro continua onde ele pôs, no fim e no voltar e desfazer', function () {
+	newProject();
+	ok(call('fillBegin', { uri: RODAPE, text: 'ANA\n\nBIA', quiet: true }).ok, 'o começo');
+	call('fillStep', { index: 0 });
+
+	const minha = comp('FEITA NO MEIO', '');
+	const vazia = new FolderItem('PASTA NOVA');
+
+	call('fillStep', { index: 1 });
+	ok(call('fillFinish').ok, 'o fim');
+	eq(pathOf(minha), '/', 'a comp do designer');
+	ok(!vazia.removed, 'a pasta do designer saiu');
+	ok(call('fillUndo').ok, 'o desfazer');
+	eq(names(), ['FEITA NO MEIO', 'PASTA NOVA'], 'o que ficou');
+});
+
+test('o erro no começo do preenchimento devolve as configurações do projeto novo', function () {
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+
+	const SEM = template('SEM NADA', {}, function () { return [comp('OUTRA', 'TEMPLATE', [])]; });
+
+	ok(/^#PAD_145/.test(call('fillBegin', { uri: SEM, text: 'ANA', quiet: true }).error), 'o erro');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'as configurações');
+	eq(names(), [], 'os itens');
+});
+
 test('voltar e desfazer: sai só o que o preenchimento criou; a mídia importada na espera da fila fica', function () {
 	newProject();
 	project.file = new File('/projetos/A.aep');
@@ -772,11 +879,12 @@ test('voltar e desfazer com outro projeto salvo aberto: recusa (#PAD_140) e não
 	project.file = new File('/projetos/A.aep');
 	preencher(RODAPE, 'ANA');
 
-	project.file = new File('/projetos/B.aep'); // a pessoa abriu outro .aep na espera
+	const { project: outro } = outroProjeto('/projetos/B.aep'); // a pessoa abriu outro .aep na espera
 	const antes = names();
 	const res = call('fillUndo');
 
 	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
+	ok(project === outro, 'o projeto aberto trocou');
 	eq(names(), antes, 'o projeto aberto não mudou');
 	ok(ctx.PADX_run, 'o preenchimento continua (dá para voltar ao projeto e desfazer)');
 	ctx.PADX_run = null;
@@ -814,11 +922,6 @@ test('o template sem a comp TEMPLATE: o erro (#PAD_145) e o que a importação t
 
 	ok(!res.ok && /^#PAD_145/.test(res.error), 'erro: ' + JSON.stringify(res));
 	eq(names(), antes, 'o projeto depois do erro');
-});
-
-// o _script.js de um template (na rede): roda no runEnd, depois da fila de render
-const COM_SCRIPT = template('COM SCRIPT', {}, function () {
-	return [comp('COM SCRIPT', 'TEMPLATE', [layer('TITULO', null, {}, 'EXEMPLO')])];
 });
 
 function rodarScript(code) {
