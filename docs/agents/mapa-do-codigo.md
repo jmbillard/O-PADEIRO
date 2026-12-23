@@ -1,0 +1,243 @@
+# Mapa do código
+
+Onde cada coisa mora e por onde ela passa, para começar uma tarefa sem reler o repositório. Os termos são os do
+`GLOSSARY.md`; as regras de trabalho e **quais** checagens rodar, as do `AGENTS.md`. Os pontos são nomes de função:
+ache com `grep -n "nome" -r extension`.
+
+**Mudou a estrutura (janela, módulo do host, regra, chamada ao sistema, relógio, arquivo guardado)? Atualize a linha
+daqui no mesmo commit.**
+
+## Como o código carrega
+
+O código vive na rede; no computador de cada designer só ficam o manifest e uma página de entrada por janela.
+
+1. `INSTALAR O PADEIRO.jsx` roda no After: `installExtension` grava em `<dados do usuário>/Adobe/CEP/extensions/com.jmbillard.opadeiro.panel`
+   o `CSXS/manifest.xml` e, para cada página, uma cópia de `extension/loader/stub.html` com a raiz da rede dentro.
+   `enableDebugMode` liga o PlayerDebugMode; `saveSharedListPath` grava `shared_config.txt`, que aponta a configuração da equipe.
+2. A página local (o stub) procura a raiz na rede (no Mac, também nos volumes `VFX`, `VFX-1`…`VFX-5`) e troca o
+   endereço para `<rede>/extension/client/<janela>.html`.
+3. `client/js/bridge.js` → `PAD_BRIDGE.call(método, args)`. Na primeira chamada de cada janela, `loadHost` avalia
+   `host/loader.jsx`; `PADX_hostState` compara a assinatura (nome + data de cada arquivo de `host/`) e responde `ok` ou `load`.
+4. Com `load`, o After avalia `host/index.jsx`, que inclui, **nesta ordem**: `env` → libs → `regras/` → módulos `.jsx`.
+5. `PADX_call(método, argsJson)` (`host/api.jsx`) aplica a configuração (`padApplyConfig`), roda `PADX[método]` e
+   devolve JSON `{ ok, data | error, notes }`. `padUndoClose` fecha o grupo de desfazer que sobrar.
+
+- O host é **um só motor para todas as janelas**, e é síncrono: enquanto uma chamada roda, o After fica parado.
+- A assinatura do host só olha `host/`: mudou só `extension/regras/`, o host já carregado continua com a regra antiga até
+  algum arquivo de `host/` mudar ou o After reiniciar.
+- A barra se recarrega sozinha quando mudam os arquivos de `CODE_FILES` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
+- No navegador não há `window.__adobe_cep__`: `mock-host.js` define `PAD_MOCK_HOST` e a ponte usa ele. Também não há Node.
+- Os painéis têm Node (`--enable-nodejs`): `require` existe no After e falta no navegador; todo uso tem um plano B ou um `available()`.
+- Alvo do manifest: After 22 (2022) ou mais novo.
+
+## Janelas
+
+Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`, `bridge`, `mock-host`, `theme`, `util` e
+`keys` (a do PROMeiro só tem `promeiro.css`, `tooltip`, `bridge`, `mock-host` e `theme`). O id da janela é `com.jmbillard.opadeiro.<id>`.
+
+| janela | id | página | script principal | css próprio | host | documento |
+| --- | --- | --- | --- | --- | --- | --- |
+| barra (O PADEIRO) | `bar` | `bar.html` | `bar.js`, `copiar-output.js`, `tour.js` | `bar`, `tour`, `icons` | quase todos | `README.md` |
+| A FORMA (preencher) | `panel` | `index.html` | `app.js`, `config-editor.js` | `loader` | `api.jsx` | `docs/templates.md` |
+| A FORMINHA (duplicar) | `light` | `light.html` | `light.js` | `light`, `files` | `light.jsx` | `docs/templates.md` |
+| O CONFEITEIRO (criar template) | `confeiteiro` | `confeiteiro.html` | `confeiteiro.js` | `confeiteiro` | `confeiteiro.jsx` | `docs/criador.md` |
+| O PROJETISTA (janela de projeto) | `projetista` | `projetista.html` | `projetista.js`, `attractions.js`, `shape-anim.js` | `projetista`, `attractions` | `project.jsx` | `docs/projeto.md`, `docs/projetista-fluxo.md` |
+| O CATADOR (coletar, religar, migrar) | `catador` | `catador.html` | `catador.js` | `catador`, `fonts` | `coletar.jsx`, `migrate.jsx` | `README.md` (coletar) |
+| O TIPÓGRAFO (fontes) | `fonts` | `fonts.html` | `fonts.js`, `fontbank.js` | `fonts` | `fontbank.jsx`, `lib/functions/fonts lib.js` | `docs/fontes.md` |
+| O ARQUIVISTA (arquivos) | `files` | `files.html` | `files.js` | `files` | `files.jsx` | `README.md` (arquivos) |
+| O CONTRARREGRA (organizar) | `labels` | `labels.html` | `labels.js` | `labels` | `api.jsx` (`tags*`, `organize*`) | `README.md` (organizar) |
+| O ACESSORISTA (buscar) | `finder` | `finder.html` | `finder.js`, `search-index.js` | `finder`, `loader` | `finder.jsx`, `lib/acessorista.js` | `docs/acessorista.md` |
+| O ADAPTADOR (conversor de caminhos) | `converter` | `converter.html` | `converter.js` | `converter` | `finder.jsx` (`convertPaths`) | `docs/conversor.md` |
+| O VERSIONADOR (versão do After) | `versioner` | `versioner.html` | `versioner.js`, `aepversion.js` | `versioner` | `api.jsx` (`version*`) | `docs/versionador.md` |
+| O PRODUTOR (configuração) | `productions` | `productions.html` | `productions.js` | `productions` | `productions.jsx` | `docs/producoes.md` |
+| PROMeiro · produções | `promeiro` | `promeiro.html` | `promeiro-janela.js`, `promeiro.js` | `promeiro` (só ele) | `promeiro.jsx` | `docs/webhook-trello.md` |
+
+O FORNO (`render.jsx`), O ETIQUETADOR (`api.jsx` + `lib/functions/rename lib.js`), O CONTINUÍSTA e o logo da Globo
+(`brand.jsx`) são só botões da barra. `loader-preview.html` é uma página de desenvolvimento.
+
+Janela fala com janela por um **arquivo de pedido com hora** na pasta de dados: quem pede grava
+(`requestTab`, `requestConfigTab`, `requestConverter`, `promeiroPedir`), quem atende lê a cada segundo e
+guarda o último `stamp` visto.
+
+### Libs do painel (`client/js`)
+
+| lib | para quê |
+| --- | --- |
+| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts` |
+| `dropdown`, `sortable`, `keys`, `tooltip`, `motion` | seletor, arrastar, teclado, dicas, animação do `hidden` |
+| `theme.js` | a aparência, relida a cada 5 s em toda janela |
+| `attractions.js` | atrações, tipos, filmes e projetos recentes para O PROJETISTA e O CONFEITEIRO; índice lido pelo Node |
+| `search-index.js`, `local-index.js` | o índice da busca (equipe, cópia) e o índice local |
+| `fontbank.js` | conferir e copiar fontes pelo Node |
+| `promeiro.js` | a chave do Padeiro, a fila dos avisos, `PAD_PROMEIRO.project` |
+| `aepversion.js` | trocar a versão no cabeçalho do `.aep` |
+| `icons/_snapshot.js` | retrato dos ícones para o navegador, gerado por `scripts/build-icons.js` |
+
+## Regras compartilhadas (`extension/regras/`, ADR 0005)
+
+ES3 puro, sem After, DOM nem disco; quem chama passa o que leu. Cada uma vira uma global `PAD_*` e `module.exports`.
+Todas entram no host; a coluna diz quem usa de fato.
+
+| regra | decide | usada por |
+| --- | --- | --- |
+| `configuracao` | a tabela de seções: arquivo, padrão, limpeza e nomes antigos de cada chave | host inteiro, janelas que editam ou buscam |
+| `caminhos` | do caminho guardado para os lugares onde o arquivo pode estar hoje | religar (`coletar.jsx`) |
+| `lugar-do-arquivo` | neste computador ou na rede | bolinha e lista do coletar |
+| `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
+| `entrada-no-tipo` | o que o nome digitado vira no tipo | O PROJETISTA |
+| `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
+| `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |
+| `referencias-de-comp` | reescrever `comp("NOME")` nas expressões | preenchimento |
+| `preset-de-render` | nome curto, H.264 preferido | `api.jsx`, A FORMA |
+| `ultimo-render` | qual render copiar, o texto e a geometria da imagem | `api.jsx`, `copiar-output.js` |
+| `fontes-do-projeto` | onde procurar a fonte e como casar o nome | `fontbank.js`, `fontbank.jsx` |
+| `acento-do-mac` | `LUISAÃÉO` → `LUISÃO` | índice da busca, webhook |
+
+## Onde ficam os dados guardados
+
+**Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
+`padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
+computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`productions.jsx`).
+
+**Deste computador:** `Folder.userData/O PADEIRO script` (`~/Library/Application Support` no Mac, `%APPDATA%` no Windows;
+a constante é `scriptPreferencesPath`):
+
+| arquivo | conteúdo |
+| --- | --- |
+| `computador_config.json`, `computador_personalizado.json`, `computador_links.json` | ajustes, aparência e barra, meus links |
+| `computador_promeiro.json`, `promeiro-fila.json`, `promeiro-recusadas.json` | a chave, a fila dos avisos, as recusadas |
+| `shared_config.txt`, `config_copy.json`, `selected_production.json` | ponteiro da equipe, cópia, produção escolhida |
+| `busca_copia.json`, `indice_local.json` | a cópia do índice da busca; o índice local |
+| `projetos-registrados.json`, `arquivista_desfazer.json`, `log_pendente.json` | marcas do registro, desfazer, registro de uso à espera |
+| `finder_tab.json`, `config_tab.json`, `converter_request.json`, `promeiro-pedido-*.json` | pedidos entre janelas |
+| `temp/` | temporários (`tempPath`) e as listas de templates |
+
+**No projeto (`.aep`):** os dados do padeiro (`lib/functions/metadata lib.js`). **Ao lado do template:** `_config.json`,
+`_preview.png`, `FONTS`, `_script.js`. **No `localStorage` de cada janela:** só preferência de tela e atalhos de memória
+(tema, última pasta, tamanho). Os arquivos antigos (`machine_config.json`, `personal_config.json`…) ainda são lidos: `ARQUIVOS_ANTIGOS`.
+
+## Fluxos
+
+Formato: função do painel → método do host.
+
+- **Preencher** (`app.js`): `startFill` → `fillBegin` → `fillStep` (um por versão) → `fillFinish` (grava o registro de uso,
+  `padWriteLog`); `undoFill` → `fillUndo`.
+  Depois `createQueue` → `queueBegin`/`queueStep`, e `finishRun` → `runEnd` (roda o `_script.js` do template).
+  A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir`.
+- **Duplicar** (`light.js`): `read` → `lightRead`; `plan` → `lightPlan`; `fill` → `lightFill`.
+- **Projeto novo** (`projetista.js`): `ATR` acha a atração no índice; `entradaNoTipo` aplica a regra; `readFolders` lê pastas
+  pelo Node; `planCriar` → `projectPlan`; `create` → `projectCreate` (`padNewProjectPlan`, `padColetarStructure`,
+  `padCheckWritable`, salva). Já na pasta: `openPicked` → `projectOpenFile`. Editar: `editorSave` → `projectSave`.
+  Antes de montar no Mac, `PAD_BRIDGE.prepararMontagem` testa a porta 445 pelo Node → `servidoresParaMontar`, `servidorFora`.
+- **Webhook do projeto:** a resposta de criar ou abrir traz `envio`; `webhookDoProjeto` → `sendEnvio` tenta o PROMeiro, depois o
+  n8n pelo Node (`postJson`) e, sem Node, `projectWebhook` (curl, trava o After até 8 s).
+- **Registro dos recentes** (`bar.js`): `watchProject` nota outro `.aep` → `syncRegistro` → `projectRegistro` → PROMeiro ou n8n.
+- **Coletar pela barra:** `coletarBegin` → `coletarStep` (um arquivo por chamada, `COLETAR_BATCH`) → `coletarEnd`.
+  Pela janela (`catador.js`): `load` → `coletarList`; `coletar` → `coletarProject` (de uma vez).
+- **Religar:** `findMissing` → `coletarReligarFind`; `religar` → `coletarReligar`.
+- **Migrar:** `openMigration` → `migratePlan`; `setAllProjects` → `migrateRead*`; `migrate` → `migrateBegin`/`Step`/`End` e
+  `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário fica em `_migracao_padeiro.json`, na pasta migrada.
+- **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
+- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes e um `filesReligar` no fim; `undo` → `filesUndo`.
+- **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
+  (`desenhar`) e põe na área de transferência pelo script do sistema (`peloSistema`).
+- **Fontes:** `fontsProject` lista; `PAD_FONTBANK.check` e `upload` conferem e copiam pelo Node; `fontsInstallProject` e
+  `fontsInstall` instalam; `fontsReplace` troca; `padFontsSync` faz o After reler.
+- **Busca de caminhos** (`finder.js`): `loadPaths` → `searchInfo`, depois a cópia pelo Node ou `searchCopy`, e o download
+  pelo Node ou `searchDownload`. **Busca nos textos:** `loadTexts` → `textCompList`, `textIndexChunk`.
+- **Configuração** (`productions.js`): `save` → `saveProductions`, `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`.
+
+## Mac e Windows
+
+O sistema: `appOs` (`'Mac'` / `'Win'`) no host, `process.platform` no Node, `navigator.platform` no painel.
+
+### Caminhos
+
+| forma | exemplo |
+| --- | --- |
+| Windows, letra do mapa de drives | `L:\…` |
+| Windows, rede | `\\servidor\VFX\…` |
+| Mac | `/Volumes/VFX/…`, ou `/Volumes/VFX-1`…`-5` quando o mesmo compartilhamento monta de novo |
+
+- Gravar e comparar **sem** o sufixo do volume: `padNoVolumeSuffix` (host), a troca do `-[1-5]` em `bridge.js`. Usar o disco **com** o
+  volume certo: `resolveMacVolumePath`, `padResolvedPath` (nunca monta: para o que roda sozinho), `padMountedPath` (monta: só após um clique).
+- Mostrar: `padDisplayPath`. Converter: `normalizeNetworkPath`, `toMacPath`, `toWinPath`. O mapa vem da configuração (`DRIVE_MAP`, `PAD_SHARE_SERVERS`).
+- No Mac, perguntar por uma pasta de rede que não existe deixa o "não existe" lembrado por segundos: usar `padListedFolder`.
+- Nomes do Mac chegam em NFD (acento separado): `padComposeAccents` no host, `normalize('NFC')` no painel. Os discos dos dois não diferenciam a caixa.
+- A página do painel no Windows pode vir de `file://servidor/share` (`location.host` preenchido) ou de `C:/…`: `hostFolder`, `codeRoot`.
+
+### Chamadas ao sistema
+
+| onde | Mac | Windows | cuidado |
+| --- | --- | --- | --- |
+| `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
+| `psMountedSharePath`, `padLugarDoArquivoContexto` | `/sbin/mount` | `net use` | saída do Windows no idioma e na página de código dele |
+| `openFolder` (`file system lib.js`) | `open` | `explorer` | |
+| `copyToClipboard` (idem) | `pbcopy` com `LANG` UTF-8 | PowerShell `Set-Clipboard` | texto por arquivo temporário; BOM no Windows |
+| `peloSistema` (`copiar-output.js`) | `osascript` JXA, `client/scripts/copiar-mac.js` | PowerShell, `copiar-win.ps1` | script copiado para o temporário; argumentos por `execFile` |
+| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows |
+| `padEnsureFolder`, `padStageFolder` (`coletar.jsx`) | `mkdir`, `mv -n`, `cp -R`, `rm -rf` | `mkdir`, `move`, `xcopy`, `rmdir` | criadas à parte e movidas, por causa do "não existe" lembrado |
+| `stageDir` (`fontbank.js`) | os mesmos, por `exec` do Node | os mesmos | |
+| `padMoveFile` (`migrate.jsx`) | `mv -n` | `move /Y` | confere que o destino não existe antes |
+| `padFolderPeek` (`project.jsx`) | `ls` | `dir /b` | só para o texto do erro |
+| `searchDownload`, `projectWebhook` | `curl` | `cmd /c curl.exe` | plano B do Node; corpo do POST por arquivo |
+| `sendToWebhookWithCurl` (`web lib.js`) | `echo … \| curl` | `curl -d "…"` | registro de uso por webhook; corpo na linha de comando |
+| `openWebSite`, `getURLContent`, `unzipContent`, `zipContent` (`scripts-de-template.js`) | shell | PowerShell | chamadas pelos `_script.js`: manter nome e assinatura |
+| `removeExtensionFolder`, `enableDebugMode` (instalador) | `rm -rf`, `defaults write` | `rmdir`, `reg add` | |
+
+Citar argumentos: `psShellQuote` no Mac; no Windows, aspas duplas com as `"` do valor retiradas. Um argumento com acento
+pelo `callSystem` do Windows passa pela página de código: levar por arquivo UTF-8.
+
+## Trabalho recorrente
+
+Tudo aqui chama o host (e para o After) pelo tempo da chamada. "à vista" = só com `!document.hidden`.
+
+| janela | função | período | chama |
+| --- | --- | --- | --- |
+| toda janela com tema | `refresh` (`theme.js`) | 5 s, à vista | `appearance` |
+| barra | `watchProject` | 2 s (escondida, 1 em 3) | `projectStatus`; se mudou, fontes e registro |
+| barra | `loadLinks` | 4 s, à vista | `barLinks` |
+| barra | `watchColetar` | 5 s após a última, à vista | `coletarStatus` |
+| barra | `watchCode` | 5 min | datas pela `cep.fs`, sem o host |
+| barra | `PAD_PROMEIRO.flush` | 3 min | fila dos avisos |
+| O PROJETISTA | `refresh` | 1,5 s, à vista | `projectCurrent` |
+| O PROJETISTA | `watchModo` e `watchPedido` | 1 s cada, à vista | `promeiroPedido` |
+| O PROJETISTA | `loadRecentes` | 60 s | rede pelo Node; `searchInfo` |
+| A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProduction` / `promeiroPedido` |
+| A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `lightRead`, `tagsSelection` |
+| O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
+| O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` |
+| O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido |
+| PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |
+
+As janelas também releem ao ganhar o foco.
+
+## Checagens
+
+Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de navegador. Quando rodar cada uma: `AGENTS.md`.
+
+| script (`extension/scripts/`) | tempo | cobre |
+| --- | --- | --- |
+| `test-regras` | 0,2 s | todas as regras e as entradas de `REGRAS` |
+| `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
+| `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
+| `check-glossario` | 3 s | código, telas e documentos |
+| `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
+| `check-overlap`, `check-scroll-corners` | não medido | idem |
+| `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |
+| `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
+
+O que nenhuma cobre: o After, o ExtendScript, a rede e os comandos de cada sistema. `ui-states.js` não tem telas do `promeiro.html`.
+As telas de documentação saem de `doc-media.js`.
+
+## Armadilhas
+
+- **ES3 no host e nas regras:** sem `let`, arrow, `trim`, `Array.indexOf`, `Object.keys` nem `normalize`; o ternário encadeado agrupa errado.
+- **Codificação:** os fontes são UTF-8, uns com BOM e outros sem; `lib/JSON lib.js` é UTF-16 LE com CRLF e `brand.jsx` tem CRLF. Preserve a de
+  cada arquivo ao editar (o `grep` pula o UTF-16). Não há `.gitattributes`.
+- **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar. `fsName` já vem decodificado.
+- **Cache da configuração:** depois de gravar, `padConfigInvalidate`; quem lê não altera o objeto.
+- **Chamada longa:** dividir em começar / passo / terminar, como `fill*`, `coletar*` e `migrate*`, para o After respirar entre uma e outra.
+- **Pasta de rede e internet:** preferir o Node do painel (ADR 0003); o host fica com o plano B.
+- **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
+- **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.

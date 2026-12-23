@@ -6,6 +6,8 @@ Como as skills de engenharia leem a documentação de domínio deste repositóri
 
 - **`GLOSSARY.md`** na raiz do repositório: o glossário do O PADEIRO.
 - **`docs/adr/`**: as ADRs que tocam a área em que você vai mexer.
+- **`docs/agents/mapa-do-codigo.md`**: as janelas, os fluxos, as fronteiras de Mac e Windows e as checagens. Mudou a
+  estrutura, atualize o mapa no mesmo commit.
 
 Se algum desses arquivos não existir, **siga em frente em silêncio**. Não aponte a ausência nem sugira criá-los de
 antemão. A skill `/domain-modeling` (pelo `/grill-with-docs` e pelo `/improve-codebase-architecture`) cria quando
