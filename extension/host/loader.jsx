@@ -153,3 +153,13 @@ function PADX_hostLoaded() {
 function PADX_dataFolder() {
 	return scriptPreferencesPath;
 }
+
+// As letras do mapa de drives ('LOK'), as de rede no Windows: o painel deixa uma vaga do Node livre delas (js/bridge.js)
+function PADX_networkDrives() {
+	var drives = padLerSecao('mapaDeDrives').drives;
+	var out = '';
+
+	for (var i = 0; i < drives.length; i++) out += String(drives[i].letter).charAt(0);
+
+	return out;
+}

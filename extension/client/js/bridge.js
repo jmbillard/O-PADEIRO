@@ -77,13 +77,22 @@ painel não sabe se está no teste.
 
 	function ensureHost() {
 		if (!hostReady) {
-			hostReady = loadHost().catch(function (err) {
+			hostReady = loadHost().then(networkDrives).catch(function (err) {
 				hostReady = null; // tenta de novo na próxima chamada (a rede pode voltar)
 				throw err;
 			});
 		}
 
 		return hostReady;
+	}
+
+	// no Windows, diz ao PAD_NODE quais letras são de rede (o mapa de drives da equipe). sem esperar a resposta
+	function networkDrives() {
+		if (!PAD_NODE.fs || PAD_NODE.platform() !== 'win32') return;
+
+		evalScript('try{PADX_networkDrives()}catch(e){"?"}').then(function (letters) {
+			if (/^[a-z]*$/i.test(String(letters))) PAD_NODE.setNetworkLetters(letters);
+		});
 	}
 
 	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
@@ -121,15 +130,6 @@ painel não sabe se está no teste.
 		return pending[key];
 	}
 
-	async function send(method, args) {
-		var res = await callHost(method, args);
-
-		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
-		// mostra (o aviso da barra, a linha do rodapé das outras janelas: util.js)
-		if (res.notes && res.notes.length) {
-			try {
-				window.dispatchEvent(new CustomEvent('pad-notes', { cancelable: true, detail: { method: method, notes: res.notes } }));
-			} catch (err) { }
 	// A demora não é erro: num render longo, quem chamou o poll só espera (nenhuma janela precisa tratar isso). E uma
 	// resposta que se perde não para o relógio: a pergunta vai de novo depois de 1, 2, 4… minutos (cada vez mais espaçada,
 	// para não encher a fila do After ocupado), e vale a primeira resposta que chegar
@@ -154,6 +154,15 @@ painel não sabe se está no teste.
 		});
 	}
 
+	async function send(method, args) {
+		var res = await callHost(method, args);
+
+		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
+		// mostra (o aviso da barra, a linha do rodapé das outras janelas: util.js)
+		if (res.notes && res.notes.length) {
+			try {
+				window.dispatchEvent(new CustomEvent('pad-notes', { cancelable: true, detail: { method: method, notes: res.notes } }));
+			} catch (err) { }
 		}
 
 		return res.data;
@@ -616,57 +625,90 @@ painel não sabe se está no teste.
 
 	// o Node tem só 4 vagas para o disco, em todo o processo. quatro leituras presas (a rede que caiu) ocupavam todas, e
 	// nem um arquivo deste computador era lido. por isso as operações na rede dividem NETWORK_JOBS vagas, e sobra uma para
-	// o disco deste computador (os pedidos entre as janelas): a pasta do usuário e a temporária. o resto conta como rede
+	// o disco deste computador (os pedidos entre as janelas). quem espera a vaga por NETWORK_WAIT_MS recebe um erro de
+	// leitura, como se a rede tivesse caído
 	var NETWORK_JOBS = 3;
+	var NETWORK_WAIT_MS = 60000;
 	var networkFree = NETWORK_JOBS;
 	var networkWaiting = [];
 	var FS_JOBS = ['access', 'appendFile', 'copyFile', 'lstat', 'mkdir', 'open', 'readFile', 'readdir', 'realpath', 'rename', 'rmdir', 'stat', 'unlink', 'utimes', 'writeFile'];
 
-	function plainPath(path) {
-		return path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-	}
-
-	var localRoots = (function () {
-		var os = nodeModule('os');
-
-		return ['homedir', 'tmpdir'].map(function (name) {
-			try {
-				return plainPath(String(os[name]()));
-			} catch (err) {
-				return '';
-			}
-		}).filter(Boolean);
-	})();
+	// na rede: o caminho de servidor (\\servidor), o volume montado no Mac (menos o disco do sistema, que em /Volumes é um
+	// atalho) e, no Windows, as letras do mapa de drives e a do código do padeiro. o resto é deste computador
+	var systemVolumes = {};
+	var codeLetter = (/^\/([a-z]):/i.exec(location.pathname) || ['', ''])[1].toLowerCase();
+	var networkLetters = null; // { l: true } do mapa de drives (networkDrives); null: o host ainda não disse
 
 	function isNetwork(path) {
 		if (typeof path !== 'string') return false;
 
-		var p = plainPath(path);
+		var p = path.replace(/\\/g, '/').toLowerCase().replace(/^\/\/[?.]\/unc\//, '//').replace(/^\/\/[?.]\//, '');
+		var volume = /^\/volumes\/([^\/]+)/.exec(p);
+		var letter = /^([a-z]):/.exec(p);
 
-		return !localRoots.some(function (root) {
-			return p === root || p.indexOf(root + '/') === 0;
+		if (/^\/\//.test(p)) return true;
+		if (volume) return !systemVolumes[volume[1]];
+		if (!letter || letter[1] === 'c') return false;
+		if (letter[1] === codeLetter) return true;
+
+		return networkLetters ? !!networkLetters[letter[1]] : letter[1] !== 'd';
+	}
+
+	// as letras do mapa de drives ('LOK'), que a ponte pergunta ao host carregado (networkDrives)
+	function setNetworkLetters(letters) {
+		networkLetters = {};
+		String(letters).toLowerCase().split('').forEach(function (l) {
+			networkLetters[l] = true;
+		});
+	}
+
+	function platform() {
+		var os = nodeModule('os');
+
+		return os && os.platform ? os.platform() : '';
+	}
+
+	function findSystemVolumes(real) {
+		if (platform() !== 'darwin') return;
+
+		real.readdir('/Volumes', { withFileTypes: true }, function (err, items) {
+			(items || []).forEach(function (d) {
+				if (d.isSymbolicLink()) systemVolumes[d.name.toLowerCase()] = true;
+			});
 		});
 	}
 
 	function nextNetwork() {
 		while (networkFree > 0 && networkWaiting.length) {
 			networkFree--;
-			networkWaiting.shift()();
+			networkWaiting.shift().run();
 		}
 	}
 
-	// a vaga da rede: start(release) começa quando houver uma, e release (uma vez) a devolve
-	function onNetwork(start) {
-		networkWaiting.push(function () {
-			var released = false;
+	// a vaga da rede: start(release) começa quando houver uma, e release (uma vez) a devolve; fail(err): não houve
+	function onNetwork(start, fail) {
+		var place = {
+			run: function () {
+				var released = false;
 
-			start(function () {
-				if (released) return;
-				released = true;
-				networkFree++;
-				nextNetwork();
-			});
-		});
+				clearTimeout(timer);
+				start(function () {
+					if (released) return;
+					released = true;
+					networkFree++;
+					nextNetwork();
+				});
+			}
+		};
+		var timer = setTimeout(function () {
+			var err = new Error('ETIMEDOUT: a rede não respondeu');
+
+			networkWaiting.splice(networkWaiting.indexOf(place), 1);
+			err.code = 'ETIMEDOUT';
+			fail(err);
+		}, NETWORK_WAIT_MS);
+
+		networkWaiting.push(place);
 		nextNetwork();
 	}
 
@@ -693,7 +735,7 @@ painel não sabe se está no teste.
 						release();
 						cb(err);
 					}
-				});
+				}, cb);
 			};
 			if (promises && typeof real.promises[name] === 'function') promises[name] = function () {
 				var args = arguments;
@@ -717,7 +759,7 @@ painel não sabe se está no teste.
 							release();
 							reject(err);
 						});
-					});
+					}, reject);
 				});
 			};
 		});
@@ -726,7 +768,10 @@ painel não sabe se está no teste.
 		return out;
 	}
 
-	if (nodeFs) nodeFs = limitedFs(nodeFs);
+	if (nodeFs) {
+		findSystemVolumes(nodeFs);
+		nodeFs = limitedFs(nodeFs);
+	}
 
 	// a resposta de um pedido: o status, os cabeçalhos (em minúsculas) e o corpo, como texto ou base64
 	function response(status, headers, bytes) {
@@ -956,6 +1001,8 @@ painel não sabe se está no teste.
 		exec: exec,
 		stat: stat,
 		readdir: readdir,
-		codeFiles: codeFiles
+		codeFiles: codeFiles,
+		platform: platform,
+		setNetworkLetters: setNetworkLetters
 	};
 })();
