@@ -260,6 +260,17 @@
 		return /\.(svg|json)$/i.test(name) && !/^_/.test(name);
 	}
 
+	// o arquivo está inteiro? (um .json sendo gravado não abre)
+	function isWhole(file, text) {
+		if (!/\.json$/i.test(file)) return /<svg/i.test(text);
+
+		try {
+			return !!JSON.parse(text);
+		} catch (err) {
+			return false;
+		}
+	}
+
 	function iconOf(m, file, text) {
 		return /\.json$/i.test(file)
 			? { key: m.key, label: m.label || m.key, type: 'lottie', tint: m.tint !== false, data: JSON.parse(text) }
@@ -284,7 +295,7 @@
 		Object.keys(files).forEach(function (f) {
 			var k = f.replace(/\.(svg|json)$/i, '');
 
-			if (f === 'icons.json') return;
+			if (f === 'icons.json' || !isWhole(f, files[f].text || '')) return;
 			if (!byKey[k] || /\.json$/i.test(f)) byKey[k] = f;
 		});
 
@@ -317,7 +328,7 @@
 		try {
 			var saved = JSON.parse(localStorage.getItem(ICONS_KEY) || 'null');
 
-			if (saved && saved.dir === iconDir()) {
+			if (saved && saved.dir === iconDir() && isWhole('icons.json', saved.files['icons.json'].text)) {
 				var known = iconsFrom(saved.files);
 
 				iconFiles = saved.files;
@@ -341,6 +352,9 @@
 			var read = 0;
 			var names = (await fs.readdir(dir)).filter(isIconFile);
 
+			// sem os ícones ou sem a lista deles, a pasta está sendo trocada (a atualização do padeiro): fica o que se tem
+			if (names.length < 2 || names.indexOf('icons.json') < 0) return;
+
 			await Promise.all(names.map(async function (f) {
 				var st = await fs.stat(dir + '/' + f);
 				var known = iconFiles[f];
@@ -349,13 +363,19 @@
 					files[f] = known;
 					return;
 				}
-				files[f] = { m: st.mtimeMs, s: st.size, text: await fs.readFile(dir + '/' + f, 'utf8') };
+
+				var text = await fs.readFile(dir + '/' + f, 'utf8');
+
 				read++;
+				if (isWhole(f, text)) files[f] = { m: st.mtimeMs, s: st.size, text: text };
+				else if (known) files[f] = known; // pela metade: segue o de antes, e a próxima abertura lê de novo
 			}));
 
 			if (!read && names.length === Object.keys(iconFiles).length) return;
 
-			var now = iconsFrom(files); // um arquivo quebrado (um .json pela metade): fica o que se tem
+			if (!files['icons.json']) return;
+
+			var now = iconsFrom(files);
 			var old = {};
 
 			iconCache.forEach(function (it) {
@@ -893,13 +913,6 @@
 			fn();
 		};
 
-		return later;
-	}
-
-	window.PAD_UTIL.depoisDeDigitar = depoisDeDigitar;
-	window.PAD_UTIL.vigiar = PAD_BRIDGE.vigiar; // o vigia periódico: js/bridge.js (as páginas sem o util.js também usam)
-	window.PAD_UTIL.codeFilesOf = codeFilesOf;
-})();
 		// a lista que o filtro refaz (list) e o campo dele (field). nos instantes da espera, ela ainda é a do texto de
 		// antes: um clique ou o foco numa linha primeiro refaz a lista, e o clique não vale (a pessoa não viu a linha que
 		// ficou ali). same(node): o mesmo elemento na lista refeita, para o foco (null se a linha saiu: vai para o campo)
@@ -938,3 +951,10 @@
 			});
 		};
 
+		return later;
+	}
+
+	window.PAD_UTIL.depoisDeDigitar = depoisDeDigitar;
+	window.PAD_UTIL.vigiar = PAD_BRIDGE.vigiar; // o vigia periódico: js/bridge.js (as páginas sem o util.js também usam)
+	window.PAD_UTIL.codeFilesOf = codeFilesOf;
+})();
