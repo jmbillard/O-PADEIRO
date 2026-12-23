@@ -665,7 +665,11 @@ renomeia.
 			});
 		});
 		var filtrar = PAD_UTIL.depoisDeDigitar(function () {
-			render();
+			render(true);
+		});
+
+		filtrar.guard($('fl-rows'), $('fl-q'), function (node) {
+			return node.id ? $(node.id) : null;
 		});
 
 		$('fl-q').addEventListener('input', filtrar);

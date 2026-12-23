@@ -900,3 +900,41 @@
 	window.PAD_UTIL.vigiar = PAD_BRIDGE.vigiar; // o vigia periódico: js/bridge.js (as páginas sem o util.js também usam)
 	window.PAD_UTIL.codeFilesOf = codeFilesOf;
 })();
+		// a lista que o filtro refaz (list) e o campo dele (field). nos instantes da espera, ela ainda é a do texto de
+		// antes: um clique ou o foco numa linha primeiro refaz a lista, e o clique não vale (a pessoa não viu a linha que
+		// ficou ali). same(node): o mesmo elemento na lista refeita, para o foco (null se a linha saiu: vai para o campo)
+		later.guard = function (list, field, same) {
+			var ignore = false; // o clique em curso começou na lista velha (e o segundo do clique duplo também não vale)
+
+			function stop(e) {
+				e.preventDefault();
+				e.stopImmediatePropagation();
+			}
+
+			list.addEventListener('mousedown', function (e) {
+				if (e.target === list) return later.now(); // a barra de rolagem
+
+				if (timer !== null) ignore = true;
+				else if (e.detail <= 1) ignore = false;
+				if (!ignore) return;
+				later.now();
+				stop(e);
+			}, true);
+			['click', 'dblclick'].forEach(function (type) {
+				list.addEventListener(type, function (e) {
+					if (timer === null && !(ignore && e.detail)) return; // detail 0: o Enter e o Espaço na linha
+					later.now();
+					stop(e);
+				}, true);
+			});
+			list.addEventListener('focusin', function (e) {
+				if (timer === null) return;
+
+				var node = e.target;
+
+				later.now();
+				if (list.contains(document.activeElement)) return;
+				((same && same(node)) || field).focus();
+			});
+		};
+
