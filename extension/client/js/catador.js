@@ -1073,6 +1073,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			var parts = [plural(res.moved + (res.project ? 1 : 0), 'arquivo migrado', 'arquivos migrados')];
 
 			if (res.religados) parts.push(plural(res.religados, 'item religado', 'itens religados'));
+			if (res.naoReligados && res.naoReligados.length) parts.push(naoReligados(res.naoReligados));
 			if (res.queue) parts.push(plural(res.queue, 'output da fila apontado', 'outputs da fila apontados') + ' para a pasta nova');
 			if (res.folders) parts.push(plural(res.folders, 'pasta vazia apagada', 'pastas vazias apagadas'));
 			if (res.failed && res.failed.length) parts.push(plural(res.failed.length, 'não pôde ser movido', 'não puderam ser movidos'));
@@ -1096,6 +1097,10 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 					parts.push(plural(after.failed.length, 'projeto não abriu', 'projetos não abriram') + ' (movido sem religar)');
 					res.failed = (res.failed || []).concat(after.failed);
 				}
+				if (after.naoReligados && after.naoReligados.length) {
+					parts.push(naoReligados(after.naoReligados) + ' nos outros projetos');
+					res.naoReligados = (res.naoReligados || []).concat(after.naoReligados);
+				}
 				if (after.folders && !res.folders) parts.push(plural(after.folders, 'pasta vazia apagada', 'pastas vazias apagadas'));
 			}
 
@@ -1110,14 +1115,25 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 				if (state.mig && !state.busy) migFooter();
 			}, 2050);
 			renderMigration();
-			status(state.mig.note, res.failed && res.failed.length ? 'error' : 'success');
-			$('fw-status').title = parts.concat(res.failed || []).join('\n');
+			migResult(res, parts);
 		} catch (err) {
 			state.busy = false;
 			migWait('');
 			migFooter();
 			status(err.message, 'error');
 		}
+	}
+
+	function naoReligados(list) {
+		return plural(list.length, 'item não religado', 'itens não religados');
+	}
+
+	// o resultado de migrar ou desfazer na linha de status: em vermelho se algo não foi ou não religou, com os nomes na dica
+	function migResult(res, parts) {
+		var problems = (res.failed || []).concat(res.naoReligados || []);
+
+		status(state.mig.note, problems.length ? 'error' : 'success');
+		$('fw-status').title = parts.concat(problems).join('\n');
 	}
 
 	async function undoMigration() {
@@ -1134,6 +1150,9 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 			if (res.religados) parts.push(plural(res.religados, 'item religado', 'itens religados'));
 			if (res.failed && res.failed.length) parts.push(plural(res.failed.length, 'não pôde voltar', 'não puderam voltar'));
+			if (res.naoReligados && res.naoReligados.length) parts.push(naoReligados(res.naoReligados));
+			// as cópias dos arquivos de fora mudadas depois da migração (ou sem a data no registro): ficam no disco
+			if (res.mantidos && res.mantidos.length) parts.push(plural(res.mantidos.length, 'cópia ficou na pasta', 'cópias ficaram na pasta') + ' (editada, em uso ou sem o original: ' + res.mantidos.slice(0, 5).join(', ') + (res.mantidos.length > 5 ? '…' : '') + ')');
 			if (res.newer && res.newer.length) parts.push(plural(res.newer.length, 'projeto salvo depois da migração ficou como está', 'projetos salvos depois da migração ficaram como estão') + ' (' + res.newer.join(', ') + '; o original de antes continua guardado nos arquivos externos)');
 
 			state.mig.plan = await call('migratePlan');
@@ -1141,8 +1160,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			state.mig.note = parts.join(' · ') + '.';
 			state.busy = false;
 			renderMigration();
-			status(state.mig.note, res.failed && res.failed.length ? 'error' : 'success');
-			$('fw-status').title = parts.concat(res.failed || []).join('\n');
+			migResult(res, parts);
 		} catch (err) {
 			state.busy = false;
 			migWait('');
