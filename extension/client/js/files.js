@@ -476,6 +476,7 @@ renomeia.
 		var count = 0;
 		var religados = 0;
 		var errors = [];
+		var warnings = [];
 
 		// em lotes: cada um volta do After e a barra anda (o registro do desfazer junta todos). só junta ao registro
 		// depois de um lote que gravou nele: se os primeiros não renomearam nada, o registro ainda é o de antes
@@ -487,7 +488,9 @@ renomeia.
 			for (var at = 0; at < list.length; at += BATCH) {
 				var res = await call('filesRename', { path: state.path, items: list.slice(at, at + BATCH), append: wrote, religar: false });
 
-				if (res.count > 0) wrote = true;
+				// sem o registro gravado, o guardado é de outra renomeação: o lote seguinte também não junta nele
+				if (res.count > 0) wrote = res.registrado !== false;
+				warnings = warnings.concat(res.warnings || []);
 				count += res.count || 0;
 				ops = ops.concat(res.ops || []);
 				errors = errors.concat(res.errors || []);
@@ -509,6 +512,10 @@ renomeia.
 		note = plural(count, 'renomeado', 'renomeados') + (religados ? ' · ' + plural(religados, 'religado', 'religados') + ' no projeto' : '');
 		if (errors.length) {
 			note += ' · ' + plural(errors.length, 'não mudou', 'não mudaram') + ': ' + errors[0].name + ' (' + errors[0].error + ')';
+			kind = 'error';
+		}
+		if (warnings.length) {
+			note += ' · ' + window.PAD_UTIL.errorText(warnings[0]);
 			kind = 'error';
 		}
 
@@ -593,6 +600,10 @@ renomeia.
 			// o que não voltou fica guardado: o botão continua, para tentar de novo
 			if (res.errors && res.errors.length) {
 				note += ' · ' + plural(res.errors.length, 'ficou faltando', 'ficaram faltando') + ' (' + res.errors[0].name + ': ' + res.errors[0].error + '): resolva e desfaça de novo';
+				kind = 'error';
+			}
+			if (res.warnings && res.warnings.length) {
+				note += ' · ' + window.PAD_UTIL.errorText(res.warnings[0]);
 				kind = 'error';
 			}
 		} catch (err) {

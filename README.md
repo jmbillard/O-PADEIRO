@@ -525,6 +525,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_143` | configuração: o arquivo da equipe existe mas não pôde ser lido agora (rede, JSON quebrado): nada foi gravado, para não apagar as seções que não estão no editor. se continuar, a mensagem diz como recuperar pela cópia da versão anterior (`O_PADEIRO_GLOBAL_config.bak.json`) |
 | `#PAD_170` | não foi possível gravar um arquivo (sem permissão, disco cheio, rede fora, arquivo em uso): o de antes continua valendo |
 | `#PAD_171` | PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela fica guardada com outro nome, na pasta de dados |
+| `#PAD_172` | arquivos: o registro para desfazer a renomeação não pôde ser gravado: ela não volta pelo botão de desfazer |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |
