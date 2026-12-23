@@ -43,14 +43,34 @@ painel não sabe se está no teste.
 		return path;
 	}
 
+	// a assinatura do código do host (host/ e regras/), pelo Node do painel: os arquivos e as datas, lidos em paralelo e sem
+	// travar o After. '' sem o Node, ou se algum não pôde ser lido: o host calcula a dele (host/loader.jsx)
+	async function codeSignature() {
+		var files = await PAD_NODE.codeFiles(hostFolder().replace(/\/host$/, ''), ['host', 'regras']);
+
+		return files ? 'node|' + files.map(function (f) {
+			return f.file + ':' + Math.floor(f.mtimeMs / 1000);
+		}).join(';') : '';
+	}
+
 	// Carrega o host da rede na primeira chamada do painel, e de novo se algum arquivo dele mudou.
 	var hostReady = null;
+	var HOST_BUSY_MS = 60000; // o código mudou no meio de um fluxo (preencher, migrar, coletar): confere de novo depois disso
 
 	async function loadHost() {
 		var host = literal(hostFolder());
-		var state = await evalScript('try{$.evalFile(new File(' + host + '+"/loader.jsx"));PADX_hostState(' + host + ')}catch(e){"erro: #PAD_067 - "+e}');
+		var signature = literal(await codeSignature());
+		var state = await evalScript('try{$.evalFile(new File(' + host + '+"/loader.jsx"));PADX_hostState(' + host + ',' + signature + ')}catch(e){"erro: #PAD_067 - "+e}');
 
 		if (state === 'load') state = await evalScript('try{$.evalFile(new File(' + host + '+"/index.jsx"));PADX_hostLoaded()}catch(e){"erro: #PAD_067 - "+e}');
+
+		if (state === 'ocupado') {
+			setTimeout(function () {
+				hostReady = null;
+			}, HOST_BUSY_MS);
+
+			return;
+		}
 
 		if (state !== 'ok' && state !== 'loaded') throw new Error(String(state).replace(/^erro: /, '') || '#PAD_067 - o host do After Effects não carregou');
 	}
@@ -66,8 +86,41 @@ painel não sabe se está no teste.
 		return hostReady;
 	}
 
-	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error.
-	async function call(method, args) {
+	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
+	var pending = {};
+
+	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
+	// depois dela não aproveita uma resposta de antes (poll)
+	function call(method, args) {
+		pending = {};
+
+		return send(method, args);
+	}
+
+	// A consulta que um relógio repete (a aparência, o projeto aberto, a seleção…). Com o After ocupado (um render, um
+	// import), a mesma consulta ainda sem resposta é aproveitada: a fila não cresce, e o After não volta com centenas de
+	// pedidos iguais para responder. Quem chama declara, uma a uma, que ela só lê: nunca uma ação, nem a leitura que
+	// confere o resultado de uma (essas vão pelo call)
+	function poll(method, args) {
+		// no modo de teste, o call é o do host de mentira (mock-host.js): vai por ele, sem aproveitar
+		if (window.PAD_BRIDGE.call !== call) return window.PAD_BRIDGE.call(method, args);
+
+		var key = method + '\n' + JSON.stringify(args || {});
+
+		if (!pending[key]) {
+			var p = send(method, args);
+			var done = function () {
+				if (pending[key] === p) delete pending[key];
+			};
+
+			pending[key] = p;
+			p.then(done, done);
+		}
+
+		return pending[key];
+	}
+
+	async function send(method, args) {
 		var res = await callHost(method, args);
 
 		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
@@ -84,6 +137,8 @@ painel não sabe se está no teste.
 	// Como o call, mas os avisos da chamada voltam para quem chamou, no lugar do evento: { messages, data }. Para a ação
 	// que mostra os avisos no próprio resultado (o renomear, o organizar, o coletar…)
 	async function callComAvisos(method, args) {
+		pending = {};
+
 		var res = await callHost(method, args);
 
 		return { messages: res.notes || [], data: res.data };
@@ -105,6 +160,137 @@ painel não sabe se está no teste.
 		if (!res.ok) throw new Error(res.error + (res.notes && res.notes.length ? '\n' + res.notes.join('\n') : ''));
 
 		return res;
+	}
+
+	/* ---------- o vigia periódico ---------- */
+
+	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
+	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.
+	// → a função para chamar fora do relógio (o foco, o mouse): com uma volta em curso, ela roda uma vez quando
+	// a de agora terminar (com os argumentos da última chamada que tiver algum: o "força" não se perde)
+	function vigiar(fn, ms) {
+		var running = false;
+		var queued = null;
+
+		function settle() {
+			running = false;
+			if (!queued) return;
+
+			var q = queued;
+
+			queued = null;
+			start(q.args).then(q.resolve, q.reject);
+		}
+
+		function start(args) {
+			var p;
+
+			running = true;
+			try {
+				p = Promise.resolve(fn.apply(null, args));
+			} catch (err) {
+				p = Promise.reject(err);
+			}
+			p.then(settle, settle);
+
+			return p;
+		}
+
+		function run() {
+			var args = Array.prototype.slice.call(arguments);
+
+			if (!running) return start(args);
+			if (!queued) {
+				queued = { args: args };
+				queued.promise = new Promise(function (resolve, reject) {
+					queued.resolve = resolve;
+					queued.reject = reject;
+				});
+			} else if (args.length) {
+				queued.args = args;
+			}
+
+			return queued.promise;
+		}
+
+		function tick() {
+			var p = running ? Promise.resolve() : start([]);
+
+			p.then(schedule, schedule);
+		}
+
+		function schedule() {
+			setTimeout(tick, ms);
+		}
+
+		schedule();
+
+		return run;
+	}
+
+	/* ---------- os pedidos entre as janelas (promeiro-pedido-<para>.json, na pasta de dados) ---------- */
+
+	// a pasta de dados deste computador: o host diz, uma vez por janela ('' se não disse)
+	var dataFolder = null;
+
+	function askDataFolder() {
+		if (!dataFolder) {
+			dataFolder = ensureHost().then(function () {
+				return evalScript('try{PADX_dataFolder()}catch(e){""}');
+			}).then(function (path) {
+				if (!/^(\/|[A-Za-z]:|\\\\)/.test(String(path))) throw new Error('sem a pasta de dados');
+
+				return path;
+			}).catch(function () {
+				dataFolder = null;
+
+				return '';
+			});
+		}
+
+		return dataFolder;
+	}
+
+	var requests = {}; // para → { mtimeMs, size, text }: o último pedido lido
+	var REQUEST_FRESH_MS = 3000; // gravado há menos que isso: lê de novo (a data do disco pode ter só segundos)
+
+	// O último pedido de uma janela para outra (o que PADX.promeiroPedir gravou) → { stamp, dados, atendido, now }; sem
+	// pedido, stamp 0. Quem espera confere a cada segundo: pelo Node, sem interromper o After, e sem ler de novo o arquivo
+	// que não mudou. Sem o Node (ou sem conseguir ler), pergunta ao host
+	async function pedido(para) {
+		var fs = cep && PAD_NODE.fs;
+		var folder = fs && /^[a-z-]{1,20}$/.test(para) ? await askDataFolder() : '';
+		var ask = function () {
+			return poll('promeiroPedido', { para: para });
+		};
+
+		if (!folder) return ask();
+
+		var file = folder + '/promeiro-pedido-' + para + '.json';
+		var known = requests[para];
+		var text = '';
+
+		try {
+			var st = await fs.promises.stat(file);
+
+			if (known && known.mtimeMs === st.mtimeMs && known.size === st.size && Date.now() - st.mtimeMs > REQUEST_FRESH_MS) text = known.text;
+			else {
+				text = await fs.promises.readFile(file, 'utf8');
+				requests[para] = { mtimeMs: st.mtimeMs, size: st.size, text: text };
+			}
+		} catch (err) {
+			if (!err || err.code !== 'ENOENT') return ask();
+		}
+
+		var data = null;
+
+		try {
+			data = JSON.parse(text.replace(/^\uFEFF/, ''));
+		} catch (err) { } // sem pedido, ou ainda sendo gravado: a próxima volta lê
+
+		if (!data || typeof data !== 'object') data = {};
+
+		return { stamp: data.stamp ? Number(data.stamp) : 0, dados: data.dados && typeof data.dados === 'object' ? data.dados : {}, atendido: data.atendido === true, now: Date.now() };
 	}
 
 	/* ---------- antes de montar: o servidor responde? (macOS) ---------- */
@@ -384,7 +570,7 @@ painel não sabe se está no teste.
 		}
 	}
 
-	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
+	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, poll: poll, pedido: pedido, vigiar: vigiar, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
 })();
 
 (function () {
@@ -575,6 +761,45 @@ painel não sabe se está no teste.
 		});
 	}
 
+	// os .js e .jsx das pastas (dirs) de uma raiz, com as subpastas → [{ file: 'host/env.jsx', mtimeMs }] em ordem, lidos
+	// em paralelo; null sem o Node, ou se algum não pôde ser lido até CODE_MS (a rede caiu: a lista pela metade não serve)
+	var CODE_MS = 5000;
+
+	function codeFiles(root, dirs) {
+		if (!nodeFs) return Promise.resolve(null);
+
+		function read(rel) {
+			return nodeFs.promises.readdir(root + '/' + rel, { withFileTypes: true }).then(function (items) {
+				return Promise.all(items.map(function (d) {
+					var file = rel + '/' + d.name;
+
+					if (d.isDirectory()) return read(file);
+					if (!/\.jsx?$/i.test(d.name)) return [];
+
+					return nodeFs.promises.stat(root + '/' + file).then(function (st) {
+						return [{ file: file, mtimeMs: st.mtimeMs }];
+					});
+				}));
+			}).then(function (lists) {
+				return Array.prototype.concat.apply([], lists);
+			});
+		}
+
+		return new Promise(function (resolve) {
+			var timer = setTimeout(resolve, CODE_MS, null);
+
+			Promise.all(dirs.map(read)).then(function (lists) {
+				resolve(Array.prototype.concat.apply([], lists).sort(function (a, b) {
+					return a.file < b.file ? -1 : 1;
+				}));
+			}).catch(function () {
+				resolve(null);
+			}).then(function () {
+				clearTimeout(timer);
+			});
+		});
+	}
+
 	// os módulos (null sem o Node) e as operações. o modo de teste troca o request (a rede: o que não é de mentira passa
 	// para este), o stat e o readdir (mock-host.js)
 	window.PAD_NODE = {
@@ -591,6 +816,7 @@ painel não sabe se está no teste.
 		postJson: postJson,
 		exec: exec,
 		stat: stat,
-		readdir: readdir
+		readdir: readdir,
+		codeFiles: codeFiles
 	};
 })();

@@ -23,6 +23,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md#a-forminha';
 	var POLL_MS = 1500; // a comp aberta e a seleção
 	var PLAN_MS = 220; // a espera depois de digitar, antes de pedir os nomes ao host
@@ -483,7 +484,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		if (state.busy) return;
 
 		try {
-			var info = await call('duplicarRead');
+			var info = force ? await call('duplicarRead') : await poll('duplicarRead');
 			var key = JSON.stringify(info);
 
 			if (!force && key === state.infoKey) return;
@@ -644,12 +645,13 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		});
 
 		// a seleção muda no After: a janela acompanha (ao voltar o foco e de tempos em tempos)
-		window.addEventListener('focus', function () {
-			read(false);
-		});
-		setInterval(function () {
-			if (!document.hidden) read(false);
+		var watch = PAD_UTIL.vigiar(function (force) {
+			if (force === true || !document.hidden) return read(false);
 		}, POLL_MS);
+
+		window.addEventListener('focus', function () {
+			watch(true);
+		});
 
 		render();
 		read(true);

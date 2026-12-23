@@ -2293,6 +2293,8 @@ body.fw-page {
 .cw-row {
   padding: 8px 12px 8px 8px;
   border-radius: 19px; /* concêntrico com a miniatura: raio (10) + respiro (8) + borda (1) */
+  contain-intrinsic-size: 60px; /* fora da tela, o navegador não desenha a linha; a altura guardada é a da miniatura */
+  content-visibility: auto;
 }
 
 /* a miniatura: a imagem ou o primeiro quadro; sem prévia, o ícone do tipo. ocupa a altura da linha, com a mesma

@@ -17,6 +17,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#coletar';
 	var STATES = {
@@ -43,7 +44,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	// religar ou eles deixarem de faltar
 	// filter: as situações que aparecem na lista (e que o Coletar e a busca dos faltando levam em conta). a janela
 	// abre mostrando só o que precisa de atenção; o que já está no lugar fica escondido
-	var state = { data: null, busy: false, key: '', finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false } };
+	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false } };
 	// o sinal de cada estado; o do arquivo que falta é o triângulo de atenção (um X pareceria "excluir")
 	var WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.6a2 2 0 0 1 3.4 0l7.1 12.3a2 2 0 0 1-1.7 3H4.9a2 2 0 0 1-1.7-3z" /><path d="M12 9.5v4.2M12 16.9v.1" /></svg>';
 
@@ -105,7 +106,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		if (state.mig) return; // a migração está na tela: a lista espera
 
 		try {
-			state.data = await call('coletarList');
+			state.data = await poll('coletarList');
 			render();
 		} catch (err) {
 			status(err.message, 'error');
@@ -115,7 +116,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		// uma migração desta pasta parou no meio (a janela fechou, o After travou, a rede caiu): avisa aqui, onde a
 		// pessoa chega, e diz onde desfazer
 		try {
-			var mig = await call('migrateState');
+			var mig = await poll('migrateState');
 
 			if (mig && mig.interrupted && !state.mig) status('uma migração desta pasta parou no meio: abra ⋯ > Migrar a pasta… para desfazer e voltar o que foi movido.', '');
 		} catch (err) { }
@@ -202,6 +203,8 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		if (key === state.key) return; // nada mudou: as miniaturas não recarregam
 
+		// a chave zerada: o coletar e a busca mexeram nas linhas da tela (o sinal girando), que são refeitas
+		if (!state.key) state.rows = {};
 		state.key = key;
 
 		var list = $('fw-list');
@@ -211,6 +214,8 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			['coletar', 'PARA COLETAR', n < all ? 'só os que aparecem são copiados' : 'o Coletar copia para a pasta do projeto'],
 			['ok', 'NA PASTA DO PROJETO', '']
 		];
+
+		var rowsNow = {}; // a linha que não mudou é a mesma (ligar um filtro não lê as miniaturas de novo)
 
 		list.textContent = '';
 		sections.forEach(function (s) {
@@ -228,9 +233,19 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			if (s[2]) head.appendChild(el('small', null, s[2]));
 			list.appendChild(head);
 			rows.forEach(function (it) {
-				list.appendChild(row(it));
+				var key = JSON.stringify([it, state.finds && it.state === 'missing' ? state.finds.to[it.id] || '?' : '', data.dests ? data.dests[it.kind] : '']);
+				var known = state.rows[it.id];
+
+				if (!known || known.key !== key) known = { key: key, node: row(it) };
+				rowsNow[it.id] = known;
+				list.appendChild(known.node);
 			});
 		});
+		// os que o filtro escondeu continuam guardados; os que saíram do projeto, não
+		items.forEach(function (it) {
+			if (!rowsNow[it.id] && state.rows[it.id]) rowsNow[it.id] = state.rows[it.id];
+		});
+		state.rows = rowsNow;
 	}
 
 	// a miniatura: a imagem, o primeiro quadro do vídeo (ou da sequência) ou o ícone do tipo
@@ -1247,11 +1262,14 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			}
 		});
 
-		window.addEventListener('focus', load);
-		setInterval(function () {
-			if (!document.hidden && !state.busy) load();
+		var watch = PAD_UTIL.vigiar(function (force) {
+			if (force === true || (!document.hidden && !state.busy)) return load();
 		}, 4000);
-		load();
+
+		window.addEventListener('focus', function () {
+			watch(true);
+		});
+		watch(true);
 	}
 
 	init();

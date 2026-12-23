@@ -1208,7 +1208,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (document.hidden) return;
 
 		try {
-			var req = await call('promeiroPedido', { para: 'buscar' });
+			var req = await PAD_BRIDGE.pedido('buscar');
 
 			if (!req.stamp || req.stamp <= state.lastTabStamp) return;
 
@@ -1480,7 +1480,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			await call('ping');
 
 			// a barra pode ter pedido uma aba há pouco (o painel estava fechado)
-			var req = await call('promeiroPedido', { para: 'buscar' });
+			var req = await PAD_BRIDGE.pedido('buscar');
 
 			state.lastTabStamp = req.stamp || 0;
 

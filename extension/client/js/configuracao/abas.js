@@ -36,7 +36,7 @@ O arquivo não registra aba: o janela-de-configuracao.js chama a troca de aba e 
 		if (document.hidden && !initial) return;
 
 		try {
-			var req = await call('promeiroPedido', { para: 'configuracao' });
+			var req = await PAD_BRIDGE.pedido('configuracao');
 			var aba = req.dados.aba;
 
 			if (!req.stamp || req.stamp <= (state.lastTabStamp || 0)) return;

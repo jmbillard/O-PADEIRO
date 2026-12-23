@@ -13,6 +13,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md';
@@ -362,7 +363,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name;
 
 		try {
-			var selected = await call('selectedProducao');
+			var selected = await poll('selectedProducao');
 
 			name = selected.name;
 
@@ -666,12 +667,6 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			});
 	}
 
-	function yieldUi() {
-		return new Promise(function (resolve) {
-			setTimeout(resolve, 0);
-		});
-	}
-
 	// Pasta com uma única subpasta vira 'PASTA / SUBPASTA' (menos níveis na árvore).
 	function optimizeTree(node) {
 		if (node.type !== 'node') return;
@@ -684,7 +679,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		node.children.forEach(optimizeTree);
 	}
 
-	// Lê a árvore pasta a pasta (chamadas curtas ao host). Pastas sem templates não entram.
+	// Lê a árvore: a pasta de cima pelo host, as subpastas pelo Node. Pastas sem templates não entram.
 	// sem a pasta (o volume da rede desmontado, ex: depois da VPN cair): onMount avisa e o host tenta montar o
 	// share (como o acessorista faz ao abrir uma pasta); montou, a leitura segue
 	var MOUNT_RETRIES = 23; // depois de montar: até ~45 s esperando o volume aparecer (digitar a senha da rede demora)
@@ -720,27 +715,24 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		var folders = 0;
 		var root = { type: 'node', text: first.name, children: [] };
+		// as subpastas pelo Node, várias ao mesmo tempo; o que ele não sabe repetir, pelo host (js/arvore-de-templates.js)
+		var ler = await PAD_ARVORE_DE_TEMPLATES.leitor(first, function (uri) {
+			return call('listDir', { uri: uri });
+		}, isStale);
 
 		async function fill(node, listing) {
-			for (var i = 0; i < listing.entries.length; i++) {
-				var entry = listing.entries[i];
-
-				if (entry.type === 'item') {
-					node.children.push({ type: 'item', text: entry.name, uri: entry.uri, fsName: entry.fsName, created: entry.created || 0, atracao: entry.atracao || '' });
-					continue;
-				}
-
-				if (isStale()) throw new Error('leitura cancelada');
-
-				await yieldUi(); // deixa o painel respirar entre as chamadas
+			var children = await Promise.all(listing.entries.map(async function (entry) {
+				if (entry.type === 'item') return { type: 'item', text: entry.name, uri: entry.uri, fsName: entry.fsName, created: entry.created || 0, atracao: entry.atracao || '' };
 
 				var child = { type: 'node', text: entry.name, children: [] };
 
-				await fill(child, await call('listDir', { uri: entry.uri }));
+				await fill(child, await ler(entry));
 				onProgress(++folders, entry.name);
 
-				if (child.children.length) node.children.push(child);
-			}
+				return child.children.length ? child : null;
+			}));
+
+			node.children = children.filter(Boolean);
 		}
 
 		await fill(root, first);
@@ -2436,15 +2428,19 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	// a busca: o campo, as setas pela lista e os atalhos
 	function bindSearch() {
 		var search = $('search');
+		var filtrar = PAD_UTIL.depoisDeDigitar(renderTree);
 
 		search.addEventListener('input', function () {
 			state.query = search.value;
 			if (search.value) state.pedidoAtracao = '';
 			$('search-clear').hidden = search.value === '';
-			renderTree();
+			filtrar();
+			if (!search.value) filtrar.now(); // limpou: a lista inteira volta na hora
 		});
 
 		search.addEventListener('keydown', function (e) {
+			if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'Tab') filtrar.now();
+
 			if (e.key === 'Escape' && search.value) {
 				search.value = '';
 				search.dispatchEvent(new Event('input'));
@@ -2679,7 +2675,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var req;
 
 		try {
-			req = await call('promeiroPedido', { para: 'templates' });
+			req = await PAD_BRIDGE.pedido('templates');
 		} catch (err) {
 			return;
 		}

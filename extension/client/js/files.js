@@ -220,7 +220,8 @@ renomeia.
 		if (!same) return render(true);
 
 		t.list.forEach(function (it, n) {
-			update(shown[n], makeRow(it, fin[it.id]));
+			// só a linha cujo resultado mudou (a digitada e as que ganharam ou perderam o sufixo por causa dela)
+			if (shown[n].dataset.result !== result(it, fin[it.id])) update(shown[n], makeRow(it, fin[it.id]));
 		});
 		totals(t.count, t.used);
 	}
@@ -232,6 +233,7 @@ renomeia.
 		var freshWrap = fresh.querySelector('.fl-new-wrap');
 
 		row.className = fresh.className;
+		row.dataset.result = fresh.dataset.result;
 		while (input.nextSibling) wrap.removeChild(input.nextSibling);
 		while (freshWrap.firstChild) {
 			if (freshWrap.firstChild.classList.contains('fl-new')) freshWrap.removeChild(freshWrap.firstChild);
@@ -241,6 +243,11 @@ renomeia.
 	}
 
 	// uma linha da tabela: a chave, o tipo, o nome de hoje, o novo nome (o campo), o resto do nome e a situação
+	// o que a linha mostra além do nome digitado (typed): igual, ela fica como está
+	function result(it, f) {
+		return JSON.stringify([f.state, f.suffix || '', it.custom != null, !!it.use, reason(it, f), f.state === 'dup' ? dupNote(f) : '', state.busy]);
+	}
+
 	function makeRow(it, f) {
 		var st = f.state;
 		var row = el('div', 'fl-row is-' + st + (it.custom != null ? ' is-edited' : ''));
@@ -256,6 +263,7 @@ renomeia.
 		var end = el('span', 'fl-ext', tail(it));
 
 		row.dataset.id = it.id;
+		row.dataset.result = result(it, f);
 		cb.type = 'checkbox';
 		cb.checked = it.on;
 		cb.disabled = state.busy;
@@ -656,8 +664,13 @@ renomeia.
 				render();
 			});
 		});
-		$('fl-q').addEventListener('input', function () {
+		var filtrar = PAD_UTIL.depoisDeDigitar(function () {
 			render();
+		});
+
+		$('fl-q').addEventListener('input', filtrar);
+		$('fl-q').addEventListener('keydown', function (e) {
+			if (e.key === 'Enter' || e.key === 'Tab') filtrar.now();
 		});
 		$('fl-all').addEventListener('change', function () {
 			var on = this.checked;
