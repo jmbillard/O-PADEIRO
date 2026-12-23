@@ -351,7 +351,7 @@ test('arquivista no Mac: o share fora do mapa que montou como ACERVO-1 é religa
 	put('/Volumes/VFX-1/ARTE/b.png', 'B');
 	put('/Volumes/VFX/ARTE/NOVO.png', 'B');
 	noProjeto(['/Volumes/VFX-1/ARTE/b.png'], function (itens) {
-		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]) === 0, 'religou o que abre: ' + itens[0].file.fsName);
+		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]).religados === 0, 'religou o que abre: ' + itens[0].file.fsName);
 	});
 });
 

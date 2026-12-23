@@ -62,6 +62,9 @@ renomeia.
 	var state = { path: '', name: '', items: [], others: {}, kept: {}, filter: 'all', step: 0, busy: false, renomeando: false, parando: false, andamento: { done: 0, total: 0 }, undo: null, truncated: false, loaded: false, meio: false, leitura: 0 };
 	var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Renomear, e o Parar que aparece no lugar dele
 
+	// os cliques no Parar que continuam depois que ele voltou a ser o Renomear: a sequência acaba com uma pausa
+	var sequencia = PAD_UTIL.segundoClique(1500);
+
 	function $(id) {
 		return document.getElementById(id);
 	}
@@ -704,6 +707,7 @@ renomeia.
 
 		var lida = await load(state.path); // a janela continua travada até a lista voltar
 
+		sequencia.armar();
 		state.busy = false;
 		travar(false);
 
@@ -826,7 +830,7 @@ renomeia.
 		var falha = '';
 
 		try {
-			res = await call('filesUndo');
+			res = await call('filesUndo', { folder: state.undo.folder }); // a que o botão oferece
 			state.undo = res.undo || null;
 		} catch (err) {
 			falha = err.message;
@@ -975,6 +979,7 @@ renomeia.
 		$('fl-go').addEventListener('click', function (e) {
 			if (state.renomeando) return parar();
 			if (state.busy) return;
+			if (!sequencia.vale()) return sequencia.armar(); // ainda é a de quem clicava no Parar: não recomeça a renomeação
 			if (state.step === 0) {
 				state.step = 1;
 				state.note = '';

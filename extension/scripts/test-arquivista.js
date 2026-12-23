@@ -254,7 +254,8 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 			assert.strictEqual(await foco(page), 'fl-go', 'o foco foi para ' + await foco(page));
 			assert.strictEqual(await page.$eval('#fw-status', (e) => /is-error/.test(e.className)), false);
 
-			// continua: o Renomear: N pede a confirmação e renomeia só o que faltava
+			// continua: o Renomear: N pede a confirmação e renomeia só o que faltava (depois da pausa: não é mais quem clicava no Parar)
+			await page.waitForTimeout(1600);
 			await page.click('#fl-go');
 			await page.waitForTimeout(800);
 			await page.click('#fl-go');
@@ -334,6 +335,49 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 				await page.waitForTimeout(130);
 			}
 			assert.strictEqual(await texto(page, '#fl-go'), 'Parando…');
+			await page.context().close();
+		});
+
+		await check('o Parar clicado várias vezes, devagar: depois que parou, os cliques da mesma sequência não recomeçam', async () => {
+			const page = await abrir(browser, { lento: 500 });
+
+			await page.click('#fl-go');
+			await page.waitForTimeout(800);
+			await page.click('#fl-go');
+			await page.waitForTimeout(1200);
+
+			const box = await page.locator('#fl-go').boundingBox();
+
+			await page.mouse.move(box.x + box.width - 25, box.y + 15);
+			for (let i = 0; i < 7; i++) {
+				await page.mouse.down({ clickCount: 1 });
+				await page.mouse.up({ clickCount: 1 });
+				await page.waitForTimeout(750);
+			}
+
+			const n = await renomeados(page);
+
+			assert.ok(n < 100, 'não parou');
+			assert.ok(/^parado/.test(await texto(page, '#fw-status')), await texto(page, '#fw-status'));
+			assert.strictEqual(await texto(page, '#fl-go'), 'Renomear: ' + (100 - n));
+			await page.waitForTimeout(1600);
+			await page.click('#fl-go');
+			assert.ok(/^Confirmar/.test(await texto(page, '#fl-go')), 'depois da pausa, o clique não valeu');
+			await page.context().close();
+		});
+
+		await check('fechar a janela no meio da renomeação pede o religar do que já foi; fora dela, não pede nada', async () => {
+			const page = await abrir(browser, { lento: 400 });
+			const fechar = () => page.evaluate(() => { window.dispatchEvent(new Event('beforeunload')); });
+
+			await fechar();
+			assert.strictEqual((await chamadas(page, 'filesReligar')).length, 0);
+			await page.click('#fl-go');
+			await page.waitForTimeout(800);
+			await page.click('#fl-go');
+			await page.waitForTimeout(600);
+			await fechar();
+			assert.strictEqual((await chamadas(page, 'filesReligar')).length, 1, 'não pediu o religar');
 			await page.context().close();
 		});
 

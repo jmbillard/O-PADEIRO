@@ -22,8 +22,11 @@ RODAPES JOGO → RDP - JOGO), nunca da pasta onde o item está.
 O registro (arquivista_desfazer.json, neste computador) guarda, além do que desfazer, o que falta religar em cada projeto:
 a rede pode cair, a janela fechar ou o After abrir outro projeto entre renomear e religar. o que falta é religado quando a
 pasta volta a ser lida com o projeto dele aberto (filesList), e a janela avisa enquanto faltar. a troca de nomes de cada
-lote é anotada antes de começar (arquivista_andamento.json, só o lote): se o After cair no meio, a leitura seguinte
-confere no disco o que chegou a mudar (padFilesAcertar).
+lote é anotada antes de começar (arquivista_andamento_….json, um por After, só o lote): se o After cair no meio, a leitura
+seguinte confere no disco o que chegou a mudar (padFilesAcertar).
+
+Dois After abertos dividem o registro: cada pasta tem nele a renomeação dela (a última que mudou fica em cima, as outras em
+'guardadas'), e cada janela desfaz a da pasta que está nela. quem grava lê de novo logo antes.
 
 Ficam de fora: os arquivos escondidos e de sistema, as pastas de autosave e de logs do After e os projetos (.aep,
 .aet e os de outros programas). Uma sequência de imagens é um item só: o nome muda, os números ficam.
@@ -42,9 +45,47 @@ function padFilesUndoFile() {
 	return new File(scriptPreferencesPath + '/arquivista_desfazer.json');
 }
 
-// o lote que está sendo renomeado: { lote, vez, folder, append, restam, id, projeto, ops (as trocas previstas) }
+// este After (dois abertos dividem a pasta das preferências). o código recarregado continua com o mesmo
+var padFilesApp = (typeof padFilesApp != 'undefined' && padFilesApp) || new Date().getTime() + '-' + Math.floor(Math.random() * 100000);
+
+// o lote que este After está renomeando: { lote, vez, app, when, folder, restam, id, projeto, ops (as trocas previstas) }
 function padFilesAndamentoFile() {
-	return new File(scriptPreferencesPath + '/arquivista_andamento.json');
+	return new File(scriptPreferencesPath + '/arquivista_andamento_' + padFilesApp + '.json');
+}
+
+// os lotes anotados que não chegaram ao registro, de qualquer After, do mais antigo ao mais novo: [{ file, lote }]
+function padFilesAndamentos() {
+	var list = new Folder(scriptPreferencesPath).getFiles() || [];
+	var out = [];
+
+	for (var i = 0; i < list.length; i++) {
+		if (!(list[i] instanceof File) || !/^arquivista_andamento.*\.json$/.test(decodeURI(list[i].name))) continue;
+
+		var lote = padLerJson(list[i], null);
+
+		if (lote && lote.lote && lote.folder && padFilesOpsBoas(lote.ops).length) {
+			lote.ops = padFilesOpsBoas(lote.ops);
+			out.push({ file: list[i], lote: lote });
+		} else {
+			list[i].remove(); // estragado, ou sem nada para conferir
+		}
+	}
+	out.sort(function (a, b) {
+		return a.lote.when - b.lote.when;
+	});
+
+	return out;
+}
+
+// só as trocas inteiras: um arquivo estragado não para a janela
+function padFilesOpsBoas(ops) {
+	var out = [];
+
+	for (var i = 0; ops instanceof Array && i < ops.length; i++) {
+		if (ops[i] && ops[i].from && ops[i].to) out.push(ops[i]);
+	}
+
+	return out;
 }
 
 // o nome de um arquivo: { base, ext } (ext sem o ponto; pasta: ext vazio)
@@ -236,16 +277,21 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 
 /* ---------- o registro: o que desfazer e o que falta religar ---------- */
 
-// { folder, count, when, ops, vez, lote, restam, erros, projetos }
+// { folder, count, when, ops, vez, lote, app, restam, faltaram, projetos, guardadas }
 //   ops      as trocas de nome, na ordem em que foram feitas: [{ from, to, dir, g }] (g: a vez e o id do item na janela; os
 //            quadros de uma sequência têm o mesmo)
-//   vez      a renomeação (uma confirmação da janela) do último lote gravado; lote: o último lote gravado
-//   restam, erros   o que ficou sem renomear: a renomeação seguinte na mesma pasta continua esta (padFilesContinua)
-//   projetos os que usam estes arquivos: [{ id, projeto (o caminho; '' = nunca salvo), quando, usou, itens, ops, desde }].
-//            falta religar neles: itens ([{ id, de, para }]: tentados, e o arquivo novo não respondeu), depois ops e
-//            depois as do registro a partir de 'desde'
+//   vez      a renomeação (uma confirmação da janela) do último lote gravado; lote: o último lote gravado; app: o After dela
+//   restam, faltaram   os itens que ela não chegou a tentar e os que a pasta não respondeu: parou no meio, e a seguinte na
+//            mesma pasta continua esta (padFilesContinua). o arquivo em uso não conta: ela terminou
+//   projetos os que usam estes arquivos: [{ id, app, projeto (o caminho; '' = nunca salvo), folder, quando, usou, itens, ops,
+//            desde }]. falta religar neles: itens ([{ id, de, para, tomado }]: tentados, e o arquivo novo não respondeu),
+//            depois ops e depois as do registro a partir de 'desde'
+//   guardadas   a última renomeação das outras pastas: [{ folder, when, vez, lote, app, restam, faltaram, ops, usaram:
+//            [{ id, app, projeto, quando }] }]. o que falta religar delas já está em 'projetos'
 var PAD_FILES_CONTINUA_MS = 3 * 24 * 3600 * 1000; // até quando a renomeação que parou é continuada (cobre o fim de semana)
 var PAD_FILES_POR_RELIGAR_MS = 30 * 24 * 3600 * 1000; // até quando lembrar de um projeto que não foi mais aberto
+var PAD_FILES_GUARDADAS = 3; // de quantas pastas, além da última, guardar o desfazer
+var PAD_FILES_SEM_RESPOSTA = 'a pasta não respondeu';
 
 // a guarda do projeto (padGuardarProjeto) de cada entrada de 'projetos', pelo id, e a da renomeação em andamento. o código
 // recarregado no meio dos lotes não as perde
@@ -255,11 +301,32 @@ var padFilesLida = (typeof padFilesLida != 'undefined' && padFilesLida) || null;
 
 function padFilesLer() {
 	var data = padLerJson(padArquivoOuTroca(padFilesUndoFile()), null);
+	var i;
 
 	if (!data || !(data.ops instanceof Array)) data = { folder: '', count: 0, when: 0, ops: [] };
-	if (!(data.projetos instanceof Array)) data.projetos = [];
+	data.ops = padFilesOpsBoas(data.ops);
+	data.faltaram = data.faltaram || 0;
+
+	var projetos = data.projetos instanceof Array ? data.projetos : [];
+	var guardadas = data.guardadas instanceof Array ? data.guardadas : [];
+
+	data.projetos = [];
+	data.guardadas = [];
+	for (i = 0; i < projetos.length; i++) {
+		if (projetos[i] && projetos[i].id && projetos[i].itens instanceof Array && projetos[i].ops instanceof Array) data.projetos.push(projetos[i]);
+	}
+	for (i = 0; i < guardadas.length; i++) {
+		if (guardadas[i] && guardadas[i].folder && guardadas[i].usaram instanceof Array && padFilesOpsBoas(guardadas[i].ops).length) data.guardadas.push(guardadas[i]);
+	}
 
 	return data;
+}
+
+// passou do prazo? a data no futuro (o relógio estava adiantado e foi acertado) também
+function padFilesVencido(quando, prazo) {
+	var idade = new Date().getTime() - quando;
+
+	return idade > prazo || idade < -3600 * 1000;
 }
 
 // quantos itens da lista estas trocas são: uma sequência conta uma vez
@@ -283,21 +350,21 @@ function padFilesTemPendencia(data, e) {
 // grava o registro (lança se não gravou); sem nada para desfazer nem para religar, o arquivo sai
 function padFilesGravar(data) {
 	var keep = [];
-	var now = new Date().getTime();
 
 	for (var i = 0; i < data.projetos.length; i++) {
 		var e = data.projetos[i];
 
-		if (!e.projeto && !padFilesGuardas[e.id]) continue; // nunca foi salvo e o After já fechou: o projeto não existe mais
-		if (now - e.quando > PAD_FILES_POR_RELIGAR_MS) continue;
-		if (padFilesTemPendencia(data, e) || (e.usou && data.ops.length)) keep.push(e);
+		// nunca foi salvo e o After já fechou: o projeto não existe mais (o do outro After pode estar aberto: espera um dia)
+		if (!e.projeto && !padFilesGuardas[e.id] && (!e.app || e.app == padFilesApp || padFilesVencido(e.quando, 24 * 3600 * 1000))) continue;
+		if (padFilesTemPendencia(data, e)) keep.push(e); // a vencida só sai com o aviso (padFilesVencer)
+		else if (e.usou && data.ops.length && !padFilesVencido(e.quando, PAD_FILES_POR_RELIGAR_MS)) keep.push(e);
 	}
 	data.projetos = keep;
 	data.count = padFilesContar(data.ops);
 
 	var file = padFilesUndoFile();
 
-	if (!data.ops.length && !keep.length) {
+	if (!data.ops.length && !keep.length && !data.guardadas.length) {
 		if (file.exists && !file.remove()) throw new Error('#PAD_170 - não foi possível apagar ' + padDisplayPath(file.fsName));
 
 		return;
@@ -313,23 +380,40 @@ function padFilesGuardaDe(e) {
 	return padFilesGuardas[e.id] || { path: e.projeto, itens: [], vazio: false };
 }
 
+// o projeto aberto é o da guarda? o vazio que foi salvo no meio continua sendo ele (sem item nenhum, não há o que religar errado)
+function padFilesMesmoProjeto(guarda) {
+	if (padMesmoProjeto(guarda)) return true;
+
+	return guarda.vazio && !guarda.path && app.project.numItems == 0;
+}
+
+function padFilesConferirProjeto(guarda, saida) {
+	if (!padFilesMesmoProjeto(guarda)) padConferirProjeto(guarda, 'arquivos', saida);
+}
+
 // a entrada do projeto que está aberto agora, ou null
 function padFilesProjetoAberto(data) {
 	for (var i = 0; i < data.projetos.length; i++) {
-		if (padMesmoProjeto(padFilesGuardaDe(data.projetos[i]))) return data.projetos[i];
+		if (padFilesMesmoProjeto(padFilesGuardaDe(data.projetos[i]))) return data.projetos[i];
 	}
 
 	return null;
 }
 
-// a entrada do projeto aberto, criada se ele ainda não está no registro (em dia até a última troca)
-function padFilesEntrada(data, id) {
-	var e = padFilesProjetoAberto(data);
+// uma entrada nova, em dia até a última troca
+function padFilesNovaEntrada(data, id, app, projeto, quando) {
+	var e = { id: id, app: app, projeto: projeto, folder: data.folder, quando: quando, usou: false, itens: [], ops: [], desde: data.ops.length };
 
-	if (!e) {
-		e = { id: id || 'p' + new Date().getTime(), projeto: padProjectFilePath(), quando: new Date().getTime(), usou: false, itens: [], ops: [], desde: data.ops.length };
-		data.projetos.push(e);
-	}
+	data.projetos.push(e);
+
+	return e;
+}
+
+// a entrada do projeto aberto, criada se ele ainda não está no registro
+function padFilesEntrada(data, id) {
+	var now = new Date().getTime();
+	var e = padFilesProjetoAberto(data) || padFilesNovaEntrada(data, id || 'p' + now, padFilesApp, padProjectFilePath(), now);
+
 	padFilesGuardas[e.id] = padGuardarProjeto();
 
 	return e;
@@ -343,11 +427,7 @@ function padFilesEntradaDoLote(data, lote) {
 		if (lote.projeto && PAD_CAMINHOS.chave(data.projetos[i].projeto, mapa) == PAD_CAMINHOS.chave(lote.projeto, mapa)) return data.projetos[i];
 	}
 
-	var e = { id: lote.id, projeto: lote.projeto, quando: lote.when, usou: false, itens: [], ops: [], desde: data.ops.length };
-
-	data.projetos.push(e);
-
-	return e;
+	return padFilesNovaEntrada(data, lote.id, lote.app, lote.projeto, lote.when);
 }
 
 // as trocas que faltam em cada projeto passam para a entrada dele, com mais estas depois: as do registro vão mudar
@@ -360,13 +440,84 @@ function padFilesSoltar(data, mais) {
 	}
 }
 
-// a renomeação de antes, nesta pasta, parou no meio (ou deixou itens sem mudar)? a de agora continua ela, e o desfazer
-// volta as duas
-function padFilesContinua(data, base) {
-	if (!data.ops.length || !(data.restam || data.erros)) return false;
-	if (new Date().getTime() - data.when > PAD_FILES_CONTINUA_MS) return false;
+// as trocas do registro saem dele: ficam os projetos em que falta religar (com elas)
+function padFilesTirar(data) {
+	var rest = [];
 
-	return padFilesMesmaPasta(data.folder, base);
+	padFilesSoltar(data, []);
+	for (var i = 0; i < data.projetos.length; i++) {
+		var e = data.projetos[i];
+
+		e.desde = 0;
+		if (e.itens.length || e.ops.length) rest.push(e);
+	}
+	data.projetos = rest;
+	data.ops = [];
+}
+
+// as trocas do registro passam para as guardadas: outra pasta vai para o lugar delas
+function padFilesGuardar(data) {
+	if (!data.ops.length) return padFilesTirar(data);
+
+	var g = { folder: data.folder, when: data.when, vez: data.vez, lote: data.lote, app: data.app, restam: data.restam, faltaram: data.faltaram, ops: data.ops, usaram: [] };
+
+	for (var i = 0; i < data.projetos.length; i++) {
+		var e = data.projetos[i];
+
+		if (padFilesMesmaPasta(e.folder || data.folder, data.folder) && (e.usou || e.desde < data.ops.length)) g.usaram.push({ id: e.id, app: e.app, projeto: e.projeto, quando: e.quando });
+	}
+	padFilesTirar(data);
+	data.guardadas.push(g);
+	if (data.guardadas.length > PAD_FILES_GUARDADAS) data.guardadas.shift();
+}
+
+// põe no registro a renomeação desta vez (ou, sem a vez, a desta pasta), se é uma das guardadas. → é ela que está no registro?
+function padFilesTrazer(data, vez, folder) {
+	var esta = function (r) {
+		return vez ? r.vez == vez : padFilesMesmaPasta(r.folder, folder);
+	};
+
+	if (data.ops.length && esta(data)) return true;
+
+	for (var i = 0; i < data.guardadas.length; i++) {
+		var g = data.guardadas[i];
+
+		if (!esta(g)) continue;
+
+		data.guardadas.splice(i, 1);
+		padFilesGuardar(data);
+		data.folder = g.folder;
+		data.when = g.when;
+		data.vez = g.vez;
+		data.lote = g.lote;
+		data.app = g.app;
+		data.restam = g.restam;
+		data.faltaram = g.faltaram;
+		data.ops = g.ops;
+
+		var known = {};
+		var k;
+
+		for (k = 0; k < data.projetos.length; k++) {
+			data.projetos[k].desde = g.ops.length; // o que falta neles saiu com padFilesTirar: está em 'ops'
+			known['p' + data.projetos[k].id] = true;
+		}
+		for (k = 0; k < g.usaram.length; k++) {
+			var u = g.usaram[k];
+
+			if (!known['p' + u.id]) padFilesNovaEntrada(data, u.id, u.app, u.projeto, u.quando).usou = true;
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+// a renomeação do registro parou no meio, ou a pasta deixou de responder? a seguinte na mesma pasta continua ela, e o
+// desfazer volta as duas
+function padFilesContinua(data) {
+	return (data.restam > 0 || data.faltaram > 0) && !padFilesVencido(data.when, PAD_FILES_CONTINUA_MS);
 }
 
 function padFilesMesmaPasta(a, b) {
@@ -376,41 +527,59 @@ function padFilesMesmaPasta(a, b) {
 }
 
 // junta ao registro o que um lote renomeou e grava. o primeiro lote que renomeia abre a vez: continua a renomeação de
-// antes ou começa um registro novo
-function padFilesJuntar(data, lote, feitas, erros) {
-	if (data.vez != lote.vez || !data.ops.length) {
-		if (!(lote.append && padFilesMesmaPasta(data.folder, lote.folder)) && !padFilesContinua(data, lote.folder)) {
-			var rest = [];
-
-			padFilesSoltar(data, []);
-			for (var i = 0; i < data.projetos.length; i++) {
-				data.projetos[i].desde = 0;
-				if (data.projetos[i].itens.length || data.projetos[i].ops.length) rest.push(data.projetos[i]);
-			}
-			data.projetos = rest;
-			data.ops = [];
-		}
+// antes nesta pasta ou começa outra, no lugar dela. a de outra pasta fica guardada
+function padFilesJuntar(data, lote, feitas, semResposta) {
+	if (!padFilesTrazer(data, lote.vez)) {
+		if (!padFilesTrazer(data, '', lote.folder)) padFilesGuardar(data);
+		else if (!padFilesContinua(data)) padFilesTirar(data);
 		data.folder = lote.folder;
 		data.vez = lote.vez;
-		data.erros = 0;
-		if (padFilesVez && padFilesVez.id == lote.vez && padMesmoProjeto(padFilesVez.guarda)) padFilesEntrada(data, lote.id);
-		else padFilesEntradaDoLote(data, lote); // o After caiu no meio
+		data.app = lote.app;
+		data.faltaram = 0;
+		if (padFilesVez && padFilesVez.id == lote.vez && padFilesMesmoProjeto(padFilesVez.guarda)) padFilesEntrada(data, lote.id).folder = lote.folder;
+		else padFilesEntradaDoLote(data, lote).folder = lote.folder; // o After caiu no meio
 	}
+	padFilesTirarDoLote(data, feitas);
 	data.ops = data.ops.concat(feitas);
 	data.when = lote.when;
 	data.restam = lote.restam;
-	data.erros += erros;
+	data.faltaram += semResposta;
 	data.lote = lote.lote;
 	padFilesGravar(data);
-	padFilesAndamentoFile().remove();
 }
 
-// o lote anotado que não chegou ao registro (o After caiu, ou o registro não gravou): confere no disco o que mudou e
-// junta. → false se não deu para saber (a pasta não respondeu): fica anotado
-function padFilesAcertar(data) {
-	var lote = padLerJson(padArquivoOuTroca(padFilesAndamentoFile()), null);
+// o outro After leu a pasta no meio deste lote e já juntou um pedaço dele (padFilesAcertar): vale o lote inteiro
+function padFilesTirarDoLote(data, feitas) {
+	var ids = {};
+	var n = data.ops.length;
+	var i;
 
-	if (!lote || !(lote.ops instanceof Array) || lote.lote == data.lote) return true;
+	for (i = 0; i < feitas.length; i++) ids['g' + feitas[i].g] = true;
+	while (n > 0 && ids['g' + data.ops[n - 1].g]) n--;
+	if (n == data.ops.length) return;
+
+	data.ops = data.ops.slice(0, n);
+	for (i = 0; i < data.projetos.length; i++) {
+		if (data.projetos[i].desde > n) data.projetos[i].desde = n;
+	}
+}
+
+// os lotes anotados que não chegaram ao registro (o After caiu, ou o registro não gravou): confere no disco o que mudou e
+// junta. → [lote] os que não deram para saber (a pasta não respondeu): ficam anotados
+function padFilesAcertar(data) {
+	var list = padFilesAndamentos();
+	var soltos = [];
+
+	for (var i = 0; i < list.length; i++) {
+		if (!padFilesAcertarLote(data, list[i].lote)) soltos.push(list[i].lote);
+		else list[i].file.remove();
+	}
+
+	return soltos;
+}
+
+function padFilesAcertarLote(data, lote) {
+	if (lote.lote == data.lote) return true;
 
 	var root = new Folder(lote.folder);
 
@@ -418,11 +587,10 @@ function padFilesAcertar(data) {
 
 	var feitas = padFilesFeitas(lote.ops);
 
-	if (!root.exists) return false;
+	if (!feitas || !root.exists) return false;
 
 	try {
-		if (feitas.length) padFilesJuntar(data, lote, feitas, 0);
-		else padFilesAndamentoFile().remove();
+		if (feitas.length) padFilesJuntar(data, lote, feitas, lote.ops.length - feitas.length);
 	} catch (err) {
 		return false;
 	}
@@ -431,7 +599,7 @@ function padFilesAcertar(data) {
 }
 
 // das trocas previstas, as que aconteceram, pelo disco. de trás para a frente: a pasta trocada depois muda o caminho dos
-// itens de dentro dela
+// itens de dentro dela. null se uma pasta não disse o que tem
 function padFilesFeitas(ops) {
 	var feitas = [];
 
@@ -450,6 +618,8 @@ function padFilesFeitas(ops) {
 			var name = padFilesNomeNoDisco(to, op.dir);
 			var tmp = ops[i].tmp;
 
+			if (name === null) return null;
+
 			if (padFilesNomeNoDisco(to.replace(/[^\/]*$/, '') + tmp, op.dir)) op.to = op.to.replace(/[^\/]*$/, '') + tmp;
 			else if (name != to.replace(/^.*\//, '')) continue;
 		} else if (!padFilesRef(to, op.dir).exists || (!tomado && padFilesRef(from, op.dir).exists)) {
@@ -461,10 +631,12 @@ function padFilesFeitas(ops) {
 	return feitas;
 }
 
-// o nome de um item como está na pasta, com a caixa de verdade; '' se não está
+// o nome de um item como está na pasta, com a caixa de verdade; '' se não está, null se a pasta não respondeu
 function padFilesNomeNoDisco(path, isFolder) {
 	var want = path.replace(/^.*\//, '').toLowerCase();
-	var list = new Folder(path.replace(/\/[^\/]*$/, '')).getFiles() || [];
+	var list = new Folder(path.replace(/\/[^\/]*$/, '')).getFiles();
+
+	if (!list) return null;
 
 	for (var i = 0; i < list.length; i++) {
 		var name = decodeURI(list[i].name);
@@ -514,6 +686,16 @@ function padFilesMapByKey(path, ops, keys) {
 	return p;
 }
 
+// o que está neste caminho agora foi posto ali por uma destas trocas? a última que mexe nele responde
+function padFilesTomado(path, ops) {
+	for (var i = ops.length - 1; i >= 0; i--) {
+		if (path == ops[i].from || path.indexOf(ops[i].from + '/') == 0) return false;
+		if (path == ops[i].to || path.indexOf(ops[i].to + '/') == 0) return true;
+	}
+
+	return false;
+}
+
 // a chave da pasta ou do arquivo de antes de cada renomeação (uma vez para todos os itens do projeto)
 function padFilesOpKeys(ops) {
 	var keys = [];
@@ -539,8 +721,9 @@ function padFilesReligar(ops, itens, label) {
 
 	for (i = 0; itens && i < itens.length; i++) known['i' + itens[i].id] = itens[i];
 
-	var falta = function (item, de, para) {
-		res.itens.push({ id: item.id, de: de, para: para });
+	var falta = function (item, t) {
+		t.id = item.id;
+		res.itens.push(t);
 		if (!res.nome) res.nome = String(item.name);
 	};
 
@@ -579,22 +762,24 @@ function padFilesReligar(ops, itens, label) {
 			if (now == was) return null;
 
 			var file = responde(now);
+			var troca = { de: was, para: now, tomado: (start != was && rec.tomado) || padFilesTomado(was, ops) };
 
+			// o item que ainda abre não é tocado: a troca foi desfeita por fora, ou a pessoa pôs ali outro arquivo com este nome.
+			// menos quando só a caixa muda (é o mesmo arquivo) e quando foi o arquivista que pôs outro ali (a → b, b → c)
+			if (now.toLowerCase() != was.toLowerCase() && !(file && troca.tomado) && item.file.exists) return null;
 			if (!file) {
-				if (!item.file.exists) falta(item, was, now); // se ele ainda abre, a troca foi desfeita por fora
+				falta(item, troca);
 
 				return null;
 			}
-			tried['i' + item.id] = { de: was, para: now };
+			tried['i' + item.id] = troca;
 
 			return file;
 		});
 	});
 
 	for (i = 0; i < feito.itensComFalha.length; i++) {
-		var t = tried['i' + feito.itensComFalha[i].id];
-
-		falta(feito.itensComFalha[i], t.de, t.para);
+		falta(feito.itensComFalha[i], tried['i' + feito.itensComFalha[i].id]);
 	}
 	res.religados = feito.religados;
 
@@ -635,16 +820,41 @@ function padFilesAvisoDoAberto(res) {
 	return '#PAD_190 - ' + quantos + ' (' + res.nome + '): releia a pasta quando ela voltar a responder.';
 }
 
-// o aviso dos outros projetos que ficaram por religar; '' se nenhum
-function padFilesAvisoDosOutros(data) {
+// o aviso dos outros projetos que ficaram por religar (com a pasta: só os dela); '' se nenhum
+function padFilesAvisoDosOutros(data, folder) {
 	var aberto = padFilesProjetoAberto(data);
 
 	for (var i = 0; i < data.projetos.length; i++) {
 		var e = data.projetos[i];
 
 		if (e === aberto || !e.projeto || !padFilesTemPendencia(data, e)) continue;
+		if (folder && !padFilesMesmaPasta(e.folder || data.folder, folder)) continue;
 
-		return '#PAD_191 - o ' + padSlash(e.projeto).replace(/^.*\//, '') + ' ficou por religar: abra ele e leia aqui a pasta ' + padDisplayPath(data.folder) + '.';
+		return '#PAD_191 - o ' + padFilesNomeDoProjeto(e) + ' ficou por religar: abra ele e leia aqui a pasta ' + padDisplayPath(e.folder || data.folder) + '.';
+	}
+
+	return '';
+}
+
+function padFilesNomeDoProjeto(e) {
+	return padSlash(e.projeto).replace(/^.*\//, '');
+}
+
+// um projeto por religar que passou do prazo sem abrir sai do registro, com o aviso; '' se nenhum. o aberto não vence
+function padFilesVencer(data) {
+	var aberto = padFilesProjetoAberto(data);
+
+	for (var i = 0; i < data.projetos.length; i++) {
+		var e = data.projetos[i];
+
+		if (e === aberto || !e.projeto || !padFilesTemPendencia(data, e) || !padFilesVencido(e.quando, PAD_FILES_POR_RELIGAR_MS)) continue;
+
+		data.projetos.splice(i, 1);
+		try {
+			padFilesGravar(data);
+		} catch (err) { } // avisa de novo na próxima
+
+		return '#PAD_193 - o ' + padFilesNomeDoProjeto(e) + ' passou dos 30 dias sem ser religado e não será mais lembrado: se faltar arquivo nele, procure na pasta ' + padDisplayPath(e.folder || data.folder) + '.';
 	}
 
 	return '';
@@ -656,14 +866,14 @@ function padFilesAvisoDosOutros(data) {
 // religar (a janela fechou no meio, a rede caiu). quem religa é a leitura da pasta (filesList)
 PADX.filesStart = function () {
 	var data = padFilesLer();
-	var lote = padLerJson(padArquivoOuTroca(padFilesAndamentoFile()), null);
+	var lotes = padFilesAndamentos();
 	var aberto = padFilesProjetoAberto(data);
 	var aviso = '';
 
-	if (lote && lote.ops && lote.lote != data.lote) aviso = padFilesAvisoDaPasta(lote.folder);
-	else if (aberto && padFilesTemPendencia(data, aberto)) aviso = padFilesAvisoDaPasta(data.folder);
+	if (lotes.length && lotes[0].lote.lote != data.lote) aviso = padFilesAvisoDaPasta(lotes[0].lote.folder);
+	else if (aberto && padFilesTemPendencia(data, aberto)) aviso = padFilesAvisoDaPasta(aberto.folder || data.folder);
 
-	return { undo: padFilesUndoInfo(data), aviso: aviso || padFilesAvisoDosOutros(data) };
+	return { undo: padFilesUndoInfo(data), aviso: aviso || padFilesVencer(data) || padFilesAvisoDosOutros(data) };
 };
 
 function padFilesAvisoDaPasta(folder) {
@@ -678,7 +888,8 @@ PADX.filesList = function (a) {
 	if (!a.path || !folder.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
 	var data = padFilesLer();
-	var certo = padFilesAcertar(data);
+	var base = PAD_CAMINHOS.barras(folder.fsName);
+	var soltos = padFilesAcertar(data);
 	var feito = padFilesReligarOAberto(data);
 	var aviso = padFilesAvisoDoAberto(feito);
 
@@ -689,8 +900,8 @@ PADX.filesList = function (a) {
 			aviso = aviso || '#PAD_172 - arquivos: o registro para desfazer não pôde ser atualizado com o que foi religado.';
 		}
 	}
-	if (!aviso && !certo) aviso = padFilesAvisoDaPasta(padLerJson(padFilesAndamentoFile(), {}).folder);
-	if (!aviso && data.folder && padFilesMesmaPasta(data.folder, PAD_CAMINHOS.barras(folder.fsName))) aviso = padFilesAvisoDosOutros(data);
+	if (!aviso && soltos.length) aviso = padFilesAvisoDaPasta(soltos[0].folder);
+	if (!aviso) aviso = padFilesVencer(data) || padFilesAvisoDosOutros(data, base);
 
 	var out = [];
 	var state = { truncated: false, others: {} };
@@ -698,15 +909,22 @@ PADX.filesList = function (a) {
 	padFilesRead(folder, '', a.sub === true, padFilesUsed(), out, state);
 	padFilesLida = padGuardarProjeto();
 
-	return { path: padDisplayPath(folder.fsName), name: decodeURI(folder.name), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data), religados: feito.religados, porReligar: feito.itens.length, aviso: aviso };
+	return { path: padDisplayPath(folder.fsName), name: decodeURI(folder.name), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data, base), religados: feito.religados, porReligar: feito.itens.length, aviso: aviso };
 };
 
-// o que dá para desfazer: { count, folder, when } ou null
-function padFilesUndoInfo(data) {
-	if (!data) data = padFilesLer();
-	if (!data.ops.length) return null;
+// o que dá para desfazer: { count, folder, when } ou null. base: a pasta da janela: a renomeação dela, ou a última deste After
+function padFilesUndoInfo(data, base) {
+	var r = data;
 
-	return { count: padFilesContar(data.ops), folder: padDisplayPath(data.folder || ''), when: data.when || 0 };
+	if (base && !(data.ops.length && padFilesMesmaPasta(data.folder, base))) {
+		if (data.app != padFilesApp) r = null;
+		for (var i = 0; i < data.guardadas.length; i++) {
+			if (padFilesMesmaPasta(data.guardadas[i].folder, base)) r = data.guardadas[i];
+		}
+	}
+	if (!r || !r.ops.length) return null;
+
+	return { count: padFilesContar(r.ops), folder: padDisplayPath(r.folder || ''), when: r.when || 0 };
 }
 
 /* ---------- renomear ---------- */
@@ -721,22 +939,25 @@ function padFilesTmp() {
 function padFilesMove(ref, parentPath, newName, isFolder, tmp) {
 	var oldName = decodeURI(ref.name);
 	var recusou = 'não foi possível renomear (em uso ou sem permissão)';
+	var motivo = function () {
+		return new Folder(parentPath).exists ? recusou : PAD_FILES_SEM_RESPOSTA;
+	};
 
 	if (oldName == newName) return { why: '', name: oldName };
 
 	if (oldName.toLowerCase() != newName.toLowerCase()) {
 		if (padFilesRef(parentPath + '/' + newName, isFolder).exists) return { why: 'já existe ' + newName, name: oldName };
 
-		return ref.rename(newName) ? { why: '', name: newName } : { why: recusou, name: oldName };
+		return ref.rename(newName) ? { why: '', name: newName } : { why: motivo(), name: oldName };
 	}
 
 	if (!tmp) tmp = padFilesTmp();
-	if (!ref.rename(tmp)) return { why: recusou, name: oldName };
+	if (!ref.rename(tmp)) return { why: motivo(), name: oldName };
 
 	if (padFilesRef(parentPath + '/' + tmp, isFolder).rename(newName)) return { why: '', name: newName };
-	if (padFilesRef(parentPath + '/' + tmp, isFolder).rename(oldName)) return { why: recusou, name: oldName };
+	if (padFilesRef(parentPath + '/' + tmp, isFolder).rename(oldName)) return { why: motivo(), name: oldName };
 
-	return { why: 'a pasta parou de responder e ele ficou com o nome provisório ' + tmp + ': o desfazer volta o de antes', name: tmp };
+	return { why: PAD_FILES_SEM_RESPOSTA + ' e ele ficou com o nome provisório ' + tmp + ': o desfazer volta o de antes', name: tmp };
 }
 
 // as trocas previstas de um item da lista. lidas: os arquivos de cada pasta (uma leitura por pasta, para as sequências)
@@ -786,7 +1007,7 @@ function padFilesTrocar(op, seq, feitas) {
 	var ref = padFilesRef(op.from, op.dir);
 
 	// o quadro acabou de ser visto na leitura da pasta: não pergunta de novo
-	if (!seq && !ref.exists) return new Folder(parent).exists ? 'não está mais na pasta' : 'a pasta não respondeu';
+	if (!seq && !ref.exists) return new Folder(parent).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA;
 
 	var res = padFilesMove(ref, parent, op.to.slice(at + 1), op.dir, op.tmp);
 	var done = { from: op.from, to: parent + '/' + res.name, g: op.g };
@@ -833,7 +1054,7 @@ function padFilesExecutar(plan, ops) {
 //   → { count, feitos: [id], religados, errors: [{ name, error }], ops: [{ from, to, dir, g }], undo, warnings, registrado }
 // vez: a renomeação de que o lote faz parte (um id da janela): os lotes dela se juntam no registro; restam: quantos itens
 // ainda vêm nos lotes seguintes (se não vierem, a renomeação seguinte continua esta)
-// append: sem a vez, o lote se junta ao registro que está lá
+// append: sem a vez, o lote é da mesma renomeação do anterior
 // registrado: false → o registro do desfazer não foi gravado
 // religar: false → não religa aqui: a janela chama filesReligar no fim (um passo do Ctrl+Z)
 PADX.filesRename = function (a) {
@@ -852,16 +1073,21 @@ PADX.filesRename = function (a) {
 	if (!vez) vez = a.append === true && padFilesVez ? padFilesVez.id : 'v' + now + '-' + Math.floor(Math.random() * 100000);
 
 	// entre dois lotes o After responde, e a pessoa pode abrir outro projeto: a renomeação para antes deste lote
-	if (padFilesVez && padFilesVez.id == vez) padConferirProjeto(padFilesVez.guarda, 'arquivos', 'e leia aqui a pasta de novo, para religar.');
+	if (padFilesVez && padFilesVez.id == vez) padFilesConferirProjeto(padFilesVez.guarda, 'e leia aqui a pasta de novo, para religar.');
 	else {
 		// a lista mostrou o que o projeto usa: com outro aberto, a janela lê a pasta de novo antes de renomear
-		if (a.vez) padConferirProjeto(padFilesLida, 'arquivos', 'ou confira a lista de novo e renomeie.');
-		padFilesVez = { id: vez, guarda: padGuardarProjeto() };
+		if (a.vez) padFilesConferirProjeto(padFilesLida, 'ou confira a lista de novo e renomeie.');
 	}
+	padFilesVez = { id: vez, guarda: padGuardarProjeto() }; // o de agora: ele pode ter sido salvo, ou ganhado itens
 
-	// o lote de antes que não chegou ao registro
-	var solto = padFilesAcertar(data) ? null : padLerJson(padFilesAndamentoFile(), null);
+	// o lote de antes deste After que não chegou ao registro: a anotação deste vai para o lugar dela
+	var soltos = padFilesAcertar(data);
+	var solto = null;
+	var naMemoria = false;
 
+	for (i = 0; i < soltos.length; i++) {
+		if (soltos[i].app == padFilesApp) solto = soltos[i];
+	}
 	if (solto) {
 		// a pasta dele não responde: as trocas previstas ficam por conferir no projeto dele
 		var dono = padFilesEntradaDoLote(data, solto);
@@ -870,10 +1096,12 @@ PADX.filesRename = function (a) {
 		dono.desde = data.ops.length;
 	}
 	// o que a renomeação de antes deixou por religar no projeto aberto (o desta vez é religado no fim)
-	if ((data.vez != vez && padFilesReligarOAberto(data).mudou) || solto) {
+	if ((!padFilesTrazer(data, vez) && padFilesReligarOAberto(data).mudou) || solto) {
 		try {
 			padFilesGravar(data);
-		} catch (errAntes) { } // o registro deste lote avisa, se também não gravar
+		} catch (errAntes) { // o registro deste lote avisa, se também não gravar
+			naMemoria = true;
+		}
 	}
 
 	// os arquivos (e as sequências) antes das pastas; as pastas de dentro para fora: o caminho de cada item ainda
@@ -893,7 +1121,7 @@ PADX.filesRename = function (a) {
 
 	// o lote anotado antes de mexer no disco (um arquivo pequeno, neste computador): se o After cair no meio, a leitura
 	// seguinte sabe o que conferir
-	var lote = { lote: now + '-' + Math.floor(Math.random() * 100000), vez: vez, when: now, folder: base, append: a.append === true, restam: a.restam || 0, id: 'p' + vez, projeto: padProjectFilePath(), ops: [] };
+	var lote = { lote: now + '-' + Math.floor(Math.random() * 100000), vez: vez, app: padFilesApp, when: now, folder: base, restam: a.restam || 0, id: 'p' + vez, projeto: padProjectFilePath(), ops: [] };
 	var plans = [];
 	var lidas = {};
 
@@ -909,6 +1137,7 @@ PADX.filesRename = function (a) {
 	var errors = [];
 	var feitos = [];
 	var count = 0;
+	var semResposta = 0;
 
 	for (i = 0; i < plans.length; i++) {
 		var before = ops.length;
@@ -916,12 +1145,15 @@ PADX.filesRename = function (a) {
 
 		if (why) errors.push({ name: plans[i].name, error: why });
 		else feitos.push(plans[i].id);
+		if (why.indexOf(PAD_FILES_SEM_RESPOSTA) >= 0) semResposta++;
 		if (!why || ops.length > before) count++;
 	}
 
 	try {
-		if (ops.length) padFilesJuntar(data, lote, ops, errors.length);
-		else padFilesAndamentoFile().remove();
+		if (!naMemoria) data = padFilesLer(); // o outro After pode ter gravado no meio
+		// o lote em que nada mudou também conta para a vez dele: quantos faltam
+		if (ops.length || padFilesTrazer(data, vez)) padFilesJuntar(data, lote, ops, semResposta);
+		padFilesAndamentoFile().remove();
 	} catch (err) {
 		warnings.push('#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.');
 	}
@@ -934,7 +1166,7 @@ PADX.filesRename = function (a) {
 		res.religados = feito.religados;
 		res.warnings = warnings.concat(feito.warnings);
 	}
-	res.undo = padFilesUndoInfo();
+	res.undo = padFilesUndoInfo(padFilesLer(), base);
 
 	return res;
 };
@@ -943,11 +1175,12 @@ PADX.filesRename = function (a) {
 // gravou) } → { religados, porReligar, renomeados: [id] (os que esta vez mudou, pelo registro: a resposta de um lote pode se
 // perder), warnings }
 PADX.filesReligar = function (a) {
-	if (padFilesVez && a.vez == padFilesVez.id) padConferirProjeto(padFilesVez.guarda, 'arquivos', 'e leia aqui a pasta de novo, para religar.');
+	if (padFilesVez && a.vez == padFilesVez.id) padFilesConferirProjeto(padFilesVez.guarda, 'e leia aqui a pasta de novo, para religar.');
 
 	var data = padFilesLer();
 
 	padFilesAcertar(data);
+	if (a.vez) padFilesTrazer(data, a.vez);
 
 	var ops = a.ops instanceof Array ? a.ops : [];
 	var e = padFilesProjetoAberto(data);
@@ -982,12 +1215,13 @@ PADX.filesReligar = function (a) {
 // desfaz a última renomeação: de trás para a frente, cada item volta para o nome de antes (e o projeto é religado).
 // o que não voltar (travado, sem permissão) fica no registro: o desfazer continua disponível para tentar de novo. o que
 // voltou e não deu para religar (a rede caiu, ou o projeto que usava é outro) também fica, para a leitura seguinte da pasta
-PADX.filesUndo = function () {
+// a: { folder }: a pasta da renomeação que a janela oferece desfazer (sem ela, a última)
+PADX.filesUndo = function (a) {
 	var data = padFilesLer();
 
 	padFilesAcertar(data);
 
-	if (!data.ops.length) throw new Error('#PAD_114 - não há renomeação para desfazer.');
+	if (!data.ops.length && !(a && a.folder) || (a && a.folder && !padFilesTrazer(data, '', PAD_CAMINHOS.barras(a.folder)))) throw new Error('#PAD_114 - não há renomeação para desfazer.');
 
 	var back = [];
 	var errors = [];
@@ -1010,7 +1244,7 @@ PADX.filesUndo = function () {
 
 		if (ref.exists) res = padFilesMove(ref, parent, oldName, isFolder);
 		else if (padFilesRef(parent + '/' + oldName, isFolder).exists) res.name = oldName; // já voltou (o After caiu no meio do desfazer)
-		else res.why = new Folder(parent).exists ? 'não está mais na pasta' : 'a pasta não respondeu';
+		else res.why = new Folder(parent).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA;
 
 		var fim = parent + '/' + res.name;
 
@@ -1024,6 +1258,10 @@ PADX.filesUndo = function () {
 	}
 
 	var count = padFilesContar(data.ops) - padFilesContar(left);
+	var agora = padFilesLer(); // o outro After pode ter gravado enquanto os nomes voltavam
+
+	if (padFilesTrazer(agora, data.vez, data.folder)) data = agora;
+
 	var warnings = [];
 
 	// o que voltou está por religar em cada projeto que usa os arquivos, e no que está aberto. gravado antes de religar
@@ -1032,8 +1270,8 @@ PADX.filesUndo = function () {
 	padFilesSoltar(data, back);
 	data.ops = left;
 	data.vez = '';
-	data.restam = 0;
-	data.erros = left.length;
+	data.restam = left.length; // parou no meio: a renomeação seguinte na pasta não apaga o que falta voltar
+	data.faltaram = 0;
 	for (var p = 0; p < data.projetos.length; p++) data.projetos[p].desde = left.length;
 
 	var gravou = true;
@@ -1051,10 +1289,10 @@ PADX.filesUndo = function () {
 	}
 	if (feito.itens.length) warnings.push(padFilesAvisoDoAberto(feito));
 
-	var outros = padFilesAvisoDosOutros(data);
+	var outros = padFilesAvisoDosOutros(data, data.folder);
 
 	if (!feito.itens.length && outros) warnings.push(outros);
 	if (!gravou) warnings.push('#PAD_172 - arquivos: o registro para desfazer não pôde ser atualizado com o que falta voltar.');
 
-	return { count: count, missing: errors.length, religados: feito.religados, porReligar: feito.itens.length, errors: errors, folder: padDisplayPath(data.folder || ''), undo: padFilesUndoInfo(data), warnings: warnings };
+	return { count: count, missing: errors.length, religados: feito.religados, porReligar: feito.itens.length, errors: errors, folder: padDisplayPath(data.folder || ''), undo: padFilesUndoInfo(data, data.folder), warnings: warnings };
 };

@@ -122,7 +122,7 @@ a constante é `scriptPreferencesPath`):
 | `computador_promeiro.json`, `promeiro-fila.json`, `promeiro-recusadas.json` | a chave, a fila dos avisos, as recusadas |
 | `shared_config.txt`, `config_copy.json`, `selected_production.json` | ponteiro da equipe, cópia, produção escolhida |
 | `busca_copia.json`, `indice_local.json` | a cópia do índice da busca; o índice local |
-| `projetos-registrados.json`, `arquivista_desfazer.json`, `arquivista_andamento.json`, `log_pendente.json` | marcas do registro, desfazer (e o que falta religar em cada projeto), o lote que está sendo renomeado, registro de uso à espera |
+| `projetos-registrados.json`, `arquivista_desfazer.json`, `arquivista_andamento_<After>.json`, `log_pendente.json` | marcas do registro, desfazer (e o que falta religar em cada projeto), o lote que está sendo renomeado, registro de uso à espera |
 | `finder_tab.json`, `config_tab.json`, `converter_request.json`, `promeiro-pedido-*.json` | pedidos entre janelas |
 | `temp/` | temporários (`tempPath`) e as listas de templates |
 
@@ -154,7 +154,7 @@ Formato: função do painel → método do host.
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
   lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
-- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda. O lote é anotado antes (`arquivista_andamento.json`) e conferido no disco se o After cair (`padFilesAcertar`); o que falta religar fica no registro, por projeto (`projetos`), e o `filesList` religa (`padFilesReligarOAberto`). `vez` junta os lotes de uma confirmação e traz a guarda do projeto (`padFilesVez`, que sobrevive ao host recarregado).
+- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda. O lote é anotado antes (`arquivista_andamento_<After>.json`) e conferido no disco se o After cair (`padFilesAcertar`); o que falta religar fica no registro, por projeto (`projetos`), e o `filesList` religa (`padFilesReligarOAberto`; o item que ainda abre não é tocado). O registro tem a última renomeação de cada pasta: a de agora em cima, as outras em `guardadas` (`padFilesTrazer`, `padFilesGuardar`); `filesUndo` recebe a `folder` que a janela oferece. `vez` junta os lotes de uma confirmação e traz a guarda do projeto (`padFilesVez`, que sobrevive ao host recarregado).
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
   (`desenhar`) e põe na área de transferência pelo script do sistema (`peloSistema`).
 - **Fontes:** `fontsProject` lista; `PAD_FONTBANK.check` e `upload` conferem e copiam pelo Node; `fontsInstallProject` e
