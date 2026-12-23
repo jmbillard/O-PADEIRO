@@ -240,6 +240,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-desempenho` | 5 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
+| `test-forminha` | 60 s | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
 | `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |
 | `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
 

@@ -75,7 +75,7 @@ no topo da lista, antes das pastas, ficam três atalhos:
 ### o template
 
 - **preview** → a imagem `_preview.png` do template (transparências aparecem sobre um fundo xadrez). se existir um vídeo `_preview.webm` (ou `.mp4`), ele toca em loop e o mouse passa pelos quadros, como o thumbnail do Premiere.
-- **input** → o texto que preenche o template. cada bloco separado por uma **linha vazia** vira uma versão (uma por variação de layout, se o template tiver). o contador mostra quantos blocos o texto tem.
+- **input** → o texto que preenche o template. cada bloco separado por uma **linha vazia** (também a que só tem espaço ou tab, comum no texto colado de uma planilha) vira uma versão (uma por variação de layout, se o template tiver). o contador mostra quantos blocos o texto tem.
 - **dicas** → como preencher esse template.
 - **abrir output** (o botão redondo com a pastinha, no rodapé) → abre as pastas de output do template (com os tokens de data, como `{ano}`, já trocados).
 - **avisos** → com o template à vista, os avisos (erros de output, config salva, fontes) aparecem logo abaixo do preview, sem repetir mensagens iguais, e fecham no ×.
@@ -309,7 +309,7 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
 | ❶ | **a comp aberta**: o nome de hoje, com o trecho que muda marcado (a dica explica a regra do nome) |
 | ❷ | **os layers de texto selecionados**, numerados na ordem em que recebem as linhas (de cima para baixo na comp); o de contorno azul está no nome da comp |
 | ❸ | **a caixa**: `AA`, `aa` e `Aa` passam todo o texto do input para caixa alta, baixa ou de título |
-| ❹ | **o input**: linha vazia separa os blocos. com 1 layer, o bloco inteiro (pode ter várias linhas) vai para ele; com 2 ou mais, o texto de cada layer é separado por uma linha com o **separador** (`---` por padrão, no campo ao lado da caixa) |
+| ❹ | **o input**: linha vazia separa os blocos. com 1 layer, o bloco inteiro (pode ter várias linhas) vai para ele; com 2 ou mais, vale **uma linha por layer**, como n'A FORMA. o **separador**, no campo ao lado da caixa, é para um layer com várias linhas |
 | ❺ | **o nome da comp** de cada versão, **editável** |
 | ❻ | **a situação**: ✓ tudo certo ou ⚠ atenção, com o motivo na dica |
 | ❼ | **Duplicar**: cria as comps (`Ctrl/Cmd+Enter`) |
@@ -318,10 +318,22 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
 2. digite o input. cada bloco vira uma linha da tabela, com o texto dele em chips e o nome que a versão vai ter.
 3. confira os nomes (dá para trocar qualquer um) e clique em **Duplicar**. as versões ficam na mesma pasta do projeto que a comp original, que não muda.
 4. a janela mostra o **andamento**: a barra de progresso e, na tabela, cada comp na fila (–), sendo criada (o anel girando) e criada (✓). no fim, o botão ao lado de cada uma abre a comp; a **seta** do rodapé volta para um preenchimento novo, com o input limpo.
+5. saiu errado? **Desfazer: N** tira do projeto as comps que acabaram de ser criadas e devolve o texto, para corrigir e duplicar de novo.
 
-> 🚩 *obs:* para a barra andar, as comps são criadas uma por vez: cada uma é um passo de desfazer do After (`Ctrl/Cmd+Z` desfaz a última criada).
+### desfazer o lote
 
-- **texto com várias linhas** → o texto de um layer pode ter quantas linhas quiser. com **1 layer**, cada bloco inteiro vai para ele. com **2 ou mais**, separe o texto de cada layer com uma linha só com o separador:
+- **o que sai** → só as comps criadas neste clique em **Duplicar**, também as que foram renomeadas. as que você já apagou não contam, e outra comp com o mesmo nome fica.
+- **num passo só** → o `Ctrl/Cmd+Z` do After, depois do Desfazer, traz as versões de volta. sem o botão, cada comp é um passo (elas são criadas uma por vez, para a barra andar): o `Ctrl/Cmd+Z` desfaz uma por vez.
+- **versões já em uso** → se alguma já está em outra comp ou na fila de render, o primeiro clique só avisa onde; o segundo, em até 4 segundos, confirma. ela sai de lá também.
+- **outro projeto aberto** → o botão recusa (`PAD_160`) e não mexe em nada. abra o projeto do lote e clique de novo.
+- **até quando** → o botão vale enquanto o resultado está na tela. depois, resta o `Ctrl/Cmd+Z` do After.
+- **uma versão não foi criada** → o motivo aparece por extenso embaixo da barra, e o Desfazer conta só as criadas.
+
+### o input
+
+- **a linha vazia** → a linha que só tem espaço ou tab também separa os blocos. o mesmo texto dá as mesmas versões aqui e n'A FORMA.
+- **a dica** → quando sobra ou falta uma linha, uma dica embaixo do input diz em que bloco e o que fica de fora. ela some quando o texto se acerta. **Duplicar** continua liberado: esconder um layer pode ser de propósito.
+- **texto com várias linhas** → o texto de um layer pode ter quantas linhas quiser. com **1 layer**, cada bloco inteiro vai para ele. com **2 ou mais**, escreva um separador (ex: `---`) no campo ao lado da caixa e separe o texto de cada layer com uma linha só com ele:
 
   ```
   JOÃO GOMES
@@ -334,10 +346,10 @@ abre pelo botão **Duplicar**, na gaveta **Templates** da barra.
   CANTORA
   ```
 
-  o separador fica no campo ao lado da caixa do texto (o último usado volta na próxima vez). **vazio**, vale uma linha por layer, sem separador.
+  o último separador usado neste computador volta na próxima vez: quem já usava o `---` continua com ele. **vazio** (o padrão), vale uma linha por layer. num texto antigo com linhas `---`, a dica liga o separador com um clique.
 - **parte vazia** → uma parte sem texto entre dois separadores (ou antes do primeiro) fica no lugar dela: o layer dela é **escondido** e os textos seguintes continuam nos layers certos.
-- **partes a menos** → o layer que fica sem texto é **escondido** naquela versão (como no preencher).
-- **partes a mais** → as que sobram são **ignoradas** e aparecem riscadas entre os chips da versão.
+- **linhas ou partes a menos** → o layer que fica sem texto é **escondido** naquela versão (como no preencher).
+- **linhas ou partes a mais** → as que sobram são **ignoradas** e aparecem riscadas entre os chips da versão.
 - **os avisos** → ficam no ícone de cada linha da tabela, com o motivo na dica: linha ignorada, layer escondido, nome que já existia.
 
 ### o nome das versões
