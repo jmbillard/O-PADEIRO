@@ -489,6 +489,8 @@ como grava; e o bind). O que um arquivo usa de outro passa pelo C (window.PAD_JA
 		if (!state.available || !C.camposMudados().length) {
 			if (!desteComputadorDirty()) {
 				if (!state.available) return;
+
+				return toast(null, 'nada a salvar.');
 			} else {
 				try {
 					await C.saveDesteComputador();

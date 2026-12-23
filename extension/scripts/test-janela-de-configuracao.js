@@ -373,6 +373,52 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			await c.close();
 		});
 
+		await check('salvar sem nada por salvar: diz isso, não pede confirmação, e a rede fica como está', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+			const antes = JSON.stringify(await naRede(page));
+			const semNada = async (quando) => {
+				for (let i = 0; i < 3; i++) {
+					await salvar(page);
+					assert.strictEqual(await aviso(page), ': nada a salvar.', quando);
+					await page.waitForTimeout(400); // passou a pausa do segundo clique
+				}
+				await page.click('#btn-save');
+				await salvou(page);
+				assert.strictEqual(await aviso(page), ': nada a salvar.', quando + ', no disquete');
+			};
+
+			await semNada('recém-aberta');
+			assert.strictEqual(JSON.stringify(await naRede(page)), antes);
+			await aba(page, 'rename');
+			await page.fill('#rename-sep', ' + ');
+			await salvar(page);
+			assert.ok(/^success: salvo: da equipe/.test(await aviso(page)), await aviso(page));
+			await semNada('depois de salvar');
+
+			// a confirmação diz sempre o nome: toda seção da equipe tem a aba dela
+			assert.deepStrictEqual(await page.evaluate(() => PAD_JANELA_DE_CONFIGURACAO.CAMPOS.filter((campo) => !PAD_JANELA_DE_CONFIGURACAO.nomesDasAbas([campo]))), []);
+			assert.deepStrictEqual(page.erros, []);
+			await c.close();
+		});
+
+		await check('conflito: voltar ao que tinha lido e salvar resolve, e fica a da rede', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await aba(page, 'rename');
+
+			const lido = await separador(page);
+
+			await page.fill('#rename-sep', ' + ');
+			await outraPessoa(page, (r) => ({ rename: Object.assign(r.rename, { separator: ' _ ' }) }));
+			await salvar(page);
+			await page.fill('#rename-sep', lido);
+			await salvar(page);
+			assert.deepStrictEqual([await separador(page), await pontos(page), await faixa(page), (await naRede(page)).rename.separator], [' _ ', [], '', ' _ ']);
+			await c.close();
+		});
+
 		await check('conflito em mais de uma aba: o aviso em cada uma, e o tooltip com todas; confirmar grava as duas', async () => {
 			const c = await contexto(browser);
 			const page = await abrir(c);
@@ -593,6 +639,49 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 
 			assert.deepStrictEqual([await faixa(p2), p2.erros], ['', []]);
 			await b.close();
+		});
+
+		await check('rascunho recuperado que não coube em lugar nenhum: fechando sem salvar, ele ainda está guardado e volta', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await mudarDuas(page);
+			await page.waitForTimeout(500);
+			await reabrir(page);
+			await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('QuotaExceededError'); }; });
+			await botao(page, 'recuperar');
+			assert.ok(/^error: rascunho recuperado: RENOMEAR e BUSCAR.* · PAD_186$/.test(await aviso(page)), await aviso(page));
+			assert.strictEqual((await rascunhos(page)).length, 1, 'o rascunho sumiu');
+			await reabrir(page);
+			await botao(page, 'recuperar');
+			assert.deepStrictEqual([await separador(page), await pontos(page)], [' + ', ['rename', 'search']]);
+			await c.close();
+		});
+
+		await check('rascunho: o volume montado com outro nome (VFX e VFX-1) é o mesmo arquivo da equipe', async () => {
+			const c = await contexto(browser);
+			const page = await abrir(c);
+
+			await mudarDuas(page);
+			await page.waitForTimeout(500);
+			await page.evaluate(() => {
+				Object.keys(localStorage).filter((k) => /rascunho/.test(k)).forEach((k) => {
+					const r = JSON.parse(localStorage.getItem(k));
+
+					localStorage.setItem('pad.configuracao.rascunho.vfx', JSON.stringify(Object.assign(r, { equipe: '/Volumes/VFX-1/padeiro/O_PADEIRO_GLOBAL_config.json' })));
+				});
+				PAD_JANELA_DE_CONFIGURACAO.descartarDaJanela();
+
+				const antes = PAD_MOCK_HOST.call;
+
+				PAD_MOCK_HOST.call = async (k, a) => Object.assign({}, await antes.call(PAD_MOCK_HOST, k, a), k === 'configuracaoDaEquipe' ? { equipe: '/Volumes/VFX/padeiro/O_PADEIRO_GLOBAL_config.json' } : {});
+
+				return PAD_JANELA_DE_CONFIGURACAO.load(true);
+			});
+			await page.waitForTimeout(600);
+			await botao(page, 'recuperar');
+			assert.strictEqual(await separador(page), ' + ');
+			await c.close();
 		});
 
 		await check('rascunho estragado, de outro formato ou sem seções: a janela abre sem oferecer nada', async () => {
