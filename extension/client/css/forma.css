@@ -1069,6 +1069,12 @@ body.motion-ready .eyebrow {
   border-radius: 21px;
 }
 
+/* fora da tela, o navegador não desenha o template (a lista tem centenas); a altura guardada é a dele */
+.tree-item[data-section=""]:not(.is-selected)>.tree-row {
+  contain-intrinsic-size: 22.5px;
+  content-visibility: auto;
+}
+
 /* B · fixados, recentes e novos: cartões em três colunas */
 .tree-item:not([data-section=""]) {
   display: inline-block;

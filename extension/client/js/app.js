@@ -2430,15 +2430,19 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	// a busca: o campo, as setas pela lista e os atalhos
 	function bindSearch() {
 		var search = $('search');
+		var filtrar = PAD_UTIL.depoisDeDigitar(renderTree);
 
 		search.addEventListener('input', function () {
 			state.query = search.value;
 			if (search.value) state.pedidoAtracao = '';
 			$('search-clear').hidden = search.value === '';
-			renderTree();
+			filtrar();
+			if (!search.value) filtrar.now(); // limpou: a lista inteira volta na hora
 		});
 
 		search.addEventListener('keydown', function (e) {
+			if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'Tab') filtrar.now();
+
 			if (e.key === 'Escape' && search.value) {
 				search.value = '';
 				search.dispatchEvent(new Event('input'));

@@ -204,8 +204,11 @@ body.files-page {
   stroke: var(--blue-500);
 }
 
+/* fora da tela, o navegador não desenha a linha (uma pasta cheia tem milhares); a altura guardada é a dela */
 .fl-row {
   border-top: 1px solid var(--border);
+  contain-intrinsic-size: 29.8px;
+  content-visibility: auto;
   font-size: 0.74rem;
 }
 
