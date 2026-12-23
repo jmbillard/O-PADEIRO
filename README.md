@@ -150,7 +150,7 @@ o padeiro lê e grava arquivos na rede (templates, lista de produções, fontes)
 
 a barra se adapta ao tamanho do painel: horizontal, com os nomes embaixo dos ícones, ou vertical, com os nomes ao lado (bem estreita, só os ícones, com os links um embaixo do outro).
 
-**quando a barra não cabe** (painel menor que o conteúdo) o que sai da tela some num degradê e uma **seta** aparece na ponta que tem mais: um clique mostra o resto (a seta passa para o começo quando chega ao fim; em pé, ficam embaixo e em cima). a roda do mouse também rola a barra deitada. cabendo tudo (1000 px de largura, o tamanho padrão, costuma bastar), nem seta nem degradê. o tamanho padrão e o mínimo ficam no `manifest.xml`: só valem depois de rodar o instalador de novo.
+**quando a barra não cabe** (painel menor que o conteúdo) ela primeiro **aperta os espaços**; se ainda assim passar, o que sai da tela some num degradê e uma **seta** aparece na ponta que tem mais: um clique mostra o resto (a seta passa para o começo quando chega ao fim; em pé, ficam embaixo e em cima). num painel bem pequeno (o mínimo é 86 × 86) a seta fica menor e só a da frente aparece; no fim, a de volta. a roda do mouse também rola a barra, e o Tab só para em botão à vista. um corte de poucos pixels não ganha seta. cabendo tudo (1000 px de largura, o tamanho padrão, costuma bastar), nem seta nem degradê. o tamanho padrão e o mínimo ficam no `manifest.xml`: só valem depois de rodar o instalador de novo.
 
 ![barra principal, com as partes numeradas](docs/images/barra.webp)
 
@@ -199,7 +199,7 @@ sem a configuração da equipe (nem na rede, nem a cópia deste computador), a b
 2. **quem é você?** → a sigla do designer (a mesma de configuração > deste computador).
 3. **a turma** → cada ferramenta acende, com o nome e o que fazem os dois cliques (as de dentro das gavetas também: a gaveta abre sozinha). experimente `◖` e `◗` na ferramenta acesa: durante o tour, os cliques só acendem a linha do clique, não rodam nada.
 
-`Esc` sai do passo como o botão discreto dele (**agora não**, **pular**, **sair**) e, no último, fecha o tour; nos passos da configuração, que não têm saída, não faz nada. o texto de cada passo fica numa linha, com reticências quando não cabe (o balão tem a altura da barra).
+`Esc` sai do passo como o botão discreto dele (**agora não**, **pular**, **sair**) e, no último, fecha o tour; nos passos sem esse botão (a configuração e "as ferramentas esperam por ela"), não faz nada. no tour a barra não tem degradê nem seta. o texto de cada passo fica numa linha, com reticências quando não cabe (o balão tem a altura da barra).
 
 `◗` no pãozinho refaz o tour da turma a qualquer hora.
 

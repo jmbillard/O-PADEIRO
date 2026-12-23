@@ -190,6 +190,30 @@ const CHECKS = [
 		await p.setViewportSize({ width: 1000, height: 86 });
 		await p.waitForTimeout(600);
 	}],
+	// o mínimo da barra (86 × 86), uma largura estreita e em pé curta: o degradê e as setas dividem o pouco espaço
+	['barra: mínimo 86 × 86', 'bar.html?mock=localfiles', async (p) => {
+		await p.setViewportSize({ width: 86, height: 86 });
+		await p.waitForTimeout(600);
+	}],
+	['barra: mínimo 86 × 86, no fim', 'bar.html?mock=localfiles', async (p) => {
+		await p.setViewportSize({ width: 86, height: 86 });
+		await p.evaluate(() => { document.getElementById('bar').scrollTop = 9999; });
+		await p.waitForTimeout(600);
+	}],
+	['barra: 160 × 86, uma seta só', 'bar.html?mock=localfiles', async (p) => {
+		await p.setViewportSize({ width: 160, height: 86 });
+		await p.waitForTimeout(600);
+	}],
+	['barra: em pé 86 × 200', 'bar.html?mock=localfiles', async (p) => {
+		await p.setViewportSize({ width: 86, height: 200 });
+		await p.evaluate(() => { const b = document.getElementById('bar'); b.scrollTop = (b.scrollHeight - b.clientHeight) / 2; });
+		await p.waitForTimeout(600);
+	}],
+	// o 1º passo da configuração do tour (o texto numa linha só)
+	['tour: configuração da equipe', 'bar.html?mock=nosetup', async (p) => {
+		await p.keyboard.press('Enter');
+		await p.waitForTimeout(700);
+	}],
 	// as gavetas abertas (Projeto e Templates), nos dois sentidos
 	['barra: gaveta projeto, horizontal 86 px', 'bar.html?mock=localfiles', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });
