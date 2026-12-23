@@ -3037,6 +3037,26 @@ test('desfazer: o diário bom que veio curto, com o tamanho também curto, não 
 	});
 });
 
+test('desfazer: o diário em que não dá para gravar (disco cheio): os arquivos voltam, e o aviso diz o motivo certo', function () {
+	projetoA();
+
+	const antes = tree(R);
+
+	does('migrateBegin');
+	does('migrateStep', { count: 9 });
+	vm.runInContext('padMigration = null;', ctx); // o After caiu
+	disk.refuse = /_migracao_padeiro\.andamento$/;
+
+	const res = run('migrateUndo');
+	const aviso = (res.notes || []).filter(function (n) { return /#PAD_108/.test(n); }).join();
+
+	disk.refuse = null;
+	ok(res.ok && /os arquivos voltaram.*não deu para gravar no registro.*desfaça de novo/.test(aviso) && !/rede|outro computador/.test(aviso), JSON.stringify(res));
+	eq([read(R + '/img/a.png'), has(DIARIO)], ['imagem a', true], 'voltou, e o diário fica');
+	does('migrateUndo');
+	eq([tree(R), has(DIARIO)], [antes, false], 'liberado, termina');
+});
+
 // Cada caso: o que muda entre as tentativas; o registro bom volta no fim e desfaz
 test('desfazer: a leitura curta que muda, ou que volta a ler bem, nunca tira o registro do lugar', function () {
 	const mudancas = {

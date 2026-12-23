@@ -93,7 +93,11 @@ PADX.migrateUndo = function () {
 	}
 
 	if (rest.aeps) rest.aeps = rest.aeps.concat(padUndoAepsDeVolta(root, back, backups));
-	if (padUndoJournalIgual(root, log)) padUndoCloseLog(root, res.failed.length ? rest : null);
+
+	var journal = padUndoJournalIgual(root, log);
+
+	if (journal == 'igual') padUndoCloseLog(root, res.failed.length ? rest : null);
+	else if (journal == 'travado') padAviso('#PAD_108 - migrar: os arquivos voltaram' + (res.failed.length ? ' (menos ' + padListaCurta(res.failed) + ')' : '') + ', mas não deu para gravar no registro para desfazer (disco cheio ou sem permissão?): ele continua na pasta. libere o disco ou o arquivo e desfaça de novo.');
 	else padAviso('#PAD_108 - migrar: o registro para desfazer não é mais o que foi lido no começo (ele não tinha vindo inteiro da rede, ou outro computador está migrando esta pasta): ele continua na pasta, e pode faltar arquivo para voltar. desfaça de novo.');
 
 	if (log.partial) padAviso('#PAD_108 - migrar: o registro para desfazer estava incompleto: voltou o que ele diz. veja se ficou algum arquivo no lugar novo e se os outros projetos da pasta abrem sem faltar arquivo.' + (log.partial === true ? '' : ' o registro ficou guardado na pasta como ' + log.partial + '.'));
@@ -676,14 +680,15 @@ function padUndoJournalAdd(root, log, row) {
 
 // O diário ainda é o que foi lido? o que veio curto da rede, com o tamanho também curto, passa por inteiro: apagar ele
 // perderia o resto. uma linha a mais (o 'x', que ninguém lê) faz a rede olhar o arquivo de novo, em vez de repetir o que
-// guardou. sem conseguir gravar ou ler, não é. a quebra de linha não entra na conta (o Windows grava duas letras)
+// guardou. a quebra de linha não entra na conta (o Windows grava duas letras).
+// → 'igual' | 'travado' (não deu para gravar) | 'outro' (mudou, ou não deu para ler)
 function padUndoJournalIgual(root, log) {
-	if (!log.journal) return true;
-	if (!padUndoJournalAdd(root, log, ['x'])) return false;
+	if (!log.journal) return 'igual';
+	if (!padUndoJournalAdd(root, log, ['x'])) return 'travado';
 
 	var text = padLerInteiro(root + '/' + PAD_MIGRATION_JOURNAL);
 
-	return text !== null && text.replace(/[\r\n]/g, '') === log.text.replace(/[\r\n]/g, '');
+	return text !== null && text.replace(/[\r\n]/g, '') === log.text.replace(/[\r\n]/g, '') ? 'igual' : 'outro';
 }
 
 // Tudo voltou: o registro e o diário saem. senão, o registro fica só com o que falta (sem conseguir gravar, ficam os de
