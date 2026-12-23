@@ -32,6 +32,12 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
     Minúsculas, barras normais e com barra no fim
 
+  chaveDoLugar(path, mapa) → a chave de comparação que não junta dois lugares: para religar um item do projeto e para
+    saber se dois outputs são a mesma pasta, onde confundir \\srvA\PROMO com \\srvB\PROMO, ou o SSD-1 com o SSD-2, troca
+    um arquivo por outro. 'rede:servidor/share/resto/': o servidor entra (o nome curto e o completo valem como o mesmo; o
+    IP, como o nome que o mapa dá ao mesmo share), e o volume do Mac só perde o sufixo (e só vira da rede) quando é um
+    compartilhamento do mapa. O resto fica como está
+
   barras(path) → o caminho com barras normais e sem barra no fim, na caixa e com os espaços de antes (para montar os
     de dentro)
 
@@ -197,6 +203,66 @@ node extension/scripts/test-regras.js.
 
 		if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
 		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
+
+		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+	}
+
+	function isIp(host) {
+		return /^\d+\.\d+\.\d+\.\d+$/.test(host);
+	}
+
+	// os compartilhamentos do mapa, um por par (o mesmo share pode estar em dois servidores): [{ servidor, share }]
+	function paresDoMapa(mapa) {
+		var out = [];
+		var i;
+
+		for (i = 0; mapa && mapa.shares && i < mapa.shares.length; i++) out.push({ servidor: String(mapa.shares[i].server || mapa.defaultServer || '').toLowerCase(), share: String(mapa.shares[i].share).toLowerCase() });
+
+		for (i = 0; mapa && mapa.drives && i < mapa.drives.length; i++) {
+			var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(slashes(mapa.drives[i].path));
+
+			if (m) out.push({ servidor: m[1].toLowerCase(), share: m[2].toLowerCase() });
+		}
+
+		return out;
+	}
+
+	// o servidor num nome só: o curto (srv.empresa.com → srv); o IP, pelo nome que o mapa dá a um share dele
+	function umServidor(host, pares) {
+		var h = String(host).toLowerCase();
+
+		if (!isIp(h)) return h.split('.')[0];
+
+		for (var i = 0; i < pares.length; i++) {
+			if (pares[i].servidor != h) continue;
+
+			for (var j = 0; j < pares.length; j++) {
+				if (pares[j].share == pares[i].share && pares[j].servidor && !isIp(pares[j].servidor)) return pares[j].servidor.split('.')[0];
+			}
+		}
+
+		return h;
+	}
+
+	function chaveDoLugar(path, mapa) {
+		var p = semLetra(path, mapa);
+		var pares = paresDoMapa(mapa);
+		var m;
+
+		if ((m = /^\/\/([^\/]+)\/(.*)$/.exec(p))) {
+			p = 'rede:' + umServidor(m[1], pares) + '/' + m[2];
+		} else if ((m = /^\/Volumes\/([^\/]+)(\/.*)?$/i.exec(p)) && !SYSTEM_VOLUME.test(m[1])) {
+			var nomes = [m[1].toLowerCase(), noSuffix(m[1]).toLowerCase()];
+			var found = null;
+
+			for (var n = 0; n < nomes.length && !found; n++) {
+				for (var i = 0; i < pares.length && !found; i++) {
+					if (pares[i].share == nomes[n]) found = pares[i];
+				}
+			}
+
+			if (found) p = 'rede:' + umServidor(found.servidor, pares) + '/' + found.share + (m[2] || '');
+		}
 
 		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
 	}
@@ -526,6 +592,7 @@ node extension/scripts/test-regras.js.
 	var api = {
 		partes: partes,
 		chave: chave,
+		chaveDoLugar: chaveDoLugar,
 		barras: barras,
 		daRede: daRede,
 		foraDaRede: foraDaRede,

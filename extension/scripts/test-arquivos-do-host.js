@@ -82,7 +82,7 @@ function File(p) {
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
-Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
+Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return disk.files.hasOwnProperty(this.fsName); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
 Object.defineProperty(File.prototype, 'modified', { get() { return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
 Object.defineProperty(File.prototype, 'length', { get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
@@ -308,6 +308,37 @@ test('arquivista no Mac: o item em /Volumes/VFX-1 é religado quando a pasta foi
 		const res = run('filesRename', { path: PASTA, items: [{ dir: '', name: 'b', ext: 'png', kind: 'file', to: 'B NOVO' }] });
 
 		ok(res.ok && res.data.religados === 1 && itens[0].file.fsName === PASTA + '/B NOVO.png', JSON.stringify(res).slice(0, 200) + ' ' + itens[0].file.fsName);
+	});
+});
+
+test('arquivista: o item de outro disco (SSD-2) ou de outro servidor com o mesmo caminho não é religado nem marcado', function () {
+	[['/Volumes/SSD-1/ARTE', '/Volumes/SSD-2/ARTE/b.png'], ['//srv/VFX/ARTE', '//outro/VFX/ARTE/b.png']].forEach(function (c) {
+		c[0].split('/').forEach(function (x, i, a) { disk.folders[a.slice(0, i + 1).join('/')] = true; });
+		put(c[0] + '/b.png', 'B');
+		noProjeto([c[1]], function (itens) {
+			ok(!ctx.padFilesUsedInside(ctx.padFilesUsed(), c[0]), 'marcado: ' + c[1]);
+			put(c[0] + '/novo.png', 'B');
+			ok(ctx.padFilesReligar([{ from: c[0] + '/b.png', to: c[0] + '/novo.png' }]) === 0 && itens[0].file.fsName === c[1], 'religado: ' + itens[0].file.fsName);
+		});
+	});
+});
+
+test('arquivista: 3.000 itens de outras pastas não perguntam nada ao disco', function () {
+	const muitos = [];
+
+	for (let i = 0; i < 3000; i++) muitos.push('/Volumes/VFX/x/f' + i + '.mov');
+	noProjeto(muitos, function () {
+		const d = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+		let n = 0;
+
+		Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { n++; return d.get.call(this); } });
+
+		try {
+			ctx.padFilesReligar([{ from: '/Volumes/VFX/y/a.tga', to: '/Volumes/VFX/y/b.tga' }]);
+		} finally {
+			Object.defineProperty(File.prototype, 'exists', d);
+		}
+		ok(n === 0, n + ' perguntas ao disco');
 	});
 });
 

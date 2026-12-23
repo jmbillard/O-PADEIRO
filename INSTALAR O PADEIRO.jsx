@@ -321,9 +321,16 @@ Instalar / atualizar:
 	}
 
 	function saveSharedListPath() {
+		// no meio de uma gravação (alguém está salvando, ou caiu no meio), a lista fica um instante com outro nome; e a
+		// cópia da versão anterior (.bak) diz que o novo já existiu
+		var side = function (mark) {
+			return new File(sharedList.fsName.replace(/\.json$/, '.' + mark + '.json')).exists;
+		};
+		var saving = side('troca') || side('troca-2');
+
 		// só o arquivo antigo: copia com o nome novo (o antigo fica para as versões antigas)
-		if (!sharedList.exists && oldList.exists) oldList.copy(sharedList.fsName);
-		if (!sharedList.exists) return false;
+		if (!sharedList.exists && !saving && !side('bak') && oldList.exists) oldList.copy(sharedList.fsName);
+		if (!sharedList.exists && !saving) return false;
 
 		if (!prefsFolder.exists) prefsFolder.create();
 

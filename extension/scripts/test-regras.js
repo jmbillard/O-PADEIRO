@@ -2167,6 +2167,16 @@ REGRAS.push({
 		});
 
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
+			// a chave que não junta dois lugares (religar, outputs)
+			const M2 = { drives: [{ letter: 'L', path: '//srvA.empresa.com/VFX/imagem' }], shares: [{ share: 'VFX', server: '10.0.0.5' }, { share: 'PROMO', server: 'srvA' }, { share: 'EDIT-1', server: 'srvC' }], defaultServer: 'srvA' };
+			const L = (p) => api.chaveDoLugar(p, M2);
+
+			['\\\\srvA\\VFX\\imagem\\a', '//SRVA.empresa.com/VFX/imagem/a/', '//10.0.0.5/VFX/imagem/a', '/Volumes/VFX/imagem/a', '/Volumes/VFX-1/imagem/a'].forEach((p) => eq(L(p), L('L:\\a'), p));
+			[['//srvA/PROMO/out', '//srvB/PROMO/out'], ['//srvB/VFX/a', '/Volumes/VFX/a'], ['/Volumes/SSD-1/a', '/Volumes/SSD-2/a'], ['/Volumes/SSD/a', '/Volumes/SSD-1/a'], ['//10.0.0.5/VFX/a', '//10.0.0.6/VFX/a']].forEach((d) => eq(L(d[0]) === L(d[1]), false, d.join(' x ')));
+			eq(L('/Volumes/EDIT-1/a'), 'rede:srvc/edit-1/a/'); // o share que acaba em -1 no mapa
+			eq(L('/Volumes/Macintosh HD/a'), '/volumes/macintosh hd/a/');
+			eq(api.chaveDoLugar('/Volumes/VFX-1/a'), '/volumes/vfx-1/a/'); // sem o mapa
+
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
 			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
@@ -3592,6 +3602,8 @@ REGRAS.push({
 			eq(api.campos('ANA||BR', '|'), ['ANA', '', 'BR']);
 			eq(api.campos('ANA\nATRIZ', ''), ['ANA\nATRIZ']);
 			eq(api.campos('ANA', undefined), ['ANA']);
+			eq(api.campos('ANA\nATRIZ', '\\n'), ['ANA', 'ATRIZ']); // a barra e a letra n, por extenso
+			eq(api.campos('ANA\\B', '\\'), ['ANA', 'B']);
 		});
 
 		test('as caixas do editor, na ordem do seletor', function () {
