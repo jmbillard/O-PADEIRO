@@ -1582,7 +1582,7 @@ test('o registro que ficou só no arquivo da troca ainda vale; as sobras da grav
 	projetoA();
 	migrar();
 
-	const troca = R + '/_migracao_padeiro.troca.json';
+	const troca = R + '/_migracao_padeiro.troca-1700000000000-1.json';
 
 	disk.files[troca] = disk.files[LOG];
 	delete disk.files[LOG];

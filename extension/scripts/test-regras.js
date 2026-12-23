@@ -2174,6 +2174,52 @@ REGRAS.push({
 		});
 
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
+			// a chave que não junta dois lugares (religar, outputs)
+			const M2 = { drives: [{ letter: 'L', path: '//srvA.empresa.com/VFX/imagem' }], shares: [{ share: 'VFX', server: '10.0.0.5' }, { share: 'PROMO', server: 'srvA' }, { share: 'EDIT-1', server: 'srvC' }], defaultServer: 'srvA' };
+			const L = (p) => api.chaveDoLugar(p, M2);
+
+			['\\\\srvA\\VFX\\imagem\\a', '//SRVA.empresa.com/VFX/imagem/a/', '//10.0.0.5/VFX/imagem/a', '/Volumes/VFX/imagem/a', '/Volumes/VFX-1/imagem/a'].forEach((p) => eq(L(p), L('L:\\a'), p));
+			[['//srvA/PROMO/out', '//srvB/PROMO/out'], ['//srvB/VFX/a', '/Volumes/VFX/a'], ['/Volumes/SSD-1/a', '/Volumes/SSD-2/a'], ['/Volumes/SSD/a', '/Volumes/SSD-1/a'], ['//10.0.0.5/VFX/a', '//10.0.0.6/VFX/a']].forEach((d) => eq(L(d[0]) === L(d[1]), false, d.join(' x ')));
+			eq(L('/Volumes/EDIT-1/a'), 'rede:srvc/edit-1/a/'); // o share que acaba em -1 no mapa
+			eq(L('/Volumes/Macintosh HD/a'), '/volumes/macintosh hd/a/');
+			eq(api.chaveDoLugar('/Volumes/VFX-1/a'), '/volumes/vfx-1/a/'); // sem o mapa
+
+			// fora do mapa, o sufixo sai pelo que está montado: [a, b, volumes, o mesmo lugar?]
+			[
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO'], true], // o projeto de quando ele montou como -1
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO-1'], true],
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO', 'ACERVO-1'], false], // dois discos
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', [], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1', 'SSD-2'], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1'], false],
+				['/Volumes/VFX-1/a', '/Volumes/VFX/a', ['VFX', 'VFX-1'], true] // o compartilhamento do mapa
+			].forEach((c) => eq(api.chaveDoLugar(c[0], M2, c[2]) === api.chaveDoLugar(c[1], M2, c[2]), c[3], c.join(' ')));
+
+			// o acento junto (NFC) e o separado (NFD, do Mac), na pasta, no share do mapa e no volume montado
+			const ACENTO = { drives: [{ letter: 'L', path: '//srvA/V\u00cdDEO/l' }], shares: [{ share: 'PROMO\u00c7\u00c3O', server: 'srvB' }, { share: 'A\u0301UDIO', server: 'srvC' }], defaultServer: 'srvA' };
+
+			[
+				['//srvC/\u00c1UDIO/a', '/Volumes/\u00c1UDIO-1/a', null], // separado no mapa
+				['//srvA/VFX/ABERTURA\u00c7\u00c3O/a', '//srvA/VFX/aberturac\u0327a\u0303o/a', null],
+				['//srvB/PROMO\u00c7\u00c3O/a', '/Volumes/PROMOC\u0327A\u0303O-1/a', null],
+				['L:/a', '/Volumes/VI\u0301DEO/l/a', null],
+				['/Volumes/SESS\u00c3O-1/a', '/Volumes/SESSA\u0303O/a', ['SESSA\u0303O']]
+			].forEach((c) => eq(api.chaveDoLugar(c[0], ACENTO, c[2]), api.chaveDoLugar(c[1], ACENTO, c[2]), c[0]));
+			eq(api.chaveDoLugar('/Volumes/SESS\u00c3O-1/a', ACENTO, ['SESSA\u0303O', 'SESSA\u0303O-1']) === api.chaveDoLugar('/Volumes/SESSAO/a', ACENTO, ['SESSA\u0303O']), false);
+
+			// o share que o mapa põe em dois servidores é um lugar só; o servidor que o mapa não liga a ele, não
+			const DOIS = { drives: [{ letter: 'L', path: '//srvD/VFX/l' }], shares: [{ share: 'VFX', server: 'srvE' }], defaultServer: 'srvD' };
+
+			['//srvD/VFX/l/a', '//srvE/VFX/l/a', '/Volumes/VFX/l/a'].forEach((p) => eq(api.chaveDoLugar(p, DOIS), api.chaveDoLugar('L:/a', DOIS), p));
+			eq(api.chaveDoLugar('//srvD/PROMO/a', DOIS) === api.chaveDoLugar('//srvE/PROMO/a', DOIS), false);
+
+			// dois nomes completos de domínios diferentes, com e sem o mapa; o curto vale pelo do mapa
+			[[M2, 'srva', 'srvA.empresa.com', 'srvA.outra.com'], [{}, 'srvf', 'srvF.um.com', 'srvF.dois.com']].forEach(function (c) {
+				const k = (h) => api.chaveDoLugar('//' + h + '/VFX/a', c[0]);
+
+				eq([k(c[2]) === k(c[3]), k(c[1]) === k(c[2]), k(c[3]) === k(c[3].toUpperCase())], [false, true, true], c[2]);
+			});
+
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
 			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
@@ -3663,6 +3709,10 @@ REGRAS.push({
 			eq(api.campos('ANA||BR', '|'), ['ANA', '', 'BR']);
 			eq(api.campos('ANA\nATRIZ', ''), ['ANA\nATRIZ']);
 			eq(api.campos('ANA', undefined), ['ANA']);
+			eq(api.campos('ANA\nATRIZ', '\\n'), ['ANA', 'ATRIZ']); // a barra e a letra n, por extenso
+			['\\r\\n', '\\r', '\r\n', '\r'].forEach((sep) => eq(api.campos('ANA\nATRIZ', sep), ['ANA', 'ATRIZ'], JSON.stringify(sep)));
+			eq(api.campos('ANA\r\nATRIZ', '\n'), ['ANA', 'ATRIZ']); // a quebra do Windows é uma só
+			eq(api.campos('ANA\\B', '\\'), ['ANA', 'B']);
 		});
 
 		test('as caixas do editor, na ordem do seletor', function () {

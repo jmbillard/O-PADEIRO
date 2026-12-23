@@ -31,21 +31,18 @@ function padArquivoDesteComputador(arquivo) {
 	return new File(scriptPreferencesPath + '/' + arquivo);
 }
 
-function padDataDoArquivo(file) {
-	try {
-		return file.exists ? file.modified.getTime() : 0;
-	} catch (err) {
-		return 0;
-	}
-}
-
 function padLerDesteComputador(arquivo) {
 	var file = padArquivoDesteComputador(arquivo);
-	var stamp = padDataDoArquivo(file);
 	var c = PAD_DESTE_COMPUTADOR_CACHE[arquivo];
 
+	// o After pode ter caído no meio da gravação: a pasta só é procurada na primeira leitura (o arquivo que nunca existiu
+	// é perguntado o tempo todo)
+	if (!file.exists) file = c ? c.file : padArquivoOuTroca(file);
+
+	var stamp = padDataDoArquivo(file);
+
 	if (!c || c.stamp != stamp) {
-		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null, erro: null };
+		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { file: file, stamp: stamp, data: null, erro: null };
 
 		if (stamp) {
 			try {
@@ -148,10 +145,12 @@ function padGravarSecoes(valores) {
 // Para gravar num arquivo (o da equipe, ou outro ao salvar uma cópia da lista): lê o arquivo de novo (não o guardado), grava o
 // documento inteiro (conferido antes de entrar no lugar do de antes: padGravarTrocando). O ler lança com o arquivo
 // ilegível: o da equipe não é gravado (saveConfiguracaoDaEquipe); a cópia escolhida pela pessoa vira um documento novo
-// (como sempre foi). lido: o texto da última leitura.
+// (como sempre foi). lido: o texto da última leitura; antes: { texto, data } para o gravar conferir se ainda é o que foi
+// lido (padGravarTrocando).
 function padConfigArquivo(file) {
 	return {
 		lido: '',
+		antes: null,
 		ler: function () {
 			if (!file.exists) return null;
 
@@ -160,7 +159,7 @@ function padConfigArquivo(file) {
 			return padConfigDoTexto(this.lido);
 		},
 		gravar: function (arquivo, doc) {
-			padGravarJson(file, doc, '\t');
+			padGravarJson(file, doc, '\t', this.antes);
 			padConfigInvalidate();
 		}
 	};
@@ -202,7 +201,7 @@ function padSharedConfigCandidates() {
 		try {
 			var path = PAD_TEXTO.trim(readFileContent(pointer));
 
-			if (path != '') out.push(new File(path).parent.fsName + '/' + PAD_CONFIG_NAME);
+			if (path != '') out.push(padFileFromText(path).parent.fsName + '/' + PAD_CONFIG_NAME);
 		} catch (err) { }
 	}
 
@@ -220,24 +219,19 @@ function padSharedConfigFile() {
 	var list = padSharedConfigCandidates();
 
 	for (var i = 0; i < list.length; i++) {
-		var file = new File(list[i]);
+		var file = padLiteralFile(list[i]);
 
 		if (file.exists) return file;
-
-		// alguém está salvando agora (ou caiu no meio): o arquivo de antes, que saiu do lugar por um instante
-		// (padGravarTrocando). a troca pode ter acabado entre as duas perguntas: pergunta de novo pelo arquivo
-		var troca = padArquivoDaTroca(file.fsName);
-
-		if (troca.exists) return new File(troca.fsName);
-		if (new File(list[i]).exists) return new File(list[i]);
+		file = padArquivoOuTroca(file); // alguém pode estar salvando agora, ou caiu no meio
+		if (file.exists) return file;
 
 		// migração: só o arquivo antigo nesta pasta → a cópia com o nome novo (com um .bak.json, o novo já existiu: o
 		// antigo não volta)
-		var old = new File(file.parent.fsName + '/' + PAD_CONFIG_OLD_NAME);
+		var old = padLiteralFile(file.parent.fsName + '/' + PAD_CONFIG_OLD_NAME);
 
 		if (old.exists && !padConfigBakFile(file).exists) {
 			try {
-				old.copy(file.fsName);
+				old.copy(file);
 			} catch (err) { }
 
 			return file.exists ? file : old;
@@ -249,7 +243,7 @@ function padSharedConfigFile() {
 
 // a cópia da versão anterior do arquivo da equipe, ao lado dele (gravada a cada salvar)
 function padConfigBakFile(file) {
-	return new File(padComMarca(file.fsName, 'bak'));
+	return padLiteralFile(padComMarca(file.fsName, 'bak'));
 }
 
 // Arquivo da lista de produções: o compartilhado na rede (todos usam a lista mais atual). No modo local
@@ -279,8 +273,8 @@ function padConfigIsCopy() {
 // O arquivo que não se lê (a gravação de outra pessoa no meio, a rede): vale a última leitura boa dele ou, sem ela, a
 // cópia deste computador, e a próxima conferência lê de novo, mesmo com a mesma data; o erro fica em 'error'.
 // Lança Error se não houver arquivo ou se ele não for um JSON válido e não houver nenhuma leitura boa.
-//   visto → quando o arquivo da rede apareceu pela última vez
-var PAD_CONFIG_CACHE = { path: '', stamp: -1, data: null, error: null, checked: 0, visto: 0 };
+//   visto → quando o arquivo da rede apareceu pela última vez; avisou → o #PAD_150 desta queda já foi ao painel
+var PAD_CONFIG_CACHE = { path: '', stamp: -1, data: null, error: null, checked: 0, visto: 0, avisou: false };
 var PAD_CONFIG_SUMIU_MS = 10000; // quanto o arquivo pode faltar, com a pasta dele no ar, antes do modo local
 
 function padConfigData() {
@@ -296,16 +290,21 @@ function padConfigData() {
 	c.checked = now;
 
 	var file = padConfigFile();
+	var stamp = file ? padDataDoArquivo(file) : 0;
 
-	if (padConfigSumiuAgora(file, now)) return c.data;
+	// saiu do lugar entre o "existe" e a data (outra pessoa salvando): pergunta de novo
+	if (file && !stamp) {
+		file = padConfigFile();
+		stamp = file ? padDataDoArquivo(file) : 0;
+	}
+
+	if (padConfigSumiuAgora(stamp ? file : null, now)) return c.data;
 
 	if (!file) {
 		c.stamp = -1;
 		c.path = '';
 		throw new Error(padNoSharedListError());
 	}
-
-	var stamp = file.modified.getTime();
 
 	var copy = padConfigCopyFile();
 
@@ -322,7 +321,8 @@ function padConfigData() {
 			var text = readFileContent(file);
 
 			c.data = padConfigDoTexto(text);
-			c.stamp = stamp;
+			c.stamp = stamp || 1; // sem a data, salvar o que se leu aqui dá #PAD_065
+			c.avisou = false;
 
 			// lida da rede: guarda a cópia para o modo local (e para quando a rede cair)
 			if (file.fsName != copy.fsName) {
@@ -338,6 +338,12 @@ function padConfigData() {
 			c.error = err;
 			c.data = before || padConfigDaCopia(file, copy);
 			c.stamp = beforeStamp;
+
+			// uma vez por queda, na janela que perceber primeiro (sem nenhuma leitura boa, o aviso é o da tabela de seções)
+			if (c.data && !c.avisou) {
+				c.avisou = true;
+				padAviso(padAvisoDaEquipeIlegivel());
+			}
 		}
 	}
 
@@ -346,11 +352,32 @@ function padConfigData() {
 	return c.data;
 }
 
+function padAvisoDaEquipeIlegivel() {
+	return '#PAD_150 - configuração: o arquivo da equipe não pôde ser lido agora (' + PAD_CONFIG_CACHE.error.message + '); vale a última leitura boa, e salvar espera ele voltar.';
+}
+
+// A data da lista de produções que o painel conhece, para ele saber que ela mudou e para salvar conferir: a do conteúdo
+// que está valendo. ilegível: 1, sempre o mesmo (o painel não fica recarregando) e diferente de qualquer data (salvar o que
+// o editor mostra por cima, quando o arquivo voltar, dá #PAD_065). sem arquivo: 0
+function padConfigStamp() {
+	try {
+		padConfigData();
+	} catch (err) { }
+
+	return padStampDoLido();
+}
+
+// A mesma data, a do que já está na memória, sem ir à rede: para mandar ao editor junto com uma lista que acabou de sair
+// dela (outra ida poderia trazer a data nova de uma mudança que a lista não tem)
+function padStampDoLido() {
+	return PAD_CONFIG_CACHE.error ? 1 : Math.max(PAD_CONFIG_CACHE.stamp, 0);
+}
+
 // O texto do arquivo da equipe → o documento; lança se não for um JSON ou se não for um objeto (um 'null' gravado)
 function padConfigDoTexto(text) {
-	var data = JSON.parse(text);
+	var data = JSON.parse(String(text).replace(/^\uFEFF/, '')); // o BOM do Bloco de Notas não é do JSON
 
-	if (!data || typeof data != 'object') throw new Error('o arquivo não tem uma configuração');
+	if (!data || typeof data != 'object' || data instanceof Array) throw new Error('o arquivo não tem uma configuração');
 
 	return data;
 }
@@ -374,7 +401,7 @@ function padConfigSumiuAgora(file, now) {
 	if (!c.data || !c.path || c.path == copy || c.stamp == -1 || now - c.visto > PAD_CONFIG_SUMIU_MS) return false;
 	if ((file && file.fsName != copy) || padLocalForced()) return false;
 
-	return new File(c.path).parent.exists;
+	return padLiteralFile(c.path).parent.exists;
 }
 
 // Depois de gravar: a próxima leitura vai ao arquivo (a data pode não mudar em menos de 1 s na rede).
@@ -602,11 +629,9 @@ function padProducoesDesteComputador() {
 // Produção escolhida no rodapé do painel de templates, gravada em 'selected_production.json'. → { name, stamp }
 function padProducaoEscolhida() {
 	var file = new File(scriptPreferencesPath + '/selected_production.json');
-	var list = padConfigFile();
-	var stamp = list && list.exists ? list.modified.getTime() : 0; // a lista mudou (editor, script ou outra pessoa)?
 	var name = padLerJson(file, {}).name || null;
 
-	return { name: name, stamp: stamp };
+	return { name: name, stamp: padConfigStamp() }; // a lista mudou (editor, script ou outra pessoa)?
 }
 
 PADX.selectedProducao = function () {
@@ -668,7 +693,7 @@ function padSetupSummary() {
 
 // Usa a configuração escolhida. a: { path } → resumo
 PADX.setupUseConfig = function (a) {
-	var file = new File(a.path);
+	var file = padFileFromText(a.path);
 	var name = padDecodedName(file);
 
 	if (!file.exists) throw new Error('#PAD_101 - primeira vez: o arquivo não foi encontrado.');
@@ -687,11 +712,11 @@ PADX.setupUseConfig = function (a) {
 
 // Cria a configuração da equipe na pasta (com os padrões; se já houver uma lá, usa ela). a: { folder } → resumo
 PADX.setupCreateConfig = function (a) {
-	var folder = new Folder(a.folder);
+	var folder = padFolderFromText(a.folder);
 
 	if (!folder.exists) throw new Error('#PAD_101 - primeira vez: a pasta não foi encontrada.');
 
-	var file = new File(folder.fsName + '/' + PAD_CONFIG_NAME);
+	var file = padLiteralFile(folder.fsName + '/' + PAD_CONFIG_NAME);
 	var existed = file.exists;
 
 	if (!existed) {

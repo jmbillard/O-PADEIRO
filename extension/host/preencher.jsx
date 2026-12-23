@@ -76,6 +76,7 @@ PADX.fillBegin = function (a) {
 	var files = padTemplateFiles(projectFile);
 
 	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
+	files.config = padArquivoOuTroca(files.config); // quem salvava pode ter caído no meio da troca
 	if (!files.config.exists) throw new Error('#PAD_017 - esse template não tem arquivo de configuração');
 
 	var templateData = padReadTemplateConfig(files.config);

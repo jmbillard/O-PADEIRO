@@ -97,7 +97,7 @@ function File(p) {
 }
 Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
-Object.defineProperty(File.prototype, 'modified', { get() { return new Date(1000); } });
+Object.defineProperty(File.prototype, 'modified', { get() { return this.exists ? new Date(1000) : null; } }); // sem o arquivo, nulo (como no After)
 File.prototype.open = function (mode) { if (mode == 'w') disk.files[this.fsName] = ''; return true; };
 File.prototype.read = function () { return disk.files[this.fsName] || ''; };
 File.prototype.write = function (t) { disk.files[this.fsName] = (disk.files[this.fsName] || '') + t; return true; };
@@ -127,7 +127,9 @@ function Folder(p) {
 Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
 Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
-Folder.prototype.getFiles = function () { return []; };
+Folder.prototype.getFiles = function () {
+	return Object.keys(disk.files).filter((f) => f.replace(/\/[^\/]*$/, '') === this.fsName).map(function (f) { return new File(f); });
+};
 
 // ---------------------------------------------------------------
 // o projeto do After de mentira
@@ -1180,7 +1182,7 @@ test('linhas vazias no começo e no fim do input não viram versão; as do meio 
 });
 
 test('o separador de campos é texto literal (|, ., +, (, ---, com espaço), sem diferenciar a caixa; o \\n segue por linha', function () {
-	[['|', 'ANA|ATRIZ'], ['.', 'ANA.ATRIZ'], ['+', 'ANA+ATRIZ'], ['(', 'ANA(ATRIZ'], ['[x]', 'ANA[X]ATRIZ'], ['---', 'ANA---ATRIZ'], ['---', 'ANA\n---\nATRIZ'], [' e ', 'ANA E ATRIZ'], ['\n', 'ANA\nATRIZ']].forEach(function (c, i) {
+	[['|', 'ANA|ATRIZ'], ['.', 'ANA.ATRIZ'], ['+', 'ANA+ATRIZ'], ['(', 'ANA(ATRIZ'], ['[x]', 'ANA[X]ATRIZ'], ['---', 'ANA---ATRIZ'], ['---', 'ANA\n---\nATRIZ'], [' e ', 'ANA E ATRIZ'], ['\n', 'ANA\nATRIZ'], ['\\n', 'ANA\nATRIZ']].forEach(function (c, i) {
 		const aep = template('SEP' + i, { separator: c[0], inputLayers: [{ layerIndex: 1, method: 'textContent' }, { layerIndex: 2, method: 'textContent' }] }, function () {
 			return [comp('SEP' + i, 'TEMPLATE', [layer('NOME', null, {}, 'x'), layer('CARGO', null, {}, 'y')])];
 		});
@@ -1233,7 +1235,45 @@ test('dois outputs fora do ar (ou o modo local): um só render no output local; 
 	ctx.PADX_run = null;
 });
 
+test('dois outputs com o mesmo caminho em servidores (ou discos) diferentes: os dois ficam', function () {
+	[['//srvA/PROMO/out', '//srvB/PROMO/out'], ['/Volumes/SSD-1/out', '/Volumes/SSD-2/out']].forEach(function (dois) {
+		const antes = [ctx.padMountedPath, ctx.padReachOutputFolder, ctx.padPath];
+
+		ctx.padMountedPath = ctx.padPath = function (p) { return p; };
+		ctx.padReachOutputFolder = function () { return true; };
+		ctx.PADX_run = { templateData: { outputPath: dois.concat(dois[0]) }, newComps: [], newOutputs: [] };
+
+		try {
+			const r = call('queueBegin', { outputTemplate: 'H.264' });
+
+			ok(r.ok, r.error);
+			eq(ctx.PADX_run.outputs, dois);
+		} finally {
+			ctx.padMountedPath = antes[0];
+			ctx.padReachOutputFolder = antes[1];
+			ctx.padPath = antes[2];
+			ctx.PADX_run = null;
+		}
+	});
+});
+
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
+test('a config do template fora do lugar (quem salvava caiu no meio da troca): o template preenche com a de antes', function () {
+	const config = RODAPE.replace(/\.ae[pt]$/, '_config.json');
+	const troca = config.replace('.json', '.troca-1700000000000-1.json');
+
+	disk.files[troca] = disk.files[config];
+	delete disk.files[config];
+
+	try {
+		newProject();
+		eq(preencher(RODAPE, 'ANA').versions.length, 1);
+	} finally {
+		disk.files[config] = disk.files[troca];
+		delete disk.files[troca];
+	}
+});
+
 test('a atração do template vem do _config.json; sem config ou sem atração, vazia', function () {
 	disk.files['/lista/COM.aep'] = '';
 	disk.files['/lista/COM_config.json'] = JSON.stringify({ atracao: { name: 'Tela Quente' } });

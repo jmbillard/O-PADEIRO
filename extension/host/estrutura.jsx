@@ -335,7 +335,7 @@ var PAD_MIGRATION_LOG = '_migracao_padeiro.json';
 function padMigrationHasLog(root) {
 	var path = root + '/' + PAD_MIGRATION_LOG;
 
-	return new File(path).exists || padArquivoDaTroca(path).exists;
+	return new File(path).exists || !!padSobraDaTroca(path);
 }
 
 // O tipo pelo caminho, para o arquivo que falta (sem o arquivo, item.file pode não existir).

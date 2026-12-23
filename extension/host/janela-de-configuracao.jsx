@@ -35,38 +35,58 @@ function padSecoesDaEquipe() {
 // Grava a lista compartilhada. a: { productions, stamp } — 'stamp' é a data do arquivo quando o editor o leu.
 PADX.saveConfiguracaoDaEquipe = function (a) {
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
+
+	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
+	if (padConfigIsCopy() || !PAD_CONFIG_CACHE.path) {
+		$.sleep(300);
+		padConfigInvalidate();
+	}
 	if (padConfigIsCopy()) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
 
 	var file = padConfigFileParaSalvar();
 	var adaptador = padConfigArquivo(file);
 	var doc = null;
+	var failed = false;
 
-	// o arquivo existe e não deu para ler (a rede caiu no meio, outro programa gravando, JSON quebrado): gravar agora
-	// criaria um documento só com as seções do painel e apagaria as outras. recusa, sem gravar nada
-	try {
-		doc = adaptador.ler();
-	} catch (err) {
-		if (file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+	for (var t = 0; t < 2 && !doc; t++) {
+		if (t) {
+			$.sleep(150);
+			padVoltarDaTroca(file.fsName); // no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o de antes volta)
+		}
+
+		try {
+			doc = adaptador.ler();
+			failed = false;
+		} catch (err) {
+			failed = true;
+		}
+	}
+
+	// não deu para ler (a rede caiu no meio, outro programa gravando, JSON quebrado): gravar agora criaria um documento só
+	// com as seções do painel e apagaria as outras. recusa, sem gravar nada
+	if (!doc) {
+		if (failed && file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+		if (padArquivoDaTroca(file.fsName)) throw padErroOutraPessoa();
+
+		throw new Error('#PAD_055 - não foi possível gravar a lista: o arquivo da equipe não apareceu na pasta agora. tente de novo em instantes.');
 	}
 
 	// as seções da tabela, limpas (lança a mensagem da limpeza sem gravar nada); as que não vierem ficam como estão
 	var data = PAD_CONFIGURACAO.aplicar(doc, PAD_CONFIGURACAO.secoesDoPainel(a));
 
-	if (file.exists && a.stamp && file.modified.getTime() != a.stamp) {
-		throw new Error('#PAD_065 - a lista foi alterada por outra pessoa depois que você abriu o editor. use "recarregar" e refaça as alterações.');
-	}
+	if (padDataMudou(file.fsName, a.stamp)) throw padErroOutraPessoa();
 
-	// uma cópia da lista anterior, por segurança (lista compartilhada pela equipe)
-	// o texto que acabou de ser lido (um JSON válido), nunca um arquivo cortado por cima da cópia boa
-	if (doc) {
-		try {
-			padGravarTrocando(padConfigBakFile(file), padJsonSemPares(adaptador.lido));
-		} catch (err) { }
-	}
+	padGuardarBak(file, doc, adaptador.lido);
+
+	// outra pessoa pode salvar enquanto isto grava: a troca confere de novo se o arquivo é o que foi lido aqui
+	adaptador.antes = { texto: adaptador.lido, data: a.stamp || 0 };
 
 	try {
 		adaptador.gravar(PAD_CONFIGURACAO.EQUIPE, data);
 	} catch (err) {
+		if (/^#PAD_065/.test(err.message)) throw err;
+		if (err.incerto) throw new Error('#PAD_055 - não deu para confirmar se a lista foi gravada: a rede caiu logo depois da troca. quando ela voltar, use "recarregar" e confira antes de salvar de novo.');
+
 		throw new Error('#PAD_055 - não foi possível gravar a lista (a de antes continua valendo): ' + padSemCodigo(err.message));
 	}
 
@@ -74,38 +94,39 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 	var res = padSecoesDaEquipe();
 
-	res.stamp = new File(file.fsName).modified.getTime();
+	// a data do que foi salvo. outra pessoa já salvou por cima: a dela não serve (o próximo salvar daqui apagaria a mudança
+	// dela sem o #PAD_065)
+	res.stamp = JSON.stringify(PAD_CONFIG_CACHE.data) == JSON.stringify(data) ? padStampDoLido() : 1;
 	res.productions = data.PRODUCTIONS;
 	res.configPath = file.fsName;
 
 	return res;
 };
 
-// O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador. No meio da troca de outra pessoa
-// (padGravarTrocando), espera ela acabar; se quem salvava caiu no meio, põe o arquivo de antes de volta no lugar.
+// O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador nem o que está fora do lugar no meio da
+// troca de outra pessoa (padGravarTrocando).
 function padConfigFileParaSalvar() {
-	var file = padConfigFile();
-	var candidates = padSharedConfigCandidates();
+	if (!PAD_CONFIG_CACHE.path) throw new Error(padNoSharedListError());
 
-	if (!file) throw new Error(padNoSharedListError());
-	if (file.fsName == padConfigCopyFile().fsName) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
+	var file = padLiteralFile(PAD_CONFIG_CACHE.path); // conferido agora (padConfigIsCopy)
 
-	for (var i = 0; i < candidates.length; i++) {
-		var real = new File(candidates[i]);
-		var side = padArquivoDaTroca(real.fsName);
+	if (!/\.troca-\d+-\d+\.json$/i.test(file.fsName)) return file;
 
-		if (side.fsName != file.fsName) continue;
+	return padLiteralFile(file.parent.fsName + '/' + PAD_CONFIG_NAME);
+}
 
-		for (var t = 0; t < 4 && !real.exists; t++) {
-			$.sleep(250);
-			real = new File(candidates[i]);
-		}
-		if (!real.exists) padTrocarNome(side.fsName, PAD_CONFIG_NAME);
+// Uma cópia da lista anterior, por segurança (lista compartilhada pela equipe): o texto que acabou de ser lido (um JSON
+// válido), nunca um arquivo cortado por cima da cópia boa, nem um sem produções ({}) por cima de uma com elas
+function padGuardarBak(file, doc, texto) {
+	var bak = padConfigBakFile(file);
+	var has = function (d) {
+		return !!d && d.PRODUCTIONS instanceof Array && d.PRODUCTIONS.length > 0;
+	};
 
-		return new File(candidates[i]);
-	}
-
-	return file;
+	try {
+		if (!has(doc) && has(padLerJson(bak, null))) return;
+		padGravarTrocando(bak, padJsonSemPares(texto));
+	} catch (err) { }
 }
 
 // O que fazer com o arquivo da equipe que não se lê: a cópia da versão anterior, se ela serve
@@ -309,7 +330,11 @@ PADX.configuracaoDaEquipe = function () {
 
 	// a data já conferida aqui diz se o arquivo mudou desde a última leitura: relê na hora, e o stamp que vai ao editor é
 	// sempre o do conteúdo que ele mostra (senão a mudança de outra pessoa seria apagada sem o #PAD_065)
-	if (configFile.exists && configFile.fsName == PAD_CONFIG_CACHE.path && configFile.modified.getTime() != PAD_CONFIG_CACHE.stamp) padConfigInvalidate();
+	if (configFile.fsName == PAD_CONFIG_CACHE.path) {
+		var data = padDataDoArquivo(configFile);
+
+		if (data && data != PAD_CONFIG_CACHE.stamp) padConfigInvalidate();
+	}
 
 	try {
 		padConfigData();
@@ -317,10 +342,16 @@ PADX.configuracaoDaEquipe = function () {
 		error = configFile.exists ? err.message : 'arquivo de produções não encontrado';
 	}
 
-	// ilegível agora, com a última leitura boa (ou a cópia) no lugar
-	if (!error && PAD_CONFIG_CACHE.error) error = '#PAD_150 - configuração: o arquivo da equipe não pôde ser lido agora (' + PAD_CONFIG_CACHE.error.message + '); vale a última leitura boa, e salvar espera ele voltar.';
+	// ilegível agora, com a última leitura boa (ou a cópia) no lugar: vai no 'error' (quem abre o editor no meio da queda
+	// também precisa saber), e o aviso desta mesma chamada, se houve, não repete
+	if (!error && PAD_CONFIG_CACHE.error) {
+		error = padAvisoDaEquipeIlegivel();
+		padTirarAviso(error);
+	}
 
 	list = padLerSecao('producoes'); // na ordem do arquivo (o editor arrasta para reordenar)
+
+	var stamp = padStampDoLido(); // a desta lista: o resto da resposta demora, e outra pessoa pode salvar no meio
 
 	var productions = [];
 	var mapa = padMapaDeDrives();
@@ -338,9 +369,7 @@ PADX.configuracaoDaEquipe = function () {
 	var res = {
 		configPath: configFile.fsName,
 		shared: true,
-		// a data do conteúdo lido, não a do disco agora. ilegível: 1, que não bate com nenhuma (o que o editor mostra não é o
-		// que está no arquivo: salvar por cima, quando ele voltar, dá #PAD_065)
-		stamp: PAD_CONFIG_CACHE.error ? 1 : Math.max(PAD_CONFIG_CACHE.stamp, 0),
+		stamp: stamp,
 		productions: productions,
 		localProductions: padProducoesDesteComputador(), // as produções deste computador (configuração > templates)
 		localMode: padLocalMode(), // no modo local, o painel mostra só as deste computador

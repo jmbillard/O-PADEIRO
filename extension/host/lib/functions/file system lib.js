@@ -77,6 +77,22 @@ function padFolderFromText(path) {
 	return padDepth(above) == padDepth(aboveDecoded) && above.fsName != aboveDecoded.fsName ? folder : decoded;
 }
 
+// O File de um caminho já lido do disco (um fsName, ou montado a partir de um): ao pé da letra
+function padLiteralFile(path) {
+	return new File(padLiteralPath(path));
+}
+
+// O File de um caminho em texto. com %XX, as mesmas duas leituras da pasta dele (padFolderFromText): a pasta do jeito
+// que está escrita, e o nome também; ou a decodificada, e o texto todo era uma URI
+function padFileFromText(path) {
+	if (padLiteralPath(path) == String(path)) return new File(path);
+
+	var file = padLiteralFile(path);
+	var above = String(path).replace(/[\\\/][^\\\/]*$/, '');
+
+	return above == String(path) || padFolderFromText(above).fsName == file.parent.fsName ? file : new File(path);
+}
+
 // O caminho como está no disco (padFolderFromText); sem %XX no texto, ele mesmo
 function padPathOnDisk(path) {
 	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;

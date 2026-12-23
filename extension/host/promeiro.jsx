@@ -162,34 +162,45 @@ function padPromeiroQueueFile() {
 	return new File(scriptPreferencesPath + '/promeiro-fila.json');
 }
 
-function padPromeiroQueueRead() {
+// A fila guardada. paraGravar: a que não se lê sai do caminho (a gravação apagaria as ações que estão nela); só para ler,
+// ela fica onde está (a leitura pode ter falhado só agora: um antivírus, o disco ocupado), e a lista vem vazia
+function padPromeiroQueueRead(paraGravar) {
 	var file = padPromeiroQueueFile();
 
-	if (!file.exists) return [];
+	for (var t = 0; t < 3; t++) {
+		file = padArquivoOuTroca(padPromeiroQueueFile());
+		if (!file.exists) return [];
+		if (t) $.sleep(100);
 
-	try {
-		var data = padLerJson(file);
-		var list = [];
+		try {
+			var data = padLerJson(file);
 
-		if (!(data instanceof Array)) return padPromeiroQueueDeLado(file);
-
-		for (var i = 0; i < data.length; i++) {
-			if (data[i] && typeof data[i] == 'object' && data[i].aviso) list.push(data[i]);
-		}
-
-		return list;
-	} catch (err) {
-		return padPromeiroQueueDeLado(file);
+			if (data instanceof Array) return padPromeiroQueueItems(data);
+		} catch (err) { }
 	}
+
+	if (paraGravar) padPromeiroQueueDeLado(file);
+
+	return [];
 }
 
-// a fila que não se lê fica guardada com outro nome (a próxima gravação apagaria as ações que estão nela). → []
+function padPromeiroQueueItems(data) {
+	var list = [];
+
+	for (var i = 0; i < data.length; i++) {
+		if (data[i] && typeof data[i] == 'object' && data[i].aviso) list.push(data[i]);
+	}
+
+	return list;
+}
+
+// a fila que não se lê fica guardada com outro nome. sem conseguir, lança: gravar por cima perderia as ações dela
 function padPromeiroQueueDeLado(file) {
 	var name = 'promeiro-fila-ilegivel-' + new Date().getTime() + '.json';
 
-	if (file.rename(name)) padAviso('#PAD_171 - PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela ficou guardada como ' + name + ' na pasta de dados, e as ações dela não foram ao PROMeiro.');
+	if (!file.rename(name)) throw padErroDeGravacao(file.fsName, 'a fila guardada não pôde ser lida nem posta de lado');
 
-	return [];
+	padAviso('#PAD_171 - PROMeiro: a fila dos avisos guardados neste computador não pôde ser lida; ela ficou guardada como ' + name + ' na pasta de dados, e as ações dela não foram ao PROMeiro.');
 }
 
 // grava a fila (vazia, apaga o arquivo); lança se não gravou
@@ -198,6 +209,8 @@ function padPromeiroQueueWrite(list) {
 
 	if (!list.length) {
 		if (file.exists) file.remove();
+		// a sobra de uma gravação que caiu no meio traria a fila entregue de volta
+		for (var i = 0, sides = padGravacoesNaPasta(file.fsName).trocas; i < sides.length; i++) padApagar(sides[i].file.fsName);
 
 		return;
 	}
@@ -256,8 +269,16 @@ PADX.promeiroQueueAdd = function (a) {
 	if (!url || !/^[\w.:-]{1,100}$/.test(item.aviso) || !(item.producao || item.card || item.filme)) return { queued: false, itens: padPromeiroQueueRead().length };
 
 	var since = padPromeiroNow(PAD_PROMEIRO_QUEUE_DAYS * 86400000);
-	var old = padPromeiroQueueRead();
+	var old;
 	var list = [];
+
+	try {
+		old = padPromeiroQueueRead(true);
+	} catch (err0) {
+		padAviso(err0.message);
+
+		return { queued: false, itens: 0 };
+	}
 
 	for (var i = 0; i < old.length; i++) {
 		if (old[i].aviso == item.aviso) return { queued: true, itens: old.length };

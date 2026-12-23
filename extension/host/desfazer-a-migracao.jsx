@@ -117,12 +117,15 @@ var PAD_ESTRAGADO_MS = 60 * 1000; // o registro sem nenhuma linha que sirva só 
 // depois de um minuto assim, é guardado com outro nome, e lança. mudou qualquer coisa, ou o relógio andou para trás, a
 // conta recomeça. → o registro | null (vale o erro de antes); lança também enquanto o minuto não passou
 function padUndoEstragado(root) {
-	var paths = [root + '/' + PAD_MIGRATION_LOG, padArquivoDaTroca(root + '/' + PAD_MIGRATION_LOG).fsName, root + '/' + PAD_MIGRATION_JOURNAL];
+	var paths = [root + '/' + PAD_MIGRATION_LOG];
+	var side = padSobraDaTroca(paths[0]);
 	var before = padEstragadoVisto;
 	var bad = [];
 	var log = null;
 	var key = '';
 
+	if (side) paths.push(side.fsName);
+	paths.push(root + '/' + PAD_MIGRATION_JOURNAL);
 	padEstragadoVisto = null;
 
 	for (var i = 0; i < paths.length; i++) {
@@ -142,7 +145,7 @@ function padUndoEstragado(root) {
 		// sem a data não há como saber se mudou
 		if (!mark[1]) return null;
 		// a rede voltou agora: a próxima tentativa lê
-		if (i == 2 ? padJournalParse(text) : padMigrationParse(text)) return null;
+		if (i == paths.length - 1 ? padJournalParse(text) : padMigrationParse(text)) return null;
 
 		log = log || padMigrationAproveitar(text);
 		bad.push(paths[i]);

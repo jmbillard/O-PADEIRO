@@ -59,7 +59,7 @@ var PAD_MIGRATION_JOURNAL = '_migracao_padeiro.andamento';
 
 // os arquivos do registro na raiz da pasta, com as sobras de uma gravação que parou no meio (padGravarTrocando) e os
 // estragados que o desfazer guardou (padUndoEstragado)
-var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|troca\.json|novo-[\d\-]+\.json|novo-[\d\-]+\.andamento|estragado-\d+\.(json|andamento))$/i;
+var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|(troca|novo)-[\d\-]+\.(json|andamento)|estragado-\d+\.(json|andamento))$/i;
 
 // 'X = X || null': o host recarregado no meio (o código mudou na rede) não perde a migração em andamento
 var padMigration = padMigration || null; // o plano da migração em andamento: { root, ops, done, failed, guarda, ... }
@@ -275,7 +275,9 @@ function padMigrationLog(root) {
 	var read = padMigrationLer(path);
 	var cut = read.cut;
 
-	if (!read.log) read = padMigrationLer(padArquivoDaTroca(path).fsName);
+	var side = read.log ? null : padSobraDaTroca(path);
+
+	if (side) read = padMigrationLer(side.fsName);
 
 	var log = read.log;
 

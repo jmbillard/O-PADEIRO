@@ -52,17 +52,16 @@ function padFilesSuggest(name) {
 	return PAD_REGRA_DO_RENOMEAR.suggest(padRenameRule(), name);
 }
 
-// os arquivos que o projeto aberto usa: a chave do caminho (PAD_CAMINHOS.chave: a mesma para L:\\…, \\\\servidor\\… e
-// /Volumes/VFX-1/…) → true
+// os arquivos que o projeto aberto usa: a chave do caminho (PAD_CAMINHOS.chaveDoLugar: a mesma para L:\\…, \\\\servidor\\…
+// e /Volumes/VFX-1/…; outro servidor ou outro disco, não) → true
 function padFilesUsed() {
 	var used = {};
-	var mapa = padMapaDeDrives();
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
 
 		try {
-			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.chave(item.file.fsName, mapa)] = true;
+			if (item instanceof FootageItem && item.file) used[padChaveDoLugar(item.file.fsName)] = true;
 		} catch (err) { }
 	}
 
@@ -71,7 +70,7 @@ function padFilesUsed() {
 
 // a pasta tem algum arquivo usado no projeto aberto (em qualquer nível dentro dela)? renomeá-la também religa
 function padFilesUsedInside(used, path) {
-	var head = PAD_CAMINHOS.chave(path, padMapaDeDrives()); // com a barra no fim
+	var head = padChaveDoLugar(path); // com a barra no fim
 
 	for (var k in used) {
 		if (used.hasOwnProperty(k) && k != head && k.indexOf(head) == 0) return true;
@@ -90,7 +89,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
-	var baseKey = PAD_CAMINHOS.chave(base, padMapaDeDrives()); // + o nome em minúsculas + '/': a chave de cada arquivo
+	var baseKey = padChaveDoLugar(base); // + o nome (PAD_CAMINHOS.nomeNaChave) + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -173,7 +172,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		for (i = 0; i < g.nums.length; i++) {
 			if (g.nums[i] < min) min = g.nums[i];
 			if (g.nums[i] > max) max = g.nums[i];
-			if (used[baseKey + g.files[i].toLowerCase() + '/']) inUse = true;
+			if (used[baseKey + PAD_CAMINHOS.nomeNaChave(g.files[i]) + '/']) inUse = true;
 		}
 
 		var two = function (n) {
@@ -207,7 +206,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		listed[solo[i]] = true;
 		var sg = padFilesSuggest(sp.base);
 
-		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + solo[i].toLowerCase() + '/'] });
+		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + PAD_CAMINHOS.nomeNaChave(solo[i]) + '/'] });
 	}
 
 	finish();
@@ -302,25 +301,31 @@ function padFilesMap(path, ops) {
 // o caminho de um item do projeto → onde ele está agora, quando ele diz a mesma pasta de outro jeito (a letra do mapa de
 // drives, o volume com sufixo): compara pela chave e monta o novo com o caminho da pasta renomeada, na caixa certa.
 // sem nenhuma renomeação que valha, o próprio caminho
-function padFilesMapByKey(path, ops) {
-	var mapa = padMapaDeDrives();
+function padFilesMapByKey(path, ops, keys) {
 	var p = PAD_CAMINHOS.barras(path);
-	var key = PAD_CAMINHOS.chave(p, mapa);
+	var key = padChaveDoLugar(p);
 
 	for (var i = 0; i < ops.length; i++) {
-		var from = PAD_CAMINHOS.chave(ops[i].from, mapa);
-
-		if (key.indexOf(from) != 0) continue;
+		if (key.indexOf(keys[i]) != 0) continue;
 
 		// as pastas de dentro (o que sobra depois da renomeada), do caminho original
-		var inside = key.substring(from.length).split('/').length - 1;
+		var inside = key.substring(keys[i].length).split('/').length - 1;
 		var parts = p.split('/');
 
 		p = [ops[i].to].concat(parts.slice(parts.length - inside)).join('/');
-		key = PAD_CAMINHOS.chave(p, mapa);
+		key = padChaveDoLugar(p);
 	}
 
 	return p;
+}
+
+// a chave da pasta ou do arquivo de antes de cada renomeação (uma vez para todos os itens do projeto)
+function padFilesOpKeys(ops) {
+	var keys = [];
+
+	for (var i = 0; i < ops.length; i++) keys.push(padChaveDoLugar(ops[i].from));
+
+	return keys;
 }
 
 // religa no projeto aberto os arquivos que mudaram de caminho, num grupo de desfazer do After (um passo do Ctrl+Z).
@@ -334,6 +339,8 @@ function padFilesReligarGroup(ops, label) {
 }
 
 function padFilesReligar(ops) {
+	var keys = padFilesOpKeys(ops);
+
 	return padReligar(function (item) {
 		try {
 			if (!item.file) return null;
@@ -341,12 +348,16 @@ function padFilesReligar(ops) {
 			var was = PAD_CAMINHOS.barras(item.file.fsName);
 			var now = padFilesMap(was, ops);
 
-			// por outro caminho, só o item que ficou faltando: um arquivo que ainda abre é de outro lugar com o mesmo nome
-			if (now == was && !item.file.exists) now = padFilesMapByKey(was, ops);
+			// por outro caminho, só o item que ficou faltando: um arquivo que ainda abre é de outro lugar com o mesmo nome.
+			// primeiro a conta do caminho, depois o disco: o projeto pode ter milhares de itens que não são desta pasta
+			if (now == was) {
+				now = padFilesMapByKey(was, ops, keys);
+				if (now == was || item.file.exists) return null;
+			}
 
 			var file = new File(now);
 
-			return now != was && file.exists ? file : null;
+			return file.exists ? file : null;
 		} catch (err) {
 			return null;
 		}
