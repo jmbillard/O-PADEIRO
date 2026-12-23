@@ -441,10 +441,10 @@ function padFilesAviso(data, res) {
 
 	if (res && res.faltam) return '#PAD_190 - ' + (res.faltam == 1 ? '1 item do projeto ficou' : res.faltam + ' itens do projeto ficaram') + ' por religar (' + res.nome + '): releia a pasta quando ela voltar a responder.';
 	if (res && res.conferir) return '#PAD_190 - confira no projeto: ' + res.nome + (res.conferir > 1 ? ' e mais ' + (res.conferir - 1) : '') + ' abre, mas o nome já foi de outro arquivo.';
+	// outro After (dois abertos) está renomeando ou desfazendo agora: o que falta é com ele
+	if (data.app != padFilesApp && new Date().getTime() - data.when < 30 * 1000) return '';
 	if (data.voltando) return '#PAD_190 - o desfazer de antes parou no meio: desfaça de novo para terminar.';
 	if (!padFilesFalta(data) || !data.usou) return '';
-	// outro After (dois abertos) está renomeando agora: o que falta é com ele
-	if (data.app != padFilesApp && new Date().getTime() - data.when < 30 * 1000) return '';
 	if (padFilesProjetoDoRegistro(data)) return '#PAD_190 - a renomeação de antes parou no meio e pode ter itens do projeto por religar: escolha de novo a pasta ' + pasta + '.';
 
 	return '#PAD_191 - o ' + padSlash(data.projeto).replace(/^.*\//, '') + ' pode ter itens por religar: abra ele e leia aqui a pasta ' + pasta + '.';
@@ -704,6 +704,8 @@ PADX.filesUndo = function () {
 	var agora = !padFilesFalta(data); // senão, há trocas de antes
 
 	data.voltando = true;
+	data.app = padFilesApp; // daqui em diante é deste After: o que falta voltar e o que ficar por religar
+	data.when = new Date().getTime();
 	try {
 		padFilesGravar(data);
 	} catch (errAntes) { } // o de depois avisa
@@ -741,7 +743,6 @@ PADX.filesUndo = function () {
 	data.count = left.length;
 	data.religar = data.religar.concat(back);
 	data.voltando = false;
-	data.app = padFilesApp; // o que ficar por religar é deste desfazer
 
 	var feito = padFilesReligarDoRegistro(data, PAD_FILES_RELIGAR_LABEL + ' (desfazer)', agora);
 	var aviso = padFilesAviso(data, feito);

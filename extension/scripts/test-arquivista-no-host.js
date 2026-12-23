@@ -89,7 +89,8 @@ function redeVoltou() {
 
 // os arquivos do registro que estão no disco
 const registros = () => [...disco.nos.values()].filter((n) => /\/arquivista_/.test(n.path)).map((n) => n.path);
-const registro = () => JSON.parse((no('/userdata/O PADEIRO script/arquivista_desfazer.json') || { data: '{}' }).data);
+const REGISTRO = '/userdata/O PADEIRO script/arquivista_desfazer.json';
+const registro = () => JSON.parse((no(REGISTRO) || { data: '{}' }).data);
 
 function limparDisco() {
 	disco.nos.clear();
@@ -1160,6 +1161,73 @@ async function acaso(modo, cena) {
 		await K.undo();
 		assert.ok(/^20 itens voltaram/.test(K.tela.texto) && !/PAD_/.test(K.tela.texto), K.tela.texto);
 		assert.deepStrictEqual([foto(), soltos(p).length], [antes, 0]);
+	});
+
+	await test('outro After no meio do desfazer: a janela deste não convida a desfazer junto; depois dos 30 s, sim', async () => {
+		const outro = novoAfter();
+		const vistos = [];
+
+		outro.ctx.relogio = ctx.relogio; // a mesma hora nos dois
+
+		// quem desfaz e quem abre a janela no meio: o que renomeou e o outro, e ao contrário
+		for (const [desfaz, abre] of [[AFTER, outro], [outro, AFTER]]) {
+			limparDisco();
+			[1, 2, 3].forEach((n) => por(PASTA + '/crt_' + n + '.mov', 'f'));
+			projeto([], '/docs/A.aep');
+			projeto([], '/docs/A.aep', outro);
+			host('filesRename', { path: PASTA, vez: 'v', items: [1, 2, 3].map((n) => ({ id: n, dir: '', name: 'crt_' + n, ext: 'mov', kind: 'file', to: 'novo ' + n })) });
+			assert.strictEqual(registro().ops.length, 3);
+
+			// a renomeação foi há mais de 30 s: o que conta é a hora do desfazer
+			const antes = JSON.parse(no(REGISTRO).data);
+
+			no(REGISTRO).data = JSON.stringify(Object.assign(antes, { when: antes.when - 60 * 1000 }));
+
+			let troca = 0;
+
+			disco.aoTrocar = (de) => {
+				if (!de.startsWith(PASTA)) return;
+				if (++troca === 3) throw new Error('caiu');
+				vistos.push(abre.host('filesStart').data.aviso);
+			};
+			desfaz.host('filesUndo');
+			disco.aoTrocar = null;
+			assert.ok(/desfaça de novo para terminar/.test(desfaz.host('filesStart').data.aviso));
+
+			no(REGISTRO).data = JSON.stringify(Object.assign(registro(), { when: registro().when - 31 * 1000 }));
+			assert.ok(/desfaça de novo para terminar/.test(abre.host('filesStart').data.aviso));
+		}
+		assert.deepStrictEqual(vistos, ['', '', '', '']);
+	});
+
+	await test('o desfazer da renomeação de outro After: o que ele deixa por religar é dito aqui', async () => {
+		const outro = novoAfter();
+
+		limparDisco();
+		por(PASTA + '/a.mov', 'f');
+		projeto([PASTA + '/a.mov'], '/docs/A.aep', outro);
+		outro.host('filesRename', { path: PASTA, vez: 'v', items: [{ id: 1, dir: '', name: 'a', ext: 'mov', kind: 'file', to: 'b' }] });
+
+		const p = projeto([PASTA + '/b.mov'], '/docs/A.aep');
+
+		p.itens[0].recusa = true;
+		host('filesUndo');
+		assert.ok(/PAD_190 - a renomeação de antes/.test(host('filesStart').data.aviso), host('filesStart').data.aviso);
+	});
+
+	await test('outro projeto aberto antes de religar: o item que abre nele não é trocado', async () => {
+		limparDisco();
+		por(PASTA + '/a.mov', 'f');
+		projeto([PASTA + '/a.mov'], '/docs/A.aep');
+
+		const ops = host('filesRename', { path: PASTA, vez: 'v', religar: false, items: [{ id: 1, dir: '', name: 'a', ext: 'mov', kind: 'file', to: 'b' }] }).data.ops;
+
+		por(PASTA + '/a.mov', 'f'); // um arquivo novo com o nome de antes, usado pelo outro projeto
+
+		const p = projeto([PASTA + '/a.mov'], '/docs/B.aep');
+
+		host('filesReligar', { vez: 'v', ops });
+		assert.deepStrictEqual([p.itens[0].file.fsName, p.itens[0].trocas], [PASTA + '/a.mov', 0]);
 	});
 
 	await test('o registro que não grava: avisa com o código, e o projeto é religado inteiro', async () => {
