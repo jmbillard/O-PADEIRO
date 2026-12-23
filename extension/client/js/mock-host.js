@@ -2214,19 +2214,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			}), errors: layer ? [layer] : [] };
 		},
 
-		// ?mock=emuso e ?mock=mudaram (ou window.PAD_MOCK_DUPLICAR_AVISO): as versões já em uso, ou mexidas depois de criadas,
-		// pedem o segundo clique; PAD_MOCK_OUTRO_PROJETO: outro projeto aberto; PAD_MOCK_DUPLICAR_SAIRAM: o designer já tinha
-		// apagado todas; PAD_MOCK_DUPLICAR_FICAM: { 'RDP - JOAO': 'o erro' } a que não sai
+		// PAD_MOCK_OUTRO_PROJETO: outro projeto aberto; PAD_MOCK_DUPLICAR_SAIRAM: o designer já tinha apagado todas;
+		// PAD_MOCK_DUPLICAR_FICAM: { 'RDP - JOAO': 'o erro' } a que não sai
 		duplicarDesfazer: function (a) {
 			var lote = window.PAD_MOCK_LOTE;
-			var aviso = window.PAD_MOCK_DUPLICAR_AVISO || ({
-				emuso: { versoes: 2, comps: ['ABERTURA'], naFila: false, mudaram: 0, chave: '101>7 102>7' },
-				mudaram: { versoes: 0, comps: [], naFila: false, mudaram: 2, chave: '101~1 102~1' }
-			})[mode];
 
 			if (!lote || lote.id !== a.lote) throw new Error('#PAD_175 - a forminha: este lote não dá mais para desfazer por aqui. use o ' + PAD_UTIL.undoKey + ' do After, uma versão por vez.');
 			if (window.PAD_MOCK_OUTRO_PROJETO) throw new Error('#PAD_160 - a forminha: outro projeto foi aberto no meio, e nada foi mexido nele. abra o SERVICO_JOAO.aep e clique em Desfazer de novo.');
-			if (aviso && a.confirmado !== aviso.chave) return { desfeitas: 0, total: lote.names.length, falhas: [], aviso: aviso };
 
 			var n = window.PAD_MOCK_DUPLICAR_SAIRAM ? 0 : lote.names.length;
 			var ficam = window.PAD_MOCK_DUPLICAR_FICAM || {};
@@ -2239,7 +2233,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			});
 			lote.names = falhas;
 
-			return { desfeitas: n - falhas.length, total: n, falhas: falhas.map(function (name) {
+			return { desfeitas: n - falhas.length, falhas: falhas.map(function (name) {
 				return { id: lote.ids[name], name: name, error: ficam[name] };
 			}) };
 		},

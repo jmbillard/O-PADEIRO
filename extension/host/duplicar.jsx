@@ -4,10 +4,10 @@
 > duplicar a comp aberta (A FORMINHA)
 ---------------------------------------------------------------
 
-Duplica a comp aberta e preenche os layers de texto selecionados, uma versão por bloco do input (uma linha por
-layer, linha vazia separa as versões: o mesmo input do preenchimento completo). o texto de um layer pode ter várias
-linhas: com 1 layer, a versão inteira vai para ele; com 2 ou mais, a janela separa as partes pelo separador, se houver um
-(regras/config-do-template.js, versoes). Tudo na memória: nenhum template, nenhum arquivo.
+Duplica a comp aberta e preenche os layers de texto selecionados, uma versão por bloco do input (linha vazia separa as
+versões: o mesmo input do preenchimento completo). o texto de um layer pode ter várias linhas: com 1 layer, a versão
+inteira vai para ele; com 2 ou mais, a janela separa as partes pelo separador (vazio: uma linha por layer;
+regras/config-do-template.js, versoes). Tudo na memória: nenhum template, nenhum arquivo.
 
 O nome de cada versão:
   - o nome digitado na janela vale como está (por cima de tudo, até do layer de nome);
@@ -24,8 +24,7 @@ mesmo clique em Duplicar levam o mesmo lote: o host anota as comps dele, e o dup
 */
 
 // O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name,
-// retrato (padDuplicarRetrato, no fim da versão), metade (quebrou no meio e o After não deixou tirar) }] }.
-// revisao e intacto: a do projeto no fim da última versão, e se ela só andou por causa do lote (padDuplicarRevisao).
+// metade (quebrou no meio e o After não deixou tirar) }] }.
 // 'X = X || null': o host recarregado entre o Duplicar e o Desfazer não o perde
 var PADX_duplicarLote = PADX_duplicarLote || null;
 
@@ -310,7 +309,7 @@ PADX.duplicar = function (a) {
 
 		created.push(copy.name);
 		ids.push(copy.id);
-		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name, retrato: padDuplicarRetrato(copy) });
+		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name });
 	}
 
 	padGroup('A FORMINHA: duplicar e preencher', function () {
@@ -324,8 +323,6 @@ PADX.duplicar = function (a) {
 		try {
 			lote.guarda = padGuardarProjeto();
 		} catch (err) { }
-
-		lote.revisao = padDuplicarRevisao();
 	}
 
 	return { count: created.length, names: created, ids: ids, errors: errors };
@@ -336,13 +333,10 @@ PADX.duplicar = function (a) {
 function padDuplicarLote(id, restam) {
 	if (!id) return null;
 
-	if (!PADX_duplicarLote || PADX_duplicarLote.id != id) PADX_duplicarLote = { id: String(id), aberto: false, guarda: padGuardarProjeto(), origem: null, itens: [], revisao: '', intacto: true };
+	if (!PADX_duplicarLote || PADX_duplicarLote.id != id) PADX_duplicarLote = { id: String(id), aberto: false, guarda: padGuardarProjeto(), origem: null, itens: [] };
 
 	PADX_duplicarLote.aberto = Number(restam) > 0;
 	padConferirProjeto(PADX_duplicarLote.guarda, 'a forminha', 'e duplique as que faltam.');
-
-	// alguém mexeu no projeto entre uma versão e outra?
-	if (PADX_duplicarLote.itens.length && PADX_duplicarLote.revisao !== padDuplicarRevisao()) PADX_duplicarLote.intacto = false;
 
 	return PADX_duplicarLote;
 }
@@ -353,7 +347,7 @@ function padDuplicarTirarMetade(copy, lote, err) {
 	try {
 		copy.remove();
 	} catch (e) {
-		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name, retrato: padDuplicarRetrato(copy), metade: true });
+		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name, metade: true });
 
 		throw new Error(err.message + ' (a comp ' + copy.name + ' ficou pela metade no projeto)');
 	}
@@ -361,228 +355,10 @@ function padDuplicarTirarMetade(copy, lote, err) {
 	throw err;
 }
 
-// O retrato de uma comp, para saber se alguém mexeu nela depois de criada: [a comp, layer 1, layer 2…], um texto cada. é raso
-// de propósito, para ser rápido: o parâmetro de um efeito, por exemplo, não entra (a lista do que conta fica em
-// docs/templates.md). o que o After não deixa ler (cada tipo de layer tem o que não tem) vale '?': igual nas duas vezes, não
-// é mudança; legível antes e ilegível depois, é
-function padDuplicarRetrato(comp) {
-	var out = [];
-	var layers = Number(padDuplicarLer(comp, 'numLayers')) || 0;
-
-	for (var i = 0; i <= layers; i++) out.push(padDuplicarParte(comp, i));
-
-	return out;
-}
-
-var PAD_DUPLICAR_COMP = ['name', 'duration', 'width', 'height', 'frameRate', 'numLayers'];
-var PAD_DUPLICAR_LAYER = ['enabled', 'inPoint', 'outPoint', 'startTime', 'blendingMode', 'trackMatteType'];
-var PAD_DUPLICAR_TRANSFORM = ['ADBE Anchor Point', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'];
-var PAD_DUPLICAR_TRANSFORM_3D = ['ADBE Orientation', 'ADBE Rotate X', 'ADBE Rotate Y'];
-var PAD_DUPLICAR_TEXTO = ['text', 'font', 'fontSize', 'applyFill', 'fillColor', 'applyStroke', 'strokeColor', 'strokeWidth', 'justification', 'tracking', 'leading'];
-var PAD_DUPLICAR_CHAVES = 20; // as primeiras chaves de cada propriedade (e a última)
-
-// a parte n do retrato: 0 é a comp, as outras são os layers
-function padDuplicarParte(comp, n) {
-	var out = [];
-
-	if (n == 0) {
-		padDuplicarLerTodos(comp, PAD_DUPLICAR_COMP, out);
-
-		return out.join('|');
-	}
-
-	try {
-		padDuplicarParteDoLayer(comp.layer(n), out);
-	} catch (err) {
-		out.push('?');
-	}
-
-	return out.join('|');
-}
-
-function padDuplicarLer(alvo, campo) {
-	try {
-		return String(alvo[campo]);
-	} catch (err) {
-		return '?';
-	}
-}
-
-function padDuplicarLerTodos(alvo, campos, out) {
-	for (var i = 0; i < campos.length; i++) out.push(padDuplicarLer(alvo, campos[i]));
-}
-
-// o layer ou o item que 'alvo' cita (a fonte, o pai): o id ou o número dele; 0 sem nenhum
-function padDuplicarCitado(alvo, campo, chave) {
-	try {
-		return alvo[campo] ? alvo[campo][chave] : 0;
-	} catch (err) {
-		return '?';
-	}
-}
-
-function padDuplicarGrupo(alvo, nome) {
-	try {
-		return alvo.property(nome);
-	} catch (err) {
-		return null;
-	}
-}
-
-function padDuplicarParteDoLayer(layer, out) {
-	// sem nome próprio, o layer mostra o da fonte: renomear a fonte no projeto não é mexer na versão
-	out.push(padDuplicarLer(layer, 'isNameFromSource') == 'true' ? '' : padDuplicarLer(layer, 'name'));
-	out.push(padDuplicarCitado(layer, 'source', 'id'), padDuplicarCitado(layer, 'parent', 'index'), padDuplicarCitado(layer, 'trackMatteLayer', 'index'));
-	padDuplicarLerTodos(layer, PAD_DUPLICAR_LAYER, out);
-
-	var mascaras = padDuplicarGrupo(layer, 'ADBE Mask Parade');
-	var efeitos = padDuplicarGrupo(layer, 'ADBE Effect Parade');
-	var quantos = efeitos ? Number(padDuplicarLer(efeitos, 'numProperties')) || 0 : 0;
-
-	out.push(mascaras ? padDuplicarLer(mascaras, 'numProperties') : 0, quantos);
-	for (var i = 1; i <= quantos; i++) padDuplicarLerTodos(padDuplicarGrupo(efeitos, i), ['name', 'enabled'], out);
-
-	var transform = padDuplicarGrupo(layer, 'ADBE Transform Group');
-
-	if (transform) padDuplicarParteDoTransform(transform, padDuplicarLer(layer, 'threeDLayer') == 'true', out);
-	if (layer instanceof TextLayer) padDuplicarParteDaProp(padDuplicarGrupo(padDuplicarGrupo(layer, 'ADBE Text Properties'), 'ADBE Text Document'), out);
-}
-
-function padDuplicarParteDoTransform(transform, em3D, out) {
-	var posicao = padDuplicarGrupo(transform, 'ADBE Position');
-	var i;
-
-	// com as dimensões separadas, quem vale é o X, o Y e o Z
-	if (posicao && padDuplicarLer(posicao, 'dimensionsSeparated') == 'true') {
-		for (i = 0; i < 3; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, 'ADBE Position_' + i), out);
-	} else {
-		padDuplicarParteDaProp(posicao, out);
-	}
-
-	for (i = 0; i < PAD_DUPLICAR_TRANSFORM.length; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, PAD_DUPLICAR_TRANSFORM[i]), out);
-	for (i = 0; em3D && i < PAD_DUPLICAR_TRANSFORM_3D.length; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, PAD_DUPLICAR_TRANSFORM_3D[i]), out);
-}
-
-// uma propriedade: a expressão e o valor sem ela (o que ela calcula muda com o tempo da comp) ou, animada, as chaves
-function padDuplicarParteDaProp(prop, out) {
-	if (!prop) return out.push('-');
-
-	var chaves = Number(padDuplicarLer(prop, 'numKeys')) || 0;
-
-	// o After reescreve comp("BG"), footage("BG") e layer("BG") quando o BG muda de nome no projeto: o nome citado não conta
-	out.push(padDuplicarLer(prop, 'expression').replace(/\b(comp|footage|layer)\s*\(\s*("[^"\n]*"|'[^'\n]*')/g, '$1('), chaves);
-
-	if (!chaves) {
-		try {
-			padDuplicarParteDoValor(prop.valueAtTime(0, true), out);
-		} catch (err) {
-			out.push('?');
-		}
-
-		return out.length;
-	}
-
-	for (var k = 1; k <= chaves; k++) {
-		if (k > PAD_DUPLICAR_CHAVES) k = chaves; // pula para a última
-
-		try {
-			out.push(prop.keyTime(k));
-			padDuplicarParteDoValor(prop.keyValue(k), out);
-		} catch (err) {
-			out.push('?');
-		}
-	}
-
-	return out.length;
-}
-
-function padDuplicarParteDoValor(valor, out) {
-	if (valor && valor.text !== undefined) padDuplicarLerTodos(valor, PAD_DUPLICAR_TEXTO, out);
-	else out.push(String(valor));
-}
-
-// O número da revisão do projeto (cada ação no After o aumenta), ou '' se este After não diz
-function padDuplicarRevisao() {
-	var revisao = padDuplicarLer(app.project, 'revision');
-
-	return /^\d+$/.test(revisao) ? revisao : '';
-}
-
-// As versões que mudaram depois de criadas: { quantas, chave } (chave: muda se mudarem de novo). cada uma é lida inteira, nos
-// dois cliques: parar na primeira diferença, ou fiar-se na revisão do projeto (um Ctrl+Z e outra ação voltam ao mesmo
-// número), esconderia uma mudança feita entre eles
-function padDuplicarMudadas(itens) {
-	var quantas = 0;
-	var chave = [];
-
-	for (var i = 0; i < itens.length; i++) {
-		var agora = padDuplicarRetrato(padItemByID(itens[i].id)).join('\n'); // a do projeto aberto, não a referência guardada
-
-		if (agora === itens[i].retrato.join('\n')) continue;
-
-		var soma = 5381;
-
-		for (var c = 0; c < agora.length; c++) soma = (soma * 33 + agora.charCodeAt(c)) % 2147483647;
-
-		quantas++;
-		chave.push(itens[i].id + '~' + soma);
-	}
-
-	return { quantas: quantas, chave: chave.join(' ') };
-}
-
-// Onde as comps do lote já estão em uso fora dele: { versoes: quantas, comps: [nome], naFila, chave } (chave: muda quando
-// o uso muda; '' sem uso)
-function padDuplicarUso(itens) {
-	var doLote = {};
-	var naFila = {};
-	var vistas = {};
-	var uso = { versoes: 0, comps: [], naFila: false, chave: '' };
-	var chave = [];
-	var rq = app.project.renderQueue;
-	var i;
-
-	for (i = 0; i < itens.length; i++) doLote[itens[i].id] = true;
-
-	for (i = 1; i <= rq.numItems; i++) {
-		try {
-			naFila[rq.item(i).comp.id] = true;
-		} catch (err) { }
-	}
-
-	for (i = 0; i < itens.length; i++) {
-		var emComps = itens[i].item.usedIn;
-		var usada = false;
-
-		for (var c = 0; c < emComps.length; c++) {
-			if (doLote[emComps[c].id]) continue;
-
-			usada = true;
-			chave.push(itens[i].id + '>' + emComps[c].id);
-			if (!vistas[emComps[c].id]) uso.comps.push(emComps[c].name);
-			vistas[emComps[c].id] = true;
-		}
-
-		if (naFila[itens[i].id]) {
-			usada = true;
-			uso.naFila = true;
-			chave.push(itens[i].id + '>fila');
-		}
-
-		if (usada) uso.versoes++;
-	}
-
-	uso.chave = chave.join(' ');
-
-	return uso;
-}
-
 // Desfaz o lote: tira do projeto, num passo só de desfazer do After, as comps que ele criou e ainda estão lá (a que foi
-// renomeada também: é pelo item, não pelo nome). a: { lote, confirmado }
-// → { desfeitas, total, falhas: [{ id, name, error }] } (falhas: as que ficaram no projeto) ou, com alguma já em uso (numa
-// comp de fora do lote ou na fila de render) ou mexida depois de criada, { desfeitas: 0, total, falhas: [], aviso } sem
-// mexer em nada: a janela pede o segundo clique e manda a aviso.chave em confirmado. aviso: { versoes (em uso), comps, naFila,
-// mudaram, chave }. a comp que ficou pela metade sai junto, mas não conta: nunca foi uma versão
+// renomeada também: é pelo item, não pelo nome). a: { lote }
+// → { desfeitas, falhas: [{ id, name, error }] } (falhas: as que ficaram no projeto). a comp que ficou pela metade sai
+// junto, mas não conta: nunca foi uma versão
 PADX.duplicarDesfazer = function (a) {
 	var lote = PADX_duplicarLote;
 	var undoKey = appOs == 'Mac' ? 'Cmd+Z' : 'Ctrl+Z';
@@ -591,69 +367,45 @@ PADX.duplicarDesfazer = function (a) {
 
 	padConferirProjeto(lote.guarda, 'a forminha', 'e clique em Desfazer de novo.');
 
-	var vivos = [];
-	var estranhos = [];
-	var total = 0;
-	var i;
-
-	for (i = 0; i < lote.itens.length; i++) {
-		if (padItemVivo(lote.itens[i])) vivos.push(lote.itens[i]);
-		else if (padItemByID(lote.itens[i].id)) estranhos.push(lote.itens[i]); // o id é de outro item: o projeto foi reaberto
-		else continue;
-
-		if (!lote.itens[i].metade) total++;
-	}
-
-	if (!vivos.length && estranhos.length) throw new Error('#PAD_175 - a forminha: não dá para reconhecer as versões deste lote (o projeto foi reaberto?). nada foi apagado: tire as versões no painel Project.');
-
-	var aviso = padDuplicarUso(vivos);
-	var revisao = padDuplicarRevisao();
-	// o projeto na revisão do fim do lote, com todas as versões lá: ninguém mexeu em nada (o Ctrl+Z, para voltar dali, teria
-	// tirado uma delas)
-	var intacto = revisao != '' && lote.intacto && lote.revisao === revisao && vivos.length == lote.itens.length;
-	var mudadas = { quantas: 0, chave: '' };
-
-	if (!intacto) mudadas = padDuplicarMudadas(vivos);
-
-	aviso.mudaram = mudadas.quantas;
-	if (mudadas.quantas) aviso.chave += ' ' + mudadas.chave;
-
-	if ((aviso.versoes || aviso.mudaram) && aviso.chave != a.confirmado) return { desfeitas: 0, total: total, falhas: [], aviso: aviso };
-
-	lote.intacto = false;
-
 	var aberta = app.project.activeItem;
 	var voltar = false;
+	var vivos = [];
 	var ficam = [];
 	var falhas = [];
 	var desfeitas = 0;
+	var sairam = 0;
 
-	for (i = 0; i < vivos.length; i++) {
-		if (aberta && aberta.id == vivos[i].id) voltar = true;
+	function fica(item, name, error) {
+		ficam.push(item);
+		falhas.push({ id: item.id, name: name, error: error });
+	}
+
+	for (var i = 0; i < lote.itens.length; i++) {
+		var item = lote.itens[i];
+
+		if (padItemVivo(item)) {
+			vivos.push(item);
+			if (aberta && aberta.id == item.id) voltar = true;
+		} else if (padItemByID(item.id)) {
+			// o id é de outro item (um Ctrl+Z a trouxe de volta como outra, ou o projeto foi reaberto)
+			fica(item, item.name, 'o After não reconhece mais esta comp. apague no painel Project');
+		}
 	}
 
 	if (vivos.length) {
 		padGroup('A FORMINHA: desfazer o lote', function () {
-			for (var v = vivos.length - 1; v >= 0; v--) {
+			for (var v = 0; v < vivos.length; v++) {
 				var nome = vivos[v].item.name;
 
 				try {
 					vivos[v].item.remove();
+					sairam++;
 					if (!vivos[v].metade) desfeitas++;
 				} catch (err) {
-					ficam.unshift(vivos[v]);
-					falhas.unshift({ id: vivos[v].id, name: nome, error: err.message });
+					fica(vivos[v], nome, err.message);
 				}
 			}
 		});
-	}
-
-	var nenhumaSaiu = ficam.length == vivos.length;
-
-	// as que o After não reconhece mais (um Ctrl+Z as trouxe de volta como outras) ficam no projeto: são ditas
-	for (i = 0; i < estranhos.length; i++) {
-		ficam.push(estranhos[i]);
-		falhas.push({ id: estranhos[i].id, name: estranhos[i].name, error: 'o After não reconhece mais esta comp. apague no painel Project' });
 	}
 
 	lote.itens = ficam;
@@ -665,9 +417,9 @@ PADX.duplicarDesfazer = function (a) {
 		} catch (err) { }
 	}
 
-	if (falhas.length && nenhumaSaiu) throw new Error('#PAD_175 - a forminha: o After não deixou tirar ' + falhas[0].name + ' (' + falhas[0].error + ').');
+	if (falhas.length && !sairam) throw new Error('#PAD_175 - a forminha: não deu para tirar ' + falhas[0].name + ' (' + falhas[0].error + ').');
 
-	return { desfeitas: desfeitas, total: total, falhas: falhas };
+	return { desfeitas: desfeitas, falhas: falhas };
 };
 
 // Abre uma das comps criadas no visualizador. a: { id }
