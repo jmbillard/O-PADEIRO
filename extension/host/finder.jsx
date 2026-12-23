@@ -272,7 +272,7 @@ PADX.openConvertedPath = function (a) {
 
 	if (folder == null) throw new Error('#PAD_062 - pasta não encontrada (o volume / servidor está acessível?)');
 
-	var exact = folder.fsName == new Folder(fldPath).fsName;
+	var exact = folder.fsName == new Folder(padLiteralPath(fldPath)).fsName;
 
 	openFolder(folder.fsName);
 

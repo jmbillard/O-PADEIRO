@@ -100,7 +100,7 @@ PADX.saveTemplateTreeCache = function (a) {
 };
 
 PADX.openFolder = function (a) {
-	var folder = new Folder(padMountedPath(padPath(a.path))); // no volume montado (VFX-1…); monta o share se preciso
+	var folder = new Folder(padLiteralPath(padMountedPath(padPath(a.path)))); // no volume montado (VFX-1…); monta o share se preciso
 
 	if (!folder.exists) throw new Error('#PAD_009 - pasta não encontrada: ' + folder.fsName);
 

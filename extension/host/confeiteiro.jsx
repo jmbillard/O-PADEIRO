@@ -401,10 +401,10 @@ PADX.confeiteiroSave = function (a) {
 
 		if (target) {
 			// a extensão uma vez só (a janela pode repetir: '.aet.aet'); sem nenhuma, .aet
-			var targetName = decodeURI(target.name).replace(/(\.ae[pt])+$/i, '');
-			var targetExt = (decodeURI(target.name).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
+			var targetName = File.decode(target.name).replace(/(\.ae[pt])+$/i, '');
+			var targetExt = (File.decode(target.name).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
 
-			target = new File(target.parent.fsName + '/' + targetName + targetExt);
+			target = new File(padLiteralPath(target.parent.fsName + '/' + targetName + targetExt));
 			app.project.save(target);
 			saved = true;
 		}
@@ -422,13 +422,16 @@ PADX.confeiteiroSave = function (a) {
 	var base = project.fsName.replace(/\.ae[pt]$/i, '');
 
 	try {
-		padGravarJson(base + '_config.json', cfg, '\t');
+		// com um '%20' de verdade no caminho, grava direto: o padGravarTrocando refaz o caminho em texto a cada passo, e
+		// cairia noutra pasta
+		if (padLiteralPath(base) != base) padGravarTexto(new File(padLiteralPath(base + '_config.json')), padJsonSemPares(JSON.stringify(cfg, null, '\t')));
+		else padGravarJson(base + '_config.json', cfg, '\t');
 	} catch (err) {
 		throw new Error('#PAD_045 - o template foi salvo, mas não foi possível gravar o arquivo de configuração dele (salve de novo): ' + padSemCodigo(err.message));
 	}
 
 	if (PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists) {
-		new File(PADX_confeiteiroPreview).copy(new File(base + '_preview.png'));
+		new File(PADX_confeiteiroPreview).copy(new File(padLiteralPath(base + '_preview.png')));
 	}
 
 	fontCopyTo(folder + '/FONTS');
@@ -444,7 +447,7 @@ PADX.confeiteiroSave = function (a) {
 PADX.confeiteiroRenderPreview = function (a) {
 	var comp = padConfeiteiroComp(a.compId);
 	var rq = app.project.renderQueue;
-	var target = new File(a.base + '_preview.mp4');
+	var target = new File(padLiteralPath(a.base + '_preview.mp4'));
 
 	if (rq.rendering) throw new Error('#PAD_075 - a fila de render já está renderizando: espere terminar e tente de novo.');
 

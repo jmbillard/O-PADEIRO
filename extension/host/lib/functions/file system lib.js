@@ -47,10 +47,16 @@ function copyToClipboard(str) {
 	} catch (err) { }
 }
 
+// Um caminho em texto (o fsName, o digitado) para o new File e o new Folder: eles leem o texto como uma URI, e a pasta
+// 'A%20B' (com esses três caracteres no nome) viraria 'A B'. o '%' que não é um código fica: eles já o deixam
+function padLiteralPath(path) {
+	return String(path).replace(/%(?=[0-9a-f]{2})/gi, '%25');
+}
+
 // A pasta do caminho ou, se ela ainda não existir, a pasta pai mais próxima que existe.
 // Retorna null se nada no caminho existir (ex: volume não montado).
 function nearestExistingFolder(path) {
-	var folder = new Folder(path);
+	var folder = new Folder(padLiteralPath(path));
 
 	while (folder != null && !folder.exists) {
 		folder = folder.parent;
@@ -122,7 +128,7 @@ function resolveMacVolumePath(pathStr) {
 
 // Abre uma pasta no sistema operacional (Windows ou macOS).
 function openFolder(folderPath) {
-	var folder = Folder(resolveMacVolumePath(folderPath)); // Obtém um objeto Folder representando o caminho da pasta (já ajustado para o volume montado)
+	var folder = Folder(padLiteralPath(resolveMacVolumePath(folderPath))); // Obtém um objeto Folder representando o caminho da pasta (já ajustado para o volume montado)
 
 	if (appOs == 'Win') {
 		// Comando para abrir a pasta no Windows Explorer, com o caminho entre aspas (um espaço, '&' ou ',' no nome não
