@@ -967,9 +967,11 @@ projetos com o nome certo).
 	// baixa os filmes recentes (uma vez por janela) e confere quais já têm pasta (a pasta da letra). a lista aparece na
 	// hora; as etiquetas (A PRODUZIR / JÁ TEM PROJETO) chegam quando a conferência termina, sem travar o After: o
 	// host só converte as pastas das letras (uma vez cada) e o Node do painel lê as pastas. sem o Node, o host lê
+	var FILMS_MS = 600000;
+
 	async function loadFilms() {
 		// a janela aberta por muito tempo: de 10 em 10 min, de novo (os filmes novos e as pastas criadas por outros)
-		if (state.filmsLoading || (state.films && Date.now() - state.filmsAt < 600000)) return;
+		if (state.filmsLoading || (state.films && Date.now() - state.filmsAt < FILMS_MS)) return;
 
 		state.filmsLoading = true;
 		state.filmsAt = Date.now();
@@ -1006,8 +1008,9 @@ projetos com o nome certo).
 
 			if (!res) return; // a conferência falhou: a lista fica sem etiquetas
 
-			// uma pasta não pôde ser lida: os filmes dela ficam sem etiqueta, e a próxima abertura confere de novo
-			if (res.done.indexOf(null) >= 0) state.filmsAt = 0;
+			// uma pasta não pôde ser lida: os filmes dela ficam sem etiqueta, e a conferência vale só 1 min (sem
+			// prazo nenhum, o redesenho daqui, que passa pela busca, a refaria sem parar)
+			if (res.done.indexOf(null) >= 0) state.filmsAt = Date.now() - FILMS_MS + 60000;
 
 			state.films = list.map(function (f, i) {
 				if (res.done[i] === null) return f;
@@ -1018,9 +1021,9 @@ projetos com o nome certo).
 			});
 		} catch (err) {
 			// a leitura que falhou (o n8n fora do ar, o JSON inválido) não vale como "nenhum filme" por 10 min: fica a
-			// lista de antes, o erro no console, e a próxima abertura tenta de novo
+			// lista de antes, o erro no console, e a busca tenta de novo depois de 1 min
 			if (!state.films) state.films = [];
-			state.filmsAt = 0;
+			state.filmsAt = Date.now() - FILMS_MS + 60000;
 			console.warn('O PROJETISTA: os filmes recentes não foram lidos (' + (err && err.message ? err.message : err) + ')');
 		} finally {
 			state.filmsLoading = false;

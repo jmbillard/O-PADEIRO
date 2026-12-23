@@ -31,14 +31,14 @@ async function check(name, fn) {
 	console.log('✓ ' + name);
 }
 
-async function open(browser, existing) {
+async function open(browser, existing, tipos) {
 	const context = await browser.newContext({ viewport: { width: 440, height: 840 } });
 
 	await prepareContext(context);
 	await context.addInitScript((a) => {
 		localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 		window.PAD_MOCK_EXISTING = a.existing;
-	}, { tipos: TIPOS, existing: existing });
+	}, { tipos: tipos || TIPOS, existing: existing });
 
 	const page = await context.newPage();
 
@@ -114,8 +114,8 @@ function junkFolder() {
 		});
 
 		// a pasta de projetos lida pelo Node (o After): window.DISCO diz o que a rede faz (ok, um código de erro, preso)
-		async function openNode(disco) {
-			const page = await open(browser, []);
+		async function openNode(disco, tipos) {
+			const page = await open(browser, [], tipos);
 
 			await page.evaluate((d) => {
 				const st = window.setTimeout;
@@ -195,6 +195,38 @@ function junkFolder() {
 			page = await openNode('EPERM');
 			await novaFimDeAno(page, 'retrospectiva 2026');
 			assert.deepStrictEqual(await tela(page), { go: 'Criar projeto', off: false, files: 1, status: '' });
+			await page.context().close();
+		});
+
+		for (const falha of ['a lista dos filmes', 'a pasta dos filmes']) await check('com ' + falha + ' sem resposta, a busca não refaz a conferência sem parar', async () => {
+			const page = await openNode('ETIMEDOUT', { tipos: [{ name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }] });
+
+			await page.evaluate((semLista) => {
+				const host = PAD_MOCK_HOST.call;
+
+				window.CONFERIDAS = 0;
+				PAD_ATTRACTIONS.recentFilms = async () => {
+					if (!semLista) return [{ name: 'ANNA', year: '2019' }];
+					window.CONFERIDAS++;
+					throw new Error('sem rede');
+				};
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m !== 'projectFilmsParents') return host(m, a);
+					window.CONFERIDAS++;
+
+					return { paths: a.parents };
+				};
+				const now = Date.now;
+
+				Date.now = () => now() + 11 * 60000; // a lista de filmes de antes venceu
+			}, falha === 'a lista dos filmes');
+			await page.click('#claq');
+			await page.type('#claq', 'an', { delay: 15 });
+			await page.waitForTimeout(2500);
+
+			const vezes = await page.evaluate(() => window.CONFERIDAS);
+
+			assert.ok(vezes === 1, 'conferidas: ' + vezes);
 			await page.context().close();
 		});
 	} finally {
