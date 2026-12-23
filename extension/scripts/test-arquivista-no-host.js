@@ -683,7 +683,7 @@ async function acaso(modo, cena) {
 
 		await J.load(PASTA);
 		await J.rename();
-		assert.ok(/ 1 religado .* não muda.*: _seq\.png \(não está mais na pasta\)$/.test(J.tela.texto), J.tela.texto);
+		assert.ok(/ 1 religado .* não muda.*: _seq\.png \(não está mais na pasta\) · PAD_192$/.test(J.tela.texto), J.tela.texto);
 		assert.deepStrictEqual([soltos(p).length, !!J.state.undo], [0, true]);
 	});
 

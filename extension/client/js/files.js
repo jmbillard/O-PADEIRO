@@ -733,10 +733,16 @@ renomeia.
 			kind = 'error';
 		}
 		note += codigo;
+		note = comCodigo(note, errors);
 
 		state.note = note;
 		status(note, kind);
 		voltarFoco();
+	}
+
+	// itens que não mudaram, sem outro erro com código: o deles (sem ele, a linha de status diria que o erro é inesperado)
+	function comCodigo(note, errors) {
+		return errors.length && !/· PAD_\d+$/.test(note) ? note + ' · PAD_192' : note;
 	}
 
 	function faltamTexto(n) {
@@ -849,6 +855,7 @@ renomeia.
 				note += ' · ' + PAD_UTIL.errorText(avisos[0]);
 				kind = 'error';
 			}
+			note = comCodigo(note, res.errors || []);
 		}
 
 		state.note = note;

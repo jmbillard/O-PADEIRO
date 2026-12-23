@@ -536,6 +536,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_172` | arquivos: o registro para desfazer a renomeação não pôde ser gravado: ela não volta pelo botão de desfazer |
 | `#PAD_190` | arquivos: a renomeação parou no meio (a rede caiu, a janela fechou) e itens do projeto ficaram por religar: ainda apontam para o nome de antes. releia a pasta n'O ARQUIVISTA quando ela voltar a responder, com o projeto aberto |
 | `#PAD_191` | arquivos: outro projeto ficou por religar depois de renomear ou desfazer: abra o `.aep` que a mensagem diz e leia a pasta n'O ARQUIVISTA |
+| `#PAD_192` | arquivos: algum item não mudou de nome ao renomear ou desfazer (aberto em outro programa, sem permissão, não está mais na pasta); os outros mudaram. resolva o que a mensagem diz e tente de novo |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |
