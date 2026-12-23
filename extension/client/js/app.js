@@ -107,6 +107,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		listStamp: 0,
 		loadHint: '',
 		tree: null, // árvore em memória { type, text, children | uri }
+		clicked: '', // a uri do último template clicado
 		treeStatus: 'loading', // loading | ok | missing | empty | error
 		templatesPath: '',
 		query: '',
@@ -879,7 +880,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 			btn.appendChild(el('span', 'tree-ext', ext));
 			btn.addEventListener('click', function (e) {
-				if (e.detail > 1) return; // o duplo clique só importa, sem alternar a seleção
+				// o segundo do duplo clique só importa, sem alternar a seleção. se o primeiro foi cancelado (a lista mudou
+				// sob o mouse, depoisDeDigitar.guard), este é o que vale
+				if (e.detail > 1 && state.clicked === node.uri) return;
+				state.clicked = node.uri;
 
 				// Enter no template já selecionado vai para o campo de texto (não desmarca)
 				if (e.detail === 0 && state.selected && state.selected.uri === node.uri) return focusInput();

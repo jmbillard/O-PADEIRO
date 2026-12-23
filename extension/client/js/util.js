@@ -896,6 +896,8 @@
 		return out;
 	}
 
+	var DOUBLE_MS = 200; // o intervalo de um clique duplo rápido (depoisDeDigitar.guard)
+
 	// a espera de quem digita num filtro: fn roda uma vez, depois da última letra (refazer uma lista longa a cada tecla
 	// atrasava a letra). now(): o que está esperando roda já (o Enter e as setas usam a lista do texto de agora)
 	function depoisDeDigitar(fn, ms) {
@@ -917,7 +919,9 @@
 		// antes: um clique ou o foco numa linha primeiro refaz a lista, e o clique não vale (a pessoa não viu a linha que
 		// ficou ali). same(node): o mesmo elemento na lista refeita, para o foco (null se a linha saiu: vai para o campo)
 		later.guard = function (list, field, same) {
-			var ignore = false; // o clique em curso começou na lista velha (e o segundo do clique duplo também não vale)
+			var ignore = false; // o clique em curso não vale
+			var stoppedAt = -1e9; // a hora do último clique cancelado
+			var halved = false; // o primeiro clique do clique duplo foi cancelado: o duplo não vale
 
 			function stop(e) {
 				e.preventDefault();
@@ -927,15 +931,21 @@
 			list.addEventListener('mousedown', function (e) {
 				if (e.target === list) return later.now(); // a barra de rolagem
 
-				if (timer !== null) ignore = true;
-				else if (e.detail <= 1) ignore = false;
+				// o segundo de um clique duplo rápido saiu antes de a pessoa ver a lista nova; depois disso, vale
+				ignore = timer !== null || (e.detail > 1 && e.timeStamp - stoppedAt < DOUBLE_MS);
+				if (timer !== null) {
+					stoppedAt = e.timeStamp;
+					halved = true;
+				} else if (e.detail <= 1) halved = false;
 				if (!ignore) return;
 				later.now();
 				stop(e);
 			}, true);
 			['click', 'dblclick'].forEach(function (type) {
 				list.addEventListener(type, function (e) {
-					if (timer === null && !(ignore && e.detail)) return; // detail 0: o Enter e o Espaço na linha
+					var off = type === 'dblclick' ? halved : ignore && e.detail; // detail 0: o Enter e o Espaço na linha
+
+					if (timer === null && !off) return;
 					later.now();
 					stop(e);
 				}, true);
