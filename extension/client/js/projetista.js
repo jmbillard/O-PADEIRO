@@ -21,6 +21,7 @@ projetos com o nome certo).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/projeto.md';
 	// espera depois da última tecla para procurar a atração: digitando direto, a lista não muda a cada letra (só na
@@ -1124,7 +1125,7 @@ projetos com o nome certo).
 	var RECENTES = window.PAD_PROJETOS_RECENTES;
 
 	function loadRecentes() {
-		ATR.recentProjects().then(function () {
+		return ATR.recentProjects().then(function () {
 			redesenhaRecentes();
 			abrirRecentesSozinha();
 		});
@@ -3263,7 +3264,7 @@ projetos com o nome certo).
 		var req;
 
 		try {
-			req = await call('promeiroPedido', { para: 'projeto' });
+			req = await PAD_BRIDGE.pedido('projeto');
 		} catch (err) {
 			return;
 		}
@@ -4713,7 +4714,8 @@ projetos com o nome certo).
 		var cur;
 
 		try {
-			cur = await call('projectCurrent');
+			// forçada (depois de uma ação, ou de um pedido): a leitura de agora, nunca uma que já estava esperando
+			cur = force ? await call('projectCurrent') : await poll('projectCurrent');
 		} catch (err) {
 			return;
 		}
@@ -4772,7 +4774,7 @@ projetos com o nome certo).
 		var req;
 
 		try {
-			req = await call('promeiroPedido', { para: 'projetista' });
+			req = await PAD_BRIDGE.pedido('projetista');
 		} catch (err) {
 			return false;
 		}
@@ -5281,25 +5283,29 @@ projetos com o nome certo).
 		modo(true).then(function (acted) {
 			if (!acted) refresh();
 		});
-		setInterval(function () {
-			if (!document.hidden) refresh();
+
+		var projeto = PAD_UTIL.vigiar(function () {
+			if (!document.hidden) return refresh();
 		}, 1500);
+
 		window.addEventListener('focus', function () {
 			modo();
 		});
 		window.addEventListener('focus', function () {
-			refresh();
+			projeto();
 			focusBusca();
 		});
 
 		// os projetos recentes, em segundo plano: ao abrir, a cada minuto e ao voltar à frente (o clique mostra na hora);
 		// ao abrir e ao voltar à frente, a lista abre sozinha quando a leitura termina (abrirRecentesSozinha)
 		state.recentesAoAbrir = true;
-		loadRecentes();
-		setInterval(loadRecentes, 60000);
+
+		var recentes = PAD_UTIL.vigiar(loadRecentes, 60000);
+
+		recentes();
 		window.addEventListener('focus', function () {
 			state.recentesAoAbrir = true;
-			loadRecentes();
+			recentes();
 		});
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente

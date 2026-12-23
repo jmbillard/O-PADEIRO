@@ -737,70 +737,6 @@
 
 	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
-	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
-	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.
-	// → a função para chamar fora do relógio (o foco, o mouse): com uma volta em curso, ela roda uma vez quando
-	// a de agora terminar (com os argumentos da última chamada que tiver algum: o "força" não se perde)
-	function vigiar(fn, ms) {
-		var running = false;
-		var queued = null;
-
-		function settle() {
-			running = false;
-			if (!queued) return;
-
-			var q = queued;
-
-			queued = null;
-			start(q.args).then(q.resolve, q.reject);
-		}
-
-		function start(args) {
-			var p;
-
-			running = true;
-			try {
-				p = Promise.resolve(fn.apply(null, args));
-			} catch (err) {
-				p = Promise.reject(err);
-			}
-			p.then(settle, settle);
-
-			return p;
-		}
-
-		function run() {
-			var args = Array.prototype.slice.call(arguments);
-
-			if (!running) return start(args);
-			if (!queued) {
-				queued = { args: args };
-				queued.promise = new Promise(function (resolve, reject) {
-					queued.resolve = resolve;
-					queued.reject = reject;
-				});
-			} else if (args.length) {
-				queued.args = args;
-			}
-
-			return queued.promise;
-		}
-
-		function tick() {
-			var p = running ? Promise.resolve() : start([]);
-
-			p.then(schedule, schedule);
-		}
-
-		function schedule() {
-			setTimeout(tick, ms);
-		}
-
-		schedule();
-
-		return run;
-	}
-
 	// os arquivos de código que a página carrega (os <script src> e as folhas de estilo dela), relativos à pasta
 	// extension, para a barra saber quando o código mudou na rede. doc: o documento; href: o endereço da página
 	function codeFilesOf(doc, href) {
@@ -817,6 +753,27 @@
 		return out;
 	}
 
-	window.PAD_UTIL.vigiar = vigiar;
+	// a espera de quem digita num filtro: fn roda uma vez, depois da última letra (refazer uma lista longa a cada tecla
+	// atrasava a letra). now(): o que está esperando roda já (o Enter e as setas usam a lista do texto de agora)
+	function depoisDeDigitar(fn, ms) {
+		var timer = null;
+
+		function later() {
+			clearTimeout(timer);
+			timer = setTimeout(later.now, ms || 120);
+		}
+
+		later.now = function () {
+			if (timer === null) return;
+			clearTimeout(timer);
+			timer = null;
+			fn();
+		};
+
+		return later;
+	}
+
+	window.PAD_UTIL.depoisDeDigitar = depoisDeDigitar;
+	window.PAD_UTIL.vigiar = PAD_BRIDGE.vigiar; // o vigia periódico: js/bridge.js (as páginas sem o util.js também usam)
 	window.PAD_UTIL.codeFilesOf = codeFilesOf;
 })();

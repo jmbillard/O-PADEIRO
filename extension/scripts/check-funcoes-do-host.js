@@ -12,7 +12,7 @@ com nomes diferentes). Esta checagem lê a cadeia do host/index.jsx (os arquivos
 - toda função chamada pelo nome (f(), new F()) que não é definida em lugar nenhum do host carregado (function,
   var, parâmetro ou atribuição) nem é do JavaScript ou do ExtendScript (app, File, Folder, $, system…);
 - todo PADX.nome usado (chamado ou passado adiante) sem um PADX.nome = … no host;
-- todo call('nome') ou callComAvisos('nome') dos painéis (client/js/*.js) sem PADX.nome no host. O mock-host.js não conta: ele pode ter
+- todo call('nome'), callComAvisos('nome') ou poll('nome') dos painéis (client/js/*.js) sem PADX.nome no host. O mock-host.js não conta: ele pode ter
   métodos só de teste;
 - toda função global definida mais de uma vez no host (function nome no nível de fora do arquivo, ou var nome =
   function no nível de fora): a última da cadeia dos #include vale para todo mundo, e a outra fica sem efeito sem
@@ -267,6 +267,7 @@ Object.keys(globalFns).forEach(function (name) {
 // ---------------------------------------------------------------
 
 const CLIENT = path.join(ROOT, 'client', 'js');
+const CALLS = ['call', 'callComAvisos', 'poll'];
 let panelCalls = 0;
 
 fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').forEach(function (n) {
@@ -276,7 +277,7 @@ fs.readdirSync(CLIENT).filter((n) => /\.js$/.test(n) && n !== 'mock-host.js').fo
 	(function walk(node) {
 		if (node.kind === K.CallExpression && node.arguments.length && node.arguments[0].kind === K.StringLiteral) {
 			const e = node.expression;
-			const isCall = (e.kind === K.Identifier && (e.text === 'call' || e.text === 'callComAvisos')) || (e.kind === K.PropertyAccessExpression && (e.name.text === 'call' || e.name.text === 'callComAvisos') && e.expression.getText(src) === 'PAD_BRIDGE');
+			const isCall = (e.kind === K.Identifier && CALLS.indexOf(e.text) >= 0) || (e.kind === K.PropertyAccessExpression && CALLS.indexOf(e.name.text) >= 0 && e.expression.getText(src) === 'PAD_BRIDGE');
 
 			if (isCall) {
 				const name = node.arguments[0].text;

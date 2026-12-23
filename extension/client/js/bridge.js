@@ -55,6 +55,7 @@ painel não sabe se está no teste.
 		if (state !== 'ok' && state !== 'loaded') throw new Error(String(state).replace(/^erro: /, '') || '#PAD_067 - o host do After Effects não carregou');
 	}
 
+	var HOST_BUSY_MS = 60000; // o código mudou no meio de um fluxo (preencher, migrar, coletar): confere de novo depois disso
 	function ensureHost() {
 		if (!hostReady) {
 			hostReady = loadHost().catch(function (err) {
@@ -136,6 +137,8 @@ painel não sabe se está no teste.
 			try {
 				socket = net.createConnection({ host: host, port: 445 });
 			} catch (err) {
+		pending = {};
+
 				return resolve(false);
 			}
 			socket.setTimeout(SERVIDOR_TESTE_MS);
@@ -159,6 +162,137 @@ painel não sabe se está no teste.
 		if (!net) return [];
 
 		try {
+	/* ---------- o vigia periódico ---------- */
+
+	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
+	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.
+	// → a função para chamar fora do relógio (o foco, o mouse): com uma volta em curso, ela roda uma vez quando
+	// a de agora terminar (com os argumentos da última chamada que tiver algum: o "força" não se perde)
+	function vigiar(fn, ms) {
+		var running = false;
+		var queued = null;
+
+		function settle() {
+			running = false;
+			if (!queued) return;
+
+			var q = queued;
+
+			queued = null;
+			start(q.args).then(q.resolve, q.reject);
+		}
+
+		function start(args) {
+			var p;
+
+			running = true;
+			try {
+				p = Promise.resolve(fn.apply(null, args));
+			} catch (err) {
+				p = Promise.reject(err);
+			}
+			p.then(settle, settle);
+
+			return p;
+		}
+
+		function run() {
+			var args = Array.prototype.slice.call(arguments);
+
+			if (!running) return start(args);
+			if (!queued) {
+				queued = { args: args };
+				queued.promise = new Promise(function (resolve, reject) {
+					queued.resolve = resolve;
+					queued.reject = reject;
+				});
+			} else if (args.length) {
+				queued.args = args;
+			}
+
+			return queued.promise;
+		}
+
+		function tick() {
+			var p = running ? Promise.resolve() : start([]);
+
+			p.then(schedule, schedule);
+		}
+
+		function schedule() {
+			setTimeout(tick, ms);
+		}
+
+		schedule();
+
+		return run;
+	}
+
+	/* ---------- os pedidos entre as janelas (promeiro-pedido-<para>.json, na pasta de dados) ---------- */
+
+	// a pasta de dados deste computador: o host diz, uma vez por janela ('' se não disse)
+	var dataFolder = null;
+
+	function askDataFolder() {
+		if (!dataFolder) {
+			dataFolder = ensureHost().then(function () {
+				return evalScript('try{PADX_dataFolder()}catch(e){""}');
+			}).then(function (path) {
+				if (!/^(\/|[A-Za-z]:|\\\\)/.test(String(path))) throw new Error('sem a pasta de dados');
+
+				return path;
+			}).catch(function () {
+				dataFolder = null;
+
+				return '';
+			});
+		}
+
+		return dataFolder;
+	}
+
+	var requests = {}; // para → { mtimeMs, size, text }: o último pedido lido
+	var REQUEST_FRESH_MS = 3000; // gravado há menos que isso: lê de novo (a data do disco pode ter só segundos)
+
+	// O último pedido de uma janela para outra (o que PADX.promeiroPedir gravou) → { stamp, dados, atendido, now }; sem
+	// pedido, stamp 0. Quem espera confere a cada segundo: pelo Node, sem interromper o After, e sem ler de novo o arquivo
+	// que não mudou. Sem o Node (ou sem conseguir ler), pergunta ao host
+	async function pedido(para) {
+		var fs = cep && PAD_NODE.fs;
+		var folder = fs && /^[a-z-]{1,20}$/.test(para) ? await askDataFolder() : '';
+		var ask = function () {
+			return poll('promeiroPedido', { para: para });
+		};
+
+		if (!folder) return ask();
+
+		var file = folder + '/promeiro-pedido-' + para + '.json';
+		var known = requests[para];
+		var text = '';
+
+		try {
+			var st = await fs.promises.stat(file);
+
+			if (known && known.mtimeMs === st.mtimeMs && known.size === st.size && Date.now() - st.mtimeMs > REQUEST_FRESH_MS) text = known.text;
+			else {
+				text = await fs.promises.readFile(file, 'utf8');
+				requests[para] = { mtimeMs: st.mtimeMs, size: st.size, text: text };
+			}
+		} catch (err) {
+			if (!err || err.code !== 'ENOENT') return ask();
+		}
+
+		var data = null;
+
+		try {
+			data = JSON.parse(text.replace(/^\uFEFF/, ''));
+		} catch (err) { } // sem pedido, ou ainda sendo gravado: a próxima volta lê
+
+		if (!data || typeof data !== 'object') data = {};
+
+		return { stamp: data.stamp ? Number(data.stamp) : 0, dados: data.dados && typeof data.dados === 'object' ? data.dados : {}, atendido: data.atendido === true, now: Date.now() };
+	}
+
 			var res = await call('servidoresParaMontar', { paths: (paths || []).filter(Boolean) });
 			var now = Date.now();
 			var fora = [];
@@ -384,7 +518,7 @@ painel não sabe se está no teste.
 		}
 	}
 
-	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
+	window.PAD_BRIDGE = { mountedPath: startFolder, call: call, callComAvisos: callComAvisos, poll: poll, pedido: pedido, vigiar: vigiar, prepararMontagem: prepararMontagem, inCep: inCep, pickFile: pickFile, pickFolder: pickFolder, pickSaveFile: pickSaveFile, writeTextFile: writeTextFile, readFileBase64: readFileBase64, openPanel: openPanel, closePanel: closePanel, resizeWindow: resizeWindow, centerWindow: centerWindow, openUrl: openUrl };
 })();
 
 (function () {

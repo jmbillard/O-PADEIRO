@@ -781,7 +781,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	function filaTick() {
 		if (!S.guardadas) return;
 
-		PAD_PROMEIRO.flush(true).then(lerFila);
+		return PAD_PROMEIRO.flush(true).then(lerFila);
 	}
 
 	// uma ação de cada vez: os botões esperam a resposta
@@ -878,7 +878,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			var r = null;
 
 			try {
-				r = await call('promeiroPedido', { para: 'projeto-feito' });
+				r = await PAD_BRIDGE.pedido('projeto-feito');
 			} catch (err) { }
 
 			if (!r || !r.stamp || !r.dados || r.dados.pedido !== stamp || r.stamp === visto) continue;
@@ -1118,13 +1118,15 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	function tick() {
 		if (document.hidden) return;
 
-		load(S.estado !== 'ligada');
-		lerFila();
+		return Promise.all([load(S.estado !== 'ligada'), lerFila()]);
 	}
 
-	setInterval(tick, REFRESH);
-	setInterval(filaTick, FILA_MS);
-	window.addEventListener('focus', tick);
+	var volta = PAD_BRIDGE.vigiar(tick, REFRESH);
+
+	PAD_BRIDGE.vigiar(filaTick, FILA_MS);
+	window.addEventListener('focus', function () {
+		volta();
+	});
 
 	load(false).then(lerFila);
 })();

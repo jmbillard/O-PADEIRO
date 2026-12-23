@@ -151,10 +151,10 @@ o painel confere a configuração e acompanha as mudanças (a cada 5 s, com a ja
 	}
 
 	async function refresh() {
-		if (document.hidden || !window.PAD_BRIDGE) return;
+		if (document.hidden) return;
 
 		try {
-			var res = await PAD_BRIDGE.call('appearance');
+			var res = await PAD_BRIDGE.poll('appearance');
 
 			if (res.stamp === stamp) return;
 
@@ -184,9 +184,15 @@ o painel confere a configuração e acompanha as mudanças (a cada 5 s, com a ja
 		else if (mq.addListener) mq.addListener(onChange);
 	}
 
-	refresh();
-	setInterval(refresh, 5000);
-	window.addEventListener('focus', refresh);
+	// sem a ponte (loader-preview.html), só o tema guardado
+	if (window.PAD_BRIDGE) {
+		var watch = PAD_BRIDGE.vigiar(refresh, 5000);
+
+		watch();
+		window.addEventListener('focus', function () {
+			watch();
+		});
+	}
 
 	window.PAD_THEME = {
 		apply: apply,

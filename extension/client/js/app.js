@@ -13,6 +13,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md';
@@ -362,7 +363,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name;
 
 		try {
-			var selected = await call('selectedProducao');
+			var selected = await poll('selectedProducao');
 
 			name = selected.name;
 
@@ -2681,7 +2682,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var req;
 
 		try {
-			req = await call('promeiroPedido', { para: 'templates' });
+			req = await PAD_BRIDGE.pedido('templates');
 		} catch (err) {
 			return;
 		}

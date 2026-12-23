@@ -17,6 +17,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#coletar';
 	var STATES = {
@@ -105,7 +106,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		if (state.mig) return; // a migração está na tela: a lista espera
 
 		try {
-			state.data = await call('coletarList');
+			state.data = await poll('coletarList');
 			render();
 		} catch (err) {
 			status(err.message, 'error');
@@ -115,7 +116,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		// uma migração desta pasta parou no meio (a janela fechou, o After travou, a rede caiu): avisa aqui, onde a
 		// pessoa chega, e diz onde desfazer
 		try {
-			var mig = await call('migrateState');
+			var mig = await poll('migrateState');
 
 			if (mig && mig.interrupted && !state.mig) status('uma migração desta pasta parou no meio: abra ⋯ > Migrar a pasta… para desfazer e voltar o que foi movido.', '');
 		} catch (err) { }
@@ -1211,11 +1212,14 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			}
 		});
 
-		window.addEventListener('focus', load);
-		setInterval(function () {
-			if (!document.hidden && !state.busy) load();
+		var watch = PAD_UTIL.vigiar(function (force) {
+			if (force === true || (!document.hidden && !state.busy)) return load();
 		}, 4000);
-		load();
+
+		window.addEventListener('focus', function () {
+			watch(true);
+		});
+		watch(true);
 	}
 
 	init();

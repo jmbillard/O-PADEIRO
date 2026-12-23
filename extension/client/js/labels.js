@@ -21,6 +21,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#organizar';
 	var POLL_MS = 1500; // a seleção do painel Project
@@ -174,7 +175,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		if (document.hidden || state.busy) return;
 
 		try {
-			showSelection((await call('tagsSelection')).selection || 0);
+			showSelection((await poll('tagsSelection')).selection || 0);
 		} catch (err) { }
 	}
 
@@ -303,7 +304,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 
 		// a configuração pode ter mudado (etiquetas dos arquivos) e o projeto também: relê ao voltar para a janela
 		window.addEventListener('focus', load);
-		setInterval(pollSelection, POLL_MS);
+		PAD_UTIL.vigiar(pollSelection, POLL_MS);
 		load();
 	}
 

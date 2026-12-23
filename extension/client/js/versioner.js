@@ -16,6 +16,7 @@ para trás", e valem em qualquer versão do After.
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/versionador.md';
 	var STORE = 'pad.versioner';
 	var BACK = 3; // quantas versões para trás
@@ -171,7 +172,7 @@ para trás", e valem em qualquer versão do After.
 		if (state.busy) return;
 
 		try {
-			var info = await call('versionInfo');
+			var info = await poll('versionInfo');
 			var changed = !state.info || info.path !== state.info.path || info.major !== state.info.major;
 
 			state.info = info;
@@ -287,11 +288,14 @@ para trás", e valem em qualquer versão do After.
 			}
 		});
 
-		window.addEventListener('focus', load);
-		setInterval(function () {
-			if (!document.hidden) load();
+		var watch = PAD_UTIL.vigiar(function (force) {
+			if (force === true || !document.hidden) return load();
 		}, 4000);
-		load();
+
+		window.addEventListener('focus', function () {
+			watch(true);
+		});
+		watch(true);
 	}
 
 	init();

@@ -24,6 +24,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var TEMPLATES_PANEL_ID = 'com.jmbillard.opadeiro.panel';
@@ -1410,7 +1411,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   ========================================================= */
 
 	var COLETAR_EVERY = 5000;
-	var coletarSync = { state: null, timer: null };
+	var coletarSync = { state: null, timer: null, turn: 0 };
 
 	function paintColetarDot(res) {
 		var btn = $('btn-coletar');
@@ -1447,10 +1448,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// projeto foi salvo (ou trocado): a conta passa por todas as mídias e não roda enquanto se trabalha
 	async function watchColetar(force) {
 		clearTimeout(coletarSync.timer);
+		var turn = ++coletarSync.turn; // a volta mais nova marca a próxima: com o After ocupado, uma só fica esperando
+
 
 		if (!document.hidden) {
 			try {
-				var res = await call('coletarStatus', { force: !!force });
+				var res = await poll('coletarStatus', { force: !!force });
 				var key = JSON.stringify(res);
 
 				if (key !== coletarSync.state) {
@@ -1460,7 +1463,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			} catch (err) { }
 		}
 
-		coletarSync.timer = setTimeout(watchColetar, COLETAR_EVERY);
+		if (turn === coletarSync.turn) coletarSync.timer = setTimeout(watchColetar, COLETAR_EVERY);
 	}
 
 	// force: confere mesmo com a barra "escondida". com outra janela do padeiro na frente (O PROJETISTA, que acabou de
@@ -1472,7 +1475,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		if (document.hidden && force !== true && ++projectSkips % 3) return;
 
 		try {
-			var res = await call('projectStatus');
+			var res = await poll('projectStatus');
 
 			if (res.state !== projectState || (res.why || '') !== projectWhy || projectError) {
 				projectState = res.state;
@@ -1639,7 +1642,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		if (document.hidden) return;
 
 		try {
-			var res = await call('barLinks');
+			var res = await poll('barLinks');
 
 			applyNet(!!res.localMode, !!res.localForced);
 

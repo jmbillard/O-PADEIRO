@@ -251,7 +251,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		if (document.hidden && !initial) return;
 
 		try {
-			var req = await call('promeiroPedido', { para: 'conversor' });
+			var req = await PAD_BRIDGE.pedido('conversor');
 
 			if (!req.stamp || req.stamp <= state.lastStamp) return;
 

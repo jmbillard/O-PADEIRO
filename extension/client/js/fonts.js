@@ -16,6 +16,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var poll = PAD_BRIDGE.poll; // as consultas repetidas dos relógios (só leitura)
 	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var FB = window.PAD_FONTBANK;
 	var ATR = window.PAD_ATTRACTIONS;
@@ -85,7 +86,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 	async function load() {
 		try {
-			var info = await call('fontsProject');
+			var info = await poll('fontsProject');
 
 			state.info = info;
 
@@ -700,17 +701,20 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			}
 		});
 
-		window.addEventListener('focus', load);
-		setInterval(function () {
-			if (!document.hidden && !document.querySelector('.combo.is-open')) load();
+		var watch = PAD_UTIL.vigiar(function (force) {
+			if (force === true || (!document.hidden && !document.querySelector('.combo.is-open'))) return load();
 		}, 5000);
+
+		window.addEventListener('focus', function () {
+			watch(true);
+		});
 
 		loadInstalled().then(function () {
 			preselect();
 			state.key = '';
 			render();
 		});
-		load();
+		watch(true);
 	}
 
 	init();
