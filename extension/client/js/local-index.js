@@ -69,6 +69,10 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 		return dir;
 	}
 
+	function isMissing(err) {
+		return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+	}
+
 	function build(file, folders, opts) {
 		var api = node();
 
@@ -80,6 +84,7 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 		var queue = [];
 		var running = 0;
 		var lastReport = 0;
+		var roots = [];
 
 		(folders || []).forEach(function (root) {
 			var clean = String(root || '').trim();
@@ -91,11 +96,13 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 			// gravado sem o sufixo do volume (/Volumes/VFX-1 → VFX); lido no volume onde a pasta existe
 			clean = clean.replace(/^(\/Volumes\/[^\/]+?)-[1-5](?=\/|$)/i, '$1');
 			nodes.push([-1, clean, 0]);
-			queue.push({ dir: mountedDir(api, clean), index: nodes.length - 1 });
+			roots.push({ dir: mountedDir(api, clean), index: nodes.length - 1, name: clean });
+			queue.push({ dir: roots[roots.length - 1].dir, index: nodes.length - 1, root: roots[roots.length - 1] });
 		});
 
 		return new Promise(function (resolve, reject) {
 			var failed = false;
+			var before; // os nós do índice de antes (rootLeft)
 
 			// a rede não respondeu: um índice sem essas pastas não troca o anterior
 			function fail(err) {
@@ -111,6 +118,38 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 					lastReport = nodes.length;
 					opts.onProgress(nodes.length, path);
 				}
+			}
+
+			// a pasta raiz não está lá, e o índice de antes tem o que há nela: o volume saiu, não foi apagada
+			function rootLeft(root) {
+				if (before === undefined) {
+					try {
+						before = JSON.parse(api.fs.readFileSync(file, 'utf8')).n || [];
+					} catch (err) {
+						before = []; // sem índice de antes não há o que manter
+					}
+				}
+
+				return before.some(function (n, i) {
+					return n[0] === -1 && n[1] === root.name && before.some(function (child) {
+						return child[0] === i;
+					});
+				});
+			}
+
+			// uma subpasta sumiu no meio: ela saiu mesmo ou foi o volume dela? a raiz responde
+			function checkRoots() {
+				var root = roots.filter(function (r) {
+					return r.lost;
+				})[0];
+
+				if (!root) return finish();
+
+				root.lost = false;
+				api.fs.readdir(root.dir, { withFileTypes: true }, function (err) {
+					if (err && !/^(EACCES|EPERM)$/.test(err.code) && (!isMissing(err) || rootLeft(root))) return fail(err);
+					checkRoots();
+				});
 			}
 
 			function finish() {
@@ -130,7 +169,7 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 
 			function next() {
 				if (!queue.length && !running) {
-					finish();
+					checkRoots();
 					return;
 				}
 
@@ -144,6 +183,10 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 							if (failed) return;
 							// a pasta que saiu e a sem permissão ficam de fora, como antes
 							if (err && !/^(ENOENT|ENOTDIR|EACCES|EPERM)$/.test(err.code)) return fail(err);
+							if (err && isMissing(err)) {
+								if (job.index === job.root.index && rootLeft(job.root)) return fail(err);
+								job.root.lost = job.index !== job.root.index;
+							}
 
 							if (!err) {
 								entries.forEach(function (entry) {
@@ -151,7 +194,7 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 
 									if (entry.isDirectory()) {
 										nodes.push([job.index, entry.name, 0]);
-										queue.push({ dir: api.path.join(job.dir, entry.name), index: nodes.length - 1 });
+										queue.push({ dir: api.path.join(job.dir, entry.name), index: nodes.length - 1, root: job.root });
 									} else if (!opts.foldersOnly && entry.isFile()) {
 										nodes.push([job.index, entry.name, 1]);
 									}

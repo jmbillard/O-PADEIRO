@@ -123,6 +123,14 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			}
 
 			render();
+
+			// o registro de uma fonte que não abriu (o erro diz o arquivo): as outras seguem
+			var unread = state.fonts.filter(function (f) {
+				return f.bankError;
+			})[0];
+
+			if (unread) bankNotice(unread.bankError);
+			else if (state.notice && $('fw-status').textContent === state.notice && !state.fonts.some(isUp)) status('');
 			uploadPending(checked);
 		} catch (err) {
 			status(err.message, 'error');
@@ -143,31 +151,43 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		});
 	}
 
+	function isUp(f) {
+		return f.state === 'up';
+	}
+
+	// o erro do banco: sai do rodapé quando a conferência passa (outro aviso no lugar dele fica)
+	function bankNotice(text) {
+		status(text, 'error');
+		state.notice = $('fw-status').textContent;
+	}
+
 	// com a janela aberta, ela mesma envia (e mostra o andamento); a barra faz o mesmo com ela fechada
 	async function uploadPending(checked) {
 		var info = state.info;
 
 		if (state.uploading || !FB.available() || !info.uploadDesteComputador) return;
 
-		var pending = checked.fonts.filter(function (f) {
-			return f.state === 'up';
-		});
+		var pending = checked.fonts.filter(isUp);
 
 		if (!pending.length) return;
 
 		state.uploading = true;
 
+		var sent = 0;
+
 		for (var i = 0; i < pending.length; i++) {
 			setMoving(pending[i].name, 'up');
 			try {
 				await FB.upload(info, pending[i], checked);
+				sent++;
 			} catch (err) {
-				status('#PAD_074 - não foi possível enviar ' + pending[i].name + ': ' + err.message, 'error');
+				bankNotice('#PAD_074 - não foi possível enviar ' + pending[i].name + ': ' + err.message);
 			}
 			setMoving(pending[i].name, null);
 		}
 
 		state.uploading = false;
+		if (!sent) return; // nada foi: a próxima conferência tenta de novo
 		state.key = '';
 		load();
 	}

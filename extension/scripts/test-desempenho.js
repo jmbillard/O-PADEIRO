@@ -333,6 +333,96 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual((await L.build(file, ['/raiz'])).count, 3);
 		});
 
+		await test('o índice local: a raiz que saiu mantém o índice anterior; a subpasta apagada sai dele', async () => {
+			const file = path.join(TMP, 'indice-da-raiz.json');
+			const dir = (n) => ({ name: n, isDirectory: () => true, isFile: () => false });
+			const tree = { '/raiz': ['A', 'B'], '/raiz/A': ['C'], '/raiz/A/C': [], '/raiz/B': [], '/outra': [] };
+			let gone = () => false;
+			const own = Object.assign({}, fs, { readdir: (p, o, cb) => (gone(p) || !tree[p] ? cb(Object.assign(new Error('ENOENT ' + p), { code: 'ENOENT' })) : cb(null, tree[p].map(dir))) });
+			const L = page(['client/js/bridge.js', 'client/js/local-index.js'], { root: EXT, fs: own, host: () => 'ok' }).PAD_LOCAL_INDEX;
+
+			// sem índice de antes, a raiz que não existe só fica de fora
+			assert.strictEqual((await L.build(file, ['/raiz', '/nunca'])).count, 5);
+
+			const good = fs.readFileSync(file, 'utf8');
+
+			gone = (p) => /^\/raiz/.test(p);
+			await assert.rejects(L.build(file, ['/raiz', '/outra']), { code: 'ENOENT' });
+			assert.strictEqual(fs.readFileSync(file, 'utf8'), good, 'a raiz fora trocou o índice');
+			assert.ok(!L.building(file));
+
+			// o volume sai depois de a raiz ser lida: tudo dentro dela some
+			let read = 0;
+
+			gone = (p) => /^\/raiz/.test(p) && read++ > 0;
+			await assert.rejects(L.build(file, ['/raiz']), { code: 'ENOENT' });
+			assert.strictEqual(fs.readFileSync(file, 'utf8'), good, 'o índice pela metade trocou o anterior');
+
+			gone = (p) => p === '/raiz/A';
+			assert.strictEqual((await L.build(file, ['/raiz', '/nunca'])).count, 4);
+		});
+
+		await test('o registro ilegível de uma fonte não para as outras, nem é gravado por cima; a rede fora é um erro só', async () => {
+			const bank = path.join(TMP, 'banco');
+			const reg = (n) => path.join(bank, '_registro', n + '.json');
+
+			fs.mkdirSync(path.join(bank, '_registro'), { recursive: true });
+			fs.writeFileSync(reg('F'), '{"name":"F","versions":[{"file":"F-velha.otf","md5":"velha"}]}');
+			['F', 'G', 'H'].forEach((n) => fs.writeFileSync(path.join(TMP, n + '.otf'), 'fonte ' + n));
+
+			let bad = (p) => p === reg('F');
+			let code = 'EACCES';
+			let bankOff = false;
+			const no = () => Object.assign(new Error(code + ' F.json'), { code: code });
+			const own = Object.assign({}, fs, {
+				readFile: (p, ...a) => (bad(p) ? a.pop()(no()) : fs.readFile(p, ...a)),
+				stat: (p, cb) => (bankOff && bankOff() && p === bank ? cb(no()) : fs.stat(p, cb))
+			});
+			const ctx = page(['client/js/bridge.js', 'client/js/fontbank.js'], { root: EXT, fs: own, host: () => 'ok' });
+			const B = ctx.PAD_FONTBANK;
+			const info = { bank: bank, copyToProject: false, fonts: ['F', 'G', 'H'].map((n) => ({ name: n, family: n, style: 'R', location: path.join(TMP, n + '.otf') })) };
+
+			ctx.process = process;
+			ctx.PAD_NODE.crypto = ctx.PAD_NODE.crypto || require('crypto');
+			for (code of ['EACCES', 'UNKNOWN']) {
+				const checked = await B.check(info);
+
+				assert.strictEqual(checked.fonts.map((f) => f.state + (f.bankError ? '!' : '')).join(), code === 'EACCES' ? 'up!,up,up' : 'up!,ok,ok');
+				await assert.rejects(B.upload(info, checked.fonts[0], checked), { code: code });
+				if (code === 'EACCES') for (const f of checked.fonts.slice(1)) await B.upload(info, f, checked);
+				assert.ok(fs.existsSync(reg('G')) && fs.existsSync(reg('H')), 'as outras não foram');
+				assert.ok(/"velha"/.test(fs.readFileSync(reg('F'), 'utf8')));
+			}
+
+			// a rede fora: rejeita, uma vez só
+			code = 'ETIMEDOUT';
+			await assert.rejects(B.check(info), { code: 'ETIMEDOUT' });
+			code = 'UNKNOWN';
+			bad = (p) => /_registro/.test(p);
+			await assert.rejects(B.check(info), { code: 'UNKNOWN' }, 'nenhum registro abre: é o banco');
+
+			let reads = 0;
+
+			bad = (p) => p === reg('F') && ++reads > 0;
+			bankOff = () => reads > 0;
+			await assert.rejects(B.check(info), { code: 'UNKNOWN' }, 'o banco saiu no meio');
+		});
+
+		await test('Copiar output: a rede que cai não é "o arquivo não existe"', async () => {
+			let code = 'ETIMEDOUT';
+			const no = () => Object.assign(new Error(code), { code: code });
+			const own = Object.assign({}, fs, { stat: (p, cb) => cb(no()), readdir: (p, cb) => cb(no()) });
+			const ctx = page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], { root: EXT, fs: own, host: () => 'ok' });
+			const D = ctx.PAD_COPIAR_OUTPUT;
+
+			for (const p of ['/Volumes/V/a.mov', '/Volumes/V/a_[####].png']) {
+				code = 'ETIMEDOUT';
+				await assert.rejects(D.disco([p]), { code: 'ETIMEDOUT' }, p);
+				code = 'ENOENT';
+				assert.ok(!(await D.disco([p]))[0].existe, p);
+			}
+		});
+
 		await test('o que é rede: servidor, /Volumes e as letras do mapa de drives; o resto é deste computador', async () => {
 			// com as três vagas presas, só o que é deste computador começa
 			async function local(system, root, drives, paths) {
@@ -979,6 +1069,42 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			el.focus();
 			t.split('').forEach((c) => { el.value += c; el.dispatchEvent(new Event('input', { bubbles: true })); });
 		}, [sel, text]);
+
+		await test('O TIPÓGRAFO: a fonte que não vai é dita e não é tentada sem parar; as outras vão, e o aviso sai depois', async () => {
+			const p = await open('fonts.html?mock');
+
+			await p.waitForSelector('.fw-state');
+
+			const run = (bad) => p.evaluate(async (bad) => {
+				const F = window.PAD_FONTBANK;
+				const name = (i) => 'F' + i;
+
+				window.SENT = window.SENT || {};
+				window.TRIES = 0;
+				F.available = () => true;
+				F.bankFonts = async () => [];
+				F.readSwaps = async () => ({});
+				F.check = async (info) => {
+					info.uploadDesteComputador = true;
+
+					return { bank: '/b', bankOk: true, fonts: info.fonts.map((f, i) => Object.assign({}, f, { missing: false, state: SENT[i] ? 'ok' : 'up', i: i }, i === 0 && bad ? { bankError: 'EACCES: F.json' } : {})) };
+				};
+				F.upload = async (info, f) => { window.TRIES++; if (f.i === 0 && bad) throw new Error('EACCES: F.json'); SENT[f.i] = 1; };
+				window.dispatchEvent(new Event('focus'));
+				await new Promise((r) => setTimeout(r, 900));
+
+				return { tries: TRIES, sent: Object.keys(SENT).length, status: document.getElementById('fw-status').textContent };
+			}, bad);
+			const off = await run(true);
+
+			assert.ok(off.sent > 0 && off.tries <= off.sent + 3, JSON.stringify(off));
+			assert.ok(/não foi possível enviar .+EACCES.+PAD_074/.test(off.status), off.status);
+
+			const on = await run(false);
+
+			assert.strictEqual(on.status, '');
+			await p.context().close();
+		});
 
 		await test('A FORMA: sete letras na busca, uma lista; o Enter e a seta usam o texto de agora', async () => {
 			const p = await open('index.html?mock');

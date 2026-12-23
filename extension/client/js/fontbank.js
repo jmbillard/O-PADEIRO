@@ -506,9 +506,25 @@ Estado de cada fonte (check):
 			return index;
 		};
 
+		var read = 0;
+		var unread = [];
+
 		for (var i = 0; i < info.fonts.length; i++) {
 			var font = Object.assign({}, info.fonts[i]);
-			var entry = bankOk ? await readEntry(bank, font.name) : null;
+			var entry = null;
+
+			// um registro que não abre, com o banco respondendo, é só daquela fonte (font.bankError): as outras seguem, e o
+			// upload, que lê de novo, não grava por cima dele. a rede fora é um erro só, do banco inteiro
+			if (bankOk) {
+				try {
+					entry = await readEntry(bank, font.name);
+					read++;
+				} catch (err) {
+					if (err.code === 'ETIMEDOUT' || !(await stat(bank))) throw err;
+					font.bankError = err.message;
+					unread.push(err);
+				}
+			}
 
 			font.bankFile = entry ? newestFile(bank, entry) : '';
 			font.inBank = false;
@@ -552,6 +568,7 @@ Estado de cada fonte (check):
 
 			out.push(font);
 		}
+		if (unread.length > 1 && !read) throw unread[0]; // nenhum abriu: é o banco
 
 		return { fonts: out, bankOk: bankOk, bank: bank, projectFonts: projectFonts };
 	}
