@@ -113,11 +113,18 @@ projetos com o nome certo).
 		});
 		status('');
 
-
-		var focus = { claquete: 'claq' }[name];
+		var focus = { claquete: 'claq', editor: 'ed-atracao' }[name];
 
 		if (focus) setTimeout(function () {
-			$(focus).focus();
+			var input = $(focus);
+			var ativo = document.activeElement;
+
+			// o editor é redesenhado por trás (o projeto lido de novo): quem já foi para um campo dele fica nele
+			if (name === 'editor' && (state.screen !== name || (ativo && $('sc-editor').contains(ativo)))) return;
+			input.focus();
+			if (name !== 'editor') return;
+			input.setSelectionRange(input.value.length, input.value.length);
+			input.scrollLeft = 0; // o nome comprido aparece pelo começo
 		}, 30);
 	}
 

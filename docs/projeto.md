@@ -6,7 +6,7 @@ a janela de projeto, **O PROJETISTA**, cria um projeto novo a partir da **atraç
 
 > 🚩 *coletar os arquivos é do botão **coletar** da barra ([abaixo](#-coletar-os-arquivos)).*
 
-abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre sempre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele), de qualquer tela em que a janela estiver: com ou sem os dados do padeiro, salvo ou nunca salvo. o que der vem preenchido; o que faltar fica vazio para você preencher. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica.
+abra pela gaveta **projeto** da barra, no botão **Projetos**: o `◖ clique esquerdo` abre sempre o **projeto novo** pela atração, ou um projeto recente (a lista dos [projetos recentes](#-projetos-recentes)), mesmo com um projeto aberto que já tem os dados do padeiro; o `◗ clique direito` abre sempre o **editor** do projeto aberto (o **Salvar** dele já leva o `.aep` para a pasta dele), de qualquer tela em que a janela estiver: com ou sem os dados do padeiro, salvo ou nunca salvo. o que der vem preenchido; o que faltar fica vazio para você preencher. o nome do botão não muda: é sempre **Projetos**; o que muda com o projeto aberto é a bolinha e a dica. o editor abre com o foco no campo da atração, com o cursor no fim.
 
 <p align="center"><img src="images/anim/claquete.webp" alt="O PROJETISTA: a atração pela busca, o que é e o nome do .aep" width="480"></p>
 
