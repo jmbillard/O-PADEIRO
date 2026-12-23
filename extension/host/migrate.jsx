@@ -108,7 +108,7 @@ var PAD_MIGRATION_DATA_DE_ANTES = 1;
 
 // Grava o registro da migração (log: como o padMigrationLog devolve). → true se gravou
 function padMigrationGravar(root, log) {
-	var out = { version: 1, date: PAD_MIGRATION_DATA_DE_ANTES, data: log.date, aberto: log.project, moves: log.moves, deFora: log.copies, queue: log.queue, backups: log.backups, aeps: log.aeps };
+	var out = { version: 1, date: PAD_MIGRATION_DATA_DE_ANTES, data: log.date, aberto: log.project, moves: log.moves, deFora: log.copies, queue: log.queue, backups: log.backups, aeps: log.aeps, parcial: log.partial };
 
 	return padGravarAcessorio(root + '/' + PAD_MIGRATION_LOG, out, '', true);
 }
@@ -147,15 +147,24 @@ function padMigrationIlegivel(name) {
 	return new Error('#PAD_108 - migrar: o registro para desfazer (' + name + ') está na pasta, mas não pôde ser lido inteiro (a rede caiu?). nada foi mexido: tente desfazer de novo daqui a pouco.');
 }
 
-// Lê o diário como um registro: { version, date, project, moves, copies, queue, backups, journal: true } | null. lança se
-// ele não veio inteiro: a primeira linha é sempre a do começo ('v'), e entra junto com o arquivo (migrateBegin)
+// Lê o diário como um registro (padJournalParse) | null (não há). lança se ele não veio inteiro ou não tem o que desfazer
 function padJournalRead(root) {
 	var file = new File(root + '/' + PAD_MIGRATION_JOURNAL);
 
 	if (!file.exists) return null;
 
+	var log = padJournalParse(padLerInteiro(file.fsName));
+
+	if (!log) throw padMigrationIlegivel(PAD_MIGRATION_JOURNAL);
+
+	return log;
+}
+
+// O texto do diário (inteiro: padLerInteiro) → { version, date, project, moves, copies, queue, backups, journal: true,
+// partial } | null (nenhuma linha que sirva). partial: sem a linha do começo ('v'). outro computador desfez enquanto este
+// migrava, e o diário nasceu de novo no meio: o que ele diz é bom, mas a data e a lista dos outros projetos não estão nele
+function padJournalParse(text) {
 	var log = { version: 1, date: 0, project: null, moves: [], copies: [], queue: [], backups: [], journal: true };
-	var text = padLerInteiro(file.fsName);
 	var lines = String(text || '').split(/\r\n|\r|\n/);
 	var begun = false;
 	var copyAt = {};
@@ -185,25 +194,74 @@ function padJournalRead(root) {
 		else if (row[0] == 'b') padJournalPut(log.backups, row.slice(1), 0, backupAt);
 	}
 
-	if (!begun) throw padMigrationIlegivel(PAD_MIGRATION_JOURNAL);
+	if (!begun && !log.moves.length && !log.copies.length && !log.backups.length) return null;
+	log.partial = !begun;
 
 	return log;
 }
 
-// Lê um dos dois arquivos do registro. → { log | null, cut (está lá, e não veio inteiro) }
-function padMigrationLer(path) {
-	if (!new File(path).exists) return { log: null, cut: false };
-
-	var text = padLerInteiro(path);
+// O texto do registro → o registro, com os nomes daqui (date, project, copies) | null (não é um registro inteiro)
+function padMigrationParse(text) {
 	var log = null;
 
 	try {
 		log = JSON.parse(text);
 	} catch (err) { }
 
-	if (!log || !log.moves) return { log: null, cut: true };
+	if (!log || !log.moves) return null;
 
-	return { log: log, cut: false };
+	log.date = log.data || log.date;
+	log.project = log.aberto || log.project;
+	log.copies = log.deFora || log.copies;
+	log.partial = log.parcial;
+
+	return log;
+}
+
+// O texto de um registro cortado no meio → um registro com as linhas que chegaram inteiras | null (nenhuma). corta depois
+// do último valor fechado e fecha o que ficou aberto
+function padMigrationAproveitar(text) {
+	var stack = [];
+	var end = 0;
+	var close = '';
+	var quoted = false;
+
+	for (var i = 0; i < text.length; i++) {
+		var c = text.charAt(i);
+
+		if (quoted) {
+			if (c == '\\') i++;
+			else if (c == '"') quoted = false;
+		} else if (c == '"') quoted = true;
+		else if (c == '[') stack.push(']');
+		else if (c == '{') stack.push('}');
+		else if (c == ']' || c == '}') {
+			if (stack.pop() != c) return null;
+
+			end = i + 1;
+			close = stack.slice(0).reverse().join('');
+		}
+	}
+
+	var log = quoted || stack.length ? padMigrationParse(text.slice(0, end) + close) : null;
+
+	if (!log) return null;
+
+	log.copies = log.copies || [];
+	log.queue = log.queue || [];
+	log.backups = log.backups || [];
+	log.partial = true;
+
+	return log.moves.length || log.copies.length || log.backups.length ? log : null;
+}
+
+// Lê um dos dois arquivos do registro. → { log | null, cut (está lá, e não veio inteiro) }
+function padMigrationLer(path) {
+	if (!new File(path).exists) return { log: null, cut: false };
+
+	var log = padMigrationParse(padLerInteiro(path));
+
+	return { log: log, cut: !log };
 }
 
 // O registro da migração da pasta (o do fim ou, se ela parou no meio, o diário): null sem nenhum que se leia. a gravação
@@ -222,13 +280,7 @@ function padMigrationLog(root) {
 		// o diário que ainda está lá tem tudo o que o registro teria (o que já voltou, o desfazer pula)
 		log = padJournalRead(root);
 		if (!log && (cut || read.cut)) throw padMigrationIlegivel(PAD_MIGRATION_LOG);
-
-		return log;
 	}
-
-	log.date = log.data || log.date;
-	log.project = log.aberto || log.project;
-	log.copies = log.deFora || log.copies;
 
 	return log;
 }

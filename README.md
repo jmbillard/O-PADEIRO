@@ -578,7 +578,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_105` | migrar: a pasta é grande demais para ler de uma vez; nada foi movido |
 | `#PAD_106` | migrar: a pasta já foi migrada, ou uma migração parou no meio (desfaça antes) |
 | `#PAD_107` | migrar: passo fora de ordem (a leitura ou a migração não foi começada) |
-| `#PAD_108` | migrar: não há registro de migração na pasta para desfazer, ou ele está lá e não pôde ser lido inteiro (a rede): nada foi mexido, tente de novo. se ele está estragado de verdade (a gravação foi cortada), a segunda tentativa guarda o registro na pasta como `_migracao_padeiro.estragado-…`: os arquivos ficam onde estão, e a pasta pode ser migrada de novo |
+| `#PAD_108` | migrar: não há registro de migração na pasta para desfazer, ou ele está lá e não pôde ser lido inteiro (a rede): nada foi mexido, tente de novo. se ele está incompleto, o desfazer volta o que ele diz e avisa; cortado no disco, isso acontece na segunda tentativa, e o registro fica guardado na pasta como `_migracao_padeiro.estragado-…`. sem nenhuma linha que sirva, ele só é guardado se continuar igual numa tentativa mais de um minuto depois: a migração não pode mais ser desfeita por ali, os arquivos ficam onde estão e a pasta pode ser migrada de novo |
 | `#PAD_109` | migrar todos os projetos: o projeto aberto tem mudanças não salvas (ou mudou durante a leitura) |
 | `#PAD_110` | migrar: o registro não pôde ser gravado na pasta do projeto (sem permissão, ou a rede caiu no meio): sem registro, nada é movido; no meio, a migração para e o desfazer volta o que já foi movido |
 | `#PAD_114` | arquivos: não há renomeação para desfazer |
