@@ -16,7 +16,9 @@ um deles dá erro, como no After). Roda os fluxos pelo PADX_call, um passo por v
 - o desfazer da migração: recusa com outro .aep aberto (#PAD_161); nunca apaga a cópia editada nem o projeto salvo
   depois; devolve o que a queda no meio de um lote deixou; tenta de novo só o que não voltou; lê os registros antigos;
 - os itens que o After não religou aparecem na resposta;
-- o host recarregado no meio não perde o fluxo em andamento.
+- o host recarregado no meio não perde o fluxo em andamento;
+- as quedas: em cenas sorteadas (as sementes são fixas), o After cai numa escrita qualquer do migrar ou do desfazer, e o
+  desfazer de depois devolve tudo, sem perder nenhum conteúdo nem deixar item sem arquivo.
 
 Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
 
@@ -67,7 +69,16 @@ function readSource(file) {
 // o disco de mentira
 // ---------------------------------------------------------------
 
-const disk = { files: {}, folders: {}, clock: 0, refuse: null };
+// queda: a escrita número tal derruba o After (nada mais vai ao disco até o reabrir); bytes: quantos foram lidos
+const disk = { files: {}, folders: {}, clock: 0, refuse: null, queda: 0, escritas: 0, caiu: false, bytes: 0, corta: null };
+
+// cada escrita no disco passa por aqui
+function escrita() {
+	if (disk.caiu || (disk.queda && ++disk.escritas === disk.queda)) {
+		disk.caiu = true;
+		throw new Error('queda');
+	}
+}
 
 function parentOf(p) {
 	return String(p).replace(/\/[^\/]*$/, '') || '/';
@@ -108,8 +119,8 @@ function tree(root) {
 function File(p) {
 	if (!(this instanceof File)) return new File(p);
 	this.fsName = norm(p);
-	this.name = encodeURI(this.fsName.replace(/.*\//, ''));
-	this.displayName = decodeURI(this.name);
+	this.name = encodeURIComponent(this.fsName.replace(/.*\//, '')); // o & e o # também (%26, %23)
+	this.displayName = decodeURIComponent(this.name);
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
@@ -122,6 +133,7 @@ File.prototype.open = function (mode) {
 	this.pos = 0;
 	if (mode === 'r') return this.exists;
 	if (disk.refuse && disk.refuse.test(this.fsName)) return false;
+	escrita();
 	if (mode === 'w' || !this.exists) put(this.fsName, '');
 	this.mode = mode;
 
@@ -134,11 +146,13 @@ File.prototype.read = function (n) {
 	const out = n === undefined ? data.slice(from) : data.slice(from, from + n);
 
 	this.pos = from + out.length;
+	disk.bytes += out.length;
 
 	return out;
 };
 File.prototype.write = function (t) {
 	if (!this.mode) return false;
+	escrita();
 	put(this.fsName, read(this.fsName) + t);
 
 	return true;
@@ -147,6 +161,7 @@ File.prototype.writeln = function (t) { return this.write(t + '\n'); };
 File.prototype.close = function () { this.mode = null; return true; };
 File.prototype.remove = function () {
 	if (!this.exists || (disk.refuse && disk.refuse.test(this.fsName))) return false;
+	escrita();
 	delete disk.files[real(this.fsName)];
 
 	return true;
@@ -155,7 +170,8 @@ File.prototype.copy = function (dest) {
 	const to = norm(dest);
 
 	if (!this.exists || !disk.folders[real(parentOf(to))] || (disk.refuse && disk.refuse.test(to))) return false;
-	put(to, read(this.fsName));
+	escrita();
+	put(to, disk.corta && disk.corta.test(to) ? read(this.fsName).slice(0, 1) : read(this.fsName));
 
 	return true;
 };
@@ -163,26 +179,28 @@ File.prototype.rename = function (n) {
 	const to = this.path + '/' + n;
 
 	if (!this.exists || has(to)) return false;
+	escrita();
 	disk.files[real(to)] = disk.files[real(this.fsName)];
 	delete disk.files[real(this.fsName)];
 	this.fsName = to;
 
 	return true;
 };
-File.decode = function (s) { return decodeURI(s); };
+File.decode = function (s) { return decodeURIComponent(s); };
 
 function Folder(p) {
 	if (!(this instanceof Folder)) return new Folder(p);
 	this.fsName = norm(p) || '/';
-	this.name = encodeURI(this.fsName.replace(/.*\//, ''));
-	this.displayName = decodeURI(this.name);
+	this.name = encodeURIComponent(this.fsName.replace(/.*\//, ''));
+	this.displayName = decodeURIComponent(this.name);
 	this.path = parentOf(this.fsName);
 }
 Object.defineProperty(Folder.prototype, 'exists', { get() { return !!disk.folders[real(this.fsName)]; } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return this.fsName === '/' ? null : new Folder(this.path); } });
-Folder.prototype.create = function () { mk(this.fsName); return true; };
+Folder.prototype.create = function () { if (!this.exists) escrita(); mk(this.fsName); return true; };
 Folder.prototype.remove = function () {
 	if (this.getFiles().length) return false;
+	escrita();
 	delete disk.folders[real(this.fsName)];
 
 	return true;
@@ -198,13 +216,14 @@ Folder.prototype.getFiles = function () {
 
 	return out;
 };
-Folder.decode = function (s) { return decodeURI(s); };
+Folder.decode = function (s) { return decodeURIComponent(s); };
 
 // o mv do sistema: leva a data do arquivo junto
 function callSystem(cmd) {
 	const m = /^mv -n '(.*)' '(.*)' 2>&1$/.exec(cmd);
 
 	if (m && has(m[1]) && !has(m[2]) && !(disk.refuse && (disk.refuse.test(m[2]) || disk.refuse.test(m[1])))) {
+		escrita();
 		mk(parentOf(m[2]));
 		disk.files[real(m[2])] = disk.files[real(m[1])];
 		delete disk.files[real(m[1])];
@@ -234,6 +253,8 @@ function Project(tag, file) {
 	this.activeItem = null;
 	this.xmpPacket = '{}';
 	this.rootFolder = new FolderItem();
+	// a pasta raiz de um projeto fechado também não se lê mais
+	Object.defineProperty(this.rootFolder, 'numItems', { get: () => { if (this.gone) throw new Error('Object is invalid'); return this.items.length; } });
 	this.renderQueue = { numItems: 0, item() {}, items: {} };
 }
 Object.defineProperty(Project.prototype, 'numItems', { get() { return this.items.length; } });
@@ -271,8 +292,11 @@ Project.prototype.add = function (name, file, id) {
 	return it;
 };
 Project.prototype.save = function (f) {
-	if (f) this.file = new File(f);
-	if (disk.refuse && disk.refuse.test(this.file.fsName)) throw new Error('não salvou');
+	const to = f ? new File(f) : this.file;
+
+	if (disk.refuse && disk.refuse.test(to.fsName)) throw new Error('não salvou');
+	escrita();
+	this.file = to;
 	put(this.file.fsName, 'AEP<' + this.tag + '>' + JSON.stringify(this.items.map(function (i) { return i.file ? i.file.fsName : i.name; })));
 	this.dirty = false;
 };
@@ -300,7 +324,10 @@ const app = {
 	open(f) {
 		const p = new Project(norm(f).replace(/.*\//, '').replace(/\.aep$/, ''), norm(f));
 
-		(after.saved[p.tag] || []).forEach(function (file) { p.add(file.replace(/.*\//, ''), file); });
+		// os itens como o save os gravou, ou os que o caso disse
+		const salvo = /^AEP<.*?>(.*)$/.exec(read(f) || '');
+
+		(after.saved[p.tag] || (salvo ? JSON.parse(salvo[1]) : [])).forEach(function (file) { p.add(file.replace(/.*\//, ''), file); });
 
 		return show(p);
 	}
@@ -376,6 +403,11 @@ function reset() {
 	disk.folders = { '/': true };
 	disk.clock = Date.now();
 	disk.refuse = null;
+	disk.queda = 0;
+	disk.escritas = 0;
+	disk.caiu = false;
+	disk.bytes = 0;
+	disk.corta = null;
 	after.closed = [];
 	after.saved = {};
 	app.project = new Project('vazio');
@@ -1067,6 +1099,776 @@ test('o código do host mudou na rede no meio da migração: o fluxo em andament
 	eq(does('migrateEnd').moved, 1, 'os movidos');
 	eq(vm.runInContext('PADX_run && PADX_run.marca', ctx), 1, 'o preenchimento em andamento');
 	vm.runInContext('PADX_run = null;', ctx);
+});
+
+// ---------------------------------------------------------------
+// o que o ataque à primeira versão quebrou
+// ---------------------------------------------------------------
+
+// uma sequência de n quadros no projeto; dado(i): o conteúdo do quadro
+function sequencia(p, name, dir, n, dado) {
+	for (let i = 1; i <= n; i++) put(dir + '/SEQ_000' + i + '.png', dado(i));
+
+	const it = p.add(name, dir + '/SEQ_0001.png');
+
+	it.mainSource.isStill = false;
+	it.duration = n;
+	it.frameRate = 1;
+
+	return it;
+}
+
+const itens = function () { return app.project.items.map(function (i) { return i.file.fsName; }); };
+const avisos = function (res, code) { return (res.notes || []).filter(function (n) { return n.indexOf('#' + code) === 0; }); };
+
+test('desfazer: o projeto que não salva (#PAD_164) não perde a cópia; reaberto, o segundo desfazer religa', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/logo.png', 'logo');
+	a.add('logo.png', '/Users/d/fora/logo.png');
+	migrar();
+	disk.refuse = /ATR\/A\.aep$/;
+	refuses('migrateUndo', {}, 'PAD_164');
+	disk.refuse = null;
+	app.open(R + '/01_PROJETOS/A.aep');
+	ok(has(itens()[1]), 'a cópia saiu antes de o projeto ser salvo: ' + itens());
+	eq(does('migrateUndo').failed, [], 'as falhas');
+	eq(itens(), [R + '/img/a.png', '/Users/d/fora/logo.png'], 'os itens');
+	eq(tree(R), ['A.aep', 'img/a.png'], 'a pasta');
+});
+
+test('desfazer: a queda logo depois de o desfazer salvar: com o A aberto em qualquer dos dois lugares, o próximo termina', function () {
+	['novo', 'antigo'].forEach(function (qual) {
+		reset();
+
+		const a = projetoA();
+
+		migrar();
+
+		const save = a.save;
+
+		a.save = function (f) { save.call(a, f); disk.caiu = true; };
+		run('migrateUndo');
+		disk.caiu = false;
+		ok(has(R + '/A.aep') && has(R + '/01_PROJETOS/A.aep'), qual + ': os dois .aep');
+		app.open(R + (qual === 'novo' ? '/01_PROJETOS/A.aep' : '/A.aep'));
+
+		const res = does('migrateUndo');
+
+		eq([res.failed, itens()], [[], [R + '/img/a.png']], qual + ': a resposta e o item');
+		eq(res.mantidos, [qual === 'novo' ? 'A_2.aep' : 'A.aep'], qual + ': o outro fica, com o nome dito');
+		eq(does('migrateState').undo, false, qual + ': o registro');
+	});
+});
+
+test('desfazer: a cópia cortada pela rede no lugar novo (e a de fora, sem marca no diário) sai; com outro conteúdo, fica', function () {
+	const a = projetoA();
+
+	put(R + '/img/b.png', 'imagem b');
+	put('/Users/d/fora/logo.png', 'logo');
+	a.add('b.png', R + '/img/b.png');
+	a.add('logo.png', '/Users/d/fora/logo.png');
+	put(DIARIO, ['["v",1,' + disk.clock + ']', '["c","/Users/d/fora/logo.png","02_ARQUIVOS/IMAGENS/logo.png"]', '["m","img/a.png","02_ARQUIVOS/IMAGENS/a.png"]', '["m","img/b.png","02_ARQUIVOS/IMAGENS/b.png"]', ''].join('\n'));
+	put(R + '/02_ARQUIVOS/IMAGENS/logo.png', 'lo');
+	put(R + '/02_ARQUIVOS/IMAGENS/a.png', 'imag');
+	put(R + '/02_ARQUIVOS/IMAGENS/b.png', 'outra');
+	eq(does('migrateUndo').failed, ['02_ARQUIVOS/IMAGENS/b.png'], 'as falhas');
+	eq(tree(R).filter(function (f) { return !/_migracao/.test(f); }), ['02_ARQUIVOS/IMAGENS/b.png', 'A.aep', 'img/a.png', 'img/b.png'], 'a pasta');
+	eq([read(R + '/img/a.png'), read(R + '/02_ARQUIVOS/IMAGENS/b.png')], ['imagem a', 'outra'], 'os conteúdos');
+});
+
+test('desfazer: a cópia que alguém apagou não prende o item: ele volta ao original', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/logo.png', 'logo');
+
+	const logo = a.add('logo.png', '/Users/d/fora/logo.png');
+
+	migrar();
+	delete disk.files[logo.file.fsName];
+	eq(does('migrateUndo').mantidos, [], 'os mantidos');
+	eq(logo.file.fsName, '/Users/d/fora/logo.png', 'o item');
+});
+
+test('desfazer: a cópia sem o original fica, e o item nela', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/logo.png', 'logo');
+
+	const logo = a.add('logo.png', '/Users/d/fora/logo.png');
+
+	migrar();
+
+	const copia = logo.file.fsName;
+
+	delete disk.files['/Users/d/fora/logo.png'];
+	eq(does('migrateUndo').mantidos, ['logo.png'], 'os mantidos');
+	eq([logo.file.fsName, read(copia)], [copia, 'logo'], 'o item e a cópia');
+
+	// e também quando nenhum item a usa mais: é o que resta do arquivo
+	reset();
+
+	const b = projetoA();
+
+	put('/Users/d/fora/logo.png', 'logo');
+	b.add('logo.png', '/Users/d/fora/logo.png');
+	migrar();
+	b.items.pop();
+	delete disk.files['/Users/d/fora/logo.png'];
+	does('migrateUndo');
+	eq(read(copia), 'logo', 'a cópia sem item');
+});
+
+test('desfazer: a cópia editada 1 s depois, com o mesmo tamanho, fica; a que só teve a data arredondada sai', function () {
+	const a = projetoA();
+
+	put('/Users/d/fora/x.png', 'original');
+	put('/Users/d/fora/y.png', 'original');
+	a.add('x.png', '/Users/d/fora/x.png');
+	a.add('y.png', '/Users/d/fora/y.png');
+	migrar();
+
+	const x = disk.files[R + '/02_ARQUIVOS/IMAGENS/x.png'];
+
+	x.data = 'EDITADO!';
+	x.mtime += 1000;
+	disk.files[R + '/02_ARQUIVOS/IMAGENS/y.png'].mtime += 1000;
+	eq(does('migrateUndo').mantidos, ['x.png'], 'os mantidos');
+	eq(x.data, 'EDITADO!', 'a edição');
+});
+
+test('desfazer: com um projeto salvo depois da migração, as cópias de fora ficam (ele aponta para elas)', function () {
+	const a = projetoA();
+
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	put('/Users/d/fora/logo.png', 'logo');
+	after.saved.B2 = ['/Users/d/fora/logo.png'];
+	a.add('logo.png', '/Users/d/fora/logo.png');
+	after.saved.A = [R + '/02_ARQUIVOS/IMAGENS/a.png', R + '/02_ARQUIVOS/IMAGENS/logo.png'];
+	migrarTodos();
+	disk.clock += HORA;
+	put(R + '/01_PROJETOS/B2.aep', 'B2 COM TRABALHO NOVO');
+
+	const res = does('migrateUndo');
+
+	eq([res.newer, res.mantidos], [['B2.aep'], ['logo.png']], 'a resposta');
+	ok(has(R + '/02_ARQUIVOS/IMAGENS/logo.png'), 'a cópia saiu');
+});
+
+test('desfazer: o religado mexido 1 s depois da migração não é apagado: fica ao lado do original', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	migrarTodos();
+
+	const b = disk.files[R + '/01_PROJETOS/B2.aep'];
+
+	b.data = b.data.replace('B2', 'BX');
+	b.mtime += 1000;
+	eq(does('migrateUndo').mantidos, ['B2_2.aep'], 'os mantidos');
+	eq([read(R + '/B2.aep'), read(R + '/B2_2.aep')], ['B2 ORIGINAL', b.data], 'os dois');
+});
+
+test('desfazer: o outro projeto que caiu antes de ser salvo volta; mexido depois (sem marca no registro), fica', function () {
+	['igual', 'mexido'].forEach(function (qual) {
+		reset();
+		projetoA();
+		put(R + '/B2.aep', 'B2 ORIGINAL');
+		after.saved.B2 = [];
+		migrar(true);
+
+		const open = app.open;
+
+		app.open = function () { disk.caiu = true; throw new Error('queda'); };
+		run('migrateOthersStep');
+		app.open = open;
+		disk.caiu = false;
+		ok(has(DIARIO), 'sem o diário');
+		app.open(R + '/01_PROJETOS/A.aep');
+		if (qual === 'mexido') put(R + '/01_PROJETOS/B2.aep', 'B2 COM TRABALHO');
+
+		const res = does('migrateUndo');
+
+		eq(res.newer, qual === 'mexido' ? ['B2.aep'] : [], qual + ': os salvos depois');
+		eq(read(R + '/B2.aep'), qual === 'mexido' ? 'B2 COM TRABALHO' : 'B2 ORIGINAL', qual + ': o B2');
+	});
+});
+
+test('desfazer: os projetos que o registro não conhece são ditos (#PAD_165), e a cópia que eles usam fica', function () {
+	const a = projetoA();
+
+	put(R + '/01_PROJETOS/PARADO.aep', 'já estava no lugar');
+	put(R + '/01_PROJETOS/SEGUIU.aep', 'já estava no lugar');
+	put('/Users/d/fora/logo.png', 'logo');
+	a.add('logo.png', '/Users/d/fora/logo.png');
+	migrar();
+	disk.clock += HORA;
+	put(R + '/01_PROJETOS/A v2.aep', 'o Salvar como');
+	put(R + '/01_PROJETOS/SEGUIU.aep', 'salvo depois da migração');
+
+	const res = run('migrateUndo');
+	const texto = avisos(res, 'PAD_165').join();
+
+	ok(res.ok, res.error);
+	ok(/A v2\.aep/.test(texto) && /SEGUIU/.test(texto) && !/PARADO/.test(texto), 'o aviso: ' + texto);
+	eq(res.data.mantidos, ['logo.png'], 'os mantidos');
+
+	// sem nenhum, não avisa
+	reset();
+	projetoA();
+	migrar();
+	eq(avisos(run('migrateUndo'), 'PAD_165'), [], 'sem projeto novo');
+});
+
+test('desfazer: o outro projeto que não chegou a sair do lugar, ou que já voltou numa tentativa de antes, não é tomado por novo', function () {
+	const montar = function () {
+		reset();
+
+		const a = projetoA();
+
+		put(R + '/B2.aep', 'B2');
+		put(R + '/img/z.png', 'z');
+		put('/Users/d/fora/logo.png', 'logo');
+		a.add('logo.png', '/Users/d/fora/logo.png');
+	};
+	const termina = function (nome) {
+		const res = run('migrateUndo');
+
+		ok(res.ok, nome + ': ' + res.error);
+		eq(avisos(res, 'PAD_165'), [], nome + ': o aviso');
+		eq([res.data.mantidos, res.data.failed], [[], []], nome + ': a resposta');
+		eq(tree(R), ['A.aep', 'B2.aep', 'img/a.png', 'img/z.png'], nome + ': a pasta');
+	};
+
+	// a migração parou depois da primeira cópia
+	montar();
+	does('migrateBegin', {});
+	does('migrateStep', { count: 1 });
+	ok(has(R + '/02_ARQUIVOS/IMAGENS/logo.png') && has(R + '/B2.aep'), 'a cópia feita e o B2 no lugar');
+	termina('no meio');
+
+	// o B2 voltou (o arquivo dele, ou o original guardado, com outra data), o z.png não
+	[migrar, migrarTodos].forEach(function (como) {
+		montar();
+		after.saved.B2 = [];
+		disk.clock += HORA;
+		como();
+		disk.clock += HORA;
+		disk.refuse = /z\.png$/;
+		eq(avisos(run('migrateUndo'), 'PAD_165'), [], 'a primeira tentativa');
+		ok(has(R + '/B2.aep') && has(LOG), 'o B2 de volta, com o registro');
+		disk.refuse = null;
+		termina(como.name + ', na segunda tentativa');
+	});
+});
+
+test('desfazer: o original de outro projeto cortado pela rede no lugar de antes não é trabalho de ninguém: volta inteiro', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	migrarTodos();
+	delete disk.files[R + '/01_PROJETOS/B2.aep'];
+	disk.clock += HORA;
+	put(R + '/B2.aep', 'B2 OR');
+
+	const res = does('migrateUndo');
+
+	eq([res.newer, res.failed, res.mantidos], [[], [], []], 'a resposta');
+	eq(read(R + '/B2.aep'), 'B2 ORIGINAL', 'o B2');
+	eq(tree(R), ['A.aep', 'B2.aep', 'img/a.png'], 'a pasta');
+});
+
+test('desfazer: o arquivo que sumiu das duas pontas sai do registro, com aviso (#PAD_166), e a pasta volta a migrar', function () {
+	projetoA();
+	put(R + '/img/z.png', 'z');
+	migrar();
+	delete disk.files[R + '/05_EXTERNOS/img/z.png'];
+
+	const res = run('migrateUndo');
+
+	eq([res.data.failed, avisos(res, 'PAD_166').length], [[], 1], 'a resposta');
+	ok(/z\.png/.test(avisos(res, 'PAD_166')[0]), 'o nome no aviso');
+	eq(does('migrateState'), { interrupted: false, undo: false }, 'o estado');
+	does('migrateBegin');
+});
+
+test('migrar de novo: o original guardado pela migração de antes não é movido, nem coberto, nem lido como projeto', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	migrarTodos();
+	disk.clock += HORA;
+	put(R + '/01_PROJETOS/B2.aep', 'B2 DO COLEGA');
+	does('migrateUndo');
+
+	const guardado = R + '/05_EXTERNOS/_originais_migracao/B2.aep';
+
+	eq(read(guardado), 'B2 ORIGINAL', 'o guardado');
+	app.project.add('a.png', R + '/img/a.png');
+	eq(migrar(true).others, 1, 'os outros projetos');
+	does('migrateOthersStep');
+	does('migrateOthersEnd');
+	eq(read(guardado), 'B2 ORIGINAL', 'o guardado, depois da segunda migração');
+	eq(does('migrateUndo').failed, [], 'as falhas');
+	eq(read(R + '/B2.aep'), 'B2 DO COLEGA', 'o B2');
+});
+
+test('migrar: o .aep antigo que não sai é dito (#PAD_169); o projeto que não salva (#PAD_163) ainda se desfaz', function () {
+	projetoA();
+	disk.refuse = /ATR\/A\.aep$/;
+	does('migrateBegin');
+	does('migrateStep', { count: 9 });
+	eq(avisos(run('migrateEnd'), 'PAD_169').length, 1, 'o aviso');
+	disk.refuse = null;
+	does('migrateUndo');
+	eq(tree(R), ['A.aep', 'img/a.png'], 'a pasta');
+
+	reset();
+	projetoA();
+	does('migrateBegin');
+	does('migrateStep', { count: 9 });
+	disk.refuse = /01_PROJETOS\/A\.aep$/;
+	refuses('migrateEnd', {}, 'PAD_163');
+	disk.refuse = null;
+	eq(does('migrateUndo').failed, [], 'as falhas');
+	eq(tree(R), ['A.aep', 'img/a.png'], 'a pasta depois da falha');
+});
+
+test('migrar: duas sequências de mesmo nome: a segunda vai inteira para a subpasta _2, com os quadros como eram', function () {
+	const a = projetoA();
+	const azul = sequencia(a, 'AZUL', R + '/azul', 3, function (i) { return 'azul' + i; });
+	const verde = sequencia(a, 'VERDE', R + '/verde', 3, function (i) { return 'verde' + i; });
+	const fora = sequencia(a, 'FORA', '/Users/d/fora', 3, function (i) { return 'fora' + i; });
+	const antes = tree(R);
+
+	eq(does('migratePlan').conflicts, 2, 'os nomes repetidos');
+	eq(migrar().failed, [], 'as falhas');
+
+	const vistos = [azul, verde, fora].map(function (it) {
+		const dir = parentOf(it.file.fsName);
+
+		eq(tree(dir), ['SEQ_0001.png', 'SEQ_0002.png', 'SEQ_0003.png'], 'os quadros de ' + it.name);
+
+		return tree(dir).map(function (f) { return read(dir + '/' + f); }).join();
+	});
+
+	eq(vistos, ['azul1,azul2,azul3', 'verde1,verde2,verde3', 'fora1,fora2,fora3'], 'o que cada item mostra');
+	does('migrateUndo');
+	eq(tree(R), antes, 'desfeito');
+});
+
+test('migrar todos: o arquivo de fora que só o outro projeto usa é copiado, e o outro religado nele', function () {
+	projetoA();
+	put(R + '/B2.aep', 'AEP<B2>["/Users/d/fora/logo.png"]');
+	put('/Users/d/fora/logo.png', 'logo');
+
+	const res = migrar(true);
+
+	eq(res.failed, [], 'as falhas');
+	does('migrateOthersStep');
+	does('migrateOthersEnd');
+	ok(read(R + '/01_PROJETOS/B2.aep').indexOf(R + '/02_ARQUIVOS/IMAGENS/logo.png') > 0, 'o B2: ' + read(R + '/01_PROJETOS/B2.aep'));
+});
+
+test('religar os outros: o projeto aberto, mexido antes do passo, é salvo antes de sair da tela', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	after.saved.A = [R + '/img/a.png'];
+	migrar(true);
+	app.project.add('TRABALHO');
+	app.project.dirty = true;
+	does('migrateOthersStep');
+	ok(/TRABALHO/.test(read(R + '/01_PROJETOS/A.aep')), 'o trabalho se perdeu');
+});
+
+test('migrar: o item cujo arquivo não chegou ao lugar novo aparece na resposta', function () {
+	projetoA();
+	does('migrateBegin');
+	does('migrateStep', { count: 9 });
+	delete disk.files[R + '/02_ARQUIVOS/IMAGENS/a.png'];
+	eq(does('migrateEnd').naoReligados, ['a.png'], 'o item');
+});
+
+test('o registro que ficou só no arquivo da troca ainda vale; as sobras da gravação não são movidas nem ficam', function () {
+	projetoA();
+	migrar();
+
+	const troca = R + '/_migracao_padeiro.troca.json';
+
+	disk.files[troca] = disk.files[LOG];
+	delete disk.files[LOG];
+	put(R + '/_migracao_padeiro.novo-123-45.json', '{"mov');
+	eq(does('migrateState'), { interrupted: false, undo: true }, 'o estado');
+	eq(does('migratePlan').undo, true, 'o plano');
+	eq(does('coletarList').migrated, true, 'a lista');
+	eq(does('migratePlan').total, 0, 'as sobras no plano');
+	refuses('migrateBegin', {}, 'PAD_106');
+	eq(does('migrateUndo').failed, [], 'as falhas');
+	eq(tree(R), ['A.aep', 'img/a.png'], 'a pasta');
+});
+
+test('nomes com & e #: a migração move e religa, e o coletar copia com o nome certo', function () {
+	const p = projetoA();
+
+	put(R + '/img/A&B #1.png', 'e comercial');
+
+	const it = p.add('A&B', R + '/img/A&B #1.png');
+
+	eq(migrar().naoReligados, [], 'os não religados');
+	eq([it.file.fsName, read(it.file.fsName)], [R + '/02_ARQUIVOS/IMAGENS/A&B #1.png', 'e comercial'], 'o item');
+
+	reset();
+
+	const c = paraColetar();
+
+	put('/Users/d/x/A&B #1.png', 'e comercial');
+	c.items = [];
+	c.add('A&B', '/Users/d/x/A&B #1.png');
+
+	const q = does('coletarBegin');
+
+	does('coletarStep', { target: q.target, ids: q.ids });
+	eq(itens(), [R + '/02_ARQUIVOS/IMAGENS/A&B #1.png'], 'o item coletado');
+});
+
+test('o item com o acento separado (NFD) e a pasta com ele junto (NFC): o arquivo movido religa', function () {
+	const p = projetoA();
+
+	put(R + '/img/ação.png', 'ação');
+
+	const it = p.add('ação', R + '/img/ação.png');
+	const nfd = R + '/img/' + 'ação.png'.normalize('NFD');
+
+	disk.files[nfd] = disk.files[R + '/img/ação.png'];
+	it.file = new File(nfd);
+
+	const files = Folder.prototype.getFiles;
+
+	// a pasta lista o nome junto; o item guarda o separado (os dois abrem o mesmo arquivo)
+	Folder.prototype.getFiles = function () { return files.call(this).filter(function (f) { return f.fsName !== nfd; }); };
+
+	try {
+		migrar();
+	} finally {
+		Folder.prototype.getFiles = files;
+	}
+	eq(it.file.fsName, R + '/02_ARQUIVOS/IMAGENS/ação.png', 'o item');
+});
+
+test('coletar: dois letterings num quadro transparente (só uma faixa difere) ficam separados', function () {
+	const vazio = '\0'.repeat(600000);
+	const p = paraColetar();
+
+	p.items = [];
+	['JOAO', 'ANA!'].forEach(function (t, i) {
+		put('/Users/d/v' + i + '/lettering.tga', vazio + t.repeat(500) + vazio + vazio);
+		p.add(t, '/Users/d/v' + i + '/lettering.tga');
+	});
+
+	const q = does('coletarBegin');
+
+	does('coletarStep', { target: q.target, ids: q.ids });
+	eq(itens().map(function (f) { return read(f).replace(/\0/g, '').slice(0, 4); }), ['JOAO', 'ANA!'], 'o que cada item mostra');
+});
+
+test('coletar: o vídeo grande é comparado por trechos do começo ao fim: a diferença no meio separa, e nem tudo é lido', function () {
+	const p = paraColetar();
+	const antes = ctx.PAD_SAME_BYTES_WHOLE + ',' + ctx.PAD_SAME_BYTES_CHUNK + ',' + ctx.PAD_SAME_BYTES_SPOTS;
+
+	vm.runInContext('PAD_SAME_BYTES_WHOLE = 1000; PAD_SAME_BYTES_CHUNK = 10; PAD_SAME_BYTES_SPOTS = 5;', ctx); // trechos em 0, 498, 995…
+
+	try {
+		p.items = [];
+		put('/Users/d/v0/take.mov', 'v'.repeat(2000));
+		put('/Users/d/v1/take.mov', 'v'.repeat(995) + 'MEIO' + 'v'.repeat(1001));
+		put('/Users/d/v2/take.mov', 'v'.repeat(2000));
+		[0, 1, 2].forEach(function (i) { p.add('take', '/Users/d/v' + i + '/take.mov'); });
+
+		const q = does('coletarBegin');
+
+		disk.bytes = 0;
+		does('coletarStep', { target: q.target, ids: q.ids });
+		eq(itens().map(function (f) { return f.replace(/.*\//, ''); }), ['take.mov', 'take_2.mov', 'take.mov'], 'os três');
+		ok(disk.bytes < 1000, 'leu ' + disk.bytes);
+	} finally {
+		const v = antes.split(',');
+
+		vm.runInContext('PAD_SAME_BYTES_WHOLE = ' + v[0] + '; PAD_SAME_BYTES_CHUNK = ' + v[1] + '; PAD_SAME_BYTES_SPOTS = ' + v[2] + ';', ctx);
+	}
+});
+
+test('coletar: o segundo item da mesma sequência (e do mesmo arquivo) não lê os arquivos de novo', function () {
+	const p = paraColetar();
+
+	p.items = [];
+	put('/Users/d/x/um.png', 'z'.repeat(9000));
+	p.add('um', '/Users/d/x/um.png');
+	p.add('um de novo', '/Users/d/x/um.png');
+	sequencia(p, 'S1', '/Users/d/s', 8, function () { return 'q'.repeat(9000); });
+	sequencia(p, 'S2', '/Users/d/s', 8, function () { return 'q'.repeat(9000); });
+
+	const q = does('coletarBegin');
+
+	disk.bytes = 0;
+
+	const res = does('coletarStep', { target: q.target, ids: q.ids });
+
+	ok(disk.bytes < 9000, 'leu ' + disk.bytes + ' bytes');
+	eq([res.files, res.sequences, res.skipped], [2, 2, []], 'a resposta');
+	eq([itens()[0] === itens()[1], itens()[2] === itens()[3]], [true, true], 'os itens');
+
+	// outra sequência de mesmo nome, que só difere no último quadro: o segundo item dela vai direto para a _2
+	p.items = [];
+	sequencia(p, 'S3', '/Users/d/t', 8, function (i) { return (i === 8 ? 'w' : 'q').repeat(9000); });
+	sequencia(p, 'S4', '/Users/d/t', 8, function (i) { return (i === 8 ? 'w' : 'q').repeat(9000); });
+
+	const q3 = does('coletarBegin');
+
+	does('coletarStep', { target: q3.target, ids: [q3.ids[0]] });
+	disk.bytes = 0;
+	does('coletarStep', { target: q3.target, ids: [q3.ids[1]] });
+	eq([/SEQ_2$/.test(parentOf(itens()[1])), disk.bytes < 9000], [true, true], 'a segunda da _2');
+	p.items = [];
+	p.add('um', '/Users/d/x/um.png');
+	p.add('um de novo', '/Users/d/x/um.png');
+	sequencia(p, 'S1', '/Users/d/s', 8, function () { return 'q'.repeat(9000); });
+	sequencia(p, 'S2', '/Users/d/s', 8, function () { return 'q'.repeat(9000); });
+
+	// coletar de novo (outra vez, sem a memória): uma leitura só de cada arquivo
+	const q2 = does('coletarBegin');
+
+	disk.bytes = 0;
+	does('coletarStep', { target: q2.target, ids: q2.ids });
+	ok(disk.bytes < 9000 * 2 * 9 + 9000, 'leu ' + disk.bytes + ' bytes na segunda coleta');
+});
+
+test('coletar em passos: a sequência longa devolve a vez no meio, continua de onde parou, e o host recarregado não perde o lugar', function () {
+	const p = paraColetar();
+	const s = sequencia(p, 'S', '/Users/d/s', 9, function (i) { return 'quadro ' + i; });
+	const q = does('coletarBegin');
+	const sum = { files: 0, sequences: 0, frames: 0 };
+	let ids = q.ids;
+	let passos = 0;
+
+	// o tempo de cada passo acaba logo no primeiro arquivo
+	vm.runInContext('var DateAntes = Date; var relogio = Date.now(); Date = function (v) { return v === undefined ? new DateAntes(relogio += 10) : new DateAntes(v); }; Date.now = DateAntes.now;', ctx);
+
+	try {
+		while (ids.length) {
+			ok(++passos < 60, 'não termina');
+
+			const r = does('coletarStep', { target: q.target, ids: ids, ms: 1 });
+
+			ok(tree(R).length < 40 && r.resta.length <= ids.length, 'o que falta');
+			sum.files += r.files;
+			sum.sequences += r.sequences;
+			sum.frames += r.frames;
+			ids = r.resta;
+			if (passos === 5) loadHost();
+		}
+	} finally {
+		vm.runInContext('Date = DateAntes;', ctx);
+	}
+
+	ok(passos > 5, 'os passos: ' + passos);
+	eq(sum, { files: 2, sequences: 1, frames: 9 }, 'a soma');
+	eq(tree(parentOf(s.file.fsName)).length, 9, 'os quadros');
+
+	// só os itens pedidos; e o painel aberto antes dos passos (sem ms) recebe tudo de uma vez
+	reset();
+
+	const p2 = paraColetar();
+
+	eq(does('coletarBegin', { ids: [p2.items[1].id] }).ids, [p2.items[1].id], 'os pedidos');
+	eq(does('coletarStep', { target: R, ids: p2.items.map(function (i) { return i.id; }) }).files, 2, 'sem ms');
+});
+
+test('coletar: com o host recarregado, outro projeto aberto no meio continua recusado', function () {
+	paraColetar();
+
+	const q = does('coletarBegin');
+
+	loadHost();
+	show(projetoB());
+	refuses('coletarStep', { target: q.target, ids: q.ids }, 'PAD_160');
+});
+
+test('coletar: a cópia cortada sai do disco; o projeto que não salva é dito (#PAD_168)', function () {
+	paraColetar();
+	disk.corta = /um\.png$/;
+
+	const q = does('coletarBegin');
+
+	eq(does('coletarStep', { target: q.target, ids: q.ids }).skipped, ['um.png'], 'os pulados');
+	ok(!has(R + '/02_ARQUIVOS/IMAGENS/um.png'), 'a cópia cortada ficou');
+	disk.corta = null;
+	disk.refuse = /A\.aep$/;
+
+	const fim = does('coletarEnd', { target: q.target, files: 1 });
+
+	eq([fim.saved, /^#PAD_168/.test(fim.warnings[0])], [false, true], 'o fim: ' + JSON.stringify(fim));
+});
+
+test('host recarregado no meio: a leitura dos outros projetos e o religar deles continuam', function () {
+	projetoA();
+	put(R + '/B2.aep', 'B2 ORIGINAL');
+	after.saved.B2 = [];
+	does('migrateReadBegin');
+	loadHost();
+	does('migrateReadStep');
+	does('migrateReadEnd');
+	does('migrateBegin', { all: true });
+	does('migrateStep', { count: 99 });
+	does('migrateEnd');
+	loadHost();
+	eq(does('migrateOthersStep').done, 1, 'o religar');
+	does('migrateOthersEnd');
+});
+
+test('projectCurrent: o nunca salvo e vazio, seguido de um convertido, é outro projeto; com o host recarregado, o mesmo é o mesmo', function () {
+	show(new Project('novo'));
+
+	const vazio = does('projectCurrent').aberto;
+
+	loadHost();
+	eq(does('projectCurrent').aberto, vazio, 'o mesmo, com o host recarregado');
+	app.project.add('COMP 1');
+	eq(does('projectCurrent').aberto, vazio, 'o mesmo, com uma comp');
+
+	show(new Project('novo 2'));
+
+	const outro = does('projectCurrent').aberto;
+	const conv = new Project('convertido');
+
+	ok(outro !== vazio, 'outro vazio');
+	conv.add('COMP');
+	conv.xmpPacket = JSON.stringify({ atracao: 'OUTRA ATR' });
+	show(conv);
+	refuses('projectSave', { atracao: 'ATR', what: 'X', root: R, aberto: outro }, 'PAD_160');
+
+	// o outro nunca salvo, sem dados do padeiro
+	show(new Project('novo 4'));
+
+	const semDados = does('projectCurrent').aberto;
+	const comItens = new Project('de outra pessoa');
+
+	comItens.add('COMP');
+	show(comItens);
+	refuses('projectSave', { atracao: 'ATR', what: 'X', root: R, aberto: semDados }, 'PAD_160');
+
+	// o mesmo objeto de projeto que ganhou os dados de uma atração (o After converteu no lugar do vazio)
+	show(new Project('novo 3'));
+
+	const antes = does('projectCurrent').aberto;
+
+	app.project.add('COMP');
+	app.project.xmpPacket = JSON.stringify({ atracao: 'OUTRA ATR' });
+	ok(does('projectCurrent').aberto !== antes, 'o convertido no lugar do vazio');
+});
+
+test('a guarda pergunta ao After se o item ainda vale (isValid), quando ele responde por um projeto fechado', function () {
+	const a = paraColetar();
+	const q = does('coletarBegin');
+	const b = projetoB();
+
+	// outro projeto com um item de mesmo id e nome, e os itens do antigo ainda respondendo
+	b.items = [];
+	a.items.forEach(function (it) { b.add(it.name, it.file.fsName, it.id); });
+	show(b);
+	a.gone = false;
+	ctx.isValid = function (it) { return b.items.indexOf(it) >= 0; };
+
+	try {
+		refuses('coletarStep', { target: q.target, ids: q.ids }, 'PAD_160');
+	} finally {
+		delete ctx.isValid;
+	}
+});
+
+// ---------------------------------------------------------------
+// as quedas, em cenas sorteadas
+// ---------------------------------------------------------------
+
+// uma cena: arquivos da pasta, de fora e de outro projeto; a queda cai em qualquer escrita do migrar ou do desfazer
+function cenaComQueda(seed) {
+	let x = seed * 7919 + 17;
+	const sorte = function (n) { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor(x / 65536) % n; };
+
+	reset();
+
+	const conteudos = [];
+	const novo = function (path, texto) { put(path, texto); conteudos.push(texto); };
+	const p = new Project('A', R + '/A.aep');
+
+	for (let i = 0; i < 1 + sorte(3); i++) {
+		novo(R + '/img' + sorte(2) + '/f' + i + '.png', 'dentro ' + i);
+		p.add('f' + i, Object.keys(disk.files).pop());
+	}
+	for (let i = 0; i < sorte(3); i++) {
+		novo('/Users/d/fora' + i + '/f0.png', 'fora ' + i);
+		p.add('fora' + i, '/Users/d/fora' + i + '/f0.png');
+	}
+	if (sorte(2)) {
+		for (let i = 1; i <= 2; i++) novo(R + '/s/SEQ_000' + i + '.png', 'quadro ' + i);
+	}
+	novo(R + '/solto.txt', 'solto');
+
+	const todos = sorte(2) === 1;
+
+	if (sorte(2) || todos) novo(R + '/B2.aep', 'AEP<B2>' + JSON.stringify([p.items[0].file.fsName]));
+	show(p);
+	p.save();
+
+	const antes = tree(R);
+	const eram = itens();
+	const faz = function (fn) {
+		try {
+			fn();
+		} catch (err) {
+			if (!disk.caiu && !/queda/.test(err.message)) throw err;
+		}
+	};
+	const volta = function () {
+		disk.caiu = false;
+		disk.queda = 0;
+		disk.escritas = 0;
+		vm.runInContext('padMigration = null; padMigrationRead = null; padMigrationRest = null;', ctx);
+		app.open(has(R + '/01_PROJETOS/A.aep') ? R + '/01_PROJETOS/A.aep' : R + '/A.aep');
+	};
+	const inteiro = function (quando) {
+		const tem = Object.keys(disk.files).map(function (f) { return disk.files[f].data; });
+
+		conteudos.forEach(function (c) { ok(tem.indexOf(c) >= 0, quando + ': perdeu "' + c + '"'); });
+	};
+
+	disk.queda = 1 + sorte(60);
+	faz(function () { if (todos) migrarTodos(); else migrar(); });
+	inteiro('depois do migrar');
+	volta();
+	disk.queda = sorte(2) ? 1 + sorte(30) : 0;
+	if (does('migrateState').undo) faz(function () { run('migrateUndo'); });
+	inteiro('depois do desfazer');
+
+	for (let i = 0; i < 3; i++) {
+		volta();
+		if (!does('migrateState').undo) break;
+		does('migrateUndo');
+		inteiro('no desfazer ' + (i + 2));
+	}
+	eq(does('migrateState').undo, false, 'o registro não sai');
+	eq(itens(), eram, 'os itens');
+	eq(antes.filter(function (f) { return !has(R + '/' + f); }), [], 'o que não voltou');
+}
+
+test('quedas: em 400 cenas sorteadas, nada se perde, e o desfazer devolve tudo', function () {
+	for (let seed = 1; seed <= 400; seed++) {
+		try {
+			cenaComQueda(seed);
+		} catch (err) {
+			throw new Error('semente ' + seed + ': ' + err.stack.split('\n').slice(0, 3).join(' | '));
+		}
+	}
 });
 
 console.log('');
