@@ -1447,10 +1447,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// force: refaz a conta (ao abrir a barra e depois do coletar); de tempos em tempos, o host só refaz quando o
 	// projeto foi salvo (ou trocado): a conta passa por todas as mídias e não roda enquanto se trabalha
 	async function watchColetar(force) {
-		clearTimeout(coletarSync.timer);
 		var turn = ++coletarSync.turn; // a volta mais nova marca a próxima: com o After ocupado, uma só fica esperando
 
 
+		clearTimeout(coletarSync.timer);
 		if (!document.hidden) {
 			try {
 				var res = await poll('coletarStatus', { force: !!force });
@@ -1702,8 +1702,34 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return out;
 	}
 
-	// as datas dos arquivos do código, ou null se algum não pôde ser lido (a rede caiu: não é hora de recarregar)
-	function codeStamp() {
+	// as datas dos arquivos do código, ou null se algum não pôde ser lido (a rede caiu: não é hora de recarregar). pelo
+	// Node, em paralelo e sem travar a barra; sem ele, pelo cep.fs, um arquivo de cada vez
+	async function codeStamp() {
+		if (!PAD_NODE.available()) return codeStampByCep();
+
+		var root = codeRoot();
+		var lists = await Promise.all([
+			Promise.all(CODE_FILES.map(function (f) {
+				return PAD_NODE.stat(root + '/' + f);
+			})),
+			PAD_NODE.codeFiles(root, ['host', 'regras'])
+		]);
+
+		if (!lists[1] || !lists[1].length || lists[0].indexOf(null) >= 0) return null;
+
+		var when = lists[0].concat(lists[1]).map(function (f) {
+			return f.mtimeMs;
+		});
+
+		code.when = Math.max.apply(null, when);
+
+		// o nome dos arquivos do host também conta: um arquivo novo, ou um que saiu
+		return when.join('|') + '|' + lists[1].map(function (f) {
+			return f.file;
+		}).join('|');
+	}
+
+	function codeStampByCep() {
 		if (!window.cep || !window.cep.fs) return null;
 
 		var root = codeRoot();
@@ -1734,7 +1760,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return out.join('|');
 	}
 
-	function watchCode() {
+	async function watchCode() {
 		var now = Date.now();
 
 		if (now - code.at < 30000) return;
@@ -1743,7 +1769,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		var stamp;
 
 		try {
-			stamp = codeStamp();
+			stamp = await codeStamp();
 		} catch (err) {
 			return;
 		}
@@ -1948,9 +1974,12 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		window.addEventListener('focus', function () {
 			links();
 		});
-		watchCode();
-		setInterval(watchCode, 5 * 60000);
-		document.documentElement.addEventListener('mouseenter', watchCode);
+		var codigo = PAD_UTIL.vigiar(watchCode, 5 * 60000);
+
+		codigo();
+		document.documentElement.addEventListener('mouseenter', function () {
+			codigo();
+		});
 		window.addEventListener('focus', syncFonts);
 		watchColetar(true); // os arquivos fora da rede (a bolinha do coletar)
 		window.addEventListener('focus', function () {

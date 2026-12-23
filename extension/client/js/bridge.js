@@ -43,19 +43,38 @@ painel não sabe se está no teste.
 		return path;
 	}
 
+	// a assinatura do código do host (host/ e regras/), pelo Node do painel: os arquivos e as datas, lidos em paralelo e sem
+	// travar o After. '' sem o Node, ou se algum não pôde ser lido: o host calcula a dele (host/loader.jsx)
+	async function codeSignature() {
+		var files = await PAD_NODE.codeFiles(hostFolder().replace(/\/host$/, ''), ['host', 'regras']);
+
+		return files ? 'node|' + files.map(function (f) {
+			return f.file + ':' + Math.floor(f.mtimeMs / 1000);
+		}).join(';') : '';
+	}
+
 	// Carrega o host da rede na primeira chamada do painel, e de novo se algum arquivo dele mudou.
 	var hostReady = null;
+	var HOST_BUSY_MS = 60000; // o código mudou no meio de um fluxo (preencher, migrar, coletar): confere de novo depois disso
 
 	async function loadHost() {
 		var host = literal(hostFolder());
-		var state = await evalScript('try{$.evalFile(new File(' + host + '+"/loader.jsx"));PADX_hostState(' + host + ')}catch(e){"erro: #PAD_067 - "+e}');
+		var signature = literal(await codeSignature());
+		var state = await evalScript('try{$.evalFile(new File(' + host + '+"/loader.jsx"));PADX_hostState(' + host + ',' + signature + ')}catch(e){"erro: #PAD_067 - "+e}');
 
 		if (state === 'load') state = await evalScript('try{$.evalFile(new File(' + host + '+"/index.jsx"));PADX_hostLoaded()}catch(e){"erro: #PAD_067 - "+e}');
+
+		if (state === 'ocupado') {
+			setTimeout(function () {
+				hostReady = null;
+			}, HOST_BUSY_MS);
+
+			return;
+		}
 
 		if (state !== 'ok' && state !== 'loaded') throw new Error(String(state).replace(/^erro: /, '') || '#PAD_067 - o host do After Effects não carregou');
 	}
 
-	var HOST_BUSY_MS = 60000; // o código mudou no meio de um fluxo (preencher, migrar, coletar): confere de novo depois disso
 	function ensureHost() {
 		if (!hostReady) {
 			hostReady = loadHost().catch(function (err) {
@@ -67,8 +86,41 @@ painel não sabe se está no teste.
 		return hostReady;
 	}
 
-	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error.
-	async function call(method, args) {
+	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
+	var pending = {};
+
+	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
+	// depois dela não aproveita uma resposta de antes (poll)
+	function call(method, args) {
+		pending = {};
+
+		return send(method, args);
+	}
+
+	// A consulta que um relógio repete (a aparência, o projeto aberto, a seleção…). Com o After ocupado (um render, um
+	// import), a mesma consulta ainda sem resposta é aproveitada: a fila não cresce, e o After não volta com centenas de
+	// pedidos iguais para responder. Quem chama declara, uma a uma, que ela só lê: nunca uma ação, nem a leitura que
+	// confere o resultado de uma (essas vão pelo call)
+	function poll(method, args) {
+		// no modo de teste, o call é o do host de mentira (mock-host.js): vai por ele, sem aproveitar
+		if (window.PAD_BRIDGE.call !== call) return window.PAD_BRIDGE.call(method, args);
+
+		var key = method + '\n' + JSON.stringify(args || {});
+
+		if (!pending[key]) {
+			var p = send(method, args);
+			var done = function () {
+				if (pending[key] === p) delete pending[key];
+			};
+
+			pending[key] = p;
+			p.then(done, done);
+		}
+
+		return pending[key];
+	}
+
+	async function send(method, args) {
 		var res = await callHost(method, args);
 
 		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
@@ -85,6 +137,8 @@ painel não sabe se está no teste.
 	// Como o call, mas os avisos da chamada voltam para quem chamou, no lugar do evento: { messages, data }. Para a ação
 	// que mostra os avisos no próprio resultado (o renomear, o organizar, o coletar…)
 	async function callComAvisos(method, args) {
+		pending = {};
+
 		var res = await callHost(method, args);
 
 		return { messages: res.notes || [], data: res.data };
@@ -108,60 +162,6 @@ painel não sabe se está no teste.
 		return res;
 	}
 
-	/* ---------- antes de montar: o servidor responde? (macOS) ---------- */
-
-	// No Mac, montar um compartilhamento cujo servidor não responde (um que só abre na rede
-	// da Globo) abre o diálogo do macOS "There was a problem connecting to the server…" e trava o After até o OK. Antes
-	// de uma ação que pode montar (criar, abrir, salvar), o Node do painel testa a porta do compartilhamento (445) dos
-	// servidores que a ação vai precisar, sem travar o After, e avisa o host dos que não responderam: o host não monta
-	// eles (e não testa de novo; ele mesmo testa só sem o Node, o plano B: lib/acessorista.js). a resposta fica lembrada
-	// por uns minutos (a que respondeu, por um minuto)
-	var SERVIDOR_TESTE_MS = 1500;
-	var SERVIDOR_FORA_MS = 5 * 60 * 1000;
-	var SERVIDOR_OK_MS = 60 * 1000;
-	var servidores = {};
-
-	function servidorResponde(net, host) {
-		return new Promise(function (resolve) {
-			var done = false;
-			var socket;
-			var end = function (ok) {
-				if (done) return;
-				done = true;
-				try {
-					socket.destroy();
-				} catch (err) { }
-				resolve(ok);
-			};
-
-			try {
-				socket = net.createConnection({ host: host, port: 445 });
-			} catch (err) {
-		pending = {};
-
-				return resolve(false);
-			}
-			socket.setTimeout(SERVIDOR_TESTE_MS);
-			socket.on('connect', function () {
-				end(true);
-			});
-			socket.on('timeout', function () {
-				end(false);
-			});
-			socket.on('error', function () {
-				end(false);
-			});
-		});
-	}
-
-	// paths: os caminhos que a ação vai usar. → [{ servidor, share }] os que não responderam ([] sem o Node, no
-	// navegador de teste ou se algo falhou: o host testa, plano B)
-	async function prepararMontagem(paths) {
-		var net = PAD_NODE.net;
-
-		if (!net) return [];
-
-		try {
 	/* ---------- o vigia periódico ---------- */
 
 	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
@@ -293,6 +293,58 @@ painel não sabe se está no teste.
 		return { stamp: data.stamp ? Number(data.stamp) : 0, dados: data.dados && typeof data.dados === 'object' ? data.dados : {}, atendido: data.atendido === true, now: Date.now() };
 	}
 
+	/* ---------- antes de montar: o servidor responde? (macOS) ---------- */
+
+	// No Mac, montar um compartilhamento cujo servidor não responde (um que só abre na rede
+	// da Globo) abre o diálogo do macOS "There was a problem connecting to the server…" e trava o After até o OK. Antes
+	// de uma ação que pode montar (criar, abrir, salvar), o Node do painel testa a porta do compartilhamento (445) dos
+	// servidores que a ação vai precisar, sem travar o After, e avisa o host dos que não responderam: o host não monta
+	// eles (e não testa de novo; ele mesmo testa só sem o Node, o plano B: lib/acessorista.js). a resposta fica lembrada
+	// por uns minutos (a que respondeu, por um minuto)
+	var SERVIDOR_TESTE_MS = 1500;
+	var SERVIDOR_FORA_MS = 5 * 60 * 1000;
+	var SERVIDOR_OK_MS = 60 * 1000;
+	var servidores = {};
+
+	function servidorResponde(net, host) {
+		return new Promise(function (resolve) {
+			var done = false;
+			var socket;
+			var end = function (ok) {
+				if (done) return;
+				done = true;
+				try {
+					socket.destroy();
+				} catch (err) { }
+				resolve(ok);
+			};
+
+			try {
+				socket = net.createConnection({ host: host, port: 445 });
+			} catch (err) {
+				return resolve(false);
+			}
+			socket.setTimeout(SERVIDOR_TESTE_MS);
+			socket.on('connect', function () {
+				end(true);
+			});
+			socket.on('timeout', function () {
+				end(false);
+			});
+			socket.on('error', function () {
+				end(false);
+			});
+		});
+	}
+
+	// paths: os caminhos que a ação vai usar. → [{ servidor, share }] os que não responderam ([] sem o Node, no
+	// navegador de teste ou se algo falhou: o host testa, plano B)
+	async function prepararMontagem(paths) {
+		var net = PAD_NODE.net;
+
+		if (!net) return [];
+
+		try {
 			var res = await call('servidoresParaMontar', { paths: (paths || []).filter(Boolean) });
 			var now = Date.now();
 			var fora = [];
@@ -709,6 +761,45 @@ painel não sabe se está no teste.
 		});
 	}
 
+	// os .js e .jsx das pastas (dirs) de uma raiz, com as subpastas → [{ file: 'host/env.jsx', mtimeMs }] em ordem, lidos
+	// em paralelo; null sem o Node, ou se algum não pôde ser lido até CODE_MS (a rede caiu: a lista pela metade não serve)
+	var CODE_MS = 5000;
+
+	function codeFiles(root, dirs) {
+		if (!nodeFs) return Promise.resolve(null);
+
+		function read(rel) {
+			return nodeFs.promises.readdir(root + '/' + rel, { withFileTypes: true }).then(function (items) {
+				return Promise.all(items.map(function (d) {
+					var file = rel + '/' + d.name;
+
+					if (d.isDirectory()) return read(file);
+					if (!/\.jsx?$/i.test(d.name)) return [];
+
+					return nodeFs.promises.stat(root + '/' + file).then(function (st) {
+						return [{ file: file, mtimeMs: st.mtimeMs }];
+					});
+				}));
+			}).then(function (lists) {
+				return Array.prototype.concat.apply([], lists);
+			});
+		}
+
+		return new Promise(function (resolve) {
+			var timer = setTimeout(resolve, CODE_MS, null);
+
+			Promise.all(dirs.map(read)).then(function (lists) {
+				resolve(Array.prototype.concat.apply([], lists).sort(function (a, b) {
+					return a.file < b.file ? -1 : 1;
+				}));
+			}).catch(function () {
+				resolve(null);
+			}).then(function () {
+				clearTimeout(timer);
+			});
+		});
+	}
+
 	// os módulos (null sem o Node) e as operações. o modo de teste troca o request (a rede: o que não é de mentira passa
 	// para este), o stat e o readdir (mock-host.js)
 	window.PAD_NODE = {
@@ -725,6 +816,7 @@ painel não sabe se está no teste.
 		postJson: postJson,
 		exec: exec,
 		stat: stat,
-		readdir: readdir
+		readdir: readdir,
+		codeFiles: codeFiles
 	};
 })();
