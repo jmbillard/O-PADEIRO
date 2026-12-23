@@ -28,7 +28,7 @@ function PADX_codeFiles(folder, rel, out) {
 	var items = folder.getFiles() || [];
 
 	for (var i = 0; i < items.length; i++) {
-		var name = decodeURI(items[i].name);
+		var name = File.decode(items[i].name);
 
 		if (items[i] instanceof Folder) PADX_codeFiles(items[i], rel + '/' + name, out);
 		else if (/\.(jsx|js)$/i.test(name)) out.push(rel + '/' + name + ':' + Math.floor(items[i].modified.getTime() / 1000));
@@ -76,6 +76,7 @@ function PADX_flowOf(method) {
 	if (/^(fill|queue)[A-Z]|^runEnd$/.test(method)) return 'preencher';
 	if (/^migrate(Read|Others)?(Begin|Step|End)$/.test(method)) return 'migrar';
 	if (/^coletar(Begin|Step|End)$/.test(method)) return 'coletar';
+	if (method == 'duplicar') return 'duplicar';
 
 	return '';
 }
@@ -88,7 +89,8 @@ function PADX_inFlow() {
 	var open = {
 		preencher: typeof PADX_run != 'undefined' && PADX_run,
 		migrar: (typeof padMigration != 'undefined' && padMigration) || (typeof padMigrationRead != 'undefined' && padMigrationRead) || (typeof padMigrationRest != 'undefined' && padMigrationRest),
-		coletar: flows.coletar && flows.coletar.method != 'coletarEnd'
+		coletar: flows.coletar && flows.coletar.method != 'coletarEnd',
+		duplicar: typeof PADX_duplicarLote != 'undefined' && PADX_duplicarLote && PADX_duplicarLote.aberto // faltam versões do lote
 	};
 
 	for (var name in open) {

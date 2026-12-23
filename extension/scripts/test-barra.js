@@ -1,0 +1,228 @@
+/*
+
+---------------------------------------------------------------
+> BARRA: abre do tamanho que precisa (todos os botões à vista) e o tour sem corte
+---------------------------------------------------------------
+
+No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no After de verdade):
+
+  - o manifest: a barra abre em 1400 × 86, com o mínimo de 86 × 86 (o guia manda 86 px no menor lado);
+  - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar;
+  - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
+  - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, o Esc sai (como o "pular" de cada passo) e a
+    ferramenta acesa fica à vista.
+
+  NODE_PATH=$(npm root -g) node extension/scripts/test-barra.js
+  PAD_CHROMIUM=/caminho/do/chrome NODE_PATH=$(npm root -g) node extension/scripts/test-barra.js   (no Chromium 88)
+
+*/
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+const { CLIENT, SIZES, prepareContext } = require('./ui-states');
+
+let passed = 0;
+let failed = 0;
+
+async function check(name, fn) {
+	try {
+		await fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed++;
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+	}
+}
+
+async function open(browser, url, width, height, opcoes) {
+	const context = await browser.newContext({ viewport: { width, height }, reducedMotion: (opcoes || {}).movimento });
+
+	await prepareContext(context);
+	if ((opcoes || {}).init) await context.addInitScript((opcoes || {}).init);
+
+	const page = await context.newPage();
+
+	await page.goto(CLIENT + url);
+	await page.waitForTimeout(1500);
+
+	return page;
+}
+
+(async () => {
+	// PAD_CHROMIUM=/caminho/do/chrome roda no Chromium 88 (o do After Effects 2022), se houver um
+	const browser = await chromium.launch(process.env.PAD_CHROMIUM ? { executablePath: process.env.PAD_CHROMIUM } : {});
+
+	try {
+		await check('manifest: a barra abre em 1400 × 86 e o mínimo é 86 × 86', async () => {
+			const xml = fs.readFileSync(path.resolve(__dirname, '../CSXS/manifest.xml'), 'utf8');
+			const bloco = xml.match(/<MainPath>\.\/client\/bar\.html<\/MainPath>[\s\S]*?<\/UI>/)[0];
+
+			assert.deepStrictEqual(SIZES['bar.html'], { width: 1400, height: 86 });
+			assert.ok(/<MinSize>\s*<Width>86<\/Width>\s*<Height>86<\/Height>/.test(bloco), 'MinSize da barra: ' + bloco.match(/<MinSize>[\s\S]*?<\/MinSize>/));
+		});
+
+		for (const modo of ['light', 'dark']) {
+			await check('1400 × 86, tema ' + modo + ': cabe tudo (a versão no logo e 12 links), sem rolar', async () => {
+				const page = await open(browser, 'bar.html?mock=localfiles', SIZES['bar.html'].width, SIZES['bar.html'].height);
+				const r = await page.evaluate((m) => {
+					const t = { mode: m, background: 'gradient', accent: '#5184f8', gradientStart: '#67b7ff', gradientEnd: '#5649e9', font: 'inter', logo: '' };
+					PAD_THEME.apply(t);
+					const L = document.getElementById('links');
+					const base = [].slice.call(L.querySelectorAll('.bar-link'));
+
+					for (let i = 0; base.length && i < 12 - base.length + 0; i++) L.appendChild(base[i % base.length].cloneNode(true));
+
+					return new Promise((ok) => setTimeout(() => {
+						const bar = document.getElementById('bar');
+
+						ok({ sobra: bar.scrollWidth - bar.clientWidth, versao: getComputedStyle(document.querySelector('.bar-version')).display, links: L.querySelectorAll('.bar-link').length });
+					}, 400));
+				}, modo);
+
+				assert.ok(r.links >= 12, 'poucos links no teste: ' + r.links);
+				assert.notStrictEqual(r.versao, 'none', 'a versão do logo sumiu');
+				assert.ok(r.sobra <= 0, 'a barra rola ' + r.sobra + ' px');
+				await page.context().close();
+			});
+		}
+
+		await check('encolhida à mão, a barra rola e o Tab até um botão fora da tela rola até ele', async () => {
+			const page = await open(browser, 'bar.html?mock=localfiles', 500, 86);
+
+			assert.ok(await page.evaluate(() => { const b = document.getElementById('bar'); return b.scrollWidth > b.clientWidth; }), 'não passou do tamanho');
+			for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
+
+			const r = await page.evaluate(() => { const e = document.activeElement.getBoundingClientRect(); return { esq: e.left, dir: e.right, pos: document.getElementById('bar').scrollLeft }; });
+
+			assert.ok(r.pos > 0, 'não rolou até o botão focado');
+			assert.ok(r.esq >= -0.5 && r.dir <= 500.5, 'o botão focado ficou fora da tela ' + JSON.stringify(r));
+			await page.context().close();
+		});
+
+		// ---- o tour (U9) ----
+		for (const [w, h] of [[1400, 86], [800, 84], [600, 86]]) {
+			await check('tour ' + w + ' × ' + h + ': o texto de cada passo cabe no balão (sem meia linha cortada)', async () => {
+				const page = await open(browser, 'bar.html?mock=nosetup', w, h);
+				const medir = () => page.evaluate(() => {
+					const card = document.querySelector('.tour-card');
+					const cr = card.getBoundingClientRect();
+
+					return [...card.querySelectorAll('.tour-kicker, .tour-title, .tour-text, .tour-lines span')].map((t) => {
+						const r = t.getBoundingClientRect();
+
+						return { classe: t.className, texto: t.textContent.slice(0, 40), fora: Math.round((r.bottom - (cr.bottom - 1)) * 10) / 10 };
+					}).filter((x) => x.fora > 0.5);
+				});
+				const passo = async (nome, clique) => {
+					if (clique) await page.click(clique);
+					await page.waitForTimeout(700);
+					assert.deepStrictEqual(await medir(), [], 'passo "' + nome + '" (' + (await page.textContent('.tour-title')) + ')');
+				};
+
+				await passo('olá');
+				await page.keyboard.press('Enter');
+				await passo('configuração');
+				await passo('achei', '[data-go="local"]');
+				await passo('sigla', '[data-go="sigla"]');
+				await passo('turma', '[data-go="save-sigla"]');
+				await page.context().close();
+			});
+		}
+
+		await check('tour: o Esc sai, como o "pular" de cada passo (agora não, pular, sair e o fim)', async () => {
+			const fim = async (page) => page.evaluate(() => { const l = document.querySelector('.tour'); return !l || l.hidden; });
+			const page = await open(browser, 'bar.html?mock=nosetup', 1400, 86);
+
+			// 1º passo (olá): o Esc é o "agora não" (a barra espera a configuração)
+			assert.ok(/oi!/.test(await page.textContent('.tour-title')));
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(700);
+			assert.ok(/as ferramentas esperam/.test(await page.textContent('.tour-title')), 'o Esc não foi o "agora não"');
+
+			// a turma: o Esc pula para o fim, e outro Esc fecha
+			const turma = await open(browser, 'bar.html?mock=localfiles', 1400, 86);
+
+			await turma.evaluate(() => PAD_TOUR.start({}));
+			await turma.waitForTimeout(600);
+			assert.ok(/quer conhecer/.test(await turma.textContent('.tour-title')));
+			await turma.keyboard.press('Escape');
+			await turma.waitForTimeout(700);
+			assert.strictEqual(await fim(turma), false, 'fechou cedo demais');
+			await turma.keyboard.press('Escape');
+			await turma.waitForTimeout(800);
+			assert.strictEqual(await fim(turma), true, 'o Esc não fechou o tour');
+			await page.context().close();
+			await turma.context().close();
+		});
+
+		await check('Esc sem tour não faz nada na barra (nem erro)', async () => {
+			const page = await open(browser, 'bar.html?mock=localfiles', 1400, 86);
+			const erros = [];
+
+			page.on('pageerror', (e) => erros.push(e.message));
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(200);
+			assert.deepStrictEqual(erros, []);
+			await page.context().close();
+		});
+
+		await check('tour: a ferramenta acesa está inteira à vista, (no tamanho do manifest)', async () => {
+			for (const [w, h] of [[1400, 86]]) {
+				const page = await open(browser, 'bar.html?mock=localfiles', w, h);
+
+				await page.evaluate(() => PAD_TOUR.start({}));
+				await page.waitForTimeout(600);
+				await page.click('[data-go="tool"]');
+
+				for (let i = 0; i < 16; i++) {
+					await page.waitForTimeout(1400); // a gaveta abre (520 ms) e a ferramenta acesa volta à vista (650 e 1100 ms)
+
+					const r = await page.evaluate(() => {
+						const sp = document.querySelector('.is-spot');
+						const q = sp && sp.getBoundingClientRect();
+						const vert = window.matchMedia('(max-aspect-ratio: 1/1)').matches;
+						const L = vert ? innerHeight : innerWidth;
+
+						return { id: sp && sp.id, dentro: !q || (vert ? q.top >= -0.5 && q.bottom <= L + 0.5 : q.left >= -0.5 && q.right <= L + 0.5),
+						caixa: q && [q.left, q.right, q.top, q.bottom].map(Math.round), titulo: (document.querySelector('.tour-title') || {}).textContent };
+					});
+
+					if (!r.titulo) break;
+					assert.strictEqual(r.dentro, true, w + ' × ' + h + ' ' + r.titulo + ': a ferramenta acesa (' + r.id + ') fora da tela ' + JSON.stringify(r.caixa));
+
+					const proximo = await page.$('[data-go="next"]');
+
+					if (!proximo) break;
+					await proximo.click();
+				}
+
+				await page.context().close();
+			}
+		});
+
+		await check('tour: no passo "as ferramentas esperam" o Esc não fecha nem dá erro (esse passo não tem botão discreto)', async () => {
+			const page = await open(browser, 'bar.html?mock=nosetup', 1400, 86);
+			const erros = [];
+
+			page.on('pageerror', (e) => erros.push(e.message));
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(600);
+			assert.ok(/as ferramentas esperam/.test(await page.textContent('.tour-title')));
+			assert.strictEqual(await page.locator('.tour-skip').count(), 0, 'o passo ganhou um botão discreto: o Esc tem de fazer o mesmo');
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(600);
+			assert.ok(/as ferramentas esperam/.test(await page.textContent('.tour-title')), 'o Esc mudou o passo');
+			assert.strictEqual(await page.evaluate(() => document.querySelector('.tour').hidden), false, 'o Esc fechou o tour sem configuração');
+			assert.deepStrictEqual(erros, []);
+			await page.context().close();
+		});
+	} finally {
+		await browser.close();
+	}
+
+	console.log('\n' + passed + ' passaram, ' + failed + ' falharam (no navegador, com o After de mentira: não é teste no After)');
+	process.exit(failed ? 1 : 0);
+})();

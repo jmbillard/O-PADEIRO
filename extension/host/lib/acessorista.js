@@ -52,40 +52,143 @@ function psCopyIsFresh(file) {
 function psMountedSharePath(server, share) {
 	var output = '';
 
+	if (!server || !share) return '';
+
 	try {
 		output = system.callSystem('/sbin/mount');
 	} catch (err) {
 		return '';
 	}
 
-	var lines = String(output).split(/\r?\n/);
-	var serverLower = server.toLowerCase();
-	var shareLower = share.toLowerCase();
+	// //dominio;ana@servidor/EDIT%20IN on /Volumes/EDIT IN (smbfs, nodev, …): o nome pode ter ' on ' e parênteses
+	var lines = String(output).replace(/\\040/g, ' ').split(/\r?\n/);
+	var mounts = [];
 
 	for (var i = 0; i < lines.length; i++) {
-		var line = lines[i];
-		var lower = line.toLowerCase();
-		var smbIndex = lower.indexOf(' (smbfs');
+		var end = lines[i].lastIndexOf(' (smbfs');
+		var on = lines[i].indexOf(' on /Volumes/');
 
-		if (smbIndex < 0 || lower.indexOf(serverLower) < 0) continue;
+		if (end < 0 || on < 0 || on > end) continue;
 
-		var onIndex = lower.lastIndexOf(' on ', smbIndex);
+		var source = /^\/\/(?:[^\/]*@)?([^\/@]+)\/(.+)$/.exec(lines[i].substring(0, on));
 
-		if (onIndex < 0) continue;
+		// o compartilhamento inteiro: uma pasta de dentro montada à parte (//srv/VFX/imagem) não é o 'imagem'
+		if (!source || !PAD_CAMINHOS.mesmoNome(File.decode(source[2]), share)) continue;
 
-		var source = lower.substring(0, onIndex);
-
-		if (File.decode(source.substring(source.lastIndexOf('/') + 1)).toLowerCase() != shareLower) continue;
-
-		var mountPoint = line
-			.substring(onIndex + 4, smbIndex)
-			.replace(/\\040/g, ' ')
-			.replace(/\/+$/, '');
-
-		if (mountPoint.indexOf('/Volumes/') == 0) return mountPoint;
+		mounts.push({ server: psNomeDoServidor(source[1]), path: lines[i].substring(on + 4, end).replace(/\/+$/, '') });
 	}
 
-	return '';
+	// o nome exato ganha sempre
+	var wanted = psNomeDoServidor(server);
+
+	for (var e = 0; e < mounts.length; e++) {
+		if (mounts[e].server == wanted) return mounts[e].path;
+	}
+
+	// sem ele, o mesmo servidor dito de outro jeito, se for um só
+	var known = psServidoresConhecidos();
+	var found = null;
+
+	for (var m = 0; m < mounts.length; m++) known.push(mounts[m].server);
+
+	for (var o = 0; o < mounts.length; o++) {
+		if (!psMesmoServidor(mounts[o].server, wanted, share, known)) continue;
+		if (found && found.server != mounts[o].server) return '';
+
+		found = found || mounts[o];
+	}
+
+	return found ? found.path : '';
+}
+
+// O nome do servidor para comparar: em minúsculas, sem a porta nem o sufixo do Bonjour (srv._smb._tcp.local)
+function psNomeDoServidor(server) {
+	return String(server || '').toLowerCase().replace(/:\d+$/, '').replace(/\._smb\._tcp\.local$/, '');
+}
+
+function psEhIp(server) {
+	return /^\d+\.\d+\.\d+\.\d+$/.test(server);
+}
+
+function psNomeCurto(server) {
+	return psEhIp(server) ? server : server.split('.')[0];
+}
+
+// Dois nomes diferentes do mesmo servidor? na dúvida, não: o volume errado abriria a pasta de outro lugar
+//   o curto e o completo (srv e srv.empresa.com), se não se conhece outro completo com o mesmo curto (known);
+//   o IP e o nome, se no mapa de drives este compartilhamento está nos dois, um pela letra e o outro pelos volumes sem
+//   letra (duas letras, ou o servidor pela pasta, são dois lugares)
+function psMesmoServidor(a, b, share, known) {
+	if (a == b) return true;
+
+	if (!psEhIp(a) && !psEhIp(b)) {
+		var full = a.indexOf('.') < 0 ? b : a;
+		var curto = full == a ? b : a;
+
+		if (curto.indexOf('.') >= 0 || psNomeCurto(full) != curto) return false;
+
+		for (var k = 0; k < known.length; k++) {
+			if (known[k] != full && known[k] != curto && psNomeCurto(known[k]) == curto) return false;
+		}
+
+		return true;
+	}
+	if (psEhIp(a) && psEhIp(b)) return false;
+
+	var porPasta = padLerSecao('servidorPorPasta') || [];
+
+	for (var p = 0; p < porPasta.length; p++) {
+		var fixo = psNomeCurto(psNomeDoServidor(porPasta[p].servidor));
+
+		if (fixo == psNomeCurto(a) || fixo == psNomeCurto(b)) return false;
+	}
+
+	var places = psServidoresDoShare(share);
+
+	if (places.letras.length != 1 || places.volumes.length != 1) return false;
+
+	var letra = places.letras[0];
+	var volume = places.volumes[0];
+
+	return (letra == psNomeCurto(a) && volume == psNomeCurto(b)) || (letra == psNomeCurto(b) && volume == psNomeCurto(a));
+}
+
+// Os servidores deste compartilhamento no mapa de drives (configuração > rede), pelo nome curto e sem repetir:
+// { letras: [], volumes: [] }
+function psServidoresDoShare(share) {
+	var mapa = padMapaDeDrives();
+	var out = { letras: [], volumes: [] };
+	var add = function (list, server) {
+		var name = psNomeCurto(psNomeDoServidor(server));
+
+		if (name && ('\n' + list.join('\n') + '\n').indexOf('\n' + name + '\n') < 0) list.push(name);
+	};
+	var i;
+
+	for (i = 0; mapa.drives && i < mapa.drives.length; i++) {
+		var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(String(mapa.drives[i].path).replace(/\\/g, '/'));
+
+		if (m && PAD_CAMINHOS.mesmoNome(m[2], share)) add(out.letras, m[1]);
+	}
+	for (i = 0; mapa.shares && i < mapa.shares.length; i++) {
+		if (PAD_CAMINHOS.mesmoNome(mapa.shares[i].share, share)) add(out.volumes, mapa.shares[i].server || mapa.defaultServer);
+	}
+
+	return out;
+}
+
+// Todos os servidores da configuração (o mapa de drives e o servidor pela pasta), pelo nome inteiro
+function psServidoresConhecidos() {
+	var mapa = padMapaDeDrives();
+	var porPasta = padLerSecao('servidorPorPasta') || [];
+	var out = [psNomeDoServidor(mapa.defaultServer)];
+	var i;
+
+	for (i = 0; mapa.drives && i < mapa.drives.length; i++) out.push(psNomeDoServidor(String(mapa.drives[i].path).replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/.*$/, '')));
+	for (i = 0; mapa.shares && i < mapa.shares.length; i++) out.push(psNomeDoServidor(mapa.shares[i].server));
+	for (i = 0; i < porPasta.length; i++) out.push(psNomeDoServidor(porPasta[i].servidor));
+
+	return out;
 }
 
 // Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. alguns só abrem
@@ -173,6 +276,8 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 // nunca monta; antes de montar, o teste rápido: o servidor que não responde não é montado (o diálogo do macOS travaria
 // o After) e o painel recebe o aviso
 function psMountShare(server, share) {
+	if (!server || !share) return ''; // sem saber o servidor, nenhum volume montado serve
+
 	var mounted = psMountedSharePath(server, share); // o que já está montado (à mão, por exemplo) vale com qualquer nome
 
 	if (mounted) return mounted;
@@ -220,7 +325,7 @@ function psAppleScriptText(text) {
 function psExistingVolumeVariant(path) {
 	var resolved = resolveMacVolumePath(path);
 
-	return new Folder(resolved).exists ? resolved : '';
+	return padFolderFromText(resolved).exists ? resolved : '';
 }
 
 function psResolveOnMac(path, fixedServer, fixedShare) {
@@ -234,7 +339,7 @@ function psResolveOnMac(path, fixedServer, fixedShare) {
 
 	var root = psMountShare(where.server, where.share);
 
-	if (root && new Folder(root + where.rest).exists) return root + where.rest;
+	if (root && padFolderFromText(root + where.rest).exists) return root + where.rest;
 
 	return psExistingVolumeVariant(path) || path;
 }
@@ -248,7 +353,7 @@ function psOpenFolder(path, fixedServer, fixedShare) {
 	// A montagem só é tentada depois do clique do designer.
 	if (appOs == 'Mac') folderPath = psResolveOnMac(folderPath, fixedServer, fixedShare);
 
-	if (!new Folder(folderPath).exists) {
+	if (!padFolderFromText(folderPath).exists) {
 		padAviso('#PAD_PATH_001 - a pasta não foi encontrada ou não está acessível: ' + folderPath); // ao painel, nunca um alert
 		return;
 	}

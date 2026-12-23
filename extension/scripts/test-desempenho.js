@@ -143,6 +143,8 @@ function extendScript(n, style) {
 		fs.readdirSync(p, { withFileTypes: true }).forEach((d) => { if (d.isDirectory()) walk(path.join(p, d.name)); });
 	})(s.tree);
 
+	File.decode = decodeURIComponent;
+
 	return { File, Folder };
 }
 
@@ -356,7 +358,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const templates = read('host/templates.jsx');
 		const source = [
 			read('regras/pasta-lixo.js'), pick('host/lib/functions/file system lib.js', 'getFileExt'), pick('host/lib/functions/string lib.js', 'deleteFileExt'),
-			pick('host/lib/disco.js', 'padLerJson'), 'var PADX = {}; function padPath(p) { return p; } function padDisplayPath(p) { return p; }',
+			pick('host/lib/disco.js', 'padLerJson'), pick('host/lib/functions/file system lib.js', 'padLiteralPath'), 'var PADX = {}; function padPath(p) { return p; } function padDisplayPath(p) { return p; }',
 			"var PADX_TEMPLATE_EXT = ['.aep', '.aet'];", pick('host/templates.jsx', 'padTemplateFiles'), pick('host/templates.jsx', 'padTemplateAtracao'),
 			templates.slice(templates.indexOf('PADX.listDir = '), templates.indexOf('\n};', templates.indexOf('PADX.listDir = ')) + 3)
 		].join('\n');

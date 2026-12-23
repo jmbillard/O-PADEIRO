@@ -196,7 +196,9 @@ body.is-touring .pad-tooltip {
   font-weight: 600;
   line-height: 1.4;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  /* uma linha: o balão deitado tem a altura da barra (86 px) e kicker + título + duas linhas não cabem; o que não
+     couber termina em reticências (na vertical o balão cresce e mostra tudo) */
+  -webkit-line-clamp: 1;
 }
 
 .tour-text.is-error {

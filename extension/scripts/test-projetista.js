@@ -39,6 +39,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     output (o escolhido à mão fica), mas não o nome do .aep;
   - H12: outro projeto aberto no After entre a leitura e o Salvar do editor: a janela manda qual projeto mostra, o host
     recusa (#PAD_160) e o editor passa a mostrar o aberto; salvar o mesmo projeto continua valendo;
+  - H12b: dois convertidos seguidos da mesma atração, sem arquivo: o editor troca os campos quando o projeto muda;
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
@@ -1094,6 +1095,28 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			});
 			await page.waitForTimeout(900);
 			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CUR && window.PAD_MOCK_SAVE && window.PAD_MOCK_SAVE.atracao.toUpperCase()), 'MAIS VOCÊ', 'o Salvar do mesmo projeto não passou');
+			await page.context().close();
+		});
+
+		await check('H12b: dois convertidos seguidos da mesma atração (sem arquivo): o editor passa a mostrar o segundo', async () => {
+			const page = await open(browser, 'projetista.html?mock=converted');
+			const abrir = (id, what) => page.evaluate((c) => {
+				window.PAD_MOCK_CUR = { created: false, outside: true, unsaved: true, atracao: 'Premio Multishow', oQueE: c.what, designer: 'JMBILLARD', editores: [], salvo: null, output: '', root: '/Volumes/VFX/PREMIO', file: '', fileName: '', modified: 0, aberto: c.id };
+			}, { id: id, what: what });
+			const tela = () => page.evaluate(() => document.getElementById('ed-what').value);
+
+			await abrir(1, 'PACOTE GRAFICO');
+			await page.waitForTimeout(2200);
+			assert.strictEqual(await tela(), 'PACOTE GRAFICO', 'o primeiro');
+
+			// a releitura do mesmo projeto não apaga o digitado
+			await page.evaluate(() => { document.getElementById('ed-what').value = 'DIGITADO'; });
+			await page.waitForTimeout(2200);
+			assert.strictEqual(await tela(), 'DIGITADO', 'o digitado sumiu');
+
+			await abrir(2, 'VINHETA');
+			await page.waitForTimeout(2200);
+			assert.strictEqual(await tela(), 'VINHETA', 'o segundo');
 			await page.context().close();
 		});
 

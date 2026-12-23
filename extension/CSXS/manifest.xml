@@ -52,12 +52,12 @@
 					<Menu>O PADEIRO</Menu>
 					<Geometry>
 						<Size>
-							<Width>800</Width>
-							<Height>84</Height>
+							<Width>1400</Width>
+							<Height>86</Height>
 						</Size>
 						<MinSize>
 							<Width>86</Width>
-							<Height>56</Height>
+							<Height>86</Height>
 						</MinSize>
 					</Geometry>
 				</UI>
