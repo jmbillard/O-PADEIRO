@@ -348,16 +348,21 @@ const renomeados = async (page) => (await chamadas(page, 'filesRename')).reduce(
 
 			const box = await page.locator('#fl-go').boundingBox();
 
+			const telas = [];
+
 			await page.mouse.move(box.x + box.width - 25, box.y + 15);
 			for (let i = 0; i < 7; i++) {
 				await page.mouse.down({ clickCount: 1 });
 				await page.mouse.up({ clickCount: 1 });
 				await page.waitForTimeout(750);
+				telas.push(await texto(page, '#fl-go'));
 			}
 
 			const n = await renomeados(page);
 
+			// parou uma vez, e nenhum clique depois disso mudou o botão
 			assert.ok(n < 100, 'não parou');
+			assert.deepStrictEqual(telas.filter((t, i) => i > 0 && t !== 'Renomear: ' + (100 - n)), [], telas.join(' | '));
 			assert.ok(/^parado/.test(await texto(page, '#fw-status')), await texto(page, '#fw-status'));
 			assert.strictEqual(await texto(page, '#fl-go'), 'Renomear: ' + (100 - n));
 			await page.waitForTimeout(1600);
