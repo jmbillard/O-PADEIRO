@@ -20,7 +20,7 @@ Os casos da janela, no navegador com o mock-host.js (não é o After de verdade)
 
 const assert = require('assert');
 const { chromium } = require('playwright');
-const { CLIENT, prepareContext } = require('./ui-states');
+const { CHECKS, CLIENT, prepareContext } = require('./ui-states');
 
 let passed = 0;
 let failed = 0;
@@ -246,6 +246,34 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await texto(p, 'btn-fill'), 'Preencher: 3');
 	});
 
+	await check('o exemplo que O CONFEITEIRO monta dos layers é um bloco só, também com um respiro no texto', { url: 'confeiteiro.html?mock', size: { width: 760, height: 900 } }, async (p) => {
+		await p.evaluate(() => {
+			const antes = PAD_MOCK_HOST.call;
+
+			PAD_MOCK_HOST.call = async (m, a) => {
+				const r = await antes(m, a);
+
+				if (m === 'confeiteiroLayers') r.layers.forEach((l) => { if (l) l.text = 'TÍTULO\r \r\r\t\rTEXTO'; });
+
+				return r;
+			};
+		});
+		await CHECKS.find((c) => c[0] === 'criador')[2](p);
+		await p.evaluate(() => {
+			const s = document.getElementById('f-separator');
+
+			s.value = '|'; // o separador de linha já junta as quebras de um texto
+			s.dispatchEvent(new Event('input'));
+			document.getElementById('btn-example').click();
+		});
+		await p.waitForTimeout(500);
+
+		const exemplo = await p.inputValue('#f-example');
+
+		assert.ok(/^TÍTULO\nTEXTO/.test(exemplo) && !/\n\s*\n/.test(exemplo), JSON.stringify(exemplo));
+		assert.strictEqual(await p.evaluate(() => PAD_CONFIG_DO_TEMPLATE.blocos(document.getElementById('f-example').value).length), 1);
+	});
+
 	/* ---------- o foco e o tamanho mínimo ---------- */
 
 	await check('abre com o foco no input', null, async (p) => {
@@ -294,7 +322,7 @@ const duplica = async (page, t) => {
 			const cheio = Array.from({ length: n }, (_, i) => 'T' + i).join('\n');
 
 			// certo; falta uma; só a 1ª linha (com 8 layers, a dica mais comprida); o 1º layer vazio; sobram
-			for (const t of [cheio, cheio.replace(/\n[^\n]*$/, ''), 'T0', '\n' + cheio.replace(/^[^\n]*\n/, ''), cheio + '\nA\nB']) {
+			for (const t of [cheio, cheio + '\nUMA LINHA MUITO COMPRIDA QUE PASSA DE SESSENTA LETRAS MAIÚSCULAS E LARGAS', cheio.replace(/\n[^\n]*$/, ''), 'T0', '\n' + cheio.replace(/^[^\n]*\n/, ''), cheio + '\nA\nB']) {
 				await digita(p, t + '\n\n' + cheio);
 
 				const m = await p.evaluate(() => ({ botao: document.getElementById('lt-go').getBoundingClientRect().bottom, pagina: document.documentElement.scrollHeight, dica: document.getElementById('lt-dica').getBoundingClientRect().height, input: document.getElementById('lt-input-box').getBoundingClientRect().height, tabela: document.getElementById('lt-scroll').getBoundingClientRect().height }));
@@ -387,7 +415,7 @@ const duplica = async (page, t) => {
 		await duplica(p);
 		assert.deepStrictEqual(await pede({ versoes: 0, comps: [], naFila: false, mudaram: 2, chave: 'a' }), ['2 versões mudaram depois de criadas', 'as mudanças saem junto', 'Confirmar: 3', '']);
 		assert.deepStrictEqual(await pede({ versoes: 0, comps: [], naFila: false, mudaram: 1, chave: 'b' }), ['1 versão mudou depois de criada', 'a mudança sai junto', 'Confirmar: 3', '']);
-		assert.deepStrictEqual(await pede({ versoes: 1, comps: ['ABERTURA'], naFila: true, mudaram: 2, chave: 'c' }), ['2 versões mudaram · 1 já em uso', 'sai de lá também', 'Confirmar: 3', '2 versões mudaram depois de criadas\n1 versão já está na comp ABERTURA e na fila de render']);
+		assert.deepStrictEqual(await pede({ versoes: 1, comps: ['ABERTURA'], naFila: true, mudaram: 2, chave: 'c' }), ['2 mudaram · 1 já em uso', 'sai de lá também', 'Confirmar: 3', '2 versões mudaram depois de criadas\n1 versão já está na comp ABERTURA e na fila de render']);
 		assert.strictEqual(await p.getAttribute('#lt-progress-label', 'title') || '', '', 'expirado, sem a dica');
 
 		// na janela mínima cabe numa linha
@@ -398,7 +426,7 @@ const duplica = async (page, t) => {
 			await p.click('#lt-undo');
 			await p.waitForTimeout(200);
 
-			const r = await p.$eval('#lt-progress-label', (e) => { const q = document.createRange(); q.selectNodeContents(e); return { linhas: q.getClientRects().length, direita: q.getBoundingClientRect().right, alto: e.getBoundingClientRect().height }; });
+			const r = await p.$eval('#lt-progress-label', (e) => { const q = document.createRange(); q.selectNodeContents(e); return { linhas: new Set(Array.from(q.getClientRects()).map((c) => Math.round(c.top))).size, direita: q.getBoundingClientRect().right, alto: e.getBoundingClientRect().height }; });
 
 			assert.ok(r.linhas === 1 && r.direita <= 350 && r.alto < 26, JSON.stringify(r));
 			await p.waitForFunction(() => /^Desfazer/.test(document.getElementById('lt-undo').textContent));
@@ -411,6 +439,30 @@ const duplica = async (page, t) => {
 		await p.waitForTimeout(200);
 		assert.strictEqual(await texto(p, 'lt-progress-label'), '2 versões já estão na comp ABERTURA: saem de lá também');
 		assert.strictEqual(await texto(p, 'fw-status'), '');
+	});
+
+	for (const [aviso, linha] of [
+		[{ versoes: 1, comps: ['ABERTURA'], naFila: false, mudaram: 2, chave: 'a' }, '2 mudaram · 1 já em uso: sai de lá também'],
+		[{ versoes: 0, comps: [], naFila: false, mudaram: 2, chave: 'b' }, '2 versões mudaram depois de criadas: saem junto']
+	]) {
+		await check('na janela estreita, ' + linha, { init: (a) => { window.PAD_MOCK_DUPLICAR_AVISO = a; }, arg: aviso, size: { width: 360, height: 380 } }, async (p) => {
+			await duplica(p);
+			await p.click('#lt-undo');
+			await p.waitForTimeout(200);
+			assert.strictEqual(await texto(p, 'lt-progress-label'), linha);
+			assert.ok(await p.$eval('#lt-progress-label', (e) => e.getBoundingClientRect().height < 26), 'numa linha');
+		});
+	}
+
+	await check('digitou e duplicou depressa com uma linha sobrando: o resultado diz o que ficou de fora', { size: { width: 360, height: 380 } }, async (p) => {
+		await p.focus('#lt-input');
+		await p.keyboard.type('JOÃO\nCANTOR\n\nMARIA\nREPÓRTER\nSÃO PAULO');
+		await p.waitForTimeout(500);
+		assert.strictEqual(await texto(p, 'lt-dica'), '', 'ainda digitando');
+		await p.keyboard.press('Control+Enter');
+		await p.waitForFunction(() => document.getElementById('duplicar').classList.contains('is-done'));
+		assert.strictEqual(await texto(p, 'lt-dica'), 'sobrou uma linha no bloco 2: SÃO PAULO ficou de fora.');
+		assert.ok(await p.$eval('#lt-undo', (e) => e.getBoundingClientRect().bottom <= 380));
 	});
 
 	await check('uma não saiu: a tela fica com ela, a barra em 100%, e dá para tentar de novo', { init: () => { window.PAD_MOCK_DUPLICAR_FICAM = { 'RDP - TONI REIS': 'em uso' }; } }, async (p) => {

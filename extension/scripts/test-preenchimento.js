@@ -147,13 +147,27 @@ function Prop(matchName, value, canSetExpression) {
 	this.value = value === undefined ? 0 : value;
 }
 Prop.prototype.setValue = function (v) { this.value = v; };
-Prop.prototype.valueAtTime = function () { return this.value; };
+// value é o que se vê agora (com a expressão, no tempo da comp). valueAtTime, sem a expressão, é o guardado (quando o teste
+// o separa do que se vê); com chaves ([{ t, v }]), o da última até ali
+Prop.prototype.valueAtTime = function (t, semExpressao) {
+	if (this.keys) return (this.keys.filter(function (k) { return k.t <= t; }).pop() || this.keys[0]).v;
+
+	return semExpressao && this.guardado !== undefined ? this.guardado : this.value;
+};
+Prop.prototype.keyTime = function (k) { return this.keys[k - 1].t; };
+Prop.prototype.keyValue = function (k) { return this.keys[k - 1].v; };
+Prop.prototype.animar = function (keys) {
+	this.keys = keys;
+	this.numKeys = keys.length;
+};
 Prop.prototype.clone = function () {
 	const copia = JSON.parse(JSON.stringify(this.value));
 	// o documento de texto guarda o protótipo (o toString dele é o texto, como no After)
 	const p = new Prop(this.matchName, this.value instanceof TextDoc ? Object.assign(new TextDoc(), copia) : copia, this.canSetExpression);
 
 	p.expression = this.expression;
+	if (this.guardado !== undefined) p.guardado = this.guardado;
+	if (this.keys) p.animar(JSON.parse(JSON.stringify(this.keys)));
 
 	return p;
 };
@@ -1294,33 +1308,237 @@ test('desfazer o lote: a comp renomeada pede a confirmação e sai (é pelo id);
 });
 
 test('desfazer o lote: a versão em que alguém mexeu pede o segundo clique; desfeita a mudança, não pede', function () {
+	const TX = 'ADBE Text Properties/ADBE Text Document';
+	const TR = 'ADBE Transform Group/ADBE ';
+	// na layer 1, o campo muda e volta
+	const campo = function (nome, novo, onde) {
+		let antes;
+		const alvo = onde || function (c) { return c.layer(1); };
+
+		return [function (c) { antes = alvo(c)[nome]; alvo(c)[nome] = novo; }, function (c) { alvo(c)[nome] = antes; }];
+	};
+	const texto = function (nome, novo) { return campo(nome, novo, function (c) { return c.layer(1).at(TX).value; }); };
+	const prop = function (nome, novo) { return campo('value', novo, function (c) { return c.layer(1).at(TR + nome); }); };
+	const chave = function (k, o_que, novo) { return campo(o_que, novo, function (c) { return c.layer(1).at(TR + 'Scale').keys[k]; }); };
+	const efeito = function (nome, novo) { return campo(nome, novo, function (c) { return c.layer(1).property('ADBE Effect Parade').children[0]; }); };
 	// o que o designer faz numa versão → [fazer, voltar atrás]
 	const MUDANCAS = {
 		'layer nova': [function (c) { c.addLayer(layer('arte', null)); }, function (c) { c._layers.pop(); }],
 		'layer apagada': [function (c) { c.guardada = c._layers.pop(); }, function (c) { c._layers.push(c.guardada); }],
-		'texto': [function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.text = 'JOAO G.'; }, function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.text = 'JOAO'; }],
-		'corpo da fonte': [function (c) { c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.fontSize = 90; }, function (c) { delete c.layer(1).at('ADBE Text Properties/ADBE Text Document').value.fontSize; }],
-		'nome da comp': [function (c) { c.name = 'APROVADA'; }, function (c) { c.name = 'RDP - JOAO'; }],
-		'duração': [function (c) { c.duration = 12; }, function (c) { delete c.duration; }],
-		'entrada da layer': [function (c) { c.layer(1).inPoint = 2; }, function (c) { delete c.layer(1).inPoint; }],
-		'saída da layer': [function (c) { c.layer(1).outPoint = 2; }, function (c) { delete c.layer(1).outPoint; }],
-		'layer desligada': [function (c) { c.layer(1).enabled = false; }, function (c) { c.layer(1).enabled = true; }],
-		'efeito': [function (c) { c.layer(1).at('ADBE Effect Parade/ADBE Drop Shadow'); }, function (c) { c.layer(1).property('ADBE Effect Parade').children.pop(); }],
-		'opacidade': [function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').value = 40; }, function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').value = 100; }],
-		'expressão': [function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').expression = 'time'; }, function (c) { c.layer(1).at('ADBE Transform Group/ADBE Opacity').expression = ''; }]
+		'ordem das layers': [function (c) { c._layers.reverse(); }, function (c) { c._layers.reverse(); }],
+		'texto': texto('text', 'JOAO G.'), 'corpo': texto('fontSize', 90), 'fonte': texto('font', 'Outra'),
+		'cor do texto': texto('fillColor', [1, 0, 0]), 'alinhamento': texto('justification', 2), 'espaçamento': texto('tracking', 50), 'contorno': texto('strokeWidth', 3),
+		'nome da comp': campo('name', 'APROVADA', function (c) { return c; }),
+		'duração': campo('duration', 12, function (c) { return c; }),
+		'nome da layer': campo('name', 'OUTRO'), 'source': campo('source', { id: 999 }), 'startTime': campo('startTime', 3),
+		'entrada': campo('inPoint', 2), 'saída': campo('outPoint', 2), 'desligada': campo('enabled', false),
+		'mesclagem': campo('blendingMode', 5), 'matte': campo('trackMatteType', 2), 'parent': campo('parent', { index: 2 }),
+		'âncora': prop('Anchor Point', [9, 9]), 'posição': prop('Position', [9, 9]), 'escala': prop('Scale', [50, 50]), 'rotação': prop('Rotate Z', 30), 'opacidade': prop('Opacity', 40),
+		'expressão': campo('expression', 'time', function (c) { return c.layer(1).at(TR + 'Opacity'); }),
+		'chave: o valor da 2ª': chave(1, 'v', [500, 500]), 'chave: o tempo da 2ª': chave(1, 't', 1.5), 'chave: a última de 30': chave(29, 'v', [7, 7]),
+		'efeito novo': [function (c) { c.layer(1).at('ADBE Effect Parade/ADBE Tint'); }, function (c) { c.layer(1).property('ADBE Effect Parade').children.pop(); }],
+		'efeito desligado': efeito('enabled', false), 'nome do efeito': efeito('name', 'OUTRO'),
+		'máscara nova': [function (c) { c.layer(1).at('ADBE Mask Parade/M2'); }, function (c) { c.layer(1).property('ADBE Mask Parade').children.pop(); }],
+		'3D: rotação X': prop('Rotate X', 40),
+		'posição separada: o X': campo('value', 300, function (c) { return c.layer(2).at(TR + 'Position_0'); })
 	};
 
 	for (const nome in MUDANCAS) {
-		const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
-		const c = project.itemByID(l.ids[0]);
+		const base = duplicavel('RDP - ANA', ['ANA', 'ATRIZ'], []);
+		const um = base.layer(1);
+
+		// a layer 1 é 3D, com as transformações, um efeito, uma máscara e a escala animada (nos casos dela); a 2, com a posição separada
+		um.threeDLayer = true;
+		['Anchor Point', 'Position', 'Scale', 'Rotate Z', 'Rotate X'].forEach(function (p) { um.at(TR + p); });
+		um.at('ADBE Effect Parade/ADBE Drop Shadow').enabled = true;
+		um.at('ADBE Mask Parade/M1');
+		if (/^chave/.test(nome)) um.at(TR + 'Scale').animar(Array.from({ length: 30 }, function (_, k) { return { t: k, v: [k, k] }; }));
+		base.layer(2).at(TR + 'Position').dimensionsSeparated = true;
+		base.layer(2).at(TR + 'Position_0').value = 10;
+
+		const duplicar = CompItem.prototype.duplicate;
+
+		// o clone do modelo só leva as propriedades: o resto da layer vai aqui
+		CompItem.prototype.duplicate = function () {
+			const c = duplicar.call(this);
+
+			c.layer(1).threeDLayer = true;
+			c.layer(1).property('ADBE Effect Parade').children[0].enabled = true;
+			c.layer(2).at(TR + 'Position').dimensionsSeparated = true;
+
+			return c;
+		};
+
+		const ids = ['JOAO', 'MARIA'].map(function (n, i) { return chamar('duplicar', { id: base.id, layers: [1, 2], versions: [[n, 'C']], names: [], lote: 'M' + nome, restam: 1 - i }).ids[0]; });
+
+		CompItem.prototype.duplicate = duplicar;
+
+		const c = project.itemByID(ids[0]);
 
 		MUDANCAS[nome][0](c);
 
-		const pede = chamar('duplicarDesfazer', { lote: 'L1' });
+		const pede = chamar('duplicarDesfazer', { lote: 'M' + nome });
 
 		eq([pede.desfeitas, pede.aviso && pede.aviso.mudaram, project.numItems], [0, 1, 3], nome);
 		MUDANCAS[nome][1](c);
-		eq(chamar('duplicarDesfazer', { lote: 'L1' }).desfeitas, 2, nome + ', desfeita');
+		eq(chamar('duplicarDesfazer', { lote: 'M' + nome }).desfeitas, 2, nome + ', desfeita');
+	}
+});
+
+test('desfazer o lote: o que ninguém fez na versão não pergunta (item renomeado no projeto, tempo da comp, o que não se lê)', function () {
+	const TX = 'ADBE Text Properties/ADBE Text Document';
+	const naoTem = function () { throw new Error('não tem'); };
+	const passa = function (nome, faz) {
+		const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+		const itens = ctx.PADX_duplicarLote.itens;
+		// o que o modelo do After não clona entra depois de criar; o retrato é tirado de novo com o que foi posto
+		const depois = faz(l.ids.map(function (id) { return project.itemByID(id); }));
+
+		itens.forEach(function (it) { it.retrato = ctx.padDuplicarRetrato(it.item); });
+		if (depois) depois();
+
+		const r = chamar('duplicarDesfazer', { lote: 'L1' });
+
+		eq([r.desfeitas, r.aviso], [2, undefined], nome);
+	};
+
+	passa('a fonte renomeada, na layer sem nome próprio, e a expressão que a cita', function (cs) {
+		const op = function (c) { return c.layer(2).at('ADBE Transform Group/ADBE Opacity'); };
+
+		cs.forEach(function (c) {
+			c.addLayer(Object.assign(layer('BG', null), { isNameFromSource: true }));
+			op(c).expression = 'comp("BG").layer(\'BG\').opacity + footage( "BG" ).time';
+		});
+
+		return function () {
+			cs.forEach(function (c) {
+				c.layer(2).name = 'BG FINAL';
+				op(c).expression = 'comp("BG FINAL").layer(\'BG FINAL\').opacity + footage( "BG FINAL" ).time';
+			});
+		};
+	});
+	passa('o texto e a opacidade que a expressão calcula mudam com o tempo da comp', function (cs) {
+		cs.forEach(function (c) {
+			const t = c.layer(1).at(TX);
+
+			t.expression = 'time';
+			t.guardado = t.value;
+			c.layer(1).at('ADBE Transform Group/ADBE Opacity').guardado = 100;
+		});
+
+		return function () {
+			cs.forEach(function (c) {
+				c.layer(1).at(TX).value = { text: '12.5' };
+				c.layer(1).at('ADBE Transform Group/ADBE Opacity').value = 33;
+				c.time = 12.5;
+			});
+		};
+	});
+	passa('a layer de áudio, a câmera e a luz: o que elas não têm lança ao ler', function (cs) {
+		cs.forEach(function (c) {
+			const audio = { name: 'som', property: function () { return null; } };
+
+			Object.defineProperty(audio, 'enabled', { get: naoTem });
+			c.addLayer(audio);
+			c.addLayer({ name: 'câmera', property: naoTem });
+			c.addLayer({ name: 'luz', property: function () { return { numProperties: 0, property: function () { return { numKeys: 0, valueAtTime: naoTem, expression: '' }; } }; } });
+		});
+	});
+	passa('a fonte de texto que falta: o After não diz qual é', function (cs) {
+		cs.forEach(function (c) { Object.defineProperty(c.layer(1).at(TX).value, 'font', { get: naoTem }); });
+	});
+});
+
+test('desfazer o lote: o que se lia e não se lê mais é mudança, e a layer que não se lê não esconde a mudança nas outras', function () {
+	const l = loteDe(['JOAO', 'MARIA'], '/projetos/A.aep');
+	const c = project.itemByID(l.ids[0]);
+	const pega = c.layer;
+
+	c.addLayer({ name: 'presa', property: function () { throw new Error('não tem'); } });
+	ctx.PADX_duplicarLote.itens[0].retrato = ctx.padDuplicarRetrato(c);
+	pega.call(c, 1).inPoint = 3;
+	eq(chamar('duplicarDesfazer', { lote: 'L1' }).aviso.mudaram, 1, 'a mudança na outra');
+	pega.call(c, 1).inPoint = undefined;
+	Object.defineProperty(pega.call(c, 1), 'enabled', { get: function () { throw new Error('x'); } });
+	eq(chamar('duplicarDesfazer', { lote: 'L1' }).aviso.mudaram, 1, 'legível → ilegível');
+});
+
+test('desfazer o lote: sem nenhuma ação no projeto desde o fim dele, não lê nada; com uma, em qualquer hora, lê', function () {
+	const ler = ctx.padDuplicarParte;
+	let partes = 0;
+	// ENTRE: alguém mexe na 1ª versão antes de a 2ª ser criada; DEPOIS: no fim; APAGADA: a revisão é a mesma, mas falta uma
+	const roda = function (quando) {
+		const base = duplicavel('RDP - ANA', ['ANA'], []);
+		const ids = [];
+
+		project.revision = 1;
+		['JOAO', 'MARIA'].forEach(function (n, i) {
+			if (quando === 'ENTRE' && i) {
+				project.itemByID(ids[0]).layer(1).inPoint = 2;
+				project.revision++;
+			}
+			ids.push(chamar('duplicar', { id: base.id, layers: [1], versions: [[n]], names: [], lote: 'R' + quando, restam: 1 - i }).ids[0]);
+		});
+		if (quando === 'DEPOIS') {
+			project.itemByID(ids[0]).layer(1).inPoint = 2;
+			project.revision++;
+		}
+		if (quando === 'APAGADA') {
+			project.itemByID(ids[1]).remove();
+			project.itemByID(ids[0]).layer(1).inPoint = 2;
+		}
+
+		partes = 0;
+
+		const r = chamar('duplicarDesfazer', { lote: 'R' + quando });
+
+		return [r.desfeitas, r.aviso ? r.aviso.mudaram : 0, partes > 0];
+	};
+
+	ctx.padDuplicarParte = function (c, n) { partes++; return ler(c, n); };
+
+	try {
+		eq(roda('NADA'), [2, 0, false], 'nada');
+		['ENTRE', 'DEPOIS', 'APAGADA'].forEach(function (q) { eq(roda(q), [0, 1, true], q); });
+	} finally {
+		ctx.padDuplicarParte = ler;
+	}
+});
+
+test('desfazer o lote: lê até a primeira diferença, e o segundo clique, na mesma revisão do projeto, não lê de novo', function () {
+	const l = loteDe(['JOAO', 'MARIA', 'TONI'], '/projetos/A.aep');
+	const ler = ctx.padDuplicarParte;
+	let partes = 0;
+
+	ctx.padDuplicarParte = function (c, n) { partes++; return ler(c, n); };
+
+	const conta = function (confirmado) {
+		partes = 0;
+
+		return chamar('duplicarDesfazer', { lote: 'L1', confirmado: confirmado });
+	};
+
+	try {
+		project.revision = 10;
+		project.itemByID(l.ids[0]).name = 'APROVADA'; // a diferença está na comp: as layers dela não são lidas
+
+		const um = conta('');
+
+		eq([um.aviso.mudaram, partes], [1, 1 + 2 + 2], 'o primeiro clique');
+
+		// mexeu de novo, depois da primeira diferença: a revisão diz
+		project.itemByID(l.ids[0]).layer(1).inPoint = 4;
+		project.revision = 11;
+
+		const dois = conta(um.aviso.chave);
+
+		eq([dois.desfeitas, dois.aviso.mudaram], [0, 1], 'mudou de novo');
+
+		const tres = conta(dois.aviso.chave);
+
+		eq([tres.desfeitas, partes], [3, 0], 'confirmado, sem ler nada');
+	} finally {
+		ctx.padDuplicarParte = ler;
 	}
 });
 

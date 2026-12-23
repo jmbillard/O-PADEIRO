@@ -25,6 +25,8 @@ mesmo clique em Duplicar levam o mesmo lote: o host anota as comps dele, e o dup
 
 // O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name,
 // retrato (padDuplicarRetrato, no fim da versão), metade (quebrou no meio e o After não deixou tirar) }] }.
+// revisao e intacto: a do projeto no fim da última versão, e se ela só andou por causa do lote (padDuplicarRevisao).
+// visto: o que o último pedido de confirmação leu, { revisao, chave, mudadas }.
 // 'X = X || null': o host recarregado entre o Duplicar e o Desfazer não o perde
 var PADX_duplicarLote = PADX_duplicarLote || null;
 
@@ -323,6 +325,8 @@ PADX.duplicar = function (a) {
 		try {
 			lote.guarda = padGuardarProjeto();
 		} catch (err) { }
+
+		lote.revisao = padDuplicarRevisao();
 	}
 
 	return { count: created.length, names: created, ids: ids, errors: errors };
@@ -333,10 +337,13 @@ PADX.duplicar = function (a) {
 function padDuplicarLote(id, restam) {
 	if (!id) return null;
 
-	if (!PADX_duplicarLote || PADX_duplicarLote.id != id) PADX_duplicarLote = { id: String(id), aberto: false, guarda: padGuardarProjeto(), origem: null, itens: [] };
+	if (!PADX_duplicarLote || PADX_duplicarLote.id != id) PADX_duplicarLote = { id: String(id), aberto: false, guarda: padGuardarProjeto(), origem: null, itens: [], revisao: '', intacto: true };
 
 	PADX_duplicarLote.aberto = Number(restam) > 0;
 	padConferirProjeto(PADX_duplicarLote.guarda, 'a forminha', 'e duplique as que faltam.');
+
+	// alguém mexeu no projeto entre uma versão e outra?
+	if (PADX_duplicarLote.itens.length && PADX_duplicarLote.revisao !== padDuplicarRevisao()) PADX_duplicarLote.intacto = false;
 
 	return PADX_duplicarLote;
 }
@@ -355,74 +362,179 @@ function padDuplicarTirarMetade(copy, lote, err) {
 	throw err;
 }
 
-// O retrato de uma comp num texto só, para saber se alguém mexeu nela depois de criada: o nome, o tamanho, a duração e, em
-// cada layer, o nome, a fonte, se está ligada, a entrada e a saída, os efeitos, as máscaras, a transformação (o valor, as
-// chaves e a expressão) e o texto. é raso de propósito, para ser rápido: o parâmetro de um efeito, por exemplo, não entra.
-// '' = não deu para ler (o Desfazer pergunta)
+// O retrato de uma comp, para saber se alguém mexeu nela depois de criada: [a comp, layer 1, layer 2…], um texto cada. é raso
+// de propósito, para ser rápido: o parâmetro de um efeito, por exemplo, não entra (a lista do que conta fica em
+// docs/templates.md). o que o After não deixa ler (cada tipo de layer tem o que não tem) vale '?': igual nas duas vezes, não
+// é mudança; legível antes e ilegível depois, é
 function padDuplicarRetrato(comp) {
 	var out = [];
+	var layers = Number(padDuplicarLer(comp, 'numLayers')) || 0;
 
-	try {
-		out.push(comp.name, comp.duration, comp.width, comp.height, comp.numLayers);
-		for (var i = 1; i <= comp.numLayers; i++) padDuplicarRetratoDoLayer(comp.layer(i), out);
-	} catch (err) {
-		return '';
+	for (var i = 0; i <= layers; i++) out.push(padDuplicarParte(comp, i));
+
+	return out;
+}
+
+var PAD_DUPLICAR_COMP = ['name', 'duration', 'width', 'height', 'frameRate', 'numLayers'];
+var PAD_DUPLICAR_LAYER = ['enabled', 'inPoint', 'outPoint', 'startTime', 'blendingMode', 'trackMatteType'];
+var PAD_DUPLICAR_TRANSFORM = ['ADBE Anchor Point', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'];
+var PAD_DUPLICAR_TRANSFORM_3D = ['ADBE Orientation', 'ADBE Rotate X', 'ADBE Rotate Y'];
+var PAD_DUPLICAR_TEXTO = ['text', 'font', 'fontSize', 'applyFill', 'fillColor', 'applyStroke', 'strokeColor', 'strokeWidth', 'justification', 'tracking', 'leading'];
+var PAD_DUPLICAR_CHAVES = 20; // as primeiras chaves de cada propriedade (e a última)
+
+// a parte n do retrato: 0 é a comp, as outras são os layers
+function padDuplicarParte(comp, n) {
+	var out = [];
+
+	if (n == 0) {
+		padDuplicarLerTodos(comp, PAD_DUPLICAR_COMP, out);
+
+		return out.join('|');
 	}
 
-	return out.join('\n');
+	try {
+		padDuplicarParteDoLayer(comp.layer(n), out);
+	} catch (err) {
+		out.push('?');
+	}
+
+	return out.join('|');
 }
 
-var PAD_DUPLICAR_TRANSFORM = ['ADBE Position', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'];
-
-function padDuplicarRetratoDoLayer(layer, out) {
-	var efeitos = layer.property('ADBE Effect Parade');
-	var mascaras = layer.property('ADBE Mask Parade');
-	var transform = layer.property('ADBE Transform Group');
-	var i;
-
-	out.push(layer.name, layer.source ? layer.source.id : 0, layer.enabled, layer.inPoint, layer.outPoint, layer.startTime);
-	out.push(mascaras ? mascaras.numProperties : 0, efeitos ? efeitos.numProperties : 0);
-	for (i = 1; efeitos && i <= efeitos.numProperties; i++) out.push(efeitos.property(i).name, efeitos.property(i).enabled);
-	for (i = 0; transform && i < PAD_DUPLICAR_TRANSFORM.length; i++) out.push(padDuplicarRetratoDaProp(transform.property(PAD_DUPLICAR_TRANSFORM[i])));
-
-	if (!(layer instanceof TextLayer)) return;
-
-	var prop = layer.property('ADBE Text Properties').property('ADBE Text Document');
-	var doc = prop.valueAtTime(0, true); // sem a expressão: o texto que ela calcula muda com o tempo da comp
-
-	out.push(doc.text, prop.numKeys, prop.expression);
-
-	// a fonte e o corpo: o After pode não dizer (a fonte que falta)
+function padDuplicarLer(alvo, campo) {
 	try {
-		out.push(doc.font, doc.fontSize);
-	} catch (err) { }
-}
-
-// a posição com as dimensões separadas, por exemplo, pode não se ler: vale '?' nas duas vezes, e não pergunta à toa
-function padDuplicarRetratoDaProp(prop) {
-	try {
-		return [prop.valueAtTime(0, true), prop.numKeys, prop.expression].join('|');
+		return String(alvo[campo]);
 	} catch (err) {
 		return '?';
 	}
 }
 
-// As versões que mudaram depois de criadas (ou que não deu para ler): { quantas, chave } (chave: muda se mudarem de novo)
-function padDuplicarMudadas(itens) {
+function padDuplicarLerTodos(alvo, campos, out) {
+	for (var i = 0; i < campos.length; i++) out.push(padDuplicarLer(alvo, campos[i]));
+}
+
+// o layer ou o item que 'alvo' cita (a fonte, o pai): o id ou o número dele; 0 sem nenhum
+function padDuplicarCitado(alvo, campo, chave) {
+	try {
+		return alvo[campo] ? alvo[campo][chave] : 0;
+	} catch (err) {
+		return '?';
+	}
+}
+
+function padDuplicarGrupo(alvo, nome) {
+	try {
+		return alvo.property(nome);
+	} catch (err) {
+		return null;
+	}
+}
+
+function padDuplicarParteDoLayer(layer, out) {
+	// sem nome próprio, o layer mostra o da fonte: renomear a fonte no projeto não é mexer na versão
+	out.push(padDuplicarLer(layer, 'isNameFromSource') == 'true' ? '' : padDuplicarLer(layer, 'name'));
+	out.push(padDuplicarCitado(layer, 'source', 'id'), padDuplicarCitado(layer, 'parent', 'index'), padDuplicarCitado(layer, 'trackMatteLayer', 'index'));
+	padDuplicarLerTodos(layer, PAD_DUPLICAR_LAYER, out);
+
+	var mascaras = padDuplicarGrupo(layer, 'ADBE Mask Parade');
+	var efeitos = padDuplicarGrupo(layer, 'ADBE Effect Parade');
+	var quantos = efeitos ? Number(padDuplicarLer(efeitos, 'numProperties')) || 0 : 0;
+
+	out.push(mascaras ? padDuplicarLer(mascaras, 'numProperties') : 0, quantos);
+	for (var i = 1; i <= quantos; i++) padDuplicarLerTodos(padDuplicarGrupo(efeitos, i), ['name', 'enabled'], out);
+
+	var transform = padDuplicarGrupo(layer, 'ADBE Transform Group');
+
+	if (transform) padDuplicarParteDoTransform(transform, padDuplicarLer(layer, 'threeDLayer') == 'true', out);
+	if (layer instanceof TextLayer) padDuplicarParteDaProp(padDuplicarGrupo(padDuplicarGrupo(layer, 'ADBE Text Properties'), 'ADBE Text Document'), out);
+}
+
+function padDuplicarParteDoTransform(transform, em3D, out) {
+	var posicao = padDuplicarGrupo(transform, 'ADBE Position');
+	var i;
+
+	// com as dimensões separadas, quem vale é o X, o Y e o Z
+	if (posicao && padDuplicarLer(posicao, 'dimensionsSeparated') == 'true') {
+		for (i = 0; i < 3; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, 'ADBE Position_' + i), out);
+	} else {
+		padDuplicarParteDaProp(posicao, out);
+	}
+
+	for (i = 0; i < PAD_DUPLICAR_TRANSFORM.length; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, PAD_DUPLICAR_TRANSFORM[i]), out);
+	for (i = 0; em3D && i < PAD_DUPLICAR_TRANSFORM_3D.length; i++) padDuplicarParteDaProp(padDuplicarGrupo(transform, PAD_DUPLICAR_TRANSFORM_3D[i]), out);
+}
+
+// uma propriedade: a expressão e o valor sem ela (o que ela calcula muda com o tempo da comp) ou, animada, as chaves
+function padDuplicarParteDaProp(prop, out) {
+	if (!prop) return out.push('-');
+
+	var chaves = Number(padDuplicarLer(prop, 'numKeys')) || 0;
+
+	// o After reescreve comp("BG"), footage("BG") e layer("BG") quando o BG muda de nome no projeto: o nome citado não conta
+	out.push(padDuplicarLer(prop, 'expression').replace(/\b(comp|footage|layer)\s*\(\s*("[^"\n]*"|'[^'\n]*')/g, '$1('), chaves);
+
+	if (!chaves) {
+		try {
+			padDuplicarParteDoValor(prop.valueAtTime(0, true), out);
+		} catch (err) {
+			out.push('?');
+		}
+
+		return out.length;
+	}
+
+	for (var k = 1; k <= chaves; k++) {
+		if (k > PAD_DUPLICAR_CHAVES) k = chaves; // pula para a última
+
+		try {
+			out.push(prop.keyTime(k));
+			padDuplicarParteDoValor(prop.keyValue(k), out);
+		} catch (err) {
+			out.push('?');
+		}
+	}
+
+	return out.length;
+}
+
+function padDuplicarParteDoValor(valor, out) {
+	if (valor && valor.text !== undefined) padDuplicarLerTodos(valor, PAD_DUPLICAR_TEXTO, out);
+	else out.push(String(valor));
+}
+
+// O número da revisão do projeto (cada ação no After o aumenta), ou '' se este After não diz
+function padDuplicarRevisao() {
+	var revisao = padDuplicarLer(app.project, 'revision');
+
+	return /^\d+$/.test(revisao) ? revisao : '';
+}
+
+// As versões que mudaram depois de criadas: { quantas, chave } (chave: muda se mudarem de novo). de cada uma, lê até a
+// primeira diferença. sem a revisão do projeto na chave, a que mudou é lida inteira: é o que diz se mudou de novo
+function padDuplicarMudadas(itens, revisao) {
 	var quantas = 0;
 	var chave = [];
 
 	for (var i = 0; i < itens.length; i++) {
-		var agora = padDuplicarRetrato(padItemByID(itens[i].id)); // a do projeto aberto, não a referência guardada
+		var comp = padItemByID(itens[i].id); // a do projeto aberto, não a referência guardada
+		var antes = itens[i].retrato;
+		var agora = null;
 
-		if (agora != '' && agora === itens[i].retrato) continue;
+		for (var n = 0; n < antes.length && agora == null; n++) {
+			var parte = padDuplicarParte(comp, n);
+
+			if (parte !== antes[n]) agora = parte;
+		}
+
+		if (agora == null) continue;
+		if (revisao == '') agora = padDuplicarRetrato(comp).join('\n');
 
 		var soma = 5381;
 
 		for (var c = 0; c < agora.length; c++) soma = (soma * 33 + agora.charCodeAt(c)) % 2147483647;
 
 		quantas++;
-		chave.push(itens[i].id + '~' + soma);
+		chave.push(itens[i].id + '~' + soma + '@' + revisao);
 	}
 
 	return { quantas: quantas, chave: chave.join(' ') };
@@ -504,12 +616,27 @@ PADX.duplicarDesfazer = function (a) {
 	if (!vivos.length && estranhos.length) throw new Error('#PAD_175 - a forminha: não dá para reconhecer as versões deste lote (o projeto foi reaberto?). nada foi apagado: tire as versões no painel Project.');
 
 	var aviso = padDuplicarUso(vivos);
-	var mudadas = padDuplicarMudadas(vivos);
+	var revisao = padDuplicarRevisao();
+	var visto = lote.visto;
+
+	// o segundo clique, com o projeto na mesma revisão da pergunta: nada mudou, e vale o que o primeiro leu
+	var valeOVisto = revisao != '' && visto && visto.revisao == revisao && a.confirmado && a.confirmado == visto.chave;
+	// o projeto na revisão do fim do lote, com todas as versões lá: ninguém mexeu em nada (o Ctrl+Z, para voltar dali, teria
+	// tirado uma delas)
+	var intacto = revisao != '' && lote.intacto && lote.revisao === revisao && vivos.length == lote.itens.length;
+	var mudadas = { quantas: 0, chave: '' };
+
+	if (valeOVisto) mudadas = visto.mudadas;
+	else if (!intacto) mudadas = padDuplicarMudadas(vivos, revisao);
 
 	aviso.mudaram = mudadas.quantas;
 	if (mudadas.quantas) aviso.chave += ' ' + mudadas.chave;
 
+	lote.visto = { revisao: revisao, chave: aviso.chave, mudadas: mudadas };
 	if ((aviso.versoes || aviso.mudaram) && aviso.chave != a.confirmado) return { desfeitas: 0, total: total, falhas: [], aviso: aviso };
+
+	lote.visto = null;
+	lote.intacto = false;
 
 	var aberta = app.project.activeItem;
 	var voltar = false;

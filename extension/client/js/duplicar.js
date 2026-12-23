@@ -45,7 +45,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	// info: o que o host leu (a comp e os layers); plan: os nomes sugeridos; edits: os nomes digitados, pelo texto
 	// da versão (apagar uma versão do meio não leva o nome digitado para a seguinte)
 	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null };
-	// run: duplicando ou feito → { lote, layers: quantos, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
+	// run: duplicando ou feito → { lote, layers: quantos, unit, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
 	// done, finished, aviso (o do host: em uso ou mexidas; espera o segundo clique do Desfazer), erro (do Desfazer) }
 	var planTimer = null;
 	var dicaTimer = null;
@@ -563,14 +563,15 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		});
 	}
 
-	// o que não deu certo, por extenso: o erro do Desfazer, as que não foram criadas ou as criadas com um layer sem texto
+	// o que não deu certo, por extenso: o erro do Desfazer, as que não foram criadas, as criadas com um layer sem texto ou a
+	// linha que ficou de fora (quem digita e duplica depressa não chega a ver a dica do input)
 	function dicaDoFim(run) {
 		var err = run.rows.filter(function (item) { return item.st === 'err'; });
 		var warn = run.rows.filter(function (item) { return item.st === 'warn'; });
 		var list = err.length ? err : warn;
 
 		if (run.erro) return { longa: [run.erro] };
-		if (!list.length) return null;
+		if (!list.length) return dicaDaSobra(run);
 
 		var nome = curto(flat(list[0].lines.filter(Boolean)[0]));
 		var mais = list.length > 1 ? ' e mais ' + (list.length - 1) : '';
@@ -578,6 +579,20 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		if (err.length) return { longa: [nome + mais + (mais ? ' não foram criadas: ' : ' não foi criada: ') + list[0].error] };
 
 		return { longa: [nome + mais + (mais ? ' foram criadas, mas ' : ' foi criada, mas ') + list[0].error] };
+	}
+
+	function dicaDaSobra(run) {
+		var sobram = run.rows.filter(function (item) { return item.lines.length > run.layers; });
+
+		if (!sobram.length) return null;
+
+		var fora = sobram[0].lines.slice(run.layers);
+
+		return { longa: [
+			(fora.length === 1 ? 'sobrou uma ' + run.unit[0] : 'sobraram ' + fora.length + ' ' + run.unit[1]) + ' no bloco ' + (run.rows.indexOf(sobram[0]) + 1) + ': ',
+			{ b: curto(fora.map(flat).join(' / ')) },
+			(fora.length === 1 ? ' ficou de fora' : ' ficaram de fora') + (sobram.length > 1 ? ' (e em mais ' + plural(sobram.length - 1, 'bloco', 'blocos') + ').' : '.')
+		] };
 	}
 
 	// onde as versões já estão: 'na comp ABERTURA', 'em 2 comps', 'na fila de render'
@@ -600,9 +615,9 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		var saem = aviso.versoes === 1 ? 'sai de lá também' : 'saem de lá também';
 
 		if (!mudaram) return { rotulo: usadas, status: saem, estreita: ': ' + saem, title: '' };
-		if (!aviso.versoes) return { rotulo: mudadas, status: mudaram === 1 ? 'a mudança sai junto' : 'as mudanças saem junto', estreita: '', title: '' };
+		if (!aviso.versoes) return { rotulo: mudadas, status: mudaram === 1 ? 'a mudança sai junto' : 'as mudanças saem junto', estreita: mudaram === 1 ? ': sai junto' : ': saem junto', title: '' };
 
-		return { rotulo: plural(mudaram, 'versão mudou', 'versões mudaram') + ' · ' + aviso.versoes + ' já em uso', status: saem, estreita: '', title: mudadas + '\n' + usadas };
+		return { rotulo: plural(mudaram, 'mudou', 'mudaram') + ' · ' + aviso.versoes + ' já em uso', status: saem, estreita: ': ' + saem, title: mudadas + '\n' + usadas };
 	}
 
 	// a linha do andamento, a dica e os botões do fim (sem refazer a tabela)
@@ -754,6 +769,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			finished: false,
 			lote: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), // as comps deste clique (o Desfazer)
 			layers: layers.length,
+			unit: byParts() ? ['parte', 'partes'] : ['linha', 'linhas'],
 			aviso: null,
 			erro: '',
 			rows: list.map(function (lines, at) {
