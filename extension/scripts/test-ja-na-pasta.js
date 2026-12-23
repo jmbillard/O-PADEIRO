@@ -124,7 +124,7 @@ function junkFolder() {
 				window.DISCO = d;
 				window.LIDAS = 0;
 				window.LISTA = () => [{ name: 'Retrospectiva 2026.aep', isFile: () => true, isDirectory: () => false }];
-				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 150 : ms, ...a); // NODE_READ_MS
+				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? window.PRAZO || 150 : ms, ...a); // NODE_READ_MS
 				PAD_MOCK_HOST.call = async (m, a) => {
 					const r = await host(m, a);
 
@@ -234,6 +234,62 @@ function junkFolder() {
 				if (outra) await novaFimDeAno(page, 'outra coisa 2026');
 				else await page.waitForTimeout(500);
 				assert.strictEqual((await tela(page)).status, '');
+				await page.context().close();
+			}
+		});
+
+		await check('a rede lenta e a busca das atrações falhando: cada aviso sai com o que o causou, e o Criar espera a pasta', async () => {
+			for (const antes of ['busca', 'pasta']) {
+				const page = await openNode('preso');
+
+				await page.evaluate((prazo) => {
+					const host = PAD_MOCK_HOST.call;
+
+					window.PRAZO = prazo; // a busca falha antes do prazo da pasta (como no uso), ou depois
+					window.FALHA = true;
+					// sem cópia do índice neste disco, a busca o baixa a cada vez
+					PAD_MOCK_HOST.call = async (m, a) => {
+						if (m === 'searchDownload' && window.FALHA) throw new Error('fora do ar');
+
+						return host(m, a);
+					};
+				}, antes === 'busca' ? 700 : 150);
+				await novaFimDeAno(page, 'retrospectiva 2026');
+
+				let s = await tela(page);
+
+				assert.ok(s.off && /PAD_058/.test(s.status), antes + ': ' + JSON.stringify(s));
+				// o Esc no campo escolhe a pasta e procura de novo, e as duas falham: na frente, o aviso que explica o botão
+				await page.click('#claq');
+				await page.press('#claq', 'Escape');
+				await page.waitForTimeout(1200);
+				s = await tela(page);
+				assert.ok(s.off && /não respondeu/.test(s.status), antes + ': ' + JSON.stringify(s));
+				if (antes === 'pasta') {
+					// a pasta responde, a busca não: o aviso da busca aparece
+					await page.evaluate(() => window.SOLTA());
+					await page.waitForTimeout(600);
+					s = await tela(page);
+					assert.ok(!s.off && s.files === 1 && /PAD_058/.test(s.status), JSON.stringify(s));
+				}
+				// agora a busca responde
+				await page.evaluate(() => { window.FALHA = false; });
+				await page.focus('#arq-what');
+				await page.click('#claq');
+				await page.waitForTimeout(300);
+				await page.press('#claq', 'Escape');
+				await page.waitForTimeout(800);
+				s = await tela(page);
+				if (antes === 'busca') {
+					assert.ok(s.off && /não respondeu/.test(s.status), 'o botão desligado sem explicação: ' + JSON.stringify(s));
+					await page.focus('#arq-what');
+					await page.keyboard.press('Enter');
+					await page.waitForTimeout(500);
+					assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CREATE || null), null, 'criou sem saber da pasta');
+					await page.evaluate(() => window.SOLTA());
+					await page.waitForTimeout(900);
+				}
+				assert.deepStrictEqual(await tela(page), TEM, antes);
 				await page.context().close();
 			}
 		});

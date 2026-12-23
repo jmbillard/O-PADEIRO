@@ -1439,14 +1439,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await p.waitForTimeout(espera == null ? 500 : espera);
 		};
 		// a busca com a demora, as atrações e a falha que o teste manda (window.BUSCA: { ms, muda(matches), erro, nunca }; as
-		// pastas com a demora pastasMs, o criar com a criarMs), as chamadas que gravam (window.GRAVOU) e os filmes recentes
+		// pastas com a demora pastasMs, o criar com a criarMs; presa: a busca espera window.SOLTA_BUSCA()), as chamadas que gravam (window.GRAVOU) e os filmes recentes
 		// presos até window.SOLTA_FILMES() (quando chegam, a janela busca de novo: a lista muda sozinha)
 		const buscaDeTeste = {
 			fn: () => {
 				let host;
 				let atr;
 
-				window.BUSCA = { ms: 0, muda: null, erro: false, nunca: false, pastasMs: 0, criarMs: 0 };
+				window.BUSCA = { ms: 0, muda: null, erro: false, nunca: false, pastasMs: 0, criarMs: 0, presa: false };
 				window.GRAVOU = [];
 				Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => host, set: (v) => {
 					const call = v.call;
@@ -1463,6 +1463,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 						if (method !== 'projectLookup') return r;
 						if (B.ms) await new Promise((ok) => setTimeout(ok, B.ms));
+						if (B.presa) await new Promise((ok) => { window.SOLTA_BUSCA = ok; });
 						if (B.erro) throw new Error('#PAD_058 - não foi possível carregar o índice das atrações. verifique a conexão e o workflow.');
 
 						return window.BUSCA.muda ? Object.assign({}, r, { matches: window.BUSCA.muda(r.matches) }) : r;
@@ -2004,7 +2005,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('EN22: a resposta que chega com o criar no ar, ou depois dele, não põe o PAD_090; o posto sai quando a pessoa entra na que existe', async () => {
-			const nova = async (ms) => {
+			const nova = async (ms, presa) => {
 				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
 
 				await busca(p, { erro: true });
@@ -2012,7 +2013,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await p.waitForTimeout(900);
 				await p.locator('#atr-list .tipo-chip').first().click();
 				await p.waitForTimeout(900);
-				await busca(p, { erro: false, ms, criarMs: 900 });
+				await busca(p, { erro: false, ms, criarMs: 900, presa });
 				// tudo o que passou pelo rodapé
 				await p.evaluate(() => {
 					const s = document.getElementById('proj-status');
@@ -2044,9 +2045,27 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await p.context().close();
 			}
 
-			// antes do criar: o aviso aparece, e sai com a que existe escolhida
-			const p = await nova(300);
+			// com o Criar já apertado, esperando o plano: nada é criado, com o mesmo aviso
+			let p = await nova(0, true);
 
+			await p.waitForTimeout(600);
+			await p.evaluate(() => {
+				document.querySelector('#claq-rules button').click(); // o ano trocado: o plano é outro
+				document.getElementById('criar-go').click();
+				window.SOLTA_BUSCA();
+			});
+			await p.waitForTimeout(900);
+			assert.deepStrictEqual([await p.evaluate(() => window.GRAVOU), await rodape(p)], [[], 'escolha a atração do projeto · PAD_090']);
+			await busca(p, { presa: false });
+			await p.click('#claq');
+			await p.waitForTimeout(600);
+			await enter(p, 1500);
+			assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), 'DOMINGÃO COM HUCK');
+			assert.strictEqual(await rodape(p), '');
+			await p.context().close();
+
+			// antes do criar: o aviso aparece, e sai com a que existe escolhida
+			p = await nova(300);
 			await p.waitForTimeout(1200);
 			assert.ok(/PAD_090/.test(await rodape(p)), 'sem o aviso: ' + await rodape(p));
 			await p.click('#claq');

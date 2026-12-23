@@ -555,11 +555,13 @@ projetos com o nome certo).
 	}
 
 	// o aviso da busca no rodapé, só no projeto novo e sem uma ação no ar (criando, a tela é dela). sai com a busca
-	// seguinte, sem levar outro aviso que tenha entrado no lugar dele
+	// seguinte, sem levar outro aviso que tenha entrado no lugar dele. o da pasta sem resposta (readExisting) fica na
+	// frente, porque explica o botão desligado; este aparece quando ele sai (clearReadNotice)
 	function avisoDaBusca(texto) {
 		if (state.busy || state.screen !== 'claquete') return;
 		status(texto, 'error');
 		state.avisoDaBusca = $('proj-status').textContent;
+		if (state.readNotice) status(state.readNotice, 'error');
 	}
 
 	function tiraAvisoDaBusca() {
@@ -3289,8 +3291,10 @@ projetos com o nome certo).
 			} catch (err) {
 				if (stale()) return;
 				waiting();
-				// a recusa que apareceu no meio (o host disse que o projeto já existe) fica: diz mais que a rede
-				var refused = $('proj-status').textContent !== said && $('proj-status').classList.contains('is-error');
+				// a recusa que apareceu no meio (o host disse que o projeto já existe) fica: diz mais que a rede. o da busca que
+				// falhou não explica o botão desligado
+				var now = $('proj-status').textContent;
+				var refused = now !== said && now !== state.avisoDaBusca && $('proj-status').classList.contains('is-error');
 
 				if (plan.unread && !told && !state.busy && !refused) {
 					told = true;
@@ -3362,9 +3366,10 @@ projetos com o nome certo).
 		}, state.plan ? 140 : 0);
 	}
 
-	// o aviso da pasta que não respondeu sai quando ela responde ou a escolha muda (outro aviso no lugar dele fica)
+	// o aviso da pasta que não respondeu sai quando ela responde ou a escolha muda (outro aviso no lugar dele fica; o da
+	// busca que falhou, coberto por ele, volta)
 	function clearReadNotice() {
-		if (state.readNotice && $('proj-status').textContent === state.readNotice) status('');
+		if (state.readNotice && $('proj-status').textContent === state.readNotice) status(state.avisoDaBusca || '', state.avisoDaBusca ? 'error' : '');
 		state.readNotice = '';
 	}
 
@@ -4264,6 +4269,8 @@ projetos com o nome certo).
 			if (!state.plan || state.planTimer) await new Promise(function (resolve) {
 				setTimeout(resolve, 300);
 			});
+			// nessa espera, a conferência da nova achou a que já existe (conferirNova): não há o que criar
+			if (!flow.pick) throw new Error('#PAD_090 - escolha a atração do projeto.');
 
 			var target = avisoTarget();
 			var cargs = args || createArgs();
@@ -4295,6 +4302,7 @@ projetos com o nome certo).
 			}, 1300);
 		} catch (err) {
 			status(err.message, 'error');
+			if (!flow.pick) state.avisoDaBusca = $('proj-status').textContent; // sai com a atração escolhida
 			answerPedido(pedido, { erro: PAD_UTIL.errorText(err.message) });
 		} finally {
 			if (!done) {
