@@ -581,18 +581,19 @@ painel não sabe se está no teste.
 		var plan = await bridge.call('coletarBegin', { path: a.path || '', ids: a.ids });
 		var left = plan.ids.slice();
 		var total = left.length;
-		var sum = { target: plan.target, files: 0, sequences: 0, frames: 0, skipped: [], missing: plan.missing };
+		var sum = { coleta: plan.coleta, target: plan.target, files: 0, sequences: 0, frames: 0, skipped: [], missing: plan.missing };
 
 		while (left.length) {
 			onProgress(total - left.length + 1, total);
 
 			var now = left.splice(0, a.lote || left.length);
-			var step = await bridge.call('coletarStep', { target: plan.target, ids: now, ms: COLETAR_MS });
+			var step = await bridge.call('coletarStep', { coleta: plan.coleta, ids: now, ms: COLETAR_MS });
 
 			sum.files += step.files;
 			sum.sequences += step.sequences;
 			sum.frames += step.frames;
 			sum.skipped = sum.skipped.concat(step.skipped);
+			sum.missing = sum.missing.concat(step.missing || []); // o arquivo que saiu do lugar no meio
 			left = (step.resta || []).concat(left);
 		}
 

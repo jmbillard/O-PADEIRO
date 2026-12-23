@@ -21,33 +21,54 @@ A árvore de pastas e as grafias ficam em estrutura.jsx.
 
 */
 
-// O que o coletar já copiou nesta vez: o segundo item da mesma sequência (ou do mesmo arquivo) não lê tudo de novo.
-// { quadros: { caminho da cópia: chave da origem }, pastas: { a sequência: a pasta dela }, trabalho: a sequência no meio }
+// O que esta coleta já fez: { pastas: { a origem: onde ela ficou }, trabalho: a sequência no meio }. a origem é o caminho
+// exato, não a chave: num disco que diferencia, logo.png e LOGO.png são dois arquivos
 function padColetarMemoria() {
-	return { quadros: {}, pastas: {}, trabalho: null };
+	return { pastas: {}, trabalho: null };
 }
 
-// 'dest' é a cópia de 'src'? a que esta coleta fez ou já comparou vale sem ler de novo
-function padColetarMesmo(dest, src, memo) {
-	var key = PAD_CAMINHOS.chave(src.fsName, padMapaDeDrives());
+// As cópias que o padeiro fez ou já comparou desde que o After abriu: { a cópia: [origem, marca dela, marca da origem] }.
+// com as duas marcas (tamanho e data) como estavam, coletar de novo não lê os arquivos
+var PAD_COPIAS_MAX = 50000;
+var padCopias = padCopias || { n: 0, lista: {} };
 
-	if (memo.quadros[dest.fsName] == key) return true;
-	if (!padSameFile(dest, src)) return false;
+function padColetarLembrar(dest, src) {
+	if (padCopias.n >= PAD_COPIAS_MAX) padCopias = { n: 0, lista: {} };
 
-	memo.quadros[dest.fsName] = key;
+	var d = padSlash(dest.fsName);
+
+	if (!padCopias.lista.hasOwnProperty(d)) padCopias.n++;
+	padCopias.lista[d] = [padSlash(src.fsName)].concat(padFileMark(dest), padFileMark(src));
+}
+
+// 'dest' é a cópia de 'src', ou o próprio?
+function padColetarMesmo(dest, src) {
+	var mapa = padMapaDeDrives();
+	var d = padSlash(dest.fsName);
+	var s = padSlash(src.fsName);
+
+	if (d === s || (PAD_CAMINHOS.chave(d, mapa) == PAD_CAMINHOS.chave(s, mapa) && !padSaoDois(d, s))) return true;
+
+	var seen = padCopias.lista.hasOwnProperty(d) ? padCopias.lista[d] : null;
+
+	if (seen && seen[0] === s && padSameMark(dest, seen[1], seen[2]) && padSameMark(src, seen[3], seen[4])) return true;
+	if (!padSameFile(dest, src, true)) return false;
+
+	padColetarLembrar(dest, src);
 
 	return true;
 }
 
 // Copia a sequência do item para a subpasta dela, em passos: 'until' é até quando trabalhar (sem ele, até o fim). a
 // subpasta é a do nome da sequência ou, se lá já há um quadro de mesmo nome que não é o mesmo arquivo (outra sequência
-// com o mesmo nome), a livre (_2, _3...). → null (falta: chame de novo) | { ok, frames }
+// com o mesmo nome) ou quadros que esta não tem (o item os ganharia), a livre (_2, _3...).
+// → null (falta: chame de novo) | { ok, frames }
 function padCopySequence(item, folderPath, memo, until) {
 	var work = memo.trabalho;
 
 	if (!work || work.id != item.id || work.folderPath != folderPath || work.seq.first.fsName != item.file.fsName) {
 		work = { id: item.id, folderPath: folderPath, seq: padSequenceFrames(item), n: 0, path: '', at: 0, copying: false };
-		work.key = PAD_CAMINHOS.chave(item.file.parent.fsName, padMapaDeDrives()) + work.seq.base + '>' + folderPath;
+		work.key = padSlash(item.file.fsName) + '>' + folderPath;
 		padSequencePlace(work, memo.pastas[work.key]);
 	}
 	memo.trabalho = null;
@@ -70,7 +91,7 @@ function padCopySequence(item, folderPath, memo, until) {
 		var there = new File(work.path + '/' + padDecodedName(files[work.at]));
 
 		tried = true;
-		if (there.exists && !padColetarMesmo(there, files[work.at], memo)) padSequencePlace(work, '');
+		if (there.exists && !padColetarMesmo(there, files[work.at])) padSequencePlace(work, '');
 		else work.at++;
 	}
 
@@ -87,10 +108,10 @@ function padCopySequence(item, folderPath, memo, until) {
 		var dest = new File(folder.fsName + '/' + padDecodedName(src));
 
 		tried = true;
-		if (dest.exists && padColetarMesmo(dest, src, memo)) continue;
+		if (dest.exists && padColetarMesmo(dest, src)) continue;
 		if (dest.exists || !padCopiarInteiro(src, dest)) return { ok: false };
 
-		memo.quadros[dest.fsName] = PAD_CAMINHOS.chave(src.fsName, padMapaDeDrives());
+		padColetarLembrar(dest, src);
 	}
 
 	var newFirst = new File(folder.fsName + '/' + padDecodedName(work.seq.first));
@@ -112,6 +133,23 @@ function padSequencePlace(work, remembered) {
 	}
 	work.at = 0;
 	work.exists = padListedFolder(work.path);
+	if (work.exists && padSobraQuadro(work)) padSequencePlace(work, '');
+}
+
+// A subpasta tem um quadro desta sequência (o mesmo começo e a mesma extensão) que ela não tem? o After leria também
+function padSobraQuadro(work) {
+	var m = /^(.*?)(\d+)(\.[^.]+)$/.exec(padDecodedName(work.seq.first));
+	var re = new RegExp('^' + padRegExpEscape(m[1]) + '\\d+' + padRegExpEscape(m[3]) + '$', 'i');
+	var names = padNomesNaPasta(work.path) || [];
+	var own = {};
+	var i;
+
+	for (i = 0; i < work.seq.files.length; i++) own[padDecodedName(work.seq.files[i]).toLowerCase()] = true;
+	for (i = 0; i < names.length; i++) {
+		if (re.test(names[i]) && !own[names[i].toLowerCase()]) return true;
+	}
+
+	return false;
 }
 
 // As pastas de cada tipo na árvore do coletar ({ videos: 'caminho', … }; null: o tipo fica fora).
@@ -190,14 +228,17 @@ function padColetarItem(item, root, paths, res, memo, until) {
 		}
 
 		var folder = padEnsureFolder(folderPath);
-		var from = PAD_CAMINHOS.chave(item.file.fsName, padMapaDeDrives()) + '>' + folder.fsName;
+		var from = padSlash(item.file.fsName) + '>' + folder.fsName;
 		var dest = memo.pastas[from] ? new File(memo.pastas[from]) : null; // outro item do mesmo arquivo
 
-		if (!dest || !dest.exists) dest = padFreeFile(folder.fsName, padDecodedName(item.file), item.file);
+		if (!dest || !dest.exists || !padColetarMesmo(dest, item.file)) dest = padFreeFile(folder.fsName, padDecodedName(item.file), item.file, padColetarMesmo);
 
-		if (!dest.exists && !padCopiarInteiro(item.file, dest)) {
-			res.skipped.push(item.name);
-			return true;
+		if (!dest.exists) {
+			if (!padCopiarInteiro(item.file, dest)) {
+				res.skipped.push(item.name);
+				return true;
+			}
+			padColetarLembrar(dest, item.file);
 		}
 
 		memo.pastas[from] = dest.fsName;
@@ -349,15 +390,13 @@ PADX.coletarProject = function (a) {
 };
 
 // Coleta em partes, para a barra contar (O CATADOR): começar → copiar de lote em lote → terminar. com outro projeto
-// aberto no meio, o passo e o fim recusam (#PAD_160): o que já foi copiado fica na pasta do projeto.
-// 'X = X || null': o host recarregado no meio (o código mudou na rede) não perde o fluxo em andamento
-var padColetarRun = padColetarRun || null; // { target, guarda, memo }
-
-function padColetarConferir(target) {
-	if (padColetarRun && padColetarRun.target == target) padConferirProjeto(padColetarRun.guarda, 'coletar', 'e colete de novo (o que já foi copiado é aproveitado).');
+// aberto no meio, o passo e o fim recusam (#PAD_160): o que já foi copiado fica na pasta do projeto. a barra e O CATADOR
+// podem coletar ao mesmo tempo: cada coleta tem o seu número (padFluxoNovo)
+function padColetarFluxo(coleta) {
+	return padFluxoDe(coleta, 'coletar', 'e colete de novo (o que já foi copiado é aproveitado).'); // { target, guarda, memo }
 }
 
-// coletarBegin: a: { path, ids (opcional: só esses itens) } → { target, ids, missing }
+// coletarBegin: a: { path, ids (opcional: só esses itens) } → { coleta (o número dela), target, ids, missing }
 PADX.coletarBegin = function (a) {
 	var t = padColetarTarget(a);
 	var root = padEnsureFolder(t.target);
@@ -367,24 +406,22 @@ PADX.coletarBegin = function (a) {
 	var queue = padColetarQueue(root, padColetarPaths(t.settings));
 
 	padColetarSo(queue, a && a.ids);
-	padColetarRun = { target: t.target, guarda: padGuardarProjeto(), memo: padColetarMemoria() };
 
-	return { target: t.target, ids: queue.ids, missing: queue.missing };
+	return { coleta: padFluxoNovo({ target: t.target, memo: padColetarMemoria() }), target: t.target, ids: queue.ids, missing: queue.missing };
 };
 
-// coletarStep: a: { target, ids, ms } → { files, sequences, frames, skipped, resta }
+// coletarStep: a: { coleta, ids, ms } → { files, sequences, frames, skipped, missing, resta }
 // ms: quanto tempo trabalhar antes de devolver a vez ao After; resta: os ids que faltam, para o passo seguinte (a
-// sequência no meio continua de onde parou). sem ms (o painel aberto antes disso), faz todos
+// sequência no meio continua de onde parou). sem ms, faz todos. missing: os que estavam no lugar no começo e sumiram
 PADX.coletarStep = function (a) {
-	padColetarConferir(a.target);
-
+	var run = padColetarFluxo(a.coleta);
+	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
-	var root = padEnsureFolder(a.target);
+	var root = padEnsureFolder(run.target);
+	var rootKey = PAD_CAMINHOS.chave(root.fsName, mapa);
 	var paths = padColetarPaths(settings);
 	var res = { files: 0, sequences: 0, frames: 0, skipped: [], missing: [], resta: [] };
-	var run = padColetarRun && padColetarRun.target == a.target ? padColetarRun : null;
-	var memo = (run && run.memo) || padColetarMemoria();
-	var until = a.ms && run && run.memo ? new Date().getTime() + a.ms : 0;
+	var until = a.ms ? new Date().getTime() + a.ms : 0;
 	var ids = a.ids || [];
 
 	padGroup('coletar arquivos', function () {
@@ -393,7 +430,9 @@ PADX.coletarStep = function (a) {
 			var done = true;
 
 			if (i > 0 && until && new Date().getTime() > until) done = false;
-			else if (item && item.file && item.file.exists) done = padColetarItem(item, root, paths, res, memo, until);
+			else if (!item || !item.file) done = true; // o designer apagou o item no meio
+			else if (!item.file.exists) res.missing.push(item.name);
+			else if (PAD_CAMINHOS.chave(item.file.fsName, mapa).indexOf(rootKey) != 0) done = padColetarItem(item, root, paths, res, run.memo, until); // dentro dela: outra janela já coletou
 
 			if (!done) {
 				res.resta = ids.slice(i);
@@ -405,14 +444,15 @@ PADX.coletarStep = function (a) {
 	return res;
 };
 
-// coletarEnd: a: { target, files, sequences, frames, skipped, missing } → o resumo do padColetarFinish
+// coletarEnd: a: { coleta, files, sequences, frames, skipped, missing } → o resumo do padColetarFinish
 PADX.coletarEnd = function (a) {
-	padColetarConferir(a.target);
-	padColetarRun = null;
+	var run = padColetarFluxo(a.coleta);
+
+	padFluxoFim(a.coleta);
 
 	var settings = padLerSecao('coletar');
 
-	return padColetarFinish(a.target, settings, { files: a.files || 0, sequences: a.sequences || 0, frames: a.frames || 0, skipped: a.skipped || [], missing: a.missing || [], fonts: '' });
+	return padColetarFinish(run.target, settings, { files: a.files || 0, sequences: a.sequences || 0, frames: a.frames || 0, skipped: a.skipped || [], missing: a.missing || [], fonts: '' });
 };
 
 /*
@@ -788,12 +828,12 @@ function padReligarBest(list, old) {
 // Procura os arquivos faltando, sem mexer no projeto: primeiro no volume certo (outro sufixo, share não montado);
 // depois pelo nome, na pasta do projeto (5 níveis para dentro) e na pasta mais próxima do caminho antigo que ainda
 // existe (3 níveis). a: { ids } (opcional: só esses)
-// → { found: [{ id, name, from, to, how: 'volume' | 'busca', more }], still: [{ id, name }], partial }
+// → { busca (o número dela, para o coletarReligar), found: [{ id, name, from, to, how: 'volume' | 'busca', more }], still: [{ id, name }], partial }
 PADX.coletarReligarFind = function (a) {
 	var only = {};
 	var tried = {};
 	var missing = [];
-	var res = { found: [], still: [], partial: false };
+	var res = { busca: padFluxoNovo({}), found: [], still: [], partial: false };
 	var i;
 
 	for (i = 0; a && a.ids && i < a.ids.length; i++) only[a.ids[i]] = true;
@@ -852,9 +892,12 @@ PADX.coletarReligarFind = function (a) {
 };
 
 // Resolve os arquivos faltando que estão num volume não montado ou com outro sufixo (VFX-1 …): cata o
-// caminho certo e religa (desfaz com um Ctrl+Z). a: { ids } (opcional: só esses), to: { id: caminho } (opcional:
+// caminho certo e religa (desfaz com um Ctrl+Z). a: { busca (o número do coletarReligarFind), ids (opcional: só esses) }, to: { id: caminho } (opcional:
 // o lugar novo de cada um, achado pelo coletarReligarFind) → { religados, still: [nome] }
 PADX.coletarReligar = function (a) {
+	padFluxoDe(a.busca, 'religar', 'e procure de novo.');
+	padFluxoFim(a.busca);
+
 	var only = {};
 	var tried = {};
 	var res = { religados: 0, still: [] };

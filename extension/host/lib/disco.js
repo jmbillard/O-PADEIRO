@@ -362,11 +362,11 @@ function padWaitFolder(path, ms) {
 	return folder;
 }
 
-// 'path' existe e é o mesmo arquivo (padSameFile)? Senão, um nome livre (_2, _3...).
-function padFreeFile(folderPath, fileName, src) {
+// 'path' existe e é o mesmo arquivo (mesmo(dest, src), ou o padSameFile)? Senão, um nome livre (_2, _3...).
+function padFreeFile(folderPath, fileName, src, mesmo) {
 	var dest = new File(folderPath + '/' + fileName);
 
-	for (var n = 2; dest.exists && !padSameFile(dest, src); n++) {
+	for (var n = 2; dest.exists && !(mesmo || padSameFile)(dest, src); n++) {
 		dest = new File(folderPath + '/' + fileName.replace(/(\.[^.]+)?$/, '_' + n + '$1'));
 	}
 
@@ -375,15 +375,26 @@ function padFreeFile(folderPath, fileName, src) {
 
 // 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes (padSameBytes).
 // a data não entra na conta: a cópia pode ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na
-// dúvida (não deu para ler), não é o mesmo.
-function padSameFile(dest, src) {
+// dúvida (não deu para ler), não é o mesmo. quick: no vídeo grande, os trechos iguais bastam quando a data também é a mesma
+// (só para reaproveitar uma cópia; para apagar, é sempre o arquivo inteiro)
+function padSameFile(dest, src, quick) {
+	var size;
+	var sameDate;
+
 	try {
-		if (!dest.exists || dest.length != src.length) return false;
+		size = src.length;
+		if (!dest.exists || dest.length != size) return false;
+		sameDate = dest.modified.getTime() == src.modified.getTime();
 	} catch (err) {
 		return false;
 	}
 
-	return padSameBytes(dest, src, src.length);
+	if (quick && size > PAD_SAME_BYTES_WHOLE && PAD_SAME_BYTES_VIDEO.test(padSlash(src.fsName))) {
+		if (!padSameBytes(dest, src, size, PAD_SAME_BYTES_SPOTS)) return false;
+		if (sameDate) return true;
+	}
+
+	return padSameBytes(dest, src, size);
 }
 
 // 'part' é o começo de 'whole' (uma cópia que a rede cortou) ou igual a ele? o conteúdo dele está todo no outro
@@ -394,25 +405,44 @@ function padCopiaCortada(part, whole) {
 		return false;
 	}
 
-	return part.length == 0 || padSameBytes(part, whole, part.length);
+	return part.length == 0 ? padVazioDeVerdade(part, whole) : padSameBytes(part, whole, part.length);
+}
+
+// 'part' abre e não tem nada, e o outro abre e tem? o tamanho 0 sozinho pode ser só a rede que não respondeu
+function padVazioDeVerdade(part, whole) {
+	var empty = false;
+
+	try {
+		if (!part.open('r')) return false;
+		empty = part.read(1) === '' && part.eof !== false;
+		part.close();
+
+		if (!empty || !whole.open('r')) return false;
+		empty = whole.read(1).length == 1;
+		whole.close();
+	} catch (err) {
+		return false;
+	}
+
+	return empty;
 }
 
 var PAD_SAME_BYTES_CHUNK = 512 * 1024;
-var PAD_SAME_BYTES_WHOLE = 64 * 1024 * 1024; // até aqui, o arquivo inteiro
-var PAD_SAME_BYTES_SPOTS = 128; // acima, estes trechos, do começo ao fim, na mesma distância
+var PAD_SAME_BYTES_WHOLE = 64 * 1024 * 1024; // até aqui, sempre o arquivo inteiro
+var PAD_SAME_BYTES_SPOTS = 128; // no vídeo maior, primeiro estes trechos, do começo ao fim, na mesma distância
+// só o vídeo: num WAV ou AIF longo, alguns segundos trocados (e numa imagem grande, um lettering) passam entre os trechos
+var PAD_SAME_BYTES_VIDEO = /\.(mov|mp4|m4v|mxf|avi|mkv|webm|mpe?g|mts|m2ts|r3d|braw)$/i;
 
 // Os mesmos bytes? lê os dois em blocos e para no primeiro diferente (dois letterings num TGA transparente só diferem
-// numa faixa: olhar uns poucos trechos não basta). o vídeo muito grande, por muitos trechos espalhados. size: até onde
-function padSameBytes(a, b, size) {
+// numa faixa: olhar uns poucos trechos não basta). size: até onde; some: só esses tantos trechos, espalhados. a leitura
+// que volta vazia ou curta (a rede caiu no meio) não prova nada: conta como diferente, também quando falta dos dois lados
+function padSameBytes(a, b, size, some) {
 	var chunk = PAD_SAME_BYTES_CHUNK;
-	var spots = Math.ceil(size / chunk);
-	var step = chunk;
+	var spots = some || Math.ceil(size / chunk);
+	var step = some ? (size - chunk) / (spots - 1) : chunk;
 	var same = false;
 
-	if (size > PAD_SAME_BYTES_WHOLE) {
-		spots = PAD_SAME_BYTES_SPOTS;
-		step = (size - chunk) / (spots - 1);
-	}
+	if (!(size > 0)) return false;
 
 	a.encoding = 'BINARY';
 	b.encoding = 'BINARY';
@@ -432,7 +462,11 @@ function padSameBytes(a, b, size) {
 
 					a.seek(at, 0);
 					b.seek(at, 0);
-					if (a.read(n) !== b.read(n)) same = false;
+
+					var one = a.read(n);
+					var two = b.read(n);
+
+					if (!one || !two || one.length != n || two.length != n || one !== two) same = false;
 				}
 			} finally {
 				b.close();
@@ -485,6 +519,54 @@ function padGuardarAoLado(file) {
 	} while (side.exists);
 
 	return padTrocarNome(file.fsName, padSlash(side.fsName).replace(/^.*\//, '')) ? side : null;
+}
+
+// Os nomes numa pasta, ou null se ela não respondeu
+function padNomesNaPasta(path) {
+	var names = [];
+
+	try {
+		var folder = new Folder(path);
+
+		if (!folder.exists) return null;
+
+		var list = folder.getFiles();
+
+		if (!list) return null;
+		for (var i = 0; i < list.length; i++) names.push(padDecodedName(list[i]));
+	} catch (err) {
+		return null;
+	}
+
+	return names;
+}
+
+// Dois caminhos que só diferem na caixa ou no jeito do acento são dois arquivos? num disco que diferencia (o Mac formatado
+// assim, um servidor Linux), a pasta mostra os dois nomes; nos outros, um só
+function padSaoDois(a, b) {
+	var one = padSlash(a).replace(/\/+$/, '');
+	var two = padSlash(b).replace(/\/+$/, '');
+
+	if (one === two || !one || !two) return false;
+
+	var nameOne = one.replace(/^.*\//, '');
+	var nameTwo = two.replace(/^.*\//, '');
+	var above = one.indexOf('/') < 0 || two.indexOf('/') < 0 ? null : [one.replace(/\/[^\/]*$/, ''), two.replace(/\/[^\/]*$/, '')];
+
+	// outro nome (a letra do drive e o caminho de rede, VFX e VFX-1): o mesmo lugar dito de outro jeito
+	if (!above || !PAD_CAMINHOS.mesmoNome(nameOne, nameTwo)) return false;
+
+	if (nameOne !== nameTwo) {
+		var names = padNomesNaPasta(above[0]) || [];
+		var found = 0;
+
+		for (var i = 0; i < names.length; i++) {
+			if (names[i] === nameOne || names[i] === nameTwo) found++;
+		}
+		if (found > 1) return true;
+	}
+
+	return padSaoDois(above[0], above[1]);
 }
 
 // Copia e confere o tamanho; a cópia cortada (a rede caiu, o disco encheu) sai. dest: um lugar livre. → true se copiou

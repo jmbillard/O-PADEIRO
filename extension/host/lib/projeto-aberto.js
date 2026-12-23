@@ -162,6 +162,10 @@ function padSequenceFrames(item) {
 
 	var all = item.file.parent.getFiles();
 	var frames = [];
+	var at = {}; // { número: onde ele está em frames }
+	var exact = function (fm, file) {
+		return padDecodedName(file) === m[1] + fm + m[3];
+	};
 
 	for (var i = 0; i < all.length; i++) {
 		if (!(all[i] instanceof File)) continue;
@@ -174,6 +178,13 @@ function padSequenceFrames(item) {
 
 		if (n < start || (count > 0 && n >= start + count)) continue;
 
+		// num disco que diferencia maiúsculas, o mesmo número em SEQ_ e em seq_: vale o do nome do item
+		if (at.hasOwnProperty(n)) {
+			if (exact(fm[1], all[i])) frames[at[n]] = all[i];
+			continue;
+		}
+
+		at[n] = frames.length;
 		frames.push(all[i]);
 	}
 
@@ -344,6 +355,47 @@ function padConferirProjeto(guarda, fluxo, saida) {
 	if (padMesmoProjeto(guarda)) return;
 
 	throw new Error('#PAD_160 - ' + fluxo + ': outro projeto foi aberto no meio, e nada foi mexido nele. ' + padAbraOProjeto(guarda) + ' ' + saida);
+}
+
+// Os fluxos em passos que mais de uma janela pode ter ao mesmo tempo (o coletar da barra e o d'O CATADOR, o religar): cada
+// um com o seu número, devolvido no começo e pedido em cada passo e no fim. um fluxo não apaga a guarda do outro.
+// 'X = X || {}': o host recarregado no meio não perde os que estão andando
+var PAD_FLUXOS_MAX = 20; // a janela fechada no meio deixa o dela: ficam os mais novos
+var padFluxos = padFluxos || { ultimo: 0, lista: {} };
+
+// Começa um fluxo com o projeto aberto agora. → o número dele
+function padFluxoNovo(dados) {
+	dados.guarda = padGuardarProjeto();
+	padFluxos.ultimo = Math.max(padFluxos.ultimo + 1, new Date().getTime());
+	padFluxos.lista[padFluxos.ultimo] = dados;
+
+	var ids = [];
+
+	for (var id in padFluxos.lista) {
+		if (padFluxos.lista.hasOwnProperty(id)) ids.push(Number(id));
+	}
+	ids.sort(function (a, b) {
+		return b - a;
+	});
+	for (var i = PAD_FLUXOS_MAX; i < ids.length; i++) delete padFluxos.lista[ids[i]];
+
+	return padFluxos.ultimo;
+}
+
+// O fluxo do número, conferido: com outro projeto aberto, ou sem ele (a janela é de antes de o padeiro ser atualizado, ou o
+// fluxo já terminou), recusa (#PAD_160) sem mexer em nada
+function padFluxoDe(numero, nome, saida) {
+	var fluxo = numero && padFluxos.lista.hasOwnProperty(numero) ? padFluxos.lista[numero] : null;
+
+	if (!fluxo) throw new Error('#PAD_160 - ' + nome + ': não deu para conferir se o projeto aberto é o do começo, e nada foi mexido nele. feche e abra a janela e tente de novo.');
+
+	padConferirProjeto(fluxo.guarda, nome, saida);
+
+	return fluxo;
+}
+
+function padFluxoFim(numero) {
+	delete padFluxos.lista[numero];
 }
 
 function padAbraOProjeto(guarda) {

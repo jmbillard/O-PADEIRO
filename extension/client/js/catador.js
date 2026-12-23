@@ -426,7 +426,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			(res.found || []).forEach(function (f) {
 				to[f.id] = f;
 			});
-			state.finds = { to: to };
+			state.finds = { to: to, busca: res.busca };
 
 			var parts = [];
 
@@ -468,7 +468,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 				to[it.id] = state.finds.to[it.id].to;
 			});
 
-			var res = await call('coletarReligar', { ids: hits.map(function (it) {
+			var res = await call('coletarReligar', { busca: state.finds.busca, ids: hits.map(function (it) {
 				return it.id;
 			}), to: to });
 			var parts = [];
