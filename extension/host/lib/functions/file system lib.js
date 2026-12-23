@@ -126,8 +126,11 @@ function openFolder(folderPath) {
 
 	if (appOs == 'Win') {
 		// Comando para abrir a pasta no Windows Explorer, com o caminho entre aspas (um espaço, '&' ou ',' no nome não
-		// corta o caminho; o Windows não aceita '"' em nome de pasta)
-		system.callSystem('explorer "' + String(Folder.decode(folder.fsName)).replace(/"/g, '') + '"');
+		// corta o caminho; o Windows não aceita '"' em nome de pasta). fsName já vem decodificado
+		var winPath = String(folder.fsName).replace(/"/g, '');
+
+		// a raiz de um drive (L:\) vai sem aspas: a barra do fim escaparia a aspa que fecha
+		system.callSystem(/^[A-Za-z]:\\?$/.test(winPath) ? 'explorer ' + winPath : 'explorer "' + winPath + '"');
 	} else if (appOs == 'Mac') {
 		// Comando para abrir a pasta no Finder (macOS)
 		// fsName já vem decodificado; aspas simples no shell (um '%', '$' ou '`' no nome não atrapalha)

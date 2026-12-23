@@ -418,8 +418,8 @@ PADX.confeiteiroSave = function (a) {
 	}
 
 	var project = app.project.file;
-	var folder = decodeURI(project.parent.fsName);
-	var base = decodeURI(project.fsName).replace(/\.ae[pt]$/i, '');
+	var folder = project.parent.fsName; // o fsName já vem decodificado: um '%' na pasta não passa pelo decodeURI
+	var base = project.fsName.replace(/\.ae[pt]$/i, '');
 
 	padGravarJson(base + '_config.json', cfg, '\t');
 
