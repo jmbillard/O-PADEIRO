@@ -2237,6 +2237,7 @@ REGRAS.push({
 			const nome = 'PROMOÇÃO É AQUI ÀÁÂÃÄ ÈÉÊË ÌÍÎÏ ÒÓÔÕÖ ÙÚÛÜ Ñ Å';
 
 			eq(api.chave('/Users/a/' + nome.normalize('NFD') + '/x.png'), api.chave('/Users/a/' + nome.normalize('NFC') + '/x.png'));
+			eq(api.chaveDoLugar('//srv/A/' + nome.normalize('NFD') + '/x.png'), api.chaveDoLugar('//srv/A/' + nome.normalize('NFC') + '/x.png'));
 			eq(api.mesmoNome(nome.normalize('NFD'), nome.toLowerCase()), true);
 			eq(api.mesmoNome('ação', 'acao'), false); // o acento conta
 			eq(api.mesmoNome('a\u0327b', 'ab'), false); // o que não está na tabela fica como está

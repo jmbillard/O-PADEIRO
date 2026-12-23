@@ -266,9 +266,11 @@ test('coletar: a sequência com um quadro de mesmo nome e outro conteúdo vai pa
 
 // O ARQUIVISTA: o projeto aponta para a mesma pasta por outro caminho (a letra do mapa de drives, o /Volumes/VFX-1)
 function noProjeto(caminhos, fn) {
-	const itens = caminhos.map(function (p) {
+	const itens = caminhos.map(function (p, i) {
 		const it = new ctx.FootageItem();
 
+		it.id = i + 1;
+		it.name = p.replace(/.*[\\\/]/, '');
 		it.file = new File(p);
 		it.mainSource = {};
 		it.replace = function (f) { it.file = f; };
@@ -277,7 +279,7 @@ function noProjeto(caminhos, fn) {
 	});
 	const antes = ctx.app.project;
 
-	ctx.app.project = { numItems: itens.length, selection: [], file: null, item: function (i) { return itens[i - 1]; } };
+	ctx.app.project = { numItems: itens.length, selection: [], file: null, item: function (i) { return itens[i - 1]; }, itemByID: function (id) { return itens[id - 1] || null; } };
 	vm.runInContext('var mapaAntes = PAD_MAPA_DE_DRIVES; var padApplyConfigAntes = padApplyConfig; padApplyConfig = function () {}; PAD_MAPA_DE_DRIVES = { drives: [{ letter: "L", path: "//srv/VFX/imagem/drive_l" }], shares: [{ share: "VFX", server: "srv" }], defaultServer: "srv" };', ctx);
 
 	try {
@@ -333,7 +335,7 @@ test('arquivista: o item de outro disco (SSD-2) ou de outro servidor com o mesmo
 		noProjeto([c[1]], function (itens) {
 			ok(!ctx.padFilesUsedInside(ctx.padFilesUsed(), c[0]), 'marcado: ' + c[1]);
 			put(c[0] + '/novo.png', 'B');
-			ok(ctx.padFilesReligar([{ from: c[0] + '/b.png', to: c[0] + '/novo.png' }]) === 0 && itens[0].file.fsName === c[1], 'religado: ' + itens[0].file.fsName);
+			ok(ctx.padFilesReligar([{ from: c[0] + '/b.png', to: c[0] + '/novo.png' }]).religados === 0 && itens[0].file.fsName === c[1], 'religado: ' + itens[0].file.fsName);
 		});
 	});
 });
@@ -372,7 +374,7 @@ test('arquivista no Mac: o share fora do mapa que montou como ACERVO-1 é religa
 	put('/Volumes/VFX-1/ARTE/b.png', 'B');
 	put('/Volumes/VFX/ARTE/NOVO.png', 'B');
 	noProjeto(['/Volumes/VFX-1/ARTE/b.png'], function (itens) {
-		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]) === 0, 'religou o que abre: ' + itens[0].file.fsName);
+		ok(ctx.padFilesReligar([{ from: '/Volumes/VFX/ARTE/b.png', to: '/Volumes/VFX/ARTE/NOVO.png' }]).religados === 0, 'religou o que abre: ' + itens[0].file.fsName);
 	});
 });
 

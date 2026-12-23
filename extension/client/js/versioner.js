@@ -179,12 +179,12 @@ para trás", e valem em qualquer versão do After.
 			state.info = info;
 			if (changed) render();
 		} catch (err) {
-			status(err.message, 'error');
+			if (!err.semResposta) status(err.message, 'error');
 		}
 	}
 
 	function targetFolder() {
-		var typed = $('vs-folder').value.trim();
+		var typed = PAD_UTIL.limparCaminho($('vs-folder').value); // colado com aspas ("Copiar como caminho")
 
 		return typed || (state.info && state.info.folder) || ''; // a pasta como está (a que não existe dá erro, não vira outra)
 	}

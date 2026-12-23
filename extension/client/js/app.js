@@ -2430,6 +2430,12 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var search = $('search');
 		var filtrar = PAD_UTIL.depoisDeDigitar(renderTree);
 
+		filtrar.guard($('tree'), search, function (node) {
+			var item = node.closest('.tree-item');
+
+			return item && $('tree').querySelector('.tree-item[data-section="' + item.dataset.section + '"][data-uri="' + CSS.escape(item.dataset.uri) + '"]>.tree-row');
+		});
+
 		search.addEventListener('input', function () {
 			state.query = search.value;
 			if (search.value) state.pedidoAtracao = '';

@@ -260,6 +260,17 @@
 		return /\.(svg|json)$/i.test(name) && !/^_/.test(name);
 	}
 
+	// o arquivo está inteiro? (um .json sendo gravado não abre)
+	function isWhole(file, text) {
+		if (!/\.json$/i.test(file)) return /<svg/i.test(text);
+
+		try {
+			return !!JSON.parse(text);
+		} catch (err) {
+			return false;
+		}
+	}
+
 	function iconOf(m, file, text) {
 		return /\.json$/i.test(file)
 			? { key: m.key, label: m.label || m.key, type: 'lottie', tint: m.tint !== false, data: JSON.parse(text) }
@@ -284,7 +295,7 @@
 		Object.keys(files).forEach(function (f) {
 			var k = f.replace(/\.(svg|json)$/i, '');
 
-			if (f === 'icons.json') return;
+			if (f === 'icons.json' || !isWhole(f, files[f].text || '')) return;
 			if (!byKey[k] || /\.json$/i.test(f)) byKey[k] = f;
 		});
 
@@ -317,7 +328,7 @@
 		try {
 			var saved = JSON.parse(localStorage.getItem(ICONS_KEY) || 'null');
 
-			if (saved && saved.dir === iconDir()) {
+			if (saved && saved.dir === iconDir() && isWhole('icons.json', saved.files['icons.json'].text)) {
 				var known = iconsFrom(saved.files);
 
 				iconFiles = saved.files;
@@ -341,6 +352,9 @@
 			var read = 0;
 			var names = (await fs.readdir(dir)).filter(isIconFile);
 
+			// sem os ícones ou sem a lista deles, a pasta está sendo trocada (a atualização do padeiro): fica o que se tem
+			if (names.length < 2 || names.indexOf('icons.json') < 0) return;
+
 			await Promise.all(names.map(async function (f) {
 				var st = await fs.stat(dir + '/' + f);
 				var known = iconFiles[f];
@@ -349,13 +363,19 @@
 					files[f] = known;
 					return;
 				}
-				files[f] = { m: st.mtimeMs, s: st.size, text: await fs.readFile(dir + '/' + f, 'utf8') };
+
+				var text = await fs.readFile(dir + '/' + f, 'utf8');
+
 				read++;
+				if (isWhole(f, text)) files[f] = { m: st.mtimeMs, s: st.size, text: text };
+				else if (known) files[f] = known; // pela metade: segue o de antes, e a próxima abertura lê de novo
 			}));
 
 			if (!read && names.length === Object.keys(iconFiles).length) return;
 
-			var now = iconsFrom(files); // um arquivo quebrado (um .json pela metade): fica o que se tem
+			if (!files['icons.json']) return;
+
+			var now = iconsFrom(files);
 			var old = {};
 
 			iconCache.forEach(function (it) {
@@ -648,6 +668,88 @@
 	// Windows. para os avisos ("· Cmd+Z desfaz")
 	var UNDO_KEY = /Mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ? 'Cmd+Z' : 'Ctrl+Z';
 
+	// O segundo clique de uma confirmação (migrar, renomear, limpar tudo…): o botão troca para "Confirmar" e o segundo
+	// clique, no mesmo lugar, é que vale. o clique duplo (e.detail > 1) e o que vem logo depois da troca (o Ctrl+Enter
+	// apertado duas vezes, o reflexo de quem já clicava) não valem: a pessoa precisa ter lido a pergunta.
+	//   var segundo = PAD_UTIL.segundoClique();       // pausa em ms (700 por padrão)
+	//   segundo.armar();                              // na hora em que o botão trocou para "Confirmar"
+	//   if (!segundo.vale(e)) return;                 // no clique que confirma (e: o evento do clique; opcional)
+	// o mesmo serve ao botão que aparece no lugar do outro (o Parar no lugar do Confirmar): arme quando ele aparecer
+	function segundoClique(pausa) {
+		var espera = pausa == null ? 700 : pausa;
+		var desde = 0;
+
+		return {
+			armar: function () {
+				desde = Date.now();
+			},
+			vale: function (e) {
+				if (e && e.detail > 1) return false;
+
+				return !desde || Date.now() - desde >= espera;
+			}
+		};
+	}
+
+	// O caminho colado: sem as aspas de "Copiar como caminho" do Windows (ou as simples, de arrastar do Terminal) e sem
+	// os espaços das pontas. o mesmo entendimento em todo campo de caminho (o ADAPTADOR faz o dele em converter.js)
+	function limparCaminho(text) {
+		var t = String(text == null ? '' : text).trim();
+		var m = /^(["'])([\s\S]*)\1$/.exec(t);
+
+		while (m) {
+			t = m[2].trim();
+			m = /^(["'])([\s\S]*)\1$/.exec(t);
+		}
+
+		return t;
+	}
+
+	// O foco depois de refazer a tela: guarda quem tem o foco agora e devolve a função que o devolve depois (o botão que
+	// ficou desligado durante a ação, a lista refeita). acha o elemento pelo id, ou pela tag com os data-* e o
+	// aria-label dele; se ele não existe mais ou está desligado, vai para o primeiro plano B que der (um elemento, ou
+	// uma lista deles, opcional). se a pessoa já levou o foco para outro lugar, não mexe.
+	//   var voltar = PAD_UTIL.guardarFoco([botaoPrincipal, botaoDesfazer]);  … a ação e o render …  voltar();
+	function guardarFoco(planoB) {
+		var a = document.activeElement;
+		var seletor = '';
+
+		if (a && a !== document.body && a.tagName) {
+			if (a.id) {
+				seletor = '#' + (window.CSS && CSS.escape ? CSS.escape(a.id) : a.id);
+			} else {
+				var marca = '';
+
+				Array.prototype.forEach.call(a.attributes, function (at) {
+					if (/^data-/.test(at.name) || at.name === 'aria-label') marca += '[' + at.name + '="' + String(at.value).replace(/(["\\])/g, '\\$1') + '"]';
+				});
+				if (marca) seletor = a.tagName.toLowerCase() + marca; // sem marca nenhuma, qualquer um da tag serviria: fica só o plano B
+			}
+		}
+
+		var pode = function (el) {
+			return !!el && !el.disabled && !!el.getClientRects().length;
+		};
+
+		return function () {
+			var ativo = document.activeElement;
+
+			// o desligado ainda aparece como ativo em alguns navegadores: não é foco de verdade
+			if (ativo && ativo !== document.body && !ativo.disabled) return;
+
+			var alvo = null;
+
+			try {
+				alvo = seletor ? document.querySelector(seletor) : null;
+			} catch (err) { }
+
+			var outros = planoB ? [].concat(planoB) : [];
+
+			for (var i = 0; !pode(alvo) && i < outros.length; i++) alvo = outros[i];
+			if (pode(alvo)) alvo.focus();
+		};
+	}
+
 	// as fontes enviadas ao Windows que não apareceram na pasta de fontes dele (o PowerShell não diz se deu certo)
 	function semConfirmacao(names) {
 		return 'enviadas, sem confirmação do Windows: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' e mais ' + (names.length - 3) : '') + ' (confira na pasta Fontes)';
@@ -858,7 +960,7 @@
 
 	fillIcons(document);
 
-	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, semRede: semRede, semConfirmacao: semConfirmacao, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, segundoClique: segundoClique, limparCaminho: limparCaminho, guardarFoco: guardarFoco, semRede: semRede, semConfirmacao: semConfirmacao, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
 
 	// os arquivos de código que a página carrega (os <script src> e as folhas de estilo dela), relativos à pasta
 	// extension, para a barra saber quando o código mudou na rede. doc: o documento; href: o endereço da página
@@ -891,6 +993,44 @@
 			clearTimeout(timer);
 			timer = null;
 			fn();
+		};
+
+		// a lista que o filtro refaz (list) e o campo dele (field). nos instantes da espera, ela ainda é a do texto de
+		// antes: um clique ou o foco numa linha primeiro refaz a lista, e o clique não vale (a pessoa não viu a linha que
+		// ficou ali). same(node): o mesmo elemento na lista refeita, para o foco (null se a linha saiu: vai para o campo)
+		later.guard = function (list, field, same) {
+			var ignore = false; // o clique em curso começou na lista velha (e o segundo do clique duplo também não vale)
+
+			function stop(e) {
+				e.preventDefault();
+				e.stopImmediatePropagation();
+			}
+
+			list.addEventListener('mousedown', function (e) {
+				if (e.target === list) return later.now(); // a barra de rolagem
+
+				if (timer !== null) ignore = true;
+				else if (e.detail <= 1) ignore = false;
+				if (!ignore) return;
+				later.now();
+				stop(e);
+			}, true);
+			['click', 'dblclick'].forEach(function (type) {
+				list.addEventListener(type, function (e) {
+					if (timer === null && !(ignore && e.detail)) return; // detail 0: o Enter e o Espaço na linha
+					later.now();
+					stop(e);
+				}, true);
+			});
+			list.addEventListener('focusin', function (e) {
+				if (timer === null) return;
+
+				var node = e.target;
+
+				later.now();
+				if (list.contains(document.activeElement)) return;
+				((same && same(node)) || field).focus();
+			});
 		};
 
 		return later;

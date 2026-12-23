@@ -35,7 +35,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 	var BANK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>';
 
-	var state = { info: null, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false };
+	var state = { info: null, infoAt: 0, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false };
 
 	function $(id) {
 		return document.getElementById(id);
@@ -60,6 +60,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	   as fontes: do projeto, as instaladas (guardadas neste computador) e as do banco
 	   --------------------------------------------------------------- */
 
+	var FULL_MS = 60000; // a leitura inteira das fontes do projeto, mesmo sem edição nele
 	var INSTALLED_KEY = 'pad.fonts.installed';
 
 	async function loadInstalled() {
@@ -84,10 +85,16 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		} catch (err) { }
 	}
 
-	async function load() {
+	// inteira: lê as fontes do projeto de novo mesmo sem edição nele (ao abrir, no foco, depois de resolver e a cada minuto: a
+	// fonte instalada por fora não conta como edição). o relógio pergunta com a chave da última leitura, e o host só responde
+	// que nada mudou; o banco e a pasta do projeto são conferidos sempre, pelo Node
+	async function load(inteira) {
 		try {
-			var info = await poll('fontsProject');
+			var full = inteira !== false || !state.info || !state.info.chave || Date.now() - state.infoAt > FULL_MS;
+			var info = await poll('fontsProject', full ? {} : { chave: state.info.chave });
 
+			if (info.igual) info = state.info;
+			else if (full) state.infoAt = Date.now();
 			state.info = info;
 
 			if (!info.supported) {
@@ -118,7 +125,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			render();
 			uploadPending(checked);
 		} catch (err) {
-			status(err.message, 'error');
+			if (!err.semResposta) status(err.message, 'error');
 		}
 	}
 
@@ -357,11 +364,17 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		}
 
 		function pick(f) {
+			var voltarFoco = PAD_UTIL.guardarFoco(); // a lista é refeita: o campo da fonte é outro, e o foco volta para ele
+
 			state.choices[font.name] = { name: f.name, file: isInstalled(f.name) ? '' : f.file || '' };
 			input.value = f.name;
 			close();
 			state.key = '';
 			render();
+			// escolheu: o foco volta ao campo com a lista fechada (o Enter seguinte não escolhe outra)
+			state.semLista = true;
+			voltarFoco();
+			state.semLista = false;
 		}
 
 		function close() {
@@ -444,6 +457,15 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 		input.addEventListener('focus', function () {
 			input.select(); // digitar troca o nome que está lá
+			if (!state.semLista) fill();
+		});
+		// com o foco no campo e a lista fechada (acabou de escolher), o clique e a seta para baixo abrem
+		input.addEventListener('mousedown', function () {
+			if (document.activeElement === input && panel.hidden) fill();
+		});
+		input.addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' || !panel.hidden) return;
+			e.preventDefault();
 			fill();
 		});
 		input.addEventListener('input', function () {
@@ -465,7 +487,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 				return -1;
 			},
 			enter: function (at, e) {
-				if (!marked) return;
+				if (!marked || panel.hidden || (e && e.repeat)) return; // só com a lista à vista
 				e.preventDefault();
 				pick(marked);
 			},
@@ -717,7 +739,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		});
 
 		var watch = PAD_UTIL.vigiar(function (force) {
-			if (force === true || (!document.hidden && !document.querySelector('.combo.is-open'))) return load();
+			if (force === true || (!document.hidden && !document.querySelector('.combo.is-open'))) return load(force === true);
 		}, 5000);
 
 		window.addEventListener('focus', function () {

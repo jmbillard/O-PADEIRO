@@ -6,11 +6,11 @@
 
 A FORMA lia a pasta de templates pelo host, uma chamada por pasta, com o After parado em cada uma. Aqui as subpastas são
 lidas pelo Node, várias ao mesmo tempo e sem travar o After, e a lista tem de sair igual à do host (PADX.listDir,
-host/templates.jsx): os mesmos templates, na mesma ordem, com os mesmos nomes, uri e fsName. A uri é a chave dos fixados
-e dos recentes guardados: uma letra diferente e eles somem.
+host/templates.jsx): os mesmos templates, com os mesmos nomes, uri e fsName. A uri é a chave dos fixados e dos recentes
+guardados: uma letra diferente e eles somem. A ordem é uma só, daqui (byName), venha a lista do host ou do Node.
 
-O que o ExtendScript faz com um nome (que símbolos viram %XX na uri, o acento junto ou separado do Mac, a ordem da pasta,
-os arquivos ocultos) muda com o sistema e não está escrito em lugar nenhum: o leitor aprende comparando. A pasta de cima
+O que o ExtendScript faz com um nome (que símbolos viram %XX na uri, o acento junto ou separado do Mac, os arquivos
+ocultos) muda com o sistema e não está escrito em lugar nenhum: o leitor aprende comparando. A pasta de cima
 vem sempre do host (é ele que acha o volume montado); o Node lê a mesma pasta e as duas listas ensinam o jeito do host
 naquele computador. Uma subpasta com algo ainda não visto (um & no nome, por exemplo) vem do host, uma vez, e ensina o que
 faltava. O que o Node não lê (sem permissão, um atalho no lugar da pasta) e o que ele não consegue repetir vêm do host.
@@ -36,17 +36,20 @@ Sem o Node, tudo vem do host.
 		function (s) { return s.normalize('NFC'); },
 		function (s) { return s.normalize('NFD'); }
 	];
-	// a ordem da lista: a do sistema (a que o Node recebe da pasta), a do alfabeto e a do alfabeto sem olhar a caixa
-	var ORDERS = [
-		null,
-		function (a, b) { return a.disk < b.disk ? -1 : a.disk > b.disk ? 1 : 0; },
-		function (a, b) {
-			var x = a.disk.toUpperCase();
-			var y = b.disk.toUpperCase();
 
-			return x < y ? -1 : x > y ? 1 : 0;
+	// a ordem da lista é a mesma para o host e para o Node, e não a que cada um recebe da pasta (no Mac, na rede e no
+	// Windows ela muda, e a lista trocaria de ordem conforme quem leu): a do Windows, pelo nome sem olhar a caixa
+	function byName(a, b) {
+		var x = nfc(a.name).toUpperCase();
+		var y = nfc(b.name).toUpperCase();
+
+		if (x === y) {
+			x = a.name;
+			y = b.name;
 		}
-	];
+
+		return x < y ? -1 : x > y ? 1 : 0;
+	}
 
 	function nfc(s) {
 		return s.normalize('NFC');
@@ -93,7 +96,7 @@ Sem o Node, tudo vem do host.
 	/* ---------- o jeito do host, aprendido ---------- */
 
 	function newStyle() {
-		return { ok: true, chars: {}, upper: null, uri: FORMS.slice(), name: FORMS.slice(), fs: FORMS.slice(), orders: ORDERS.slice(), hidden: [true, false] };
+		return { ok: true, chars: {}, upper: null, uri: FORMS.slice(), name: FORMS.slice(), fs: FORMS.slice(), hidden: [true, false], odd: 0, proof: true };
 	}
 
 	function utf8(ch, upper) {
@@ -151,17 +154,20 @@ Sem o Node, tudo vem do host.
 		return at === seg.length ? { chars: chars, upper: upper } : null;
 	}
 
-	// a lista do Node e a do host para a mesma pasta: o que elas ensinam. não dá para repetir a do host: style.ok = false
+	// a lista do Node e a do host para a mesma pasta: o que elas ensinam. não dá para repetir a do host: style.ok = false.
+	// as duas com itens diferentes: a pasta pode ter mudado entre uma leitura e a outra, e não ensina nada (proof: outra
+	// pasta tem de bater antes de o Node montar mais alguma); a segunda vez já é o jeito do host
 	function learn(style, node, dir, sep, host) {
 		var pool = node.entries.slice();
 		var pairs = [];
+		var same = true;
 
 		host.entries.forEach(function (h) {
 			var at = pool.findIndex(function (n) {
 				return n.type === h.type && nfc(n.disk) === nfc(h.name);
 			});
 
-			if (at < 0) style.ok = false;
+			if (at < 0) same = false;
 			else pairs.push({ h: h, n: pool.splice(at, 1)[0] });
 		});
 
@@ -171,8 +177,14 @@ Sem o Node, tudo vem do host.
 		});
 		if (pool.length) {
 			if (pool.every(function (n) { return n.disk.charAt(0) === '.'; })) style.hidden = style.hidden.filter(function (v) { return !v; });
-			else style.ok = false;
+			else same = false;
 		}
+		if (!same) {
+			style.proof = false;
+			style.ok = ++style.odd < 2;
+			return;
+		}
+		if (pairs.length) style.proof = true;
 		if (pairs.some(function (p) { return p.n.disk.charAt(0) === '.'; })) style.hidden = style.hidden.filter(function (v) { return v; });
 
 		pairs.forEach(function (p) {
@@ -202,45 +214,23 @@ Sem o Node, tudo vem do host.
 			});
 		});
 
-		style.orders = style.orders.filter(function (order) {
-			var list = pairs.map(function (p) {
-				return p.n;
-			}).sort(order || bySystem);
-
-			return list.every(function (n, i) {
-				return n === pairs[i].n;
-			});
-		});
-
-		if (!style.uri.length || !style.name.length || !style.fs.length || !style.orders.length || !style.hidden.length) style.ok = false;
-	}
-
-	function bySystem(a, b) {
-		return a.at - b.at;
+		if (!style.uri.length || !style.name.length || !style.fs.length || !style.hidden.length) style.ok = false;
 	}
 
 	// a lista do host para a pasta, montada com o que o Node leu; null se falta aprender alguma coisa (ou se há dúvida)
 	function build(style, node, uri, dir, sep) {
 		var list = node.entries;
 
-		if (!style.ok) return null;
+		if (!style.ok || !style.proof) return null;
 		if (list.some(function (n) { return n.disk.charAt(0) === '.'; })) {
 			if (style.hidden.length > 1) return null;
 			if (!style.hidden[0]) list = list.filter(function (n) { return n.disk.charAt(0) !== '.'; });
 		}
 
-		var orders = style.orders.map(function (order) {
-			return list.slice().sort(order || bySystem);
-		});
-
-		if (!orders.every(function (o) {
-			return o.every(function (n, i) { return n === orders[0][i]; });
-		})) return null;
-
 		var out = [];
 
-		for (var i = 0; i < orders[0].length; i++) {
-			var n = orders[0][i];
+		for (var i = 0; i < list.length; i++) {
+			var n = list[i];
 
 			if (ASTRAL.test(n.disk)) return null;
 
@@ -255,25 +245,19 @@ Sem o Node, tudo vem do host.
 			else out.push({ type: 'item', name: name, uri: uri + '/' + seg, fsName: fsName, created: n.created, atracao: n.atracao });
 		}
 
-		return { exists: true, entries: out };
+		return { exists: true, entries: out.sort(byName) };
 	}
 
 	/* ---------- a pasta, pelo Node ---------- */
 
-	// → { entries: [{ type, disk, at, created, atracao }] } com as subpastas e os templates, na ordem do sistema; null se o
+	// → { entries: [{ type, disk, created, atracao }] } com as subpastas e os templates; null se o
 	// Node não lê a pasta ou se há nela algo que ele não sabe o que é (um atalho, um link)
 	async function readNode(fs, turn, dir, sep) {
 		var items = [];
 
 		try {
 			await turn(async function () {
-				// o opendir dá a ordem do sistema; o readdir do Node no Mac já vem em ordem alfabética
-				if (!fs.opendir) {
-					items = await fs.readdir(dir, { withFileTypes: true });
-					return;
-				}
-
-				for await (var d of await fs.opendir(dir, { bufferSize: 256 })) items.push(d);
+				items = await fs.readdir(dir, { withFileTypes: true });
 			});
 
 			var names = {};
@@ -289,8 +273,8 @@ Sem o Node, tudo vem do host.
 			if (!wanted.every(function (d) { return d.isFile() || d.isDirectory(); })) return null;
 
 			return {
-				entries: await Promise.all(wanted.map(async function (d, at) {
-					if (d.isDirectory()) return { type: 'folder', disk: d.name, at: at };
+				entries: await Promise.all(wanted.map(async function (d) {
+					if (d.isDirectory()) return { type: 'folder', disk: d.name };
 
 					var config = names[nfc(d.name.replace(/\.[0-9a-z]+$/i, '') + '_config.json').toLowerCase()];
 					var st = await turn(function () {
@@ -301,7 +285,7 @@ Sem o Node, tudo vem do host.
 					}) : '';
 
 					// a data de criação (os 'novos' da lista); sem ela, a última modificação
-					return { type: 'item', disk: d.name, at: at, created: seconds(st.birthtimeMs || st.mtimeMs), atracao: atracao };
+					return { type: 'item', disk: d.name, created: seconds(st.birthtimeMs || st.mtimeMs), atracao: atracao };
 				}))
 			};
 		} catch (err) {
@@ -379,19 +363,32 @@ Sem o Node, tudo vem do host.
 				e.dir = seen ? dir + sep + seen.disk : '';
 			});
 			if (node && style.ok && listing.exists) learn(style, node, dir, sep, listing);
+			listing.entries.sort(byName);
 
 			return listing;
 		}
 
 		root = root.replace(/[\\\/]+$/, '');
-		style = styles[root] = styles[root] || newStyle();
+		// o que não deu para repetir numa leitura é tentado de novo na seguinte (podia ser passageiro)
+		style = styles[root] = styles[root] && styles[root].ok && !styles[root].odd ? styles[root] : newStyle();
 		fromHost(first, root ? await readNode(fs, turn, root, sep) : null, root);
 
-		return async function (entry) {
+		var failed = null; // o erro de uma subpasta para as outras: a leitura inteira já deu errado
+
+		function stop() {
+			if (failed) throw failed;
+			if (cancelada()) throw new Error('leitura cancelada');
+		}
+
+		return function (entry) {
+			return read(entry).catch(function (err) {
+				failed = failed || err;
+				throw err;
+			});
+		};
+
+		async function read(entry) {
 			var node = null;
-			var stop = function () {
-				if (cancelada()) throw new Error('leitura cancelada');
-			};
 
 			stop();
 			if (fs && style.ok && entry.dir) node = await readNode(fs, turn, entry.dir, sep);
@@ -411,9 +408,18 @@ Sem o Node, tudo vem do host.
 					setTimeout(resolve, 0); // deixa o painel respirar entre as chamadas
 				});
 
-				return fromHost(await doHost(entry.uri), node, entry.dir);
+				var listing;
+
+				try {
+					listing = await doHost(entry.uri);
+				} catch (err) {
+					failed = failed || err; // já, antes de a vez passar à próxima
+					throw err;
+				}
+
+				return fromHost(listing, node, entry.dir);
 			});
-		};
+		}
 	}
 
 	window.PAD_ARVORE_DE_TEMPLATES = { leitor: leitor };

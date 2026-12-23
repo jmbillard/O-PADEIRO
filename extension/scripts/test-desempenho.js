@@ -16,6 +16,7 @@ pedidos empilhados. Confere:
 - a árvore de templates (arvore-de-templates.js): a mesma lista do PADX.listDir de verdade, sobre um disco temporário,
   em vários jeitos de o host escrever os nomes, e com quase nenhuma chamada ao host;
 - os ícones (util.js): nenhuma leitura que trave a janela ao abrir, e só o que mudou na pasta é lido;
+- as fontes do projeto (fontes.jsx): sem edição no projeto, o host não varre as camadas;
 - as listas: uma montagem por busca, e não uma por letra; a linha que não mudou é a mesma;
 - o host de teste (mock-host.js) não é nem pedido dentro do After.
 
@@ -85,7 +86,9 @@ function page(files, opt) {
 	const store = opt.store || {};
 	const sent = [];
 	const ctx = vm.createContext({
-		console, setTimeout, clearTimeout, Promise, URL, Buffer,
+		console, clearTimeout, Promise, URL, Buffer,
+		// fast: as esperas de meio minuto ou mais viram 40 ms (as da ponte, sem esperar por elas)
+		setTimeout: (f, ms, ...a) => setTimeout(f, opt.fast && ms >= 30000 ? 40 : ms, ...a),
 		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : require(m)) : undefined,
 		localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
 		document: { write() { }, hidden: false, addEventListener() { }, querySelector: () => null, querySelectorAll: () => [], documentElement: {} },
@@ -188,6 +191,36 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(await ctx.PAD_BRIDGE.poll('x'), 2);
 		});
 
+		await test('uma resposta que se perde: a consulta é largada, o relógio volta, e uma nova pergunta de novo', async () => {
+			let n = 0;
+			const ctx = page(['client/js/bridge.js'], { root: EXT, fast: true, host: (c) => (/PADX_call/.test(c) ? (++n === 2 ? undefined : JSON.stringify({ ok: true, data: n })) : 'ok') });
+			let turns = 0;
+			let lost = 0;
+
+			ctx.PAD_BRIDGE.vigiar(() => ctx.PAD_BRIDGE.poll('projectStatus').then(() => turns++, (err) => { if (err.semResposta) lost++; }), 5);
+			await until(() => turns >= 4, 'o relógio voltar');
+			assert.strictEqual(lost, 1);
+		});
+
+		await test('quatro leituras de rede presas não seguram o arquivo deste computador, e a rede volta quando elas voltam', async () => {
+			const stuck = [];
+			const net = Object.assign({}, fs.promises, {
+				readFile: (p) => new Promise((resolve) => { stuck.push(() => resolve('x')); }),
+				stat: (p) => fs.promises.stat(p)
+			});
+			const ctx = page(['client/js/bridge.js'], { root: EXT, fs: Object.assign({}, fs, { promises: net, readdir: (p, cb) => { stuck.push(() => cb(null, [])); } }), host: () => 'ok' });
+			const N = ctx.PAD_NODE;
+			let done = 0;
+
+			for (let i = 0; i < 6; i++) N.fs.promises.readFile((i % 2 ? '//servidor/x/' : '/Volumes/VFX/') + i).then(() => done++);
+			N.readdir('/Volumes/VFX').then(() => done++);
+			await tick(5);
+			assert.strictEqual(stuck.length, 3, 'operações de rede ao mesmo tempo');
+			assert.ok((await N.fs.promises.stat(TMP)).isDirectory());
+			while (stuck.length) { stuck.shift()(); await tick(1); }
+			assert.strictEqual(done, 7);
+		});
+
 		await test('os relógios das janelas não chamam o host pelo setInterval', () => {
 			const left = [];
 
@@ -231,10 +264,10 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 		host.$ = { global: host, evalFile: (f) => {
 			if (/loader\.jsx$/.test(f.real)) run(readText(f.real).replace(/^\uFEFF/, ''));
-			else { runs++; run('var PADX_run = null; function PADX_call(m) { if (m == "fillBegin") PADX_run = {}; if (m == "fillFinish") PADX_run = null; return JSON.stringify({ ok: true, data: null }); }'); }
+			else { runs++; run('var PADX_run = null, padMigration = null, padMigrationRead = null, padMigrationRest = null; function PADX_call(m, a) { if (m == "fillBegin") PADX_run = {}; if (m == "fillFinish") PADX_run = null; if (m == "migrateReadBegin") padMigrationRead = {}; if (m == "migrateReadEnd") padMigrationRead = null; if (m == "migrateBegin") padMigration = {}; if (m == "migrateEnd") { padMigration = null; padMigrationRest = {}; } if (m == "migrateOthersEnd") padMigrationRest = null; if (m == "coletarErro" || a == "erro") return JSON.stringify({ ok: false, error: "x" }); return JSON.stringify({ ok: true, data: null }); }'); }
 		} };
 
-		const win = (node) => page(['client/js/bridge.js'], { root: root, fs: node ? count.fs : null, host: (c) => String(run(c)) });
+		const win = (node, fast) => page(['client/js/bridge.js'], { fast: fast, root: root, fs: node ? count.fs : null, host: (c) => String(run(c)) });
 		const touch = (f, s) => fs.utimesSync(path.join(root, f), new Date(), new Date(Date.now() + s * 1000));
 
 		await test('com o Node, o host não lê nenhuma data nem lista pasta; a segunda janela não recarrega', async () => {
@@ -271,14 +304,74 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await win(true).PAD_BRIDGE.call('x');
 			assert.strictEqual(runs, 5);
 		});
-		await test('no meio de um coletar também não; parado há mais de meia hora, foi abandonado', async () => {
+		const again = async () => { const before = runs; touch('host/env.jsx', (stamp += 60)); await win(true).PAD_BRIDGE.call('x'); return runs - before; };
+		let stamp = 200;
+
+		await test('no meio de um coletar também não; parado há mais de um minuto, foi abandonado', async () => {
 			await win(true).PAD_BRIDGE.call('coletarStep');
-			touch('host/env.jsx', 260);
-			await win(true).PAD_BRIDGE.call('x');
-			assert.strictEqual(runs, 5);
-			run('PADX_FLOWS.coletar.at -= 31 * 60 * 1000');
-			await win(true).PAD_BRIDGE.call('x');
-			assert.strictEqual(runs, 6);
+			assert.strictEqual(await again(), 0);
+			run('PADX_FLOWS.coletar.at -= 61 * 1000');
+			assert.strictEqual(await again(), 1);
+		});
+		await test('o coletar que acaba (ou que dá erro no meio) solta o código novo na hora', async () => {
+			const w = win(true);
+
+			await w.PAD_BRIDGE.call('coletarBegin');
+			await w.PAD_BRIDGE.call('coletarEnd');
+			assert.strictEqual(await again(), 1, 'coletarEnd');
+			await w.PAD_BRIDGE.call('coletarBegin');
+			run('PADX_call("coletarStep", "erro")');
+			assert.strictEqual(await again(), 1, 'erro num lote');
+		});
+		await test('o preenchimento largado solta o código novo em 5 minutos; com A FORMA aberta, não', async () => {
+			const w = win(true);
+
+			await w.PAD_BRIDGE.call('fillBegin');
+			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
+			await w.PAD_BRIDGE.poll('selectedProducao');
+			assert.strictEqual(await again(), 0, 'A FORMA dá sinal');
+			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
+			assert.strictEqual(await again(), 1);
+		});
+		await test('no meio de uma migração não recarrega, nem enquanto a pessoa lê o plano', async () => {
+			const w = win(true);
+
+			await w.PAD_BRIDGE.call('migrateReadBegin');
+			run('PADX_FLOWS.migrar.at -= 20 * 60 * 1000');
+			assert.strictEqual(await again(), 0);
+			await w.PAD_BRIDGE.call('migrateReadEnd');
+			assert.strictEqual(await again(), 1);
+			await w.PAD_BRIDGE.call('migrateBegin');
+			assert.strictEqual(await again(), 0, 'movendo');
+			await w.PAD_BRIDGE.call('migrateEnd');
+			assert.strictEqual(await again(), 0, 'faltam os outros projetos');
+			await w.PAD_BRIDGE.call('migrateOthersEnd');
+			assert.strictEqual(await again(), 1, 'acabou');
+		});
+		await test('a janela que achou o host ocupado confere de novo sozinha, um minuto depois', async () => {
+			const w = win(true, true);
+
+			await win(true).PAD_BRIDGE.call('fillBegin');
+
+			const before = runs;
+
+			touch('host/env.jsx', (stamp += 60));
+			await w.PAD_BRIDGE.call('x');
+			assert.strictEqual(runs, before);
+			await win(true).PAD_BRIDGE.call('fillFinish');
+			run('PADX_HOST_SIG = "node|"'); // as janelas de cima não contam
+			await tick(80);
+			await w.PAD_BRIDGE.call('x');
+			assert.strictEqual(runs, before + 1);
+		});
+		await test('as datas com uma hora de diferença (o horário de verão) entre o Node e o host são as mesmas; entre dois Nodes, não', () => {
+			run('PADX_hostLoaded()');
+
+			const same = (a, b) => run('PADX_sameSignature(' + JSON.stringify(a) + ',' + JSON.stringify(b) + ')');
+
+			assert.strictEqual(same('node|host/a.jsx:1000;regras/b.js:9000', 'host|host/a.jsx:4601;regras/b.js:9000'), true);
+			assert.strictEqual(same('node|host/a.jsx:1000', 'host|host/a.jsx:1060'), false);
+			assert.strictEqual(same('node|host/a.jsx:1000', 'node|host/a.jsx:4600'), false);
 		});
 	}
 
@@ -307,6 +400,16 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			for (let i = 0; i < 30; i++) assert.strictEqual((await ask())[0], 9);
 			assert.strictEqual(count.n.reads.length, 1);
 			assert.strictEqual(count.n.sync, 0);
+		});
+		await test('gravado de novo no mesmo segundo, com o mesmo tamanho (a data do disco em segundos): o segundo pedido é visto', async () => {
+			const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+
+			fs.writeFileSync(file, JSON.stringify({ stamp: 11, dados: {} }));
+			fs.utimesSync(file, now, now);
+			assert.strictEqual((await ask())[0], 11);
+			fs.writeFileSync(file, JSON.stringify({ stamp: 12, dados: {} }));
+			fs.utimesSync(file, now, now);
+			assert.strictEqual((await ask())[0], 12);
 		});
 		await test('sem o Node, ou sem conseguir ler, pergunta ao host', async () => {
 			const without = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? JSON.stringify({ ok: true, data: { stamp: 7 } }) : 'ok') });
@@ -412,10 +515,119 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				assert.deepStrictEqual(await tree(ctx, byNode), expected);
 				console.log('    chamadas ao host: ' + byHost.count() + ' → ' + before + ' (de novo: ' + (byNode.count() - before) + ')');
 				// a raiz, a pasta negada e as que ensinam o que faltava
-				if (!/não conhece/.test(name)) assert.ok(before <= 10 && byNode.count() - before <= 3, before + ' chamadas, depois ' + (byNode.count() - before));
+				assert.ok(before <= 10 && byNode.count() - before <= 3, before + ' chamadas, depois ' + (byNode.count() - before));
 				assert.strictEqual(count.n.sync, 0);
 			});
 		}
+
+		// um host pequeno: { pasta: [itens] }, com a raiz num volume; o fs só conhece o caminho com o sufixo do volume
+		const names = {};
+
+		for (let i = 0; i < 12; i++) names['/P' + i] = ['t.aep'];
+		function small(opt) {
+			const seen = [];
+			const real = '/Volumes/VFX-1/T';
+			const entry = (dir, n) => ({ type: /\.aep$/.test(n) ? 'item' : 'folder', name: n, uri: '/VFX-1/T' + dir + '/' + n, fsName: real + dir + '/' + n, created: 1000, atracao: '' });
+			const list = (dir) => (dir ? names[dir] : Object.keys(names).map((k) => k.slice(1)).concat(opt.root || []));
+			const at = (p) => { seen.push(p); if (p.indexOf(real) !== 0) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return p.slice(real.length); };
+			let n = 0;
+			const o = {
+				seen: seen, count: () => n,
+				host: async (uri) => { n++; await tick(1); if (opt.host) opt.host(n); const dir = uri.slice('/VFX-1/T'.length); return { exists: true, path: '', entries: list(dir).map((x) => entry(dir, x)) }; },
+				first: () => ({ exists: true, path: '/Volumes/VFX/T', entries: list('').filter((x) => x !== opt.late).map((x) => entry('', x)) }),
+				fs: { promises: {
+					readdir: async (p) => list(at(p)).map((x) => ({ name: x, isFile: () => /\./.test(x), isDirectory: () => !/\./.test(x) })),
+					stat: async (p) => { at(p); return { birthtimeMs: 1000, mtimeMs: 1000 }; },
+					readFile: async () => '{}'
+				} }
+			};
+
+			o.read = async (ctx, stale, node) => {
+				const first = o.first();
+				const ler = await ctx.PAD_ARVORE_DE_TEMPLATES.leitor(first, o.host, stale || (() => false));
+
+				return Promise.all(first.entries.filter((e) => e.type === 'folder').map((e) => ler(e)));
+			};
+			o.win = (node) => { const c = win(null); c.PAD_NODE.fs = node === false ? null : o.fs; return c; };
+
+			return o;
+		}
+
+		await test('o volume com sufixo (VFX-1): só com pastas na raiz, o Node acha o caminho certo e lê por ele', async () => {
+			const s = small({});
+
+			await s.read(s.win());
+			assert.ok(s.seen.length > 10 && s.seen.every((p) => p.indexOf('/Volumes/VFX-1/T') === 0), s.seen.slice(0, 3).join());
+			assert.ok(s.count() <= 1, s.count() + ' chamadas');
+		});
+		await test('um template que chega entre a lista do host e a do Node não deixa a leitura no caminho lento', async () => {
+			const s = small({ root: ['novo.aep'], late: 'novo.aep' });
+			const ctx = s.win();
+
+			await s.read(ctx);
+			assert.ok(s.count() <= 2, s.count() + ' chamadas na mesma leitura');
+			await s.read(ctx);
+			assert.ok(s.count() <= 4, s.count() + ' chamadas com a seguinte');
+		});
+		await test('trocar de produção para a leitura: nenhuma pasta a mais', async () => {
+			const s = small({});
+			let stale = false;
+
+			s.host = ((h) => async (uri) => { const r = await h(uri); stale = true; return r; })(s.host);
+			await assert.rejects(s.read(s.win(false), () => stale), /cancelada/);
+			await tick(40);
+			assert.strictEqual(s.count(), 1);
+		});
+		await test('o erro numa subpasta para as outras também', async () => {
+			const s = small({ host: () => { throw new Error('#PAD_x'); } });
+
+			await assert.rejects(s.read(s.win(false)), /PAD_x/);
+			await tick(40);
+			assert.strictEqual(s.count(), 1);
+		});
+	}
+
+	console.log('\nas fontes do projeto (fontes.jsx: fontsProject)');
+	{
+		const src = read('host/fontes.jsx');
+		const reads = { fonts: 0 };
+		const fonts = [{ font: { postScriptName: 'Globo-Bold', familyName: 'Globo', styleName: 'Bold', location: '', isSubstitute: false }, usedAt: [1] }];
+		const project = { numItems: 3, file: null, get usedFonts() { reads.fonts++; return fonts; } };
+		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
+
+		vm.runInContext(src, ctx);
+		vm.runInContext('padLerSecao = function (s) { return s == "bancoDeFontes" ? JSON.parse(JSON.stringify(cfg)) : true; }; padFontsSupported = function () { return true; }; padProjectFontsPlace = function () { return null; };', ctx);
+
+		const ask = (chave) => ctx.PADX.fontsProject(chave === undefined ? {} : { chave: chave });
+
+		await test('sem edição no projeto, responde "igual" sem varrer as camadas; uma edição, outra configuração ou sem a chave, lê tudo', () => {
+			project.revision = 5;
+
+			const one = ask();
+
+			assert.strictEqual(one.fonts.length, 1);
+			for (let i = 0; i < 20; i++) assert.deepStrictEqual(JSON.parse(JSON.stringify(ask(one.chave))), { igual: true });
+			assert.strictEqual(reads.fonts, 1);
+			project.revision = 6;
+
+			const two = ask(one.chave);
+
+			assert.ok(!two.igual && two.chave !== one.chave);
+			ctx.cfg.copyToBank = false;
+			assert.ok(!ask(two.chave).igual);
+			assert.ok(!ask().igual);
+			assert.strictEqual(reads.fonts, 4);
+		});
+		await test('no After que não diz a revisão, lê tudo, como antes', () => {
+			delete project.revision;
+			reads.fonts = 0;
+
+			const one = ask();
+
+			assert.strictEqual(one.chave, '');
+			assert.ok(!ask(one.chave).igual && !ask('').igual);
+			assert.strictEqual(reads.fonts, 3);
+		});
 	}
 
 	console.log('\nos ícones (util.js: iconList)');
@@ -467,6 +679,57 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(b.svg('novinho'), '');
 		});
 	}
+
+	await (async () => {
+		const root = path.join(TMP, 'icones2');
+		const dir = path.join(root, 'client/icons');
+
+		fs.cpSync(path.join(EXT, 'client/icons'), dir, { recursive: true });
+
+		const store = {};
+		const open = async () => {
+			const count = countingFs();
+			const ctx = page(['client/js/bridge.js', 'client/icons/_snapshot.js', 'client/js/util.js'], { root: root, fs: count.fs, store: store, host: () => 'ok' });
+
+			ctx.PAD_UTIL.iconMarkup('pasta');
+			await tick(150);
+
+			return ctx.PAD_UTIL;
+		};
+		const all = (await open()).iconLibrary().length;
+
+		await test('a pasta vazia por um instante (a atualização do padeiro) não é guardada', async () => {
+			const before = store['pad.icones'];
+
+			fs.renameSync(dir, dir + '-fora');
+			fs.mkdirSync(dir);
+			assert.strictEqual((await open()).iconLibrary().length, all);
+			assert.strictEqual(store['pad.icones'], before);
+			// a lista chegou antes dos desenhos
+			fs.copyFileSync(path.join(dir + '-fora', 'icons.json'), path.join(dir, 'icons.json'));
+			assert.strictEqual((await open()).iconLibrary().length, all);
+			assert.strictEqual(store['pad.icones'], before);
+			fs.unlinkSync(path.join(dir, 'icons.json'));
+			fs.rmdirSync(dir);
+			fs.renameSync(dir + '-fora', dir);
+		});
+		await test('um .json pela metade não impede os outros ícones, nem apaga o de antes', async () => {
+			fs.writeFileSync(path.join(dir, 'pasta.json'), '{"v":');
+			fs.writeFileSync(path.join(dir, 'globo.svg'), '<svg viewBox="0 0 24 24"><path d="M7 7h7" /></svg>');
+
+			const u = await open();
+
+			assert.ok(/M7 7h7/.test(u.iconMarkup('globo')));
+			assert.ok(/<svg/.test(u.iconMarkup('pasta')) && !/lottie/.test(u.iconMarkup('pasta')));
+			assert.strictEqual(u.iconLibrary().length, all);
+
+			// a lista dos nomes pela metade: a ordem e os nomes de antes ficam
+			const names = (x) => x.iconLibrary().map((i) => i.key + i.label).join();
+
+			fs.writeFileSync(path.join(dir, 'icons.json'), '[{"key":');
+			assert.strictEqual(names(await open()), names(u));
+		});
+	})();
 
 	console.log('\nno navegador');
 	const { chromium } = require('playwright');
@@ -538,6 +801,20 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			});
 
 			assert.ok(/placar|rodap/i.test(focused), 'a seta foi para ' + focused);
+
+			// no instante da espera, o clique duplo (importar) numa linha da lista de antes não vale; o seguinte vale
+			await p.evaluate(() => { const q = document.querySelector('#search'); q.value = ''; q.dispatchEvent(new Event('input')); window.LOG = []; const c = PAD_MOCK_HOST.call; PAD_MOCK_HOST.call = (m, a) => { window.LOG.push(m); return c(m, a); }; });
+
+			const row = p.locator('.tree-folder .tree-row').first();
+			const box = await row.boundingBox();
+
+			await type(p, '#search', 'placar');
+			await p.mouse.dblclick(box.x + 30, box.y + box.height / 2);
+			await p.waitForTimeout(200);
+			assert.strictEqual(await p.evaluate(() => document.querySelectorAll('.tree-item.is-selected').length + window.LOG.filter((m) => /import/i.test(m)).length), 0);
+			assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'search');
+			await p.locator('.tree-item .tree-row').first().click();
+			assert.strictEqual(await p.evaluate(() => document.querySelectorAll('.tree-item.is-selected').length > 0), true);
 			await p.context().close();
 		});
 
@@ -570,6 +847,51 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.ok(changed.all > 5);
 			assert.ok(changed.rows.length <= 2, 'linhas refeitas: ' + changed.rows.length + ' de ' + changed.all);
 			assert.ok(changed.rows.indexOf(changed.id) >= 0);
+
+			// digitou no filtro e, na hora, clicou num campo da lista de antes e continuou digitando: nada é editado
+			await p.evaluate(() => { document.querySelectorAll('.fl-reset').forEach((b) => b.click()); const q = document.querySelector('#fl-q'); q.value = ''; q.dispatchEvent(new Event('input')); });
+			await p.waitForTimeout(200);
+
+			const box = await p.locator('.fl-new').nth(2).boundingBox();
+			const last = await p.evaluate(() => [...document.querySelectorAll('.fl-cur span')].pop().textContent);
+
+			await type(p, '#fl-q', last);
+			await p.mouse.click(box.x + box.width - 6, box.y + box.height / 2);
+			assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'fl-q');
+			await p.keyboard.type('X');
+			await p.evaluate(() => { const q = document.querySelector('#fl-q'); q.value = ''; q.dispatchEvent(new Event('input')); });
+			await p.waitForTimeout(200);
+			assert.strictEqual(await p.evaluate(() => document.querySelectorAll('.is-edited').length), 0);
+
+			// o foco (sem o clique) também refaz a lista, e fica no mesmo campo; o Enter no filtro não espera
+			const kept = await p.evaluate(() => {
+				const q = document.querySelector('#fl-q');
+				const field = document.querySelector('.fl-new:not([disabled])');
+				const name = field.closest('.fl-row').querySelector('.fl-cur span').textContent;
+
+				q.value = name;
+				q.dispatchEvent(new Event('input'));
+				field.focus();
+
+				const out = [document.activeElement.id === field.id && document.activeElement.isConnected, document.querySelectorAll('.fl-row').length];
+
+				// a linha que o filtro tira: o foco vai para o campo do filtro
+				q.focus();
+				q.value = 'nada com esse nome';
+				q.dispatchEvent(new Event('input'));
+				document.querySelector('.fl-new:not([disabled])').focus();
+				if (document.activeElement !== q) out[0] = 'fora do filtro';
+
+				q.value = '';
+				q.dispatchEvent(new Event('input'));
+				q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+				return out.concat(document.querySelectorAll('.fl-row').length, getComputedStyle(document.querySelector('.fl-row')).contentVisibility);
+			});
+
+			assert.strictEqual(kept[0], true, 'o foco');
+			assert.ok(kept[1] < kept[2], 'linhas: ' + kept);
+			assert.strictEqual(kept[3], 'auto');
 			await p.context().close();
 		});
 
@@ -591,6 +913,138 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 			assert.ok(r.middle < r.n, 'o filtro não filtrou');
 			assert.strictEqual(r.same, r.n);
+
+			// a linha que mudou é refeita, e só ela
+			const changed = await p.evaluate(async () => {
+				const c = PAD_MOCK_HOST.call;
+				const before = [...document.querySelectorAll('.cw-row')];
+				const names = (l) => l.map((x) => x.querySelector('.cw-name').textContent);
+				const row = before.filter((x) => x.dataset.state === 'net')[0];
+				const name = row.querySelector('.cw-name').firstChild.textContent;
+
+				PAD_MOCK_HOST.call = async (m, a) => {
+					const d = await c(m, a);
+
+					if (m !== 'coletarList') return d;
+
+					const copy = JSON.parse(JSON.stringify(d));
+
+					copy.items.forEach((it) => { if (it.name === name) { it.state = 'missing'; it.layers = 77; } });
+
+					return copy;
+				};
+				window.dispatchEvent(new Event('focus'));
+				await new Promise((r) => setTimeout(r, 400));
+
+				const after = [...document.querySelectorAll('.cw-row')];
+
+				return { shows: after.some((x) => x.dataset.state === 'missing' && names([x])[0].indexOf(name) === 0 && /77/.test(x.textContent)), others: before.filter((x) => x !== row && after.indexOf(x) < 0).length };
+			});
+
+			assert.deepStrictEqual(changed, { shows: true, others: 0 });
+			await p.context().close();
+		});
+
+		// a ponte (ou o Node) da página, com um pedaço trocado antes de os scripts da janela a guardarem
+		const swap = (name, src) => 'let v; Object.defineProperty(window, ' + JSON.stringify(name) + ', { configurable: true, get: () => v, set: (o) => { v = o; (' + src + ')(o); } });';
+
+		await test('O PROJETISTA: a leitura forçada (o clique em Projetos) não espera a do relógio', async () => {
+			const p = await open('projetista.html?mock', swap('PAD_BRIDGE', '(o) => { const real = o.poll; o.poll = (m, a) => (window.STUCK && m === "projectCurrent" ? new Promise(() => {}) : real(m, a)); }'));
+
+			await p.waitForTimeout(800);
+
+			const n = await p.evaluate(async () => {
+				const c = PAD_MOCK_HOST.call;
+				let reads = 0;
+
+				window.STUCK = true;
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m === 'projectCurrent') reads++;
+					if (m === 'promeiroPedido' && a.para === 'projetista') return { stamp: Date.now() + 5, dados: { modo: 'alterar' }, now: Date.now() };
+
+					return c(m, a);
+				};
+				for (let i = 0; i < 60 && !reads; i++) await new Promise((r) => setTimeout(r, 100));
+
+				return reads;
+			});
+
+			assert.ok(n > 0, 'a leitura forçada não chegou ao host');
+			await p.context().close();
+		});
+
+		await test('a barra: confere também regras/, e as voltas do coletar não se somam', async () => {
+			const p = await open('bar.html?mock', swap('PAD_NODE', '(o) => { window.DIRS = []; o.available = () => true; o.codeFiles = (r, d) => { window.DIRS.push(d.join()); return Promise.resolve([{ file: "host/a.jsx", mtimeMs: 1 }]); }; }')
+				+ 'window.TIMERS = 0; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => { if (ms === 5000 && f.name === "watchColetar") window.TIMERS++; return st(f, ms, ...a); };');
+
+			await p.waitForTimeout(800);
+			assert.deepStrictEqual(await p.evaluate(() => window.DIRS.slice(0, 1)), ['host,regras']);
+
+			const n = await p.evaluate(async () => {
+				await new Promise((r) => setTimeout(r, 200));
+				window.TIMERS = 0;
+				for (let i = 0; i < 6; i++) window.dispatchEvent(new Event('focus'));
+				await new Promise((r) => setTimeout(r, 1000));
+
+				return window.TIMERS;
+			});
+
+			assert.strictEqual(n, 1);
+			await p.context().close();
+		});
+
+		await test('O TIPÓGRAFO: o relógio manda a chave da última leitura, e o foco lê tudo', async () => {
+			const p = await open('fonts.html?mock', 'const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 60 : ms, ...a);');
+			const r = await p.evaluate(async () => {
+				const c = PAD_MOCK_HOST.call;
+				const asked = [];
+				const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m !== 'fontsProject') return c(m, a);
+					asked.push(a.chave || '');
+
+					return a.chave === 'k1' ? { igual: true } : Object.assign({}, await c(m, a), { chave: 'k1' });
+				};
+				window.dispatchEvent(new Event('focus'));
+				await wait(600);
+
+				const clock = asked.filter((k) => k === 'k1').length;
+				const rows = document.querySelectorAll('.fw-row').length;
+
+				asked.length = 0;
+				window.dispatchEvent(new Event('focus'));
+				await wait(100);
+
+				return { clock: clock, rows: rows, focus: asked.indexOf('') >= 0, all: asked.filter((k) => !k).length };
+			});
+
+			assert.ok(r.clock >= 2 && r.rows === 3 && r.focus && r.all === 1, JSON.stringify(r));
+			await p.context().close();
+		});
+
+		await test('um ícone mudado na pasta é redesenhado onde já está na tela', async () => {
+			const p = await open('files.html?mock');
+			const drawn = await p.evaluate(async () => {
+				const names = PAD_ICON_SNAPSHOT.filter((i) => i.type !== 'lottie').map((i) => i.key + '.svg').concat('icons.json');
+				const text = (f) => (f === 'icons.json' ? JSON.stringify(PAD_ICON_SNAPSHOT.map((i) => ({ key: i.key, label: i.label }))) : f === 'pasta.svg' ? '<svg viewBox="0 0 24 24"><path d="M3 3h3" /></svg>' : PAD_ICON_SNAPSHOT.filter((i) => i.key + '.svg' === f)[0].svg);
+
+				PAD_NODE.fs = { promises: { readdir: async () => names, stat: async () => ({ mtimeMs: 1, size: 1 }), readFile: async (f) => text(f.split('/').pop()) } };
+
+				const s = document.createElement('script');
+
+				// a biblioteca de novo, agora com um Node de mentira e o ícone velho na tela
+				document.body.insertAdjacentHTML('beforeend', '<div id="teste">' + PAD_UTIL.iconMarkup('pasta') + '</div>');
+				s.src = 'js/util.js';
+				document.body.appendChild(s);
+				await new Promise((r) => { s.onload = r; });
+				PAD_UTIL.iconMarkup('pasta');
+				await new Promise((r) => setTimeout(r, 300));
+
+				return document.querySelector('#teste svg').innerHTML;
+			});
+
+			assert.ok(/M3 3h3/.test(drawn), drawn.slice(0, 120));
 			await p.context().close();
 		});
 	} finally {

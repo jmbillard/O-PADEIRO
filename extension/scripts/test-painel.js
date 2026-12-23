@@ -140,6 +140,79 @@ function fakeDoc(html) {
 	}
 
 	// ---------------------------------------------------------------
+	console.log('\no segundo clique, o caminho colado e o Ctrl+Enter (util.js, keys.js)');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['client/js/util.js']);
+		const U = ctx.PAD_UTIL;
+
+		await test('segundoClique: o clique duplo e o que vem logo depois de armar não valem; depois da pausa, vale', async () => {
+			const s = U.segundoClique(40);
+
+			assert.strictEqual(s.vale({ detail: 1 }), true, 'sem armar, o clique vale');
+			s.armar();
+			assert.strictEqual(s.vale({ detail: 1 }), false, 'logo depois de armar');
+			assert.strictEqual(s.vale(), false, 'o Ctrl+Enter (sem evento de clique) logo depois de armar');
+			await sleep(60);
+			assert.strictEqual(s.vale({ detail: 1 }), true, 'depois da pausa');
+			assert.strictEqual(s.vale({ detail: 2 }), false, 'o segundo de um clique duplo, mesmo depois da pausa');
+			assert.strictEqual(s.vale({ detail: 0 }), true, 'o clique do teclado (detail 0)');
+		});
+
+		await test('segundoClique: a pausa padrão é de 700 ms', () => {
+			const s = U.segundoClique();
+
+			s.armar();
+			assert.strictEqual(s.vale({ detail: 1 }), false);
+			assert.ok(/segundoClique\(pausa\)[\s\S]{0,80}pausa == null \? 700/.test(fs.readFileSync(path.join(JS, 'util.js'), 'utf8')));
+		});
+
+		await test('limparCaminho: tira as aspas (duplas, simples, aninhadas) e os espaços das pontas; o miolo fica', () => {
+			assert.strictEqual(U.limparCaminho('"L:\\Fileserver_3\\PROGRAMAS"'), 'L:\\Fileserver_3\\PROGRAMAS');
+			assert.strictEqual(U.limparCaminho("  '/Volumes/VFX/x y'  "), '/Volumes/VFX/x y');
+			assert.strictEqual(U.limparCaminho(' " \'/a/b\' " '), '/a/b');
+			assert.strictEqual(U.limparCaminho('/Volumes/VFX/o "meio" certo'), '/Volumes/VFX/o "meio" certo');
+			assert.strictEqual(U.limparCaminho('"/a/b'), '"/a/b', 'aspa só de um lado não é de colar');
+			assert.strictEqual(U.limparCaminho(null), '');
+		});
+
+		await test('a tecla presa não clica: o Enter e o espaço repetidos num botão são barrados, em qualquer janela', () => {
+			const ouvintes = [];
+
+			page(['client/js/keys.js'], { document: { write() { }, addEventListener(t, f, captura) { if (t === 'keydown' && captura === true) ouvintes.push(f); }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} } });
+			const barrou = (key, repeat, seletor) => {
+				let sim = false;
+
+				ouvintes.forEach((f) => f({ key, repeat, target: { closest: (s) => (s.split(', ').indexOf(seletor) >= 0 ? {} : null) }, preventDefault() { sim = true; } }));
+
+				return sim;
+			};
+
+			assert.deepStrictEqual([barrou('Enter', true, 'button'), barrou(' ', true, 'button'), barrou('Enter', true, 'summary')], [true, true, true]);
+			assert.deepStrictEqual([barrou('Enter', false, 'button'), barrou(' ', false, 'button'), barrou('ArrowDown', true, 'button')], [false, false, false]);
+			assert.deepStrictEqual([barrou(' ', true, 'textarea'), barrou('Enter', true, 'input')], [false, false], 'o campo de texto repete');
+		});
+
+		await test('PAD_KEYS.primary: Ctrl+Enter faz o clique; a tecla presa (e.repeat) não', () => {
+			let onKey = null;
+			const k = page(['client/js/keys.js'], { document: { write() { }, addEventListener(t, f) { if (t === 'keydown') onKey = f; }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} } });
+			let cliques = 0;
+			const botao = { title: '', disabled: false, getClientRects: () => [1], hasAttribute: () => false, click: () => { cliques++; } };
+
+			k.PAD_KEYS.primary(botao);
+			const tecla = (extra) => Object.assign({ key: 'Enter', ctrlKey: true, metaKey: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, extra);
+
+			onKey(tecla());
+			assert.strictEqual(cliques, 1, 'o Ctrl+Enter não clicou');
+			const presa = tecla({ repeat: true });
+
+			onKey(presa);
+			assert.strictEqual(cliques, 1, 'a tecla presa clicou');
+			assert.strictEqual(presa.defaultPrevented, true);
+		});
+	}
+
+	// ---------------------------------------------------------------
 	console.log('\no vigia periódico (util.js: PAD_UTIL.vigiar)');
 	// ---------------------------------------------------------------
 	{
@@ -410,49 +483,6 @@ function fakeDoc(html) {
 
 			assert.ok(/PAD_UTIL\.codeFilesOf\(document, location\.href\)/.test(src));
 			assert.ok(!/'client\/js\/bar\.js'/.test(src), 'a lista à mão ainda tem os scripts da página');
-		});
-	}
-
-	// ---------------------------------------------------------------
-	console.log('\nO ARQUIVISTA (files.js: rename)');
-	// ---------------------------------------------------------------
-	{
-		// a função de verdade, com o painel em volta de mentira. respostas: o que o host devolve em cada lote
-		const renomear = async (respostas) => {
-			const src = trecho('client/js/files.js', /\tasync function rename\(\) \{[\s\S]*?\n\t\}/);
-			const itens = Array.from({ length: respostas.length * 10 }, (x, i) => ({ id: i, dir: '', name: 'a' + i, ext: 'png', kind: 'file' }));
-			const lotes = [];
-			const fim = {};
-			const ctx = page(['client/js/util.js'], {
-				state: { path: '/x', items: itens }, BATCH: 10, finals: () => itens.map((it) => ({ state: 'chg', name: it.name + 'b' })), renames: () => true,
-				$: () => ({}), progress() { }, load: async () => { }, plural: (n, a, b) => n + ' ' + (n === 1 ? a : b),
-				status: (text, kind) => { fim.text = text; fim.kind = kind; },
-				call: async (m, a) => {
-					if (m !== 'filesRename') return { religados: 0 };
-					lotes.push(a.append);
-
-					return Object.assign({ count: 10, ops: [{}], errors: [] }, respostas[lotes.length - 1]);
-				}
-			});
-
-			await vm.runInContext('(' + src + ')()', ctx);
-
-			return { lotes, fim };
-		};
-
-		await test('os lotes se juntam ao registro do desfazer só depois de um que gravou nele', async () => {
-			const bom = await renomear([{ registrado: true }, { registrado: true }]);
-
-			assert.deepStrictEqual([bom.lotes, bom.fim.kind], [[false, true], '']);
-			assert.deepStrictEqual((await renomear([{ registrado: false, warnings: ['#PAD_172 - x'] }, { registrado: true }, { registrado: true }])).lotes, [false, false, true]);
-			assert.deepStrictEqual((await renomear([{ count: 0 }, {}, {}])).lotes, [false, false, true], 'o host de antes (sem registrado)');
-		});
-
-		await test('o registro que não gravou aparece no rodapé, como erro, com o código', async () => {
-			const r = await renomear([{ registrado: false, warnings: ['#PAD_172 - o registro não pôde ser gravado.'] }]);
-
-			assert.strictEqual(r.fim.kind, 'error');
-			assert.ok(/10 renomeados · o registro não pôde ser gravado · PAD_172$/.test(r.fim.text), r.fim.text);
 		});
 	}
 

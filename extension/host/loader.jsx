@@ -20,8 +20,10 @@ ele não é recarregado: a janela usa o de agora e confere de novo depois ('ocup
 
 */
 
-// um fluxo sem nenhuma chamada há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo
-var PADX_FLUXO_MS = 30 * 60 * 1000;
+// um fluxo sem nenhum sinal há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo.
+// o coletar encadeia os lotes sozinho; o preencher espera a pessoa decidir o render, mas A FORMA aberta dá sinal a cada 2 s
+// (selectedProducao); na migração, a pessoa lê o plano entre uma etapa e outra
+var PADX_FLOW_MS = { preencher: 5 * 60 * 1000, migrar: 30 * 60 * 1000, coletar: 60 * 1000, duplicar: 30 * 60 * 1000 };
 
 // Os arquivos de código de uma pasta e das subpastas, com a data em segundos: ['host/env.jsx:1700000000', …]
 function PADX_codeFiles(folder, rel, out) {
@@ -89,12 +91,12 @@ function PADX_inFlow() {
 	var open = {
 		preencher: typeof PADX_run != 'undefined' && PADX_run,
 		migrar: (typeof padMigration != 'undefined' && padMigration) || (typeof padMigrationRead != 'undefined' && padMigrationRead) || (typeof padMigrationRest != 'undefined' && padMigrationRest),
-		coletar: flows.coletar && flows.coletar.method != 'coletarEnd',
+		coletar: flows.coletar && !flows.coletar.over,
 		duplicar: typeof PADX_duplicarLote != 'undefined' && PADX_duplicarLote && PADX_duplicarLote.aberto // faltam versões do lote
 	};
 
 	for (var name in open) {
-		if (open.hasOwnProperty(name) && open[name] && flows[name] && now - flows[name].at < PADX_FLUXO_MS) return true;
+		if (open.hasOwnProperty(name) && open[name] && flows[name] && now - flows[name].at < PADX_FLOW_MS[name]) return true;
 	}
 
 	return false;
@@ -131,11 +133,18 @@ function PADX_hostLoaded() {
 
 	$.global.PADX_call = function (method, argsJson) {
 		var flow = PADX_flowOf(String(method));
+		var answer = '';
 
 		try {
-			return original(method, argsJson);
+			answer = original(method, argsJson);
+
+			return answer;
 		} finally {
-			if (flow) $.global.PADX_FLOWS[flow] = { method: method, at: new Date().getTime() };
+			var flows = $.global.PADX_FLOWS;
+
+			// o coletar que deu erro acabou: a barra não chama o coletarEnd
+			if (flow) flows[flow] = { at: new Date().getTime(), over: method == 'coletarEnd' || String(answer).indexOf('{"ok":true') != 0 };
+			if (method == 'selectedProducao' && flows.preencher) flows.preencher.at = new Date().getTime();
 		}
 	};
 

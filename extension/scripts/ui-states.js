@@ -66,6 +66,44 @@ async function filesFolder(page) {
 	await page.waitForTimeout(500);
 }
 
+// O ARQUIVISTA renomeando de verdade (o mock em lotes, 100 arquivos): segura o lote n (window.SOLTAR() libera) ou faz
+// ele falhar (falhaNoLote), e clica no Renomear duas vezes (a pausa do segundo clique no meio). opts: segurar, falhaNoLote, parar
+async function filesRenomeando(page, opts) {
+	const o = opts || {};
+
+	await page.evaluate((o) => {
+		const nomes = ['convidado', 'abertura', 'fundo palco', 'tarja_nome', 'crédito_final', 'vinheta'];
+		const real = window.PAD_MOCK_HOST.call;
+		let lote = 0;
+
+		window.PAD_MOCK_FILES = Array.from({ length: 100 }, (_, i) => ({ dir: '', name: '_' + nomes[i % 6] + '_' + String(i + 1).padStart(3, '0'), ext: i % 5 ? 'mov' : 'png', kind: 'file', use: i % 8 === 0 }));
+		window.PAD_MOCK_HOST.call = async function (method, args) {
+			if (method === 'filesRename') {
+				lote++;
+				if (o.falhaNoLote && lote === o.falhaNoLote) throw new Error('#PAD_058 - a rede caiu');
+				if (o.segurar && lote === o.segurar) await new Promise((r) => { window.SOLTAR = r; });
+			}
+
+			return real.call(this, method, args);
+		};
+	}, o);
+	await page.fill('#fl-path', '/Volumes/VFX/SHOWS/PREMIO MULTISHOW/2026/_serviço');
+	await page.press('#fl-path', 'Enter');
+	await page.waitForTimeout(500);
+	await page.click('#fl-go');
+	await page.waitForTimeout(800);
+	await page.click('#fl-go');
+	await page.waitForTimeout(900);
+	if (o.parar) {
+		await page.click('#fl-go');
+		await page.waitForTimeout(200);
+	}
+	if (o.soltar) {
+		await page.evaluate(() => window.SOLTAR());
+		await page.waitForTimeout(900);
+	}
+}
+
 async function projectTo(page, screen) {
 	// o campo do projeto: digita e Enter sem atração achada nem tipo no começo abre os tipos da atração nova na
 	// lista (os chips, o primeiro em realce)
@@ -472,6 +510,22 @@ const CHECKS = [
 		await filesFolder(p);
 		// o filtro dos que mudam: a linha com o aviso "ganhou _2" e o sufixo antes da extensão
 		await p.click('.fl-chip[data-filter="chg"]');
+	}],
+	['arquivista: renomeando (Parar)', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4 });
+	}],
+	['arquivista: parando', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4, parar: true });
+	}],
+	['arquivista: parado', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4, parar: true, soltar: true });
+	}],
+	['arquivista: erro no meio', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { falhaNoLote: 5 });
+	}],
+	['arquivista: renomeando, janela mínima', 'files.html?mock', async (p) => {
+		await p.setViewportSize({ width: 480, height: 420 });
+		await filesRenomeando(p, { segurar: 4 });
 	}],
 	['templates', 'index.html?mock', openTemplate],
 	['templates: fixados e recentes', 'index.html?mock&lists', async (p) => {
