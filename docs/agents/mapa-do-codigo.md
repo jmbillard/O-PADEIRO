@@ -134,7 +134,7 @@ Formato: função do painel → método do host.
   A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir` (a pasta de cima) e
   `PAD_ARVORE_DE_TEMPLATES.leitor` (as subpastas).
 - **Duplicar** (`duplicar.js`): `read` → `duplicarRead`; `plan` → `duplicarPlan`; `fill` → `duplicar` (um por versão, com o mesmo
-  `lote`, que o host anota em `PADX_duplicarLote`); `desfazer` → `duplicarDesfazer` (tira só as comps do lote, pelo item; em uso, ou com o retrato mudado, devolve `aviso`).
+  `lote`, que o host anota em `PADX_duplicarLote`); `desfazer` → `duplicarDesfazer` (tira só as comps do lote, pelo item).
 - **Projeto novo** (`projetista.js`): `ATR` acha a atração no índice; `entradaNoTipo` aplica a regra; `readFolders` lê pastas
   pelo Node; `planCriar` → `projectPlan`; `create` → `projectCreate` (`padNewProjectPlan`, `padColetarStructure`,
   `padCheckWritable`, salva). Já na pasta: `openPicked` → `projectOpenFile`. Editar: `editorSave` → `projectSave`.

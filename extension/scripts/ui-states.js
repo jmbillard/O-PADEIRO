@@ -82,11 +82,11 @@ async function projectTo(page, screen) {
 	await page.waitForTimeout(600);
 }
 
-// A FORMINHA: o texto do input (3 blocos de 2 linhas); o do bloco com uma linha a mais; e o lote feito (passo 'fim') ou
+// A FORMINHA: o texto do input (3 blocos de 2 partes); o do bloco com uma parte a mais; e o lote feito (passo 'fim') ou
 // com o Desfazer clicado ('desfazer'). a última versão ocupa duas fileiras de chips: com uma só, a bolinha da situação
 // cai por acaso a 22 px dos dois lados do canto da tabela, e o check-corners.js a toma por um canto dentro do outro
-const FORMINHA_TRES = 'JOÃO GOMES\nCANTOR\n\nMARIA LUZ\nREPÓRTER\n\nTONI REIS\nCHEF DE COZINHA';
-const FORMINHA_SOBRA = 'JOÃO GOMES\nCANTOR\n\nMARIA LUZ\nREPÓRTER\nSÃO PAULO';
+const FORMINHA_TRES = 'JOÃO GOMES\n---\nCANTOR\n\nMARIA LUZ\n---\nREPÓRTER\n\nTONI REIS\n---\nCHEF DE COZINHA';
+const FORMINHA_SOBRA = 'JOÃO GOMES\n---\nCANTOR\n\nMARIA LUZ\n---\nREPÓRTER\n---\nSÃO PAULO';
 
 function forminha(texto, passo, size) {
 	return async (page) => {
@@ -444,20 +444,20 @@ const CHECKS = [
 	['forminha', 'light.html?mock'],
 	['forminha: sem seleção', 'light.html?mock=nolayers'],
 	['forminha: três versões', 'light.html?mock', forminha(FORMINHA_TRES)],
-	['forminha: sobra uma linha', 'light.html?mock', forminha(FORMINHA_SOBRA)],
-	['forminha: texto com ---', 'light.html?mock', forminha('JOÃO GOMES\n---\nCANTOR\nE COMPOSITOR\n\nMARIA LUZ\n---\nREPÓRTER')],
+	['forminha: sobra uma parte', 'light.html?mock', forminha(FORMINHA_SOBRA)],
 	['forminha: feito', 'light.html?mock', forminha(FORMINHA_TRES, 'fim')],
-	['forminha: confirmar o desfazer', 'light.html?mock=emuso', forminha(FORMINHA_TRES, 'desfazer')],
-	['forminha: confirmar, mudaram depois', 'light.html?mock=mudaram', forminha(FORMINHA_TRES, 'desfazer')],
 	['forminha: desfeito', 'light.html?mock', forminha(FORMINHA_TRES, 'desfazer')],
 	['forminha: uma não foi criada', 'light.html?mock', async (p) => {
 		await p.evaluate(() => { window.PAD_MOCK_DUPLICAR_ERROS = { 'TONI REIS': '#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.' }; });
 		await forminha(FORMINHA_TRES, 'fim')(p);
 	}],
-	['forminha: sobra uma linha (360 × 380)', 'light.html?mock', forminha(FORMINHA_SOBRA, '', { width: 360, height: 380 })],
-	['forminha: falta uma linha (360 × 380)', 'light.html?mock', forminha('JOÃO GOMES\n\nMARIA LUZ\nREPÓRTER', '', { width: 360, height: 380 })],
+	['forminha: sobra uma parte (360 × 380)', 'light.html?mock', forminha(FORMINHA_SOBRA, '', { width: 360, height: 380 })],
+	['forminha: falta uma parte (360 × 380)', 'light.html?mock', forminha('JOÃO GOMES\n\nMARIA LUZ\n---\nREPÓRTER', '', { width: 360, height: 380 })],
 	['forminha: feito (360 × 380)', 'light.html?mock', forminha(FORMINHA_TRES, 'fim', { width: 360, height: 380 })],
-	['forminha: confirmar o desfazer (360 × 380)', 'light.html?mock=emuso', forminha(FORMINHA_TRES, 'desfazer', { width: 360, height: 380 })],
+	['forminha: uma não saiu (360 × 380)', 'light.html?mock', async (p) => {
+		await p.evaluate(() => { window.PAD_MOCK_DUPLICAR_FICAM = { 'RDP - TONI REIS': 'a comp está em uso' }; });
+		await forminha(FORMINHA_TRES, 'desfazer', { width: 360, height: 380 })(p);
+	}],
 	['arquivista: vazio', 'files.html?mock'],
 	['arquivista', 'files.html?mock', async (p) => {
 		await filesFolder(p);

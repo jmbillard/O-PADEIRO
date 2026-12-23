@@ -245,14 +245,6 @@
   outline-offset: 1px;
 }
 
-/* o separador vazio (o padrão): a palavra de fundo diz o que vale, na letra do painel */
-.lt-sep input::placeholder {
-  color: var(--text-tertiary);
-  font-family: var(--font-ui, Inter), sans-serif;
-  font-size: 0.66rem;
-  font-weight: 600;
-}
-
 /* a dica fixa embaixo do input: a linha que sobra ou falta; no fim (is-err), o que não deu certo */
 .lt-dica {
   display: flex;
@@ -302,37 +294,8 @@
   color: var(--danger);
 }
 
-.lt-usar {
-  flex: 0 0 auto;
-  margin: -3px 0;
-  padding: 5px 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-control);
-  font: inherit;
-  font-size: 0.68rem;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color 160ms ease,
-    color 160ms ease;
-}
-
-.lt-usar:hover {
-  border-color: var(--blue-200);
-  color: var(--blue-500);
-}
-
-.lt-usar:focus-visible {
-  outline: 1px solid var(--blue-500);
-  outline-offset: 2px;
-}
-
-/* os textos que só aparecem na janela baixa ou estreita */
-.lt-curta,
-.lt-estreita {
+/* o texto que só aparece na janela baixa */
+.lt-curta {
   display: none;
 }
 
@@ -500,6 +463,16 @@
   white-space: nowrap;
 }
 
+#lt-undo svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 /* a janela baixa: o nome da comp sai para a tabela caber (ao menos uma versão inteira), e a dica encurta */
 @media (max-height: 480px) {
   .duplicar {
@@ -552,13 +525,9 @@
   }
 }
 
-/* a janela estreita: no fim, o rodapé fica só com os botões; o aviso da confirmação vai para a linha do andamento */
+/* a janela estreita: no fim, o rodapé fica só com os botões */
 @media (max-width: 400px) {
   .duplicar.is-done .fw-status:not(.is-error) {
     display: none;
-  }
-
-  .lt-estreita {
-    display: inline;
   }
 }

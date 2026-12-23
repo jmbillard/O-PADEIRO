@@ -272,7 +272,7 @@ const SHOTS = {
 	// O ARQUIVISTA: a pasta, as chaves, os filtros, o novo nome (editável), a situação e o rodapé
 	// A FORMINHA: a comp, os layers, o input, a caixa, o nome (editável), a situação e o rodapé
 	forminha: { w: 460, h: 600, url: 'light.html?mock', async run(p) {
-		await p.fill('#lt-input', 'João Gomes\nCantor\n\nIvete Sangalo\nCantora\nSalvador\n\nXuxa');
+		await p.fill('#lt-input', 'João Gomes\n---\nCantor\n\nIvete Sangalo\n---\nCantora\n---\nSalvador\n\nXuxa');
 		await p.waitForTimeout(700);
 	}, marks: [
 		{ sel: '#lt-comp' }, { sel: '#lt-layers', pad: 3 }, { sel: '.lt-cases', pad: 3 }, { sel: '#lt-input' }, { sel: '.fl-row:nth-of-type(2) .fl-new', pad: 2 }, { sel: '.fl-row:nth-of-type(2) .fl-st', round: true }, { sel: '#lt-go' }

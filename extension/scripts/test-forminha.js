@@ -6,13 +6,11 @@
 
 Os casos da janela, no navegador com o mock-host.js (não é o After de verdade):
 
-  - uma linha por layer como padrão; quem já mexeu no separador neste computador continua com o dele;
-  - a dica quando sobra ou falta uma linha, e o --- do texto antigo que liga o separador com um clique;
+  - o --- como padrão do separador; quem já mexeu nele neste computador continua com o dele, também vazio;
+  - a dica quando sobra ou falta uma parte (ou uma linha, com o separador vazio);
   - o texto colado com espaço ou tab na linha vazia: o botão, a tabela e o que vai ao host batem, como n'A FORMA;
   - o foco no input ao abrir; a tabela à vista na janela mínima;
-  - o fim: a contagem, o Desfazer (com o segundo clique quando as versões estão em uso ou mudaram depois de criadas, que o
-    clique duplo não vence),
-    o que falhou por extenso e a recusa com outro projeto aberto.
+  - o fim: a contagem, o Desfazer num clique, o que falhou por extenso e a recusa com outro projeto aberto.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-forminha.js
 
@@ -26,7 +24,9 @@ let passed = 0;
 let failed = 0;
 let browser;
 
-const TRES = 'JOÃO GOMES\nCANTOR\n\nMARIA LUZ\nREPÓRTER\n\nTONI REIS\nCHEF';
+const TRES = 'JOÃO GOMES\n---\nCANTOR\n\nMARIA LUZ\n---\nREPÓRTER\n\nTONI REIS\n---\nCHEF';
+const guardou = (sep) => ({ init: (v) => localStorage.setItem('pad.duplicar.sep', v), arg: sep });
+const LINHAS = guardou(''); // o separador vazio: uma linha por layer
 
 async function open(opts) {
 	const o = opts || {};
@@ -91,9 +91,9 @@ const duplica = async (page, t) => {
 
 	/* ---------- o separador ---------- */
 
-	await check('quem nunca mexeu: uma linha por layer, sem avisos', null, async (p) => {
-		assert.strictEqual(await p.inputValue('#lt-sep'), '');
-		assert.strictEqual(await p.getAttribute('#lt-sep', 'placeholder'), 'linha');
+	await check('quem nunca mexeu: o --- separa o texto de cada layer, sem avisos', null, async (p) => {
+		assert.strictEqual(await p.inputValue('#lt-sep'), '---');
+		assert.ok((await p.getAttribute('#lt-input', 'placeholder')).includes('uma linha com ---'));
 		await digita(p, TRES);
 		assert.strictEqual(await texto(p, 'lt-go'), 'Duplicar: 3');
 		assert.strictEqual(await p.locator('#lt-rows .is-warn').count(), 0);
@@ -101,30 +101,32 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await p.evaluate(() => localStorage.getItem('pad.duplicar.sep')), null, 'abrir não grava nada');
 	});
 
-	for (const [chave, valor] of [['pad.duplicar.sep', '---'], ['pad.duplicar.sep', '//'], ['pad.light.sep', '---'], ['pad.duplicar.sep', '']]) {
+	for (const [chave, valor] of [['pad.duplicar.sep', '//'], ['pad.light.sep', '//'], ['pad.duplicar.sep', '']]) {
 		await check('quem guardou ' + JSON.stringify(valor) + ' em ' + chave + ' continua com ele', { init: ([k, v]) => localStorage.setItem(k, v), arg: [chave, valor] }, async (p) => {
 			assert.strictEqual(await p.inputValue('#lt-sep'), valor);
 		});
 	}
 
-	await check('com o separador guardado: as partes de cada layer, e a dica diz que falta uma', { init: () => localStorage.setItem('pad.duplicar.sep', '---') }, async (p) => {
+	await check('as partes de cada layer têm várias linhas, e a dica diz a que falta e a que sobra', null, async (p) => {
 		await digita(p, 'JOÃO\nGOMES\n---\nCANTOR\n\nMARIA');
 		assert.strictEqual(await texto(p, 'lt-dica'), 'falta uma parte no bloco 2: o layer 2 (APRESENTADORA) fica escondido nessa versão.');
+		await digita(p, 'JOÃO\nGOMES\n---\nCANTOR\n---\nSP');
+		assert.strictEqual(await texto(p, 'lt-dica'), 'sobra uma parte no bloco 1 (SP): são 2 layers.');
 		await digita(p, 'JOÃO\nGOMES\n---\nCANTOR');
 		assert.strictEqual(await texto(p, 'lt-dica'), '');
 	});
 
 	/* ---------- a dica ---------- */
 
-	await check('sobra uma linha: diz o bloco e a linha, e some quando o texto se acerta', null, async (p) => {
+	await check('sobra uma linha: diz o bloco e a linha, e some quando o texto se acerta', LINHAS, async (p) => {
 		await digita(p, 'JOÃO\nCANTOR\n\nMARIA\nREPÓRTER\nSÃO PAULO');
-		assert.strictEqual(await texto(p, 'lt-dica'), 'sobra uma linha no bloco 2 (SÃO PAULO): são 2 layers. duas linhas no mesmo layer? escreva um separador, ex: ---');
+		assert.strictEqual(await texto(p, 'lt-dica'), 'sobra uma linha no bloco 2 (SÃO PAULO): são 2 layers.');
 		assert.strictEqual(await p.locator('#lt-go').isDisabled(), false, 'Duplicar continua liberado');
 		await digita(p, 'JOÃO\nCANTOR\n\nMARIA\nREPÓRTER');
 		assert.strictEqual(await texto(p, 'lt-dica'), '');
 	});
 
-	await check('sobram duas linhas, falta uma e o primeiro campo vazio: a dica diz o que é', null, async (p) => {
+	await check('sobram duas linhas, falta uma e o primeiro campo vazio: a dica diz o que é', LINHAS, async (p) => {
 		await digita(p, 'JOÃO\nCANTOR\nSP\nBR');
 		assert.ok(/^sobram 2 linhas no bloco 1 \(SP \/ BR\): são 2 layers\./.test(await texto(p, 'lt-dica')), await texto(p, 'lt-dica'));
 		await digita(p, 'JOÃO\nCANTOR\n\nMARIA');
@@ -134,31 +136,9 @@ const duplica = async (page, t) => {
 	});
 
 	await check('a linha com cara de HTML entra na dica como texto', null, async (p) => {
-		await digita(p, 'A\nB\n<img src=x onerror=alert(1)>');
+		await digita(p, 'A\n---\nB\n---\n<img src=x onerror=alert(1)>');
 		assert.strictEqual(await p.locator('#lt-dica img').count(), 0);
 		assert.ok((await texto(p, 'lt-dica')).includes('<img src=x'));
-	});
-
-	await check('texto antigo com ---: um clique liga o separador, guarda e volta ao input', null, async (p) => {
-		await digita(p, 'JOÃO GOMES\n---\nCANTOR\nE COMPOSITOR\n\nMARIA LUZ\n---\nREPÓRTER');
-		assert.strictEqual(await texto(p, 'lt-dica'), 'o texto tem linhas ---: usar como separador? usar ---');
-		await p.click('#lt-dica button');
-		await p.waitForTimeout(600);
-		assert.strictEqual(await p.inputValue('#lt-sep'), '---');
-		assert.strictEqual(await p.evaluate(() => localStorage.getItem('pad.duplicar.sep')), '---');
-		assert.strictEqual(await texto(p, 'lt-dica'), '');
-		assert.strictEqual(await p.locator('#lt-rows .is-warn').count(), 0);
-		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'lt-input');
-	});
-
-	await check('digitar "linha" no separador é o mesmo que deixar vazio: uma linha por layer', null, async (p) => {
-		await digita(p, TRES);
-		for (const s of ['linha', 'LINHA ']) {
-			await p.fill('#lt-sep', s);
-			await p.waitForTimeout(700);
-			assert.strictEqual(await texto(p, 'lt-dica'), '', s);
-			assert.strictEqual(await p.locator('#lt-rows .tag-chip').count(), 6, s);
-		}
 	});
 
 	await check('a dica espera a digitação parar para aparecer', null, async (p) => {
@@ -167,7 +147,7 @@ const duplica = async (page, t) => {
 			const i = document.getElementById('lt-input');
 			const olha = (ms) => new Promise((r) => setTimeout(() => r(!document.getElementById('lt-dica').hidden), ms));
 
-			i.value = 'JOÃO\nCANTOR\nSP';
+			i.value = 'JOÃO\n---\nCANTOR\n---\nSP';
 			i.dispatchEvent(new Event('input'));
 
 			return [await olha(200), await olha(600)];
@@ -184,7 +164,7 @@ const duplica = async (page, t) => {
 			new MutationObserver(() => { if (!d.hidden) window.VISTAS.push(d.innerText); }).observe(d, { attributes: true, childList: true });
 		});
 		await p.focus('#lt-input');
-		for (const bloco of ['JOÃO\nCANTOR', 'MARIA\nREPÓRTER', 'TONI']) {
+		for (const bloco of ['JOÃO\n---\nCANTOR', 'MARIA\n---\nREPÓRTER', 'TONI']) {
 			for (const linha of bloco.split('\n')) {
 				await p.keyboard.type(linha);
 				await p.waitForTimeout(600); // mais que a espera da dica, menos que o "parou de digitar"
@@ -197,27 +177,27 @@ const duplica = async (page, t) => {
 		assert.deepStrictEqual(await p.evaluate(() => window.VISTAS), [], 'nada enquanto digita');
 		await p.focus('#lt-reread');
 		await p.waitForTimeout(600);
-		assert.ok(/^falta uma linha no bloco 3: o layer 2 /.test(await texto(p, 'lt-dica')), 'saiu do input: ' + await texto(p, 'lt-dica'));
+		assert.ok(/^falta uma parte no bloco 3: o layer 2 /.test(await texto(p, 'lt-dica')), 'saiu do input: ' + await texto(p, 'lt-dica'));
 
 		// a dica que já está à vista não some enquanto a pessoa corrige o bloco dela
 		await p.focus('#lt-input');
 		await p.keyboard.press('Control+End');
 		await p.keyboard.type(' ');
-		assert.ok(/^falta uma linha no bloco 3/.test(await texto(p, 'lt-dica')), 'corrigindo');
-		await p.keyboard.type('CHEF');
+		assert.ok(/^falta uma parte no bloco 3/.test(await texto(p, 'lt-dica')), 'corrigindo');
+		await p.keyboard.type('---\nCHEF');
 		assert.strictEqual(await texto(p, 'lt-dica'), '', 'corrigido');
 
 		// o bloco 1, com o cursor no 3: fala; e sem tecla por 2 s, fala do bloco do cursor também
 		await digita(p, '');
 		await p.keyboard.type('JOÃO\n\nMARIA');
 		await p.waitForTimeout(700);
-		assert.ok(/^falta uma linha no bloco 1/.test(await texto(p, 'lt-dica')), 'outro bloco: ' + await texto(p, 'lt-dica'));
+		assert.ok(/^falta uma parte no bloco 1/.test(await texto(p, 'lt-dica')), 'outro bloco: ' + await texto(p, 'lt-dica'));
 		await digita(p, '');
 		await p.keyboard.type('JOÃO');
 		await p.waitForTimeout(700);
 		assert.strictEqual(await texto(p, 'lt-dica'), '');
 		await p.waitForTimeout(2200);
-		assert.ok(/^falta uma linha no bloco 1/.test(await texto(p, 'lt-dica')), 'parou: ' + await texto(p, 'lt-dica'));
+		assert.ok(/^falta uma parte no bloco 1/.test(await texto(p, 'lt-dica')), 'parou: ' + await texto(p, 'lt-dica'));
 	});
 
 	await check('com 1 layer o bloco inteiro vai para ele: sem dica, também com ---', { url: 'light.html?mock=onelayer' }, async (p) => {
@@ -230,7 +210,7 @@ const duplica = async (page, t) => {
 
 	const COLADO = 'ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA\n\n \n\n';
 
-	await check('colado de uma planilha (espaço ou tab na linha vazia): botão, tabela e host com 3 versões', null, async (p) => {
+	await check('colado de uma planilha (espaço ou tab na linha vazia): botão, tabela e host com 3 versões', LINHAS, async (p) => {
 		await digita(p, COLADO);
 		assert.strictEqual(await texto(p, 'lt-go'), 'Duplicar: 3');
 		assert.strictEqual(await p.locator('#lt-rows .fl-row').count(), 3);
@@ -306,7 +286,7 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await foco(p), 'lt-input');
 	});
 
-	await check('na janela mínima, com 2 a 8 layers e a dica que falta, os botões ficam na janela', { size: { width: 360, height: 380 } }, async (p) => {
+	await check('na janela mínima, com 2 a 8 layers e a dica que falta, os botões ficam na janela', { ...LINHAS, size: { width: 360, height: 380 } }, async (p) => {
 		for (const n of [2, 4, 8]) {
 			await p.evaluate((q) => {
 				window.LAYERS = Array.from({ length: q }, (_, i) => ({ index: i + 1, name: 'l' + i, text: 'NOME COMPRIDO DE LAYER QUE OCUPA A LINHA TODA' }));
@@ -332,8 +312,8 @@ const duplica = async (page, t) => {
 		}
 	});
 
-	await check('na janela mínima a tabela mostra ao menos uma versão inteira, com a dica à vista', { size: { width: 360, height: 380 } }, async (p) => {
-		for (const t of [TRES, 'JOÃO GOMES\nCANTOR\nSÃO PAULO\n\nMARIA LUZ\nREPÓRTER']) {
+	await check('na janela mínima a tabela mostra ao menos uma versão inteira, com a dica à vista', { ...LINHAS, size: { width: 360, height: 380 } }, async (p) => {
+		for (const t of [TRES.replace(/---\n/g, ''), 'JOÃO GOMES\nCANTOR\nSÃO PAULO\n\nMARIA LUZ\nREPÓRTER']) {
 			await digita(p, t);
 
 			const m = await p.evaluate(() => {
@@ -355,6 +335,8 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await texto(p, 'lt-progress-label'), 'Pronto · 3 versões criadas');
 		assert.strictEqual(await texto(p, 'fw-status'), await p.evaluate(() => PAD_UTIL.undoKey) + ' desfaz uma por vez');
 		assert.strictEqual(await texto(p, 'lt-undo'), 'Desfazer: 3');
+		// as setas: a do Desfazer é curva (tem arco), a do voltar é reta; as duas para a esquerda
+		assert.deepStrictEqual(await p.evaluate(() => ['lt-undo', 'lt-back'].map((id) => { const d = Array.from(document.querySelectorAll('#' + id + ' path')).map((x) => x.getAttribute('d')).join(''); return !!d && /a/i.test(d); })), [true, false]);
 
 		const lotes = await chamadas(p, 'duplicar');
 
@@ -362,7 +344,7 @@ const duplica = async (page, t) => {
 		assert.deepStrictEqual(lotes.map((a) => a.restam), [2, 1, 0]);
 		await p.click('#lt-undo');
 		await p.waitForTimeout(600);
-		assert.deepStrictEqual((await chamadas(p, 'duplicarDesfazer')).map((a) => a.lote), [lotes[0].lote]);
+		assert.deepStrictEqual(await chamadas(p, 'duplicarDesfazer'), [{ lote: lotes[0].lote }], 'um clique só');
 		assert.strictEqual(await p.inputValue('#lt-input'), TRES);
 		assert.strictEqual(await texto(p, 'fw-status'), '3 desfeitas · ' + await p.evaluate(() => PAD_UTIL.undoKey) + ' traz de volta');
 		assert.strictEqual(await texto(p, 'lt-go'), 'Duplicar: 3');
@@ -371,7 +353,7 @@ const duplica = async (page, t) => {
 	});
 
 	await check('uma versão só: tudo no singular', null, async (p) => {
-		await duplica(p, 'JOÃO\nCANTOR');
+		await duplica(p, 'JOÃO\n---\nCANTOR');
 		assert.strictEqual(await texto(p, 'lt-progress-label'), 'Pronto · 1 versão criada');
 		assert.strictEqual(await texto(p, 'fw-status'), await p.evaluate(() => PAD_UTIL.undoKey) + ' desfaz');
 		await p.click('#lt-undo');
@@ -379,82 +361,7 @@ const duplica = async (page, t) => {
 		assert.ok(/^1 desfeita · /.test(await texto(p, 'fw-status')));
 	});
 
-	const EM_USO = { init: () => { window.PAD_MOCK_DUPLICAR_AVISO = { versoes: 2, comps: ['ABERTURA'], naFila: false, mudaram: 0, chave: 'k1' }; } };
-
-	await check('em uso: o clique duplo não vence a confirmação; o segundo clique, depois, desfaz', EM_USO, async (p) => {
-		await duplica(p);
-		await p.dblclick('#lt-undo');
-		await p.waitForTimeout(250);
-		await p.click('#lt-undo'); // menos de 700 ms
-		await p.waitForTimeout(200);
-		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 1, 'só o primeiro pedido');
-		assert.strictEqual(await texto(p, 'lt-progress-label'), '2 versões já estão na comp ABERTURA');
-		assert.strictEqual(await texto(p, 'lt-undo'), 'Confirmar: 3');
-		assert.strictEqual(await texto(p, 'fw-status'), 'saem de lá também');
-		await p.waitForTimeout(700);
-		await p.click('#lt-undo');
-		await p.waitForTimeout(500);
-		assert.strictEqual((await chamadas(p, 'duplicarDesfazer'))[1].confirmado, 'k1');
-		assert.strictEqual(await p.inputValue('#lt-input'), TRES);
-	});
-
-	await check('mexidas depois de criadas: o segundo clique confirma; em uso também, a linha diz os dois sem cortar', null, async (p) => {
-		const pede = async (aviso) => {
-			await p.evaluate((a) => { window.PAD_MOCK_DUPLICAR_AVISO = a; }, aviso);
-			await p.waitForTimeout(750);
-			await p.click('#lt-undo');
-			await p.waitForTimeout(200);
-
-			const r = [await texto(p, 'lt-progress-label'), await texto(p, 'fw-status'), await texto(p, 'lt-undo'), await p.getAttribute('#lt-progress-label', 'title')];
-
-			await p.waitForFunction(() => /^Desfazer/.test(document.getElementById('lt-undo').textContent)); // expira
-
-			return r;
-		};
-
-		await duplica(p);
-		assert.deepStrictEqual(await pede({ versoes: 0, comps: [], naFila: false, mudaram: 2, chave: 'a' }), ['2 versões mudaram depois de criadas', 'as mudanças saem junto', 'Confirmar: 3', '']);
-		assert.deepStrictEqual(await pede({ versoes: 0, comps: [], naFila: false, mudaram: 1, chave: 'b' }), ['1 versão mudou depois de criada', 'a mudança sai junto', 'Confirmar: 3', '']);
-		assert.deepStrictEqual(await pede({ versoes: 1, comps: ['ABERTURA'], naFila: true, mudaram: 2, chave: 'c' }), ['2 mudaram · 1 já em uso', 'sai de lá também', 'Confirmar: 3', '2 versões mudaram depois de criadas\n1 versão já está na comp ABERTURA e na fila de render']);
-		assert.strictEqual(await p.getAttribute('#lt-progress-label', 'title') || '', '', 'expirado, sem a dica');
-
-		// na janela mínima cabe numa linha
-		await p.setViewportSize({ width: 360, height: 380 });
-		for (const m of [0, 1]) {
-			await p.evaluate((a) => { window.PAD_MOCK_DUPLICAR_AVISO = a; }, { versoes: m * 120, comps: ['ABERTURA'], naFila: true, mudaram: 120, chave: 'd' + m });
-			await p.waitForTimeout(750);
-			await p.click('#lt-undo');
-			await p.waitForTimeout(200);
-
-			const r = await p.$eval('#lt-progress-label', (e) => { const q = document.createRange(); q.selectNodeContents(e); return { linhas: new Set(Array.from(q.getClientRects()).map((c) => Math.round(c.top))).size, direita: q.getBoundingClientRect().right, alto: e.getBoundingClientRect().height }; });
-
-			assert.ok(r.linhas === 1 && r.direita <= 350 && r.alto < 26, JSON.stringify(r));
-			await p.waitForFunction(() => /^Desfazer/.test(document.getElementById('lt-undo').textContent));
-		}
-	});
-
-	await check('na janela estreita a consequência vai para a linha do andamento, e o rodapé fica com os botões', { init: EM_USO.init, size: { width: 380, height: 600 } }, async (p) => {
-		await duplica(p);
-		await p.click('#lt-undo');
-		await p.waitForTimeout(200);
-		assert.strictEqual(await texto(p, 'lt-progress-label'), '2 versões já estão na comp ABERTURA: saem de lá também');
-		assert.strictEqual(await texto(p, 'fw-status'), '');
-	});
-
-	for (const [aviso, linha] of [
-		[{ versoes: 1, comps: ['ABERTURA'], naFila: false, mudaram: 2, chave: 'a' }, '2 mudaram · 1 já em uso: sai de lá também'],
-		[{ versoes: 0, comps: [], naFila: false, mudaram: 2, chave: 'b' }, '2 versões mudaram depois de criadas: saem junto']
-	]) {
-		await check('na janela estreita, ' + linha, { init: (a) => { window.PAD_MOCK_DUPLICAR_AVISO = a; }, arg: aviso, size: { width: 360, height: 380 } }, async (p) => {
-			await duplica(p);
-			await p.click('#lt-undo');
-			await p.waitForTimeout(200);
-			assert.strictEqual(await texto(p, 'lt-progress-label'), linha);
-			assert.ok(await p.$eval('#lt-progress-label', (e) => e.getBoundingClientRect().height < 26), 'numa linha');
-		});
-	}
-
-	await check('digitou e duplicou depressa com uma linha sobrando: o resultado diz o que ficou de fora', { size: { width: 360, height: 380 } }, async (p) => {
+	await check('digitou e duplicou depressa com uma linha sobrando: o resultado diz o que ficou de fora', { ...LINHAS, size: { width: 360, height: 380 } }, async (p) => {
 		await p.focus('#lt-input');
 		await p.keyboard.type('JOÃO\nCANTOR\n\nMARIA\nREPÓRTER\nSÃO PAULO');
 		await p.waitForTimeout(500);
@@ -515,18 +422,8 @@ const duplica = async (page, t) => {
 		}
 	});
 
-	await check('em uso: sem o segundo clique em 4 s, volta a pedir o primeiro; a fila de render também conta', { init: () => { window.PAD_MOCK_DUPLICAR_AVISO = { versoes: 1, comps: ['A', 'B'], naFila: true, chave: 'k' }; } }, async (p) => {
-		await duplica(p);
-		await p.click('#lt-undo');
-		await p.waitForTimeout(300);
-		assert.strictEqual(await texto(p, 'lt-progress-label'), '1 versão já está em 2 comps e na fila de render');
-		await p.waitForTimeout(4000);
-		assert.strictEqual(await texto(p, 'lt-undo'), 'Desfazer: 3');
-		assert.strictEqual(await texto(p, 'lt-progress-label'), 'Pronto · 3 versões criadas');
-	});
-
-	await check('o clique duplo no Duplicar não cai no Desfazer; o do Desfazer não duplica de novo; Enter preso não confirma', EM_USO, async (p) => {
-		await digita(p, 'JOÃO\nCANTOR');
+	await check('o clique duplo no Duplicar não cai no Desfazer; o do Desfazer não duplica de novo', null, async (p) => {
+		await digita(p, TRES);
 		// o mock responde na hora: o segundo clique chega com o fim na tela, no mesmo lugar
 		await p.evaluate(() => { document.getElementById('lt-go').click(); });
 		await p.waitForFunction(() => document.getElementById('duplicar').classList.contains('is-done'));
@@ -534,19 +431,12 @@ const duplica = async (page, t) => {
 		await p.waitForTimeout(800);
 		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 0);
 
-		await p.focus('#lt-undo');
-		await p.keyboard.down('Enter');
-		await p.waitForTimeout(800);
-		await p.keyboard.down('Enter'); // a repetição da tecla presa
-		await p.keyboard.up('Enter');
-		await p.waitForTimeout(200);
-		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 1, 'a tecla presa não confirma');
-
-		await p.keyboard.press('Enter');
+		await p.dblclick('#lt-undo');
 		await p.waitForFunction(() => !document.getElementById('duplicar').classList.contains('is-done'));
 		await p.evaluate(() => { document.getElementById('lt-go').click(); });
 		await p.waitForTimeout(300);
-		assert.strictEqual((await chamadas(p, 'duplicar')).length, 1, 'não duplicou de novo');
+		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 1);
+		assert.strictEqual((await chamadas(p, 'duplicar')).length, 3, 'não duplicou de novo');
 	});
 
 	await check('uma não foi criada: o motivo por extenso; Desfazer conta só as criadas', { init: () => { window.PAD_MOCK_DUPLICAR_ERROS = { 'TONI REIS': '#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.' }; } }, async (p) => {
@@ -557,14 +447,14 @@ const duplica = async (page, t) => {
 	});
 
 	await check('nenhuma criada: sem Desfazer', { init: () => { window.PAD_MOCK_DUPLICAR_ERROS = { JOÃO: 'x', MARIA: 'y' }; } }, async (p) => {
-		await duplica(p, 'JOÃO\nA\n\nMARIA\nB');
+		await duplica(p, 'JOÃO\n---\nA\n\nMARIA\n---\nB');
 		assert.strictEqual(await texto(p, 'lt-progress-label'), '2 versões não foram criadas');
 		assert.ok(/^JOÃO e mais 1 não foram criadas: x · PAD_099$/.test(await texto(p, 'lt-dica')), await texto(p, 'lt-dica'));
 		assert.strictEqual(await texto(p, 'lt-undo'), '');
 	});
 
 	await check('criada com um layer que não deu para escrever: conta como criada, com o aviso', { init: () => { window.PAD_MOCK_DUPLICAR_LAYER = { JOÃO: { name: 'info', error: 'bloqueado' } }; } }, async (p) => {
-		await duplica(p, 'JOÃO\nA\n\nMARIA\nB');
+		await duplica(p, 'JOÃO\n---\nA\n\nMARIA\n---\nB');
 		assert.strictEqual(await texto(p, 'lt-progress-label'), 'Pronto · 2 versões criadas');
 		assert.strictEqual(await texto(p, 'lt-dica'), 'JOÃO foi criada, mas o layer info não recebeu o texto: bloqueado');
 		assert.strictEqual(await texto(p, 'lt-undo'), 'Desfazer: 2');

@@ -27,8 +27,8 @@
 
 		<div class="lt-head" id="lt-head">
 			<label class="cfg-title" for="lt-input">INPUT</label>
-			<!-- com 2 layers ou mais: a linha que separa o texto de cada layer (vazio, o padrão: uma linha por layer) -->
-			<label class="lt-sep" id="lt-sep-box" title="a linha que separa o texto de cada layer num bloco (vazio: uma linha por layer)" hidden>separador<input type="text" id="lt-sep" spellcheck="false" autocomplete="off" maxlength="12" placeholder="linha" aria-label="Separador"></label>
+			<!-- com 2 layers ou mais: a linha que separa o texto de cada layer (vazio: uma linha por layer) -->
+			<label class="lt-sep" id="lt-sep-box" title="a linha que separa o texto de cada layer num bloco (vazio: uma linha por layer)" hidden>separador<input type="text" id="lt-sep" spellcheck="false" autocomplete="off" maxlength="12" aria-label="Separador"></label>
 			<div class="lt-cases" role="group" aria-label="Caixa do texto">
 				<button type="button" class="lt-case" data-case="upper" title="todo o texto em CAIXA ALTA" aria-label="caixa alta">AA</button>
 				<button type="button" class="lt-case" data-case="lower" title="todo o texto em caixa baixa" aria-label="caixa baixa">aa</button>
@@ -73,8 +73,8 @@
 			</details>
 			<span class="fw-status" id="fw-status" aria-live="polite"></span>
 			<button type="button" class="button button-primary" id="lt-go" disabled>Duplicar</button>
-			<!-- feito: tira do projeto as comps que este lote criou (em uso, pede o segundo clique). sem atalho: só no clique -->
-			<button type="button" class="button button-secondary" id="lt-undo" hidden>Desfazer</button>
+			<!-- feito: tira do projeto as comps que este lote criou. sem atalho: só no clique -->
+			<button type="button" class="button button-secondary rq-undo" id="lt-undo" title="tirar do projeto as comps que este lote criou" hidden><svg viewBox="0 0 24 24" class="undo-arrow" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" /></svg><span id="lt-undo-label">Desfazer</span></button>
 		</div>
 	</main>
 
