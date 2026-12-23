@@ -71,21 +71,32 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 		throw new Error('#PAD_055 - não foi possível gravar a lista: o arquivo da equipe não apareceu na pasta agora. tente de novo em instantes.');
 	}
 
+	// o que está na rede é o que o editor mostrou? pelo conteúdo: a data pode vir velha (o cache da rede) ou não vir, e o
+	// mesmo conteúdo com outra data não é mudança de ninguém. sem a lista na memória (o After reiniciado), só pela data
+	var shown = padListaMostrada(a.stamp);
+
+	if (shown && !padMesmaLista(shown.data, doc)) throw padErroOutraPessoa();
+
 	// as seções da tabela, limpas (lança a mensagem da limpeza sem gravar nada); as que não vierem ficam como estão
 	var data = PAD_CONFIGURACAO.aplicar(doc, PAD_CONFIGURACAO.secoesDoPainel(a));
 
-	if (padDataMudou(file.fsName, a.stamp)) throw padErroOutraPessoa();
+	var date = shown ? shown.date : a.stamp || 0;
+
+	if (padDataMudou(file.fsName, date)) {
+		if (!shown) throw padErroOutraPessoa();
+		date = 0;
+	}
 
 	padGuardarBak(file, doc, adaptador.lido);
 
 	// outra pessoa pode salvar enquanto isto grava: a troca confere de novo se o arquivo é o que foi lido aqui
-	adaptador.antes = { texto: adaptador.lido, data: a.stamp || 0 };
+	adaptador.antes = { texto: adaptador.lido, data: date == 1 ? 0 : date }; // 1: não é uma data (padConfigStamp)
 
 	try {
 		adaptador.gravar(PAD_CONFIGURACAO.EQUIPE, data);
 	} catch (err) {
 		if (/^#PAD_065/.test(err.message)) throw err;
-		if (err.incerto) throw new Error('#PAD_055 - não deu para confirmar se a lista foi gravada: a rede caiu logo depois da troca. quando ela voltar, use "recarregar" e confira antes de salvar de novo.');
+		if (err.incerto) throw new Error('#PAD_055 - não deu para confirmar se a lista foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto. use "recarregar" e confira antes de salvar de novo.');
 
 		throw new Error('#PAD_055 - não foi possível gravar a lista (a de antes continua valendo): ' + padSemCodigo(err.message));
 	}
@@ -96,7 +107,7 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 	// a data do que foi salvo. outra pessoa já salvou por cima: a dela não serve (o próximo salvar daqui apagaria a mudança
 	// dela sem o #PAD_065)
-	res.stamp = JSON.stringify(PAD_CONFIG_CACHE.data) == JSON.stringify(data) ? padStampDoLido() : 1;
+	res.stamp = padMesmaLista(PAD_CONFIG_CACHE.data, data) ? padStampDoLido() : padStampDaLista(1, data);
 	res.productions = data.PRODUCTIONS;
 	res.configPath = file.fsName;
 
