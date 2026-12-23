@@ -88,11 +88,11 @@ function page(files, opt) {
 	const ctx = vm.createContext({
 		console, clearTimeout, Promise, URL, Buffer,
 		// fast: as esperas de meio minuto ou mais viram 40 ms (as da ponte, sem esperar por elas)
-		setTimeout: (f, ms, ...a) => setTimeout(f, opt.fast && ms >= 30000 ? 40 : ms, ...a),
-		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : require(m)) : undefined,
+		setTimeout: (f, ms, ...a) => setTimeout(f, opt.fast && ms >= 30000 && ms < 1e7 ? 40 : ms, ...a),
+		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : m === 'os' && opt.os ? opt.os : require(m)) : undefined,
 		localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
 		document: { write() { }, hidden: false, addEventListener() { }, querySelector: () => null, querySelectorAll: () => [], documentElement: {} },
-		location: { search: '', href: 'file://' + opt.root + '/client/bar.html', pathname: encodeURI(opt.root + '/client/bar.html'), host: '' },
+		location: { search: '', href: 'file://' + opt.root + '/client/bar.html', pathname: encodeURI(opt.root + '/client/bar.html'), host: opt.server || '' },
 		navigator: { platform: 'MacIntel', userAgent: 'Mac' },
 		__adobe_cep__: { evalScript: (code, cb) => { sent.push({ code: code, cb: cb }); const out = opt.host(code); if (out !== undefined) setTimeout(cb, 0, out); } }
 	});
@@ -189,15 +189,36 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(await ctx.PAD_BRIDGE.poll('x'), 2);
 		});
 
-		await test('uma resposta que se perde: a consulta é largada, o relógio volta, e uma nova pergunta de novo', async () => {
+		await test('uma resposta que se perde: a pergunta vai de novo, o relógio volta, e ninguém vê erro', async () => {
 			let n = 0;
 			const ctx = page(['client/js/bridge.js'], { root: EXT, fast: true, host: (c) => (/PADX_call/.test(c) ? (++n === 2 ? undefined : JSON.stringify({ ok: true, data: n })) : 'ok') });
 			let turns = 0;
 			let lost = 0;
 
-			ctx.PAD_BRIDGE.vigiar(() => ctx.PAD_BRIDGE.poll('projectStatus').then(() => turns++, (err) => { if (err.semResposta) lost++; }), 5);
+			ctx.PAD_BRIDGE.vigiar(() => ctx.PAD_BRIDGE.poll('projectStatus').then(() => turns++, () => lost++), 5);
 			await until(() => turns >= 4, 'o relógio voltar');
-			assert.strictEqual(lost, 1);
+			assert.strictEqual(lost, 0);
+		});
+
+		await test('num render longo, a consulta espera sem erro e quase sem encher a fila; o erro de verdade do host chega', async () => {
+			const waits = [];
+			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? undefined : 'ok') });
+			let over = false;
+
+			// o relógio da página à mão: cada espera é anotada e só anda quando o teste manda
+			ctx.setTimeout = (f, ms) => { waits.push({ f: f, ms: ms }); return waits.length; };
+			ctx.clearTimeout = () => {};
+			ctx.PAD_BRIDGE.poll('projectStatus').then(() => { over = true; }, () => { over = true; });
+			for (let i = 0; i < 4; i++) {
+				await until(() => ctx.methods().length === i + 1, 'a pergunta ' + (i + 1));
+				waits.filter((w) => w.ms >= 60000).pop().f();
+			}
+			assert.deepStrictEqual(waits.map((w) => w.ms).filter((ms) => ms >= 60000), [60000, 120000, 240000, 480000, 960000]);
+			assert.strictEqual(over, false);
+
+			const bad = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? '{"ok":false,"error":"#PAD_1 - x"}' : 'ok') });
+
+			await assert.rejects(bad.PAD_BRIDGE.poll('x'), /PAD_1/);
 		});
 
 		await test('quatro leituras de rede presas não seguram o arquivo deste computador, e a rede volta quando elas voltam', async () => {
@@ -219,6 +240,64 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(done, 7);
 		});
 
+		await test('a leitura de rede que dá erro devolve a vaga (com promessa e com callback); presa, quem espera recebe um erro', async () => {
+			const no = () => Object.assign(new Error('EIO'), { code: 'EIO' });
+			const ran = [];
+			const free = [];
+			const own = Object.assign({}, fs, { stat: (p, cb) => setTimeout(cb, 0, no()), readFile: () => { throw no(); }, promises: Object.assign({}, fs.promises, { stat: async (p) => { ran.push(p); throw no(); }, readdir: () => new Promise((r) => free.push(r)) }) });
+
+			const F = page(['client/js/bridge.js'], { root: EXT, fs: own, fast: true, host: () => 'ok' }).PAD_NODE.fs;
+			let n = 0;
+
+			for (let i = 0; i < 8; i++) F.promises.stat('/Volumes/VFX/' + i).catch(() => n++);
+			await until(() => n === 8, 'os oito erros com promessa');
+			for (let i = 0; i < 8; i++) F.stat('/Volumes/VFX/' + i, (err) => { if (err.code === 'EIO') n++; });
+			for (let i = 0; i < 8; i++) F.readFile('/Volumes/VFX/' + i, (err) => { if (err.code === 'EIO') n++; });
+			await until(() => n === 24, 'os erros com callback');
+
+			for (let i = 0; i < 3; i++) F.promises.readdir('/Volumes/VFX/' + i);
+			await assert.rejects(F.promises.stat('/Volumes/VFX/x'), { code: 'ETIMEDOUT' });
+			await new Promise((resolve, reject) => F.stat('/Volumes/VFX/x', (err) => (err && err.code === 'ETIMEDOUT' ? resolve() : reject(new Error('sem o erro')))));
+
+			// a rede volta: a operação que já deu erro não roda mais, e a seguinte roda
+			free.forEach((f) => f([]));
+			await assert.rejects(F.promises.stat('/Volumes/VFX/y'), { code: 'EIO' });
+			assert.deepStrictEqual([ran.indexOf('/Volumes/VFX/x'), ran.indexOf('/Volumes/VFX/y') >= 0], [-1, true]);
+		});
+
+		await test('o que é rede: servidor, /Volumes e as letras do mapa de drives; o resto é deste computador', async () => {
+			// com as três vagas presas, só o que é deste computador começa
+			async function local(system, root, drives, paths) {
+				const seen = {};
+				const own = Object.assign({}, fs, {
+					readdir: (p, o, cb) => cb(null, [{ name: 'Macintosh HD', isSymbolicLink: () => true }, { name: 'VFX', isSymbolicLink: () => false }]),
+					promises: Object.assign({}, fs.promises, { stat: (p) => { if (paths.indexOf(p) < 0 && !/^\/\/presa/.test(p)) return Promise.reject(new Error('ENOENT')); seen[p] = true; return new Promise(() => {}); } })
+				});
+				const ctx = page(['client/js/bridge.js'], { root: root, server: /^\/\//.test(root) ? 'srv' : '', fs: own, os: { platform: () => system }, host: (c) => (/PADX_networkDrives/.test(c) ? drives : /PADX_call/.test(c) ? '{"ok":true}' : 'ok') });
+
+				if (drives !== null) {
+					ctx.PAD_BRIDGE.call('x');
+					await until(() => ctx.sent.some((s) => /PADX_networkDrives/.test(s.code)) || system !== 'win32', 'o mapa de drives');
+					await tick(20);
+				}
+				for (let i = 0; i < 3; i++) ctx.PAD_NODE.fs.promises.stat('//presa/' + i).catch(() => {});
+				paths.forEach((p) => ctx.PAD_NODE.fs.promises.stat(p).catch(() => {}));
+
+				return paths.filter((p) => seen[p]);
+			}
+
+			assert.deepStrictEqual(await local('darwin', EXT, '', ['/Volumes/VFX/a', '/Volumes/VFX-1/a', '/Volumes/Macintosh HD/a', '/Library/Fonts/a', '/Users/Shared/a', '/private/var/a']),
+				['/Volumes/Macintosh HD/a', '/Library/Fonts/a', '/Users/Shared/a', '/private/var/a']);
+
+			const win = ['C:\\Users\\ana\\a', 'D:\\a', 'E:/a', 'K:\\a', 'l:/a', '\\\\srv\\casa\\ana', '//srv/a', '\\\\?\\C:\\a', '\\\\?\\UNC\\srv\\a'];
+
+			assert.deepStrictEqual(await local('win32', EXT, 'LK', win), ['C:\\Users\\ana\\a', 'D:\\a', 'E:/a', '\\\\?\\C:\\a']);
+			// antes de o host dizer o mapa: só C: e D: são daqui
+			assert.deepStrictEqual(await local('win32', EXT, null, win), ['C:\\Users\\ana\\a', 'D:\\a', '\\\\?\\C:\\a']);
+			// o mapa manda até no D:, e a letra do código é rede mesmo fora dele
+			assert.deepStrictEqual(await local('win32', '/M:/ext', 'D', ['D:/a', 'E:/a', 'M:/a']), ['E:/a']);
+		});
+
 		await test('os relógios das janelas não chamam o host pelo setInterval', () => {
 			const left = [];
 
@@ -235,7 +314,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		});
 
 		await test('só leituras são pedidas pelo poll (a lista é declarada aqui)', () => {
-			const READS = ['appearance', 'barLinks', 'coletarList', 'coletarStatus', 'duplicarRead', 'fontsProject', 'migrateState', 'projectCurrent', 'projectStatus', 'promeiroPedido', 'selectedProducao', 'tagsSelection', 'versionInfo'];
+			const READS = ['fillSignal', 'appearance', 'barLinks', 'coletarList', 'coletarStatus', 'duplicarRead', 'fontsProject', 'migrateState', 'projectCurrent', 'projectStatus', 'promeiroPedido', 'selectedProducao', 'tagsSelection', 'versionInfo'];
 			const used = {};
 
 			fs.readdirSync(path.join(EXT, 'client/js')).filter((f) => /\.js$/.test(f)).forEach((f) => {
@@ -321,15 +400,21 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			run('PADX_call("coletarStep", "erro")');
 			assert.strictEqual(await again(), 1, 'erro num lote');
 		});
-		await test('o preenchimento largado solta o código novo em 5 minutos; com A FORMA aberta, não', async () => {
+		await test('o preenchimento largado solta o código novo em 5 minutos; com a janela que o começou aberta, não', async () => {
 			const w = win(true);
 
-			await w.PAD_BRIDGE.call('fillBegin');
+			await w.PAD_BRIDGE.call('fillBegin', { janela: 'a1' });
 			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
+			await w.PAD_BRIDGE.poll('fillSignal', { janela: 'a1' });
+			assert.strictEqual(await again(), 0, 'a janela dá sinal');
+			await w.PAD_BRIDGE.call('fillStep', { index: 0 });
+			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
+			await w.PAD_BRIDGE.poll('fillSignal', { janela: 'a1' });
+			assert.strictEqual(await again(), 0, 'depois de um passo, a dona é a mesma');
+			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
+			await w.PAD_BRIDGE.poll('fillSignal', { janela: 'a2' });
 			await w.PAD_BRIDGE.poll('selectedProducao');
-			assert.strictEqual(await again(), 0, 'A FORMA dá sinal');
-			run('PADX_FLOWS.preencher.at -= 6 * 60 * 1000');
-			assert.strictEqual(await again(), 1);
+			assert.strictEqual(await again(), 1, 'fechada no meio e reaberta: é outra janela');
 		});
 		await test('no meio de uma migração não recarrega, nem enquanto a pessoa lê o plano', async () => {
 			const w = win(true);
@@ -526,7 +611,8 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			const seen = [];
 			const real = '/Volumes/VFX-1/T';
 			const entry = (dir, n) => ({ type: /\.aep$/.test(n) ? 'item' : 'folder', name: n, uri: '/VFX-1/T' + dir + '/' + n, fsName: real + dir + '/' + n, created: 1000, atracao: '' });
-			const list = (dir) => (dir ? names[dir] : Object.keys(names).map((k) => k.slice(1)).concat(opt.root || []));
+			const all = opt.names || names;
+			const list = (dir) => (dir ? all[dir] : Object.keys(all).map((k) => k.slice(1)).concat(opt.root || []));
 			const at = (p) => { seen.push(p); if (p.indexOf(real) !== 0) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return p.slice(real.length); };
 			let n = 0;
 			const o = {
@@ -567,6 +653,19 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await s.read(ctx);
 			assert.ok(s.count() <= 4, s.count() + ' chamadas com a seguinte');
 		});
+
+		// as listas diferentes na raiz, e só nomes já conhecidos: o Node não monta nada antes de outra pasta bater com a do host
+		await test('se o host não mostra um arquivo que o Node vê, e isso só se vê na raiz, a pasta seguinte vem do host', async () => {
+			const plain = { '/A': ['UM'], '/B': ['DOIS'] };
+			const odd = small({ names: plain, root: ['VELHO.aep', 'NOVO.aep'], late: 'NOVO.aep' });
+			const same = small({ names: plain, root: ['VELHO.aep'] });
+
+			await odd.read(odd.win());
+			assert.ok(odd.count() >= 1, 'nenhuma pasta conferida com o host');
+			await same.read(same.win());
+			assert.strictEqual(same.count(), 0, 'as listas iguais: só o Node');
+		});
+
 		await test('trocar de produção para a leitura: nenhuma pasta a mais', async () => {
 			const s = small({});
 			let stale = false;
@@ -590,7 +689,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const src = read('host/fontes.jsx');
 		const reads = { fonts: 0 };
 		const fonts = [{ font: { postScriptName: 'Globo-Bold', familyName: 'Globo', styleName: 'Bold', location: '', isSubstitute: false }, usedAt: [1] }];
-		const project = { numItems: 3, file: null, get usedFonts() { reads.fonts++; return fonts; } };
+		const project = { numItems: 3, file: null, item: () => ({ id: project.first, name: 'COMP' }), first: 1, get usedFonts() { reads.fonts++; return fonts; } };
 		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
 
 		vm.runInContext(src, ctx);
@@ -616,6 +715,24 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.ok(!ask().igual);
 			assert.strictEqual(reads.fonts, 4);
 		});
+		await test('outro projeto com a mesma revisão e o mesmo número de itens é outra leitura (salvo ou nunca salvo)', () => {
+			project.revision = 1;
+
+			const one = ask().chave;
+
+			project.first = 9;
+			assert.ok(!ask(one).igual, 'nunca salvos');
+			project.first = 1;
+			assert.ok(ask(one).igual);
+			project.file = { fsName: '/a.aep', name: 'a.aep' };
+
+			const saved = ask(one);
+
+			assert.ok(!saved.igual, 'salvo');
+			project.file = { fsName: '/b.aep', name: 'b.aep' };
+			assert.ok(!ask(saved.chave).igual, 'outro arquivo');
+			project.file = null;
+		});
 		await test('no After que não diz a revisão, lê tudo, como antes', () => {
 			delete project.revision;
 			reads.fonts = 0;
@@ -623,6 +740,10 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			const one = ask();
 
 			assert.strictEqual(one.chave, '');
+			project.revision = NaN;
+			assert.strictEqual(ask().chave, '', 'uma revisão que não é número');
+			delete project.revision;
+			reads.fonts = 1;
 			assert.ok(!ask(one.chave).igual && !ask('').igual);
 			assert.strictEqual(reads.fonts, 3);
 		});
@@ -869,9 +990,11 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 				q.value = name;
 				q.dispatchEvent(new Event('input'));
+				field.setSelectionRange(2, 2);
 				field.focus();
 
-				const out = [document.activeElement.id === field.id && document.activeElement.isConnected, document.querySelectorAll('.fl-row').length];
+				// no mesmo campo, com o cursor onde estava
+				const out = [document.activeElement.id === field.id && document.activeElement.isConnected && document.activeElement.selectionStart === 2, document.querySelectorAll('.fl-row').length];
 
 				// a linha que o filtro tira: o foco vai para o campo do filtro
 				q.focus();
@@ -1014,10 +1137,97 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				window.dispatchEvent(new Event('focus'));
 				await wait(100);
 
-				return { clock: clock, rows: rows, focus: asked.indexOf('') >= 0, all: asked.filter((k) => !k).length };
+				const out = { clock: clock, rows: rows, focus: asked.indexOf('') >= 0, all: asked.filter((k) => !k).length };
+				const now = Date.now;
+
+				// passou um minuto sem foco: a leitura inteira vem sozinha
+				asked.length = 0;
+				Date.now = () => now() + 61000;
+				await wait(400);
+				Date.now = now;
+				out.minute = asked.filter((k) => !k).length;
+
+				return out;
 			});
 
-			assert.ok(r.clock >= 2 && r.rows === 3 && r.focus && r.all === 1, JSON.stringify(r));
+			assert.ok(r.clock >= 2 && r.rows === 3 && r.focus && r.all === 1 && r.minute === 1, JSON.stringify(r));
+			await p.context().close();
+		});
+
+		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s no lugar de 60 s; PRESO = o After num render
+		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
+			var m = /^PADX_call\\("(\\w+)",(.*)\\)$/.exec(code);
+			var run = function () {
+				if (!m) return cb('ok');
+				(window.ASKED = window.ASKED || []).push(m[1]);
+				window.PAD_MOCK_HOST.call(m[1], JSON.parse(JSON.parse(m[2]))).then(function (d) { cb(JSON.stringify({ ok: true, data: d === undefined ? null : d })); }, function (e) { cb(JSON.stringify({ ok: false, error: e.message })); });
+			};
+			if (window.PRESO) window.PRESO.push(run); else setTimeout(run, 0);
+		} };`);
+		const clocks = fs.readdirSync(path.join(EXT, 'client')).filter((f) => /\.html$/.test(f) && /js\/theme\.js/.test(read('client/' + f)));
+
+		await test('com o After num render longo, nenhuma janela mostra erro nem perde o que tinha, e todas voltam (' + clocks.length + ' janelas)', async () => {
+			assert.ok(clocks.length >= 14, clocks.join());
+
+			for (const f of clocks) {
+				const p = await browser.newPage({ viewport: { width: 900, height: 760 } });
+
+				await p.route(/^https?:/, (r) => r.abort());
+				await p.route(/js\/bridge\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: BRIDGE }));
+				// os relógios de 1 a 10 s andam em 0,1 s; o mock não troca o call da ponte
+				await p.addInitScript('const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 1000 && ms <= 10000 ? 100 : ms, ...a);'
+					+ 'let b; Object.defineProperty(window, "PAD_BRIDGE", { get: () => b, set: (v) => { b = v; ["call", "callComAvisos"].forEach((k) => { const o = v[k]; Object.defineProperty(v, k, { get: () => o, set: () => {} }); }); } });');
+				await p.goto(CLIENT + f + '?mock');
+				await p.waitForTimeout(1200);
+				await p.waitForFunction(() => !/assando a|carregando/i.test(document.body.innerText), null, { timeout: 15000 });
+				await p.waitForTimeout(500);
+
+				const see = () => p.evaluate(() => document.body.innerText + [...document.querySelectorAll('[title],[data-tip]')].map((e) => (e.dataset.tip || '') + e.title).join('\n'));
+				const before = await see();
+
+				await p.evaluate(() => { window.PRESO = []; });
+				await p.waitForTimeout(1200);
+
+				const during = await see();
+				const queue = await p.evaluate(() => { const q = window.PRESO; window.PRESO = null; window.ASKED = []; q.forEach((f) => f()); return q.length; });
+
+				await p.waitForTimeout(500);
+				assert.strictEqual(during, before, f + ': a tela mudou');
+				assert.strictEqual(await see(), before, f + ': a tela não voltou');
+				assert.ok(queue > 0 && queue < 30, f + ': na fila ' + queue);
+				assert.ok(await p.evaluate((n) => window.ASKED.length > n, queue), f + ': os relógios não voltaram');
+				await p.close();
+			}
+		});
+
+		await test('A FORMA: o clique que vem depois do cancelado vale; no preenchimento aberto, ela dá sinal, com a mesma janela do começo', async () => {
+			const p = await open('index.html?mock', 'const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 60000 ? 60 : ms, ...a);');
+
+			await p.waitForSelector('.tree-row');
+			await p.evaluate(() => { window.LOG = []; const c = PAD_MOCK_HOST.call; PAD_MOCK_HOST.call = (m, a) => { if (/^fill/.test(m)) window.LOG.push([m, a.janela]); return c(m, a); }; });
+			await type(p, '#search', 'simples');
+			await p.evaluate(() => {
+				const list = document.querySelector('#tree');
+				const row = () => list.querySelector('.tree-item .tree-row');
+				const at = (type, detail, time) => { const e = new MouseEvent(type, { bubbles: true, cancelable: true, detail: detail }); Object.defineProperty(e, 'timeStamp', { value: time }); row().dispatchEvent(e); };
+				const picked = () => document.querySelectorAll('.tree-item.is-selected').length > 0;
+
+				window.PICKED = [];
+				[[1, 1000], [2, 1100], [2, 1250]].forEach((c) => { at('mousedown', c[0], c[1]); at('click', c[0], c[1] + 20); window.PICKED.push(picked()); });
+				window.IMPORTS = 0;
+				list.addEventListener('dblclick', () => window.IMPORTS++);
+				at('dblclick', 2, 1280);
+			});
+			assert.deepStrictEqual(await p.evaluate(() => [window.PICKED, window.IMPORTS]), [[false, false, true], 0]);
+			await p.waitForTimeout(700);
+			await p.locator('textarea:visible').first().fill('AAA');
+			assert.strictEqual(await p.evaluate(() => window.LOG.some((l) => l[0] === 'fillSignal')), false, 'sinal sem preenchimento');
+			await p.locator('#btn-fill').click();
+			await p.waitForFunction(() => window.LOG.filter((l) => l[0] === 'fillSignal').length > 2, null, { timeout: 15000 });
+
+			const ids = await p.evaluate(() => [...new Set(window.LOG.filter((l) => /Begin|Signal/.test(l[0])).map((l) => l[1]))]);
+
+			assert.ok(ids.length === 1 && ids[0], 'as janelas: ' + ids);
 			await p.context().close();
 		});
 

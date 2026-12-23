@@ -27,11 +27,16 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
 - Recarregar o host zera a memória dele (`PADX_run`, `padMigration*`): método novo que guarda estado entre chamadas entra em
   `PADX_flowOf` e `PADX_inFlow` (`loader.jsx`), ou outra janela que abrir recarrega o host no meio.
 - `PAD_BRIDGE.poll` é o `call` dos relógios: sem resposta, a consulta igual é aproveitada, e a fila não cresce com o After ocupado.
-  Só para leitura repetida; ação, e leitura que confere uma ação, vão pelo `call`. Sem resposta em 60 s, rejeita com
-  `err.semResposta`, e o relógio segue.
+  Só para leitura repetida; ação, e leitura que confere uma ação, vão pelo `call`. O After ocupado (um render
+  longo) não é erro: quem chamou só espera, e a janela não trata nada. Depois de 1, 2, 4… minutos a pergunta vai de novo, e vale a
+  primeira resposta.
+- O preenchimento aberto segura a recarga do host por 5 minutos desde o último passo ou sinal. O sinal (`fillSignal`, 1/min) é da
+  janela que o começou (`{ janela }`, o mesmo do `fillBegin`); o de outra janela não conta.
 - O `PAD_NODE.fs` é o do Node com um limite: no máximo 3 operações na rede ao mesmo tempo por janela (o Node tem 4 vagas), para
-  sobrar uma para o disco deste computador. Código novo usa ele, não o `require('fs')`.
+  sobrar uma para o disco deste computador. É rede: `\\servidor`, `/Volumes` (menos o disco do sistema) e, no Windows, as letras do
+  mapa de drives e a do código. Quem espera a vaga por 60 s recebe um erro de leitura (`ETIMEDOUT`). Código novo usa ele, não o `require('fs')`.
 - Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
+  O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
 - No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
   Dentro do After o `mock-host.js` nem é pedido.
@@ -218,6 +223,7 @@ O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!do
 | O PROJETISTA | `watchModo` e `watchPedido` | 1 s cada, à vista | arquivo de pedido, sem o host |
 | O PROJETISTA | `loadRecentes` | 60 s | rede pelo Node; `searchInfo` |
 | A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProducao` / arquivo de pedido, sem o host |
+| A FORMA | `signalRun` | 60 s, também escondida | `fillSignal`, só com um preenchimento aberto |
 | A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `duplicarRead`, `tagsSelection` |
 | O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
 | O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` com a `chave` da última leitura (`{ igual: true }` sem edição no projeto); inteira no foco e a cada 60 s |
