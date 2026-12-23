@@ -32,11 +32,15 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
     Minúsculas, barras normais e com barra no fim
 
-  chaveDoLugar(path, mapa) → a chave de comparação que não junta dois lugares: para religar um item do projeto e para
-    saber se dois outputs são a mesma pasta, onde confundir \\srvA\PROMO com \\srvB\PROMO, ou o SSD-1 com o SSD-2, troca
-    um arquivo por outro. 'rede:servidor/share/resto/': o servidor entra (o nome curto e o completo valem como o mesmo; o
-    IP, como o nome que o mapa dá ao mesmo share), e o volume do Mac só perde o sufixo (e só vira da rede) quando é um
-    compartilhamento do mapa. O resto fica como está
+  chaveDoLugar(path, mapa, volumes) → a chave de comparação que não junta dois lugares: para religar um item do projeto e
+    para saber se dois outputs são a mesma pasta, onde confundir \\srvA\PROMO com \\srvB\PROMO, ou o SSD-1 com o SSD-2,
+    troca um arquivo por outro. 'rede:servidor/share/resto/'. O resto fica como está
+    - o servidor entra: o nome curto e o completo valem como o mesmo (dois completos de domínios diferentes, não); o IP,
+      como o nome que o mapa dá ao mesmo share; o share que o mapa põe em dois servidores é um lugar só;
+    - o volume do Mac que é um compartilhamento do mapa vira da rede, com ou sem o sufixo;
+    - o volume fora do mapa só perde o sufixo (ACERVO-1 → ACERVO) pelo que está montado agora (volumes: os nomes em
+      /Volumes): se é o único montado com esse nome, ou se não está montado e o ACERVO está. ACERVO e ACERVO-1 montados
+      juntos são dois lugares. Sem volumes, ou sem nenhum deles montado, não se sabe: o sufixo fica
 
   barras(path) → o caminho com barras normais e sem barra no fim, na caixa e com os espaços de antes (para montar os
     de dentro)
@@ -227,30 +231,84 @@ node extension/scripts/test-regras.js.
 		return out;
 	}
 
+	// o nome completo que vale para cada nome curto quando o mapa não diz: o primeiro que apareceu. só ele vira o curto; o
+	// de outro domínio fica inteiro (uma chave não sabe com qual das outras vai ser comparada)
+	var dominios = {};
+
+	function nomeCurto(host, pares) {
+		var curto = host.split('.')[0];
+
+		if (host == curto) return host;
+
+		for (var i = 0; i < pares.length; i++) {
+			var s = pares[i].servidor;
+
+			if (s != curto && !isIp(s) && s.split('.')[0] == curto) return s == host ? curto : host;
+		}
+
+		if (!dominios.hasOwnProperty(curto)) dominios[curto] = host;
+
+		return dominios[curto] == host ? curto : host;
+	}
+
 	// o servidor num nome só: o curto (srv.empresa.com → srv); o IP, pelo nome que o mapa dá a um share dele
 	function umServidor(host, pares) {
 		var h = String(host).toLowerCase();
 
-		if (!isIp(h)) return h.split('.')[0];
+		if (!isIp(h)) return nomeCurto(h, pares);
 
 		for (var i = 0; i < pares.length; i++) {
 			if (pares[i].servidor != h) continue;
 
 			for (var j = 0; j < pares.length; j++) {
-				if (pares[j].share == pares[i].share && pares[j].servidor && !isIp(pares[j].servidor)) return pares[j].servidor.split('.')[0];
+				if (pares[j].share == pares[i].share && pares[j].servidor && !isIp(pares[j].servidor)) return nomeCurto(pares[j].servidor, pares);
 			}
 		}
 
 		return h;
 	}
 
-	function chaveDoLugar(path, mapa) {
+	// o lugar de um share: no mapa, o share que está em dois servidores (o da letra e o dos volumes) vale pelo primeiro
+	function lugarDoShare(host, share, pares) {
+		var servidor = umServidor(host, pares);
+		var primeiro = '';
+		var achou = false;
+
+		for (var i = 0; i < pares.length; i++) {
+			if (pares[i].share != share.toLowerCase()) continue;
+
+			var s = umServidor(pares[i].servidor, pares);
+
+			if (!primeiro) primeiro = s;
+			if (s == servidor) achou = true;
+		}
+
+		return 'rede:' + (achou ? primeiro : servidor) + '/' + share;
+	}
+
+	// o volume fora do mapa, sem o sufixo quando ele não separa dois lugares
+	function umVolume(volume, volumes) {
+		var base = noSuffix(volume);
+		var montados = 0;
+
+		if (!volumes) return volume;
+
+		for (var i = 0; i < volumes.length; i++) {
+			if (same(noSuffix(volumes[i]), base)) montados++;
+		}
+
+		if (has(volumes, volume) && montados == 1) return base;
+
+		return !has(volumes, volume) && has(volumes, base) ? base : volume;
+	}
+
+	function chaveDoLugar(path, mapa, volumes) {
 		var p = semLetra(path, mapa);
 		var pares = paresDoMapa(mapa);
 		var m;
 
-		if ((m = /^\/\/([^\/]+)\/(.*)$/.exec(p))) {
-			p = 'rede:' + umServidor(m[1], pares) + '/' + m[2];
+		if ((m = /^\/\/([^\/]+)\/([^\/]*)(.*)$/.exec(p))) {
+			p = lugarDoShare(m[1], m[2], pares) + m[3];
 		} else if ((m = /^\/Volumes\/([^\/]+)(\/.*)?$/i.exec(p)) && !SYSTEM_VOLUME.test(m[1])) {
 			var nomes = [m[1].toLowerCase(), noSuffix(m[1]).toLowerCase()];
 			var found = null;
@@ -261,7 +319,7 @@ node extension/scripts/test-regras.js.
 				}
 			}
 
-			if (found) p = 'rede:' + umServidor(found.servidor, pares) + '/' + found.share + (m[2] || '');
+			p = (found ? lugarDoShare(found.servidor, found.share, pares) : '/Volumes/' + umVolume(m[1], volumes)) + (m[2] || '');
 		}
 
 		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';

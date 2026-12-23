@@ -125,6 +125,18 @@ function padMountedVolumes() {
 	return out;
 }
 
+// A chave para comparar dois lugares (PAD_CAMINHOS.chaveDoLugar), com o mapa da equipe e os volumes montados agora: a lista
+// vale 2 s (a conta é feita para cada item do projeto)
+var PAD_VOLUMES_DE_AGORA = { em: 0, volumes: null };
+
+function padChaveDoLugar(path) {
+	var now = new Date().getTime();
+
+	if (appOs == 'Mac' && !(now - PAD_VOLUMES_DE_AGORA.em < 2000)) PAD_VOLUMES_DE_AGORA = { em: now, volumes: padMountedVolumes() };
+
+	return PAD_CAMINHOS.chaveDoLugar(path, padMapaDeDrives(), PAD_VOLUMES_DE_AGORA.volumes);
+}
+
 // o que o mkdir do sistema respondeu na última vez que o plano B rodou (para a mensagem de erro)
 var padLastMkdir = '';
 
