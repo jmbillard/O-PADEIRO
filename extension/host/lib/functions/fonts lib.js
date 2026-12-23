@@ -145,7 +145,8 @@ function getFontFiles(folder, fileArray) {
 }
 
 // Instala as fontes de uma pasta (e subpastas) no sistema do usuário, sem janelas: o painel mostra
-// o resultado. Retorna { total, installed, already, errors: [nomes] } (no Windows, 'installed' = enviadas).
+// o resultado. Retorna { total, installed, already, errors: [nomes], unconfirmed: [nomes] } (unconfirmed: no Windows, as
+// enviadas que não apareceram na pasta de fontes do sistema).
 function installFonts(fontsPath) {
 	var srcFolder = new Folder(fontsPath);
 
@@ -164,27 +165,68 @@ function installFontsMessage(res) {
 
 	if (res.already > 0) msg += ' · já instaladas: ' + res.already;
 	if (res.errors.length > 0) msg += ' · não foi possível instalar: ' + res.errors.join(', ');
+	if (res.unconfirmed.length > 0) msg += ' · enviadas, sem confirmação do Windows: ' + padListaCurta(res.unconfirmed) + ' (confira na pasta Fontes)';
 
 	return msg;
 }
 
+// Pastas onde o sistema guarda as fontes instaladas.
+function padSystemFontFolders() {
+	if (appOs == 'Win') {
+		var folders = [Folder.decode($.getenv('WINDIR') || 'C:/Windows') + '/Fonts'];
+		var local = $.getenv('LOCALAPPDATA');
+
+		if (local) folders.push(Folder.decode(local) + '/Microsoft/Windows/Fonts');
+
+		return folders;
+	}
+
+	return ['~/Library/Fonts', '/Library/Fonts', '/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Network/Library/Fonts'];
+}
+
+// O arquivo de fonte já está numa das pastas de fontes do sistema? (pelo nome do arquivo)
+function padFontFileInSystem(fileName) {
+	var folders = padSystemFontFolders();
+
+	for (var i = 0; i < folders.length; i++) {
+		if (new File(folders[i] + '/' + fileName).exists) return true;
+	}
+
+	return false;
+}
+
+// Um texto dentro das aspas simples de uma string do PowerShell: a aspa dobra. ele aceita também as tipográficas
+// (‘ ’ ‚ ‛) no lugar da reta: um D’ÁVILA no caminho fecharia a string
+function padPowerShellText(text) {
+	return String(text).replace(/(['\u2018\u2019\u201A\u201B])/g, '$1$1');
+}
+
 // Windows: instala pela pasta especial de fontes (Shell.Application), que registra a fonte para o usuário.
 // O comando vai num arquivo .ps1 temporário: na linha do cmd ele estoura o limite de tamanho
-// quando há muitas fontes.
+// quando há muitas fontes. A que já está instalada não vai de novo (o Windows pode abrir uma janela perguntando, atrás do
+// After). O PowerShell não diz se deu certo: só conta como instalada a que apareceu numa pasta de fontes do sistema; a
+// que não apareceu vai em 'unconfirmed' (bloqueada pela empresa, ou o Windows gravou com outro nome).
 function installWinFonts(fontFiles) {
 	var ps = [
 		"Write-Host '------------- O PADEIRO -------------' -ForegroundColor white -BackgroundColor DarkRed",
 		'$fonts = (New-Object -ComObject Shell.Application).Namespace(0x14)'
 	];
+	var res = { total: fontFiles.length, installed: 0, already: 0, errors: [], unconfirmed: [] };
+	var sent = [];
 
 	for (var i = 0; i < fontFiles.length; i++) {
-		var fontPath = fontFiles[i].fsName.replace(/'/g, "''");
-		var fontName = fontFiles[i].displayName.replace(/'/g, "''");
+		if (padFontFileInSystem(fontFiles[i].displayName)) {
+			res.already++;
+			continue;
+		}
 
-		ps.push("Write-Host '> instalando " + fontName + "...'");
+		sent.push(fontFiles[i].displayName);
+		ps.push("Write-Host '> instalando " + padPowerShellText(fontFiles[i].displayName) + "...'");
 		// 4 = sem janela de progresso, 16 = 'sim para todos' (fonte já instalada)
-		ps.push("$fonts.CopyHere('" + fontPath + "', 0x14)");
+		ps.push("$fonts.CopyHere('" + padPowerShellText(fontFiles[i].fsName) + "', 0x14)");
 	}
+
+	if (!sent.length) return res;
 
 	var scriptFile = new File(tempPath + '/install_fonts.ps1');
 
@@ -197,7 +239,28 @@ function installWinFonts(fontFiles) {
 		scriptFile.remove();
 	} catch (err) { }
 
-	return { total: fontFiles.length, installed: fontFiles.length, already: 0, errors: [] };
+	res.unconfirmed = padFontsNotInSystem(sent, 2000);
+	res.installed = sent.length - res.unconfirmed.length;
+
+	return res;
+}
+
+// Dos nomes de arquivo, os que não estão nas pastas de fontes do sistema (o Windows pode levar um instante para gravar:
+// espera até ms).
+function padFontsNotInSystem(names, ms) {
+	var limit = new Date().getTime() + ms;
+
+	while (true) {
+		var missing = [];
+
+		for (var i = 0; i < names.length; i++) {
+			if (!padFontFileInSystem(names[i])) missing.push(names[i]);
+		}
+
+		if (!missing.length || new Date().getTime() >= limit) return missing;
+
+		$.sleep(250);
+	}
 }
 
 // macOS: copia para ~/Library/Fonts (pasta do usuário, sem pedir senha).
@@ -232,7 +295,7 @@ function installMacFonts(fontFiles) {
 	// -shutdown', que apagavam o cache de fontes do usuário e só voltavam ao normal reiniciando ou relogando)
 	if (copied.length) padRegisterMacFonts(copied);
 
-	return { total: fontFiles.length, installed: installed, already: alreadyInstalled, errors: errors };
+	return { total: fontFiles.length, installed: installed, already: alreadyInstalled, errors: errors, unconfirmed: [] };
 }
 
 // macOS: CTFontManagerRegisterFontsForURL (CoreText) por um JavaScript for Automation (osascript), escopo 2: o do
