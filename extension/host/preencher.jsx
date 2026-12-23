@@ -87,11 +87,11 @@ PADX.fillBegin = function (a) {
 		for (var op = 0; op < templateData.outputPath.length; op++) templateData.outputPath[op] = padFillDateTokens(templateData.outputPath[op], templateData.atracao && templateData.atracao.name);
 	}
 
-	if (text.trim() == '') throw new Error('#PAD_046 - o texto de input está vazio');
+	// um bloco por versão (as linhas vazias das pontas não contam): a mesma conta do botão do painel
+	var inputTextArray = PAD_CONFIG_DO_TEMPLATE.blocos(PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(text, templateData.textCase));
 
-	text = PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(text, templateData.textCase);
+	if (!inputTextArray.length) throw new Error('#PAD_046 - o texto de input está vazio');
 
-	var inputTextArray = text.split(/[\n\r]{2,}/);
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
 	return padGroup('O PADEIRO: importar template', function () {
@@ -491,19 +491,10 @@ PADX.fillStep = function (a) {
 
 			var inputText = run.inputTextArray[job.n];
 			var inputLayerList = templateData.inputLayers;
-			var infoArray = [inputText];
+			var infoArray = PAD_CONFIG_DO_TEMPLATE.campos(inputText, templateData.separator); // ex: título e subtítulo --> ['A.X.L', 'O CÃO ROBÔ']
 
 			// Comp duplicada que será editada
 			template = run.templateComp.duplicate();
-
-			if (templateData.separator != '') {
-				// Pattern de separação de informações
-				var sPattern = new RegExp(templateData.separator.replace(/\s/g, '\\s'), 'i');
-
-				if (templateData.separator == '\n') sPattern = new RegExp('[\\n\\r]', 'i');
-
-				infoArray = inputText.split(sPattern); // ex: título e subtítulo --> ['A.X.L', 'O CÃO ROBÔ']
-			}
 
 			// Define o valor do efeito
 			if (templateData.inputFx != null) {

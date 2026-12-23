@@ -3568,6 +3568,32 @@ REGRAS.push({
 			});
 		}
 
+		test('blocos: a linha vazia separa; as das pontas não viram bloco e as do meio ficam como estão', function () {
+			eq(api.blocos('ANA\n\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\n\n'), ['ANA']);
+			eq(api.blocos('\n\nANA'), ['ANA']);
+			eq(api.blocos(' \n\nANA\n\n\u00A0\n\n'), ['ANA']);
+			eq(api.blocos('ANA\r\n\r\nBIA\r\r'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\n\n \n\nBIA'), ['ANA', ' ', 'BIA']); // no meio, a linha só com espaços ainda é um bloco
+			eq(api.blocos('ANA\n \nBIA'), ['ANA\n \nBIA']);
+			eq(api.blocos('\nCARGO'), ['\nCARGO']); // uma quebra só: o 1º campo vazio (esconde o layer), não uma versão
+			eq(api.blocos(''), []);
+			eq(api.blocos(' \n\n '), []);
+			eq(api.blocos(null), []);
+		});
+
+		test('campos: o separador é texto literal, sem diferenciar a caixa; o espaço dele vale qualquer espaço', function () {
+			['|', '.', '+', '(', ')', '*', '?', '^', '$', '[', ']', '{', '}', '\\', '/', '-', '---', '$&'].forEach(function (sep) {
+				eq(api.campos('ANA' + sep + 'ATRIZ', sep), ['ANA', 'ATRIZ'], sep);
+			});
+			eq(api.campos('ANA X ATRIZ', ' x '), ['ANA', 'ATRIZ']);
+			eq(api.campos('ANA\u00A0X\nATRIZ', ' x '), ['ANA', 'ATRIZ']);
+			eq(api.campos('ANA\nATRIZ\rBR', '\n'), ['ANA', 'ATRIZ', 'BR']);
+			eq(api.campos('ANA||BR', '|'), ['ANA', '', 'BR']);
+			eq(api.campos('ANA\nATRIZ', ''), ['ANA\nATRIZ']);
+			eq(api.campos('ANA', undefined), ['ANA']);
+		});
+
 		test('as caixas do editor, na ordem do seletor', function () {
 			eq(api.CAIXAS.map(function (c) { return c[0]; }), ['upperCase', 'lowerCase', 'titleCase', 'freeCase']);
 		});

@@ -1482,7 +1482,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		},
 
 		fillBegin: function (a) {
-			var items = String(a.text).split(/[\n\r]{2,}/);
+			var items = window.PAD_CONFIG_DO_TEMPLATE.blocos(a.text);
 			var jobs = items.map(function (t, n) {
 				return { n: n, f: 0, label: t.split(/[\n\r]+/).join(' / ') };
 			});
@@ -2259,7 +2259,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			window.PAD_MOCK_FILES_UNDO = { count: ops.length + (prev ? prev.count : 0), folder: a.path, when: Date.now(), ops: (prev ? prev.ops : []).concat(ops) };
 
-			return { count: ops.length, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO };
+			return { count: ops.length, religados: a.religar === false ? 0 : used, errors: [], ops: ops, undo: window.PAD_MOCK_FILES_UNDO, warnings: window.PAD_MOCK_FILES_SEM_REGISTRO ? ['#PAD_172 - arquivos: o registro para desfazer não pôde ser gravado: esta renomeação não volta pelo botão de desfazer.'] : [], registrado: !window.PAD_MOCK_FILES_SEM_REGISTRO };
 		},
 
 		// o religar no fim dos lotes (um passo do Ctrl+Z): conta os usados no projeto

@@ -198,7 +198,7 @@ um template pode ter um script ao lado dele, com o mesmo nome: `RODAPE CONVIDADO
 | `prefix` | o prefixo do nome das comps (ex: `'RDP'`); com `ignore` no prefixo, o padeiro não duplica nem preenche nada (veja o exemplo 5) |
 | `refTime` | o tempo de referência, em segundos (o frame do preview) |
 | `textCase` | a caixa: `'upperCase'`, `'lowerCase'`, `'titleCase'` ou `'freeCase'` |
-| `separator` | o separador de campos (`'\n'` = quebra de linha) |
+| `separator` | o separador de campos, como texto literal (`\|`, `.` e `(` valem por eles mesmos; maiúscula ou minúscula tanto faz; `'\n'` = quebra de linha) |
 | `inputLayers` | os layers editáveis: `[{ layerIndex, method }]` (`method`: `'textContent'` ou `'layerName'`) |
 | `inputFx` | as variações de layout, se houver: `{ layerIndex, fxName, optionIndex, options, kind }` |
 | `exemple` / `tip` | o exemplo de preenchimento e as dicas |
