@@ -163,7 +163,7 @@ function renameOutputs() {
 			try {
 				var outputModule = outputItem.outputModule(j);
 				var outputFile = outputModule.file;
-				var outputPath = decodeURI(outputFile.path); // pasta onde o arquivo já está
+				var outputPath = File.decode(outputFile.path); // pasta onde o arquivo já está
 				var fileExt = getFileExt(outputFile.displayName);
 				var isSequence = /png|jpg|jpeg|tif|psd|tga|exr|iff|hdr|sgi|dpx/i.test(fileExt);
 				var renderTokens = isSequence ? '_[#####].[fileextension]' : '.[fileextension]';

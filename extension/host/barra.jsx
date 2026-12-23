@@ -63,7 +63,7 @@ function padResolveRenamed(path) {
 		for (var j = 0; j < list.length && !hit; j++) {
 			if (!(list[j] instanceof Folder)) continue;
 
-			var key = padFolderKey(decodeURI(list[j].name));
+			var key = padFolderKey(padDecodedName(list[j]));
 
 			if (key == want) hit = list[j];
 			else if (!loose && bare && key.replace(/^\d+/, '') == bare) loose = list[j];
@@ -295,7 +295,7 @@ PADX.ultimoRender = function () {
 				else win = '';
 			}
 
-			var nome = File.decode(file.name);
+			var nome = padDecodedName(file);
 
 			arquivos.push({
 				nome: nome,
@@ -600,7 +600,7 @@ PADX.importAep = function (a) {
 		if (folder && a.name) folder.name = a.name;
 	} catch (err) { }
 
-	return { name: folder ? folder.name : decodeURI(file.name) };
+	return { name: folder ? folder.name : padDecodedName(file) };
 };
 
 // O VERSIONADOR (a janela): o projeto aberto e a versão do After que está rodando. → { major, version, path, name,
@@ -617,7 +617,7 @@ PADX.versionInfo = function () {
 		major: parseInt(app.version, 10),
 		version: String(app.version),
 		path: file ? file.fsName : '',
-		name: file ? decodeURI(file.name) : '',
+		name: file ? padDecodedName(file) : '',
 		folder: file ? file.parent.fsName : '',
 		dirty: dirty
 	};

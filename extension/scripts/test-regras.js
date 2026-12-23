@@ -2180,6 +2180,15 @@ REGRAS.push({
 			eq(api.chave(''), '/');
 		});
 
+		test('chave e mesmoNome: o acento junto (NFC, o Windows) e o separado (NFD, o Mac) são o mesmo lugar', function () {
+			const nome = 'PROMOÇÃO É AQUI ÀÁÂÃÄ ÈÉÊË ÌÍÎÏ ÒÓÔÕÖ ÙÚÛÜ Ñ Å';
+
+			eq(api.chave('/Users/a/' + nome.normalize('NFD') + '/x.png'), api.chave('/Users/a/' + nome.normalize('NFC') + '/x.png'));
+			eq(api.mesmoNome(nome.normalize('NFD'), nome.toLowerCase()), true);
+			eq(api.mesmoNome('ação', 'acao'), false); // o acento conta
+			eq(api.mesmoNome('a\u0327b', 'ab'), false); // o que não está na tabela fica como está
+		});
+
 		test('barras: as barras normais e sem a do fim, na caixa e com os espaços de antes', function () {
 			eq(api.barras('C:\\Pasta\\Sub \\'), 'C:/Pasta/Sub ');
 			eq(api.barras('/Volumes/VFX/a//'), '/Volumes/VFX/a');

@@ -97,7 +97,7 @@ function padProjectFontsFolder(mount) {
 		var names = [];
 
 		for (var i = 0; i < items.length; i++) {
-			if (items[i] instanceof Folder) names.push(decodeURI(items[i].name));
+			if (items[i] instanceof Folder) names.push(padDecodedName(items[i]));
 		}
 
 		return names;
@@ -124,7 +124,7 @@ PADX.fontsProject = function () {
 		projectFonts: '',
 		projectRoots: [],
 		projectFontsSub: '',
-		project: app.project.file ? decodeURI(app.project.file.name) : '',
+		project: app.project.file ? padDecodedName(app.project.file) : '',
 		sigla: padSigla(),
 		machine: system.machineName,
 		os: appOs
@@ -353,7 +353,7 @@ function padInstalledFontFiles() {
 		var files = folder.getFiles();
 
 		for (var i = 0; i < files.length; i++) {
-			if (files[i] instanceof File) names[File.decode(files[i].name).toLowerCase()] = true;
+			if (files[i] instanceof File) names[padDecodedName(files[i]).toLowerCase()] = true;
 		}
 	}
 
@@ -364,7 +364,7 @@ function padInstalledFontFiles() {
 			location = font.location;
 		} catch (err) { }
 
-		if (location) names[File.decode(new File(location).name).toLowerCase()] = true;
+		if (location) names[padDecodedName(new File(location)).toLowerCase()] = true;
 
 		// o Adobe Fonts guarda os arquivos com nomes embaralhados, numa pasta escondida: vale o nome da fonte
 		// (PostScript, e a família + o estilo), que é como o arquivo do template costuma se chamar
@@ -411,7 +411,7 @@ PADX.templateFonts = function (a) {
 	var missing = [];
 
 	for (var i = 0; i < files.length; i++) {
-		var name = File.decode(files[i].name);
+		var name = padDecodedName(files[i]);
 
 		if (!padFontFileInstalled(installed, name)) missing.push(name);
 	}

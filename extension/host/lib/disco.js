@@ -11,6 +11,12 @@ As libs antigas (lib/functions) e os módulos do host usam; daqui não se chama 
 
 */
 
+// O nome de um arquivo ou pasta como está no disco (o File.name vem codificado: %20). com o File.decode, o par do
+// After: o decodeURI deixa %26 e %23, e 'A&B.png' virava outro nome. é a única função para isto no host
+function padDecodedName(ref) {
+	return File.decode(ref.name);
+}
+
 // O caminho no formato deste sistema, para File e Folder (regras/caminhos.js: a letra do mapa de drives vira o caminho
 // de rede; no Mac, /Volumes/share e o volume que existe de fato, VFX-1 … VFX-5).
 function padPath(pathStr) {
@@ -96,13 +102,13 @@ function padListedFolder(path) {
 	if (!parent || !parent.exists) return false;
 
 	var items = parent.getFiles() || [];
-	var name = decodeURI(folder.name).toLowerCase();
+	var name = padDecodedName(folder);
 
 	// a lista vazia (ou que não veio) não prova nada: pergunta direto
 	if (!items.length) return folder.exists;
 
 	for (var i = 0; i < items.length; i++) {
-		if (decodeURI(items[i].name).toLowerCase() == name) return items[i] instanceof Folder || new Folder(items[i].fsName).exists;
+		if (PAD_CAMINHOS.mesmoNome(padDecodedName(items[i]), name)) return items[i] instanceof Folder || new Folder(items[i].fsName).exists;
 	}
 
 	return false;
@@ -118,7 +124,7 @@ function padMountedVolumes() {
 		var list = new Folder('/Volumes').getFiles();
 
 		for (var i = 0; i < list.length; i++) {
-			if (list[i] instanceof Folder) out.push(decodeURI(list[i].name));
+			if (list[i] instanceof Folder) out.push(padDecodedName(list[i]));
 		}
 	} catch (err) { }
 
@@ -303,7 +309,7 @@ function padStageFolder(path) {
 	} catch (err) { }
 
 	while (above && !above.exists && above.parent && parts.length < 30) {
-		parts.unshift(decodeURI(above.name));
+		parts.unshift(padDecodedName(above));
 		above = above.parent;
 	}
 	if (!above || !above.exists || !parts.length) return;
@@ -367,9 +373,9 @@ function padFreeFile(folderPath, fileName, src) {
 	return dest;
 }
 
-// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes em três
-// trechos de 64 KB (o começo, o meio e o fim; o arquivo de até 192 KB, inteiro). a data não entra na conta: a cópia pode
-// ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na dúvida (não deu para ler), não é o mesmo.
+// 'dest' é o mesmo arquivo que 'src' (uma cópia de uma coleta anterior)? o mesmo tamanho e os mesmos bytes (padSameBytes).
+// a data não entra na conta: a cópia pode ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na
+// dúvida (não deu para ler), não é o mesmo.
 function padSameFile(dest, src) {
 	try {
 		if (!dest.exists || dest.length != src.length) return false;
@@ -377,18 +383,36 @@ function padSameFile(dest, src) {
 		return false;
 	}
 
-	return padSameBytes(dest, src);
+	return padSameBytes(dest, src, src.length);
 }
 
-var PAD_SAME_BYTES_CHUNK = 65536;
+// 'part' é o começo de 'whole' (uma cópia que a rede cortou) ou igual a ele? o conteúdo dele está todo no outro
+function padCopiaCortada(part, whole) {
+	try {
+		if (!part.exists || !whole.exists || part.length > whole.length) return false;
+	} catch (err) {
+		return false;
+	}
 
-function padSameBytes(a, b) {
-	var size = a.length;
+	return part.length == 0 || padSameBytes(part, whole, part.length);
+}
+
+var PAD_SAME_BYTES_CHUNK = 512 * 1024;
+var PAD_SAME_BYTES_WHOLE = 64 * 1024 * 1024; // até aqui, o arquivo inteiro
+var PAD_SAME_BYTES_SPOTS = 128; // acima, estes trechos, do começo ao fim, na mesma distância
+
+// Os mesmos bytes? lê os dois em blocos e para no primeiro diferente (dois letterings num TGA transparente só diferem
+// numa faixa: olhar uns poucos trechos não basta). o vídeo muito grande, por muitos trechos espalhados. size: até onde
+function padSameBytes(a, b, size) {
 	var chunk = PAD_SAME_BYTES_CHUNK;
-	var spots = [0, chunk, 2 * chunk]; // até três trechos: o arquivo pequeno inteiro
+	var spots = Math.ceil(size / chunk);
+	var step = chunk;
 	var same = false;
 
-	if (size > 3 * chunk) spots = [0, Math.floor(size / 2), size - chunk];
+	if (size > PAD_SAME_BYTES_WHOLE) {
+		spots = PAD_SAME_BYTES_SPOTS;
+		step = (size - chunk) / (spots - 1);
+	}
 
 	a.encoding = 'BINARY';
 	b.encoding = 'BINARY';
@@ -402,10 +426,13 @@ function padSameBytes(a, b) {
 			try {
 				same = true;
 
-				for (var i = 0; i < spots.length && same; i++) {
-					a.seek(spots[i], 0);
-					b.seek(spots[i], 0);
-					if (a.read(chunk) !== b.read(chunk)) same = false;
+				for (var i = 0; i < spots && same; i++) {
+					var at = Math.floor(i * step);
+					var n = Math.min(chunk, size - at);
+
+					a.seek(at, 0);
+					b.seek(at, 0);
+					if (a.read(n) !== b.read(n)) same = false;
 				}
 			} finally {
 				b.close();
@@ -440,6 +467,35 @@ function padUnchangedSince(file, length, time) {
 	return now[0] == length && Math.abs(now[1] - time) <= 2000;
 }
 
+// O arquivo está exatamente como na marca? (sem a folga de 2 s do padUnchangedSince)
+function padSameMark(file, length, time) {
+	var now = padFileMark(file);
+
+	return !!time && now[0] == length && now[1] == time;
+}
+
+// Tira um arquivo do caminho sem apagar: ele fica na mesma pasta com o nome livre (_2, _3…). → o File, ou null se não deu
+function padGuardarAoLado(file) {
+	var path = padSlash(file.fsName);
+	var side;
+	var n = 2;
+
+	do {
+		side = new File(path.replace(/(\.[^.\/]+)?$/, '_' + n++ + '$1'));
+	} while (side.exists);
+
+	return padTrocarNome(file.fsName, padSlash(side.fsName).replace(/^.*\//, '')) ? side : null;
+}
+
+// Copia e confere o tamanho; a cópia cortada (a rede caiu, o disco encheu) sai. dest: um lugar livre. → true se copiou
+function padCopiarInteiro(src, dest) {
+	if (src.copy(dest.fsName) && new File(dest.fsName).length == src.length) return true;
+
+	padApagar(dest.fsName);
+
+	return false;
+}
+
 function padSlash(path) {
 	return String(path).replace(/\\/g, '/');
 }
@@ -466,12 +522,7 @@ function padMoveFile(from, to) {
 	if (dst.exists && !src.exists) return true;
 	if (dst.exists) return false; // os dois existem: algo no meio do caminho; não apaga nada
 
-	var size = src.length;
-
-	if (!src.copy(dst.fsName)) return false;
-
-	dst = new File(to);
-	if (!dst.exists || dst.length != size) return false;
+	if (!padCopiarInteiro(src, dst)) return false;
 
 	return src.remove();
 }
@@ -493,7 +544,7 @@ function padRemoveEmpty(folder) {
 	}
 
 	for (i = 0; i < list.length; i++) {
-		var name = decodeURI(list[i].name);
+		var name = padDecodedName(list[i]);
 
 		if (list[i] instanceof Folder) {
 			removed += padRemoveEmpty(list[i]);

@@ -301,7 +301,7 @@ PADX.importTemplate = function (a) {
 		padImportProject(projectFile, a.quiet);
 		padOrganizeNewItems(snapshot);
 
-		padRegisterTemplateUse({ name: decodeURI(projectFile.parent.name), path: decodeURI(projectFile.path) });
+		padRegisterTemplateUse({ name: padDecodedName(projectFile.parent), path: File.decode(projectFile.path) });
 	});
 
 	return { name: projectFile.displayName };

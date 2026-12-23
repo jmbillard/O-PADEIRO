@@ -30,7 +30,9 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
   chave(path, mapa) → a chave de comparação, a mesma no Windows e no Mac: o que está na rede vira 'rede:share/resto/'
     (sem o servidor, que muda de nome curto para completo), vindo de \\servidor\share\…, de uma letra do mapa
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
-    Minúsculas, barras normais e com barra no fim
+    Minúsculas, barras normais, com barra no fim e o acento sempre junto (o Mac o guarda separado da letra)
+
+  mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o jeito do acento?
 
   barras(path) → o caminho com barras normais e sem barra no fim, na caixa e com os espaços de antes (para montar os
     de dentro)
@@ -191,6 +193,35 @@ node extension/scripts/test-regras.js.
 		return String(path == null ? '' : path).replace(/\\/g, '/').replace(/\/+$/, '');
 	}
 
+	// a letra com o acento separado (NFD, como o macOS pode gravar) → a letra acentuada (NFC). por tabela: o ExtendScript não
+	// tem o normalize. texto em minúsculas
+	var ACENTOS = {
+		'\u0300': 'a\u00e0e\u00e8i\u00eco\u00f2u\u00f9',
+		'\u0301': 'a\u00e1e\u00e9i\u00edo\u00f3u\u00fay\u00fdc\u0107n\u0144',
+		'\u0302': 'a\u00e2e\u00eai\u00eeo\u00f4u\u00fb',
+		'\u0303': 'a\u00e3o\u00f5n\u00f1i\u0129u\u0169e\u1ebd',
+		'\u0308': 'a\u00e4e\u00ebi\u00efo\u00f6u\u00fcy\u00ff',
+		'\u030a': 'a\u00e5u\u016f',
+		'\u0327': 'c\u00e7s\u015f'
+	};
+
+	function acentoJunto(text) {
+		return text.replace(/([a-z])([\u0300-\u0303\u0308\u030a\u0327])/g, function (both, letter, mark) {
+			var pairs = ACENTOS[mark];
+
+			for (var i = 0; i < pairs.length; i += 2) {
+				if (pairs.charAt(i) == letter) return pairs.charAt(i + 1);
+			}
+
+			return both;
+		});
+	}
+
+	// o mesmo nome de arquivo ou pasta? sem contar a caixa e o jeito do acento (junto ou separado)
+	function mesmoNome(a, b) {
+		return acentoJunto(String(a).toLowerCase()) == acentoJunto(String(b).toLowerCase());
+	}
+
 	function chave(path, mapa) {
 		var p = semLetra(path, mapa);
 		var m;
@@ -198,7 +229,7 @@ node extension/scripts/test-regras.js.
 		if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
 		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
 
-		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+		return acentoJunto(p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase()) + '/';
 	}
 
 	function daRede(path, mapa, montados) {
@@ -526,6 +557,7 @@ node extension/scripts/test-regras.js.
 	var api = {
 		partes: partes,
 		chave: chave,
+		mesmoNome: mesmoNome,
 		barras: barras,
 		daRede: daRede,
 		foraDaRede: foraDaRede,
