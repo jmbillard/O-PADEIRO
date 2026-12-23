@@ -239,6 +239,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | script (`extension/scripts/`) | tempo | cobre |
 | --- | --- | --- |
 | `test-regras` | 0,2 s | todas as regras e as entradas de `REGRAS` |
+| `test-contraste-e-setas` | 0,2 s | 4,5:1 do texto pelas variáveis de cor, nos dois temas e em alguns temas de cores; a seta de voltar e a de desfazer |
 | `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
