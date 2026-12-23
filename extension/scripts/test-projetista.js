@@ -79,7 +79,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ND: nos dados do projeto, o "criado por" e o "quem salvou" mostram o nome do designer (do mapa da resposta dos
     recentes ou do designer de cada projeto) na mesma caixa alta do login; sem cadastro, ou sem a resposta (rede fora,
     resposta sem o mapa), o login; o metadado do projeto não muda;
-  - EN1 a EN20: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
+  - EN1 a EN21: o Enter com uma atração parecida na lista (a tabela do Enter, docs/projetista-fluxo.md): o primeiro marca
     a primeira linha de ATRAÇÕES, o segundo entra nela; a nova pede a seta ou o clique no tipo, e o aviso fica, com a
     volta a um clique; sem parecida, com o nome igual e com o tipo no começo, nada muda; na rede lenta, o Enter espera a
     lista e só marca; a lista que muda entre os dois Enter, o texto que muda e a tecla presa nunca entram no que a pessoa
@@ -1916,6 +1916,90 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await enter(p2, 8000);
 			assert.deepStrictEqual([(await lista(p2)).campo, await foco2(p2)], ['DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS', 'arq-what']);
 			await p2.context().close();
+
+			// as pastas é que não respondem: ao desistir, o Enter fica com o digitado, nunca com a pasta da leitura de antes
+			const p3 = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+			await digita(p3, 'domingao com huck');
+			await p3.waitForTimeout(1300);
+			await enter(p3, 1200);
+			await busca(p3, { pastasMs: 60000, ms: 60000 });
+			await p3.keyboard.type('danca dos famosos/zzz', { delay: 5 });
+			await enter(p3, 15800);
+			await enter(p3, 500);
+			assert.deepStrictEqual([(await lista(p3)).campo, await foco2(p3)], ['DOMINGÃO COM HUCK/danca dos famosos/zzz', 'arq-what']);
+			await p3.context().close();
+		});
+
+		await check('EN21: a nova escolhida com a busca falhando é conferida quando ela responde: a que já existe não vira outra', async () => {
+			const cena = async (texto) => {
+				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
+
+				await busca(p, { erro: true });
+				await digita(p, texto);
+				await p.waitForTimeout(900);
+				await p.locator('#atr-list .tipo-chip').first().click();
+				await p.waitForTimeout(900);
+				await busca(p, { erro: false, ms: 800 });
+
+				return p;
+			};
+			const estado = async (p) => [await foco2(p), await p.inputValue('#arq-what'), await p.isDisabled('#criar-go')];
+			const gravou = (p) => p.evaluate(() => window.GRAVOU);
+			const existe = async (p, campo) => {
+				assert.deepStrictEqual(await estado(p), ['arq-what', 'chamada', true]);
+				await p.keyboard.press('Enter'); // não cria: abre o campo com a que existe marcada
+				await tecla(p, 'claq', {}); // sem ver, não vale
+				await p.waitForTimeout(500);
+
+				const t = await lista(p);
+
+				assert.deepStrictEqual([t.marcadas, /já existe · Enter entra nela$/.test(t.nota), await gravou(p)], [['DOMINGÃO COM HUCK'], true, []]);
+				await enter(p, 2500);
+				assert.strictEqual((await lista(p)).campo.replace(/\/$/, ''), campo);
+				assert.deepStrictEqual([await p.inputValue('#arq-what'), await p.isDisabled('#criar-go'), await gravou(p)], ['chamada', false, []]);
+				assert.ok(!(await lista(p)).parecida);
+			};
+
+			// de nome igual, pelo Enter
+			let p = await cena('domingao com huck');
+
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK');
+			await p.context().close();
+
+			// com uma pasta digitada: ela continua
+			p = await cena('domingao com huck');
+			await busca(p, { erro: true, ms: 0 });
+			await p.press('#claq', 'End');
+			await p.keyboard.type('teste');
+			await p.waitForTimeout(900);
+			await busca(p, { erro: false });
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK/teste');
+			await p.context().close();
+
+			// recolhida com o Esc
+			p = await cena('domingao com huck');
+			await p.press('#claq', 'Escape');
+			await p.click('#arq-what');
+			await p.keyboard.type('chamada');
+			await p.waitForTimeout(1800);
+			await existe(p, 'DOMINGÃO COM HUCK');
+			await p.context().close();
+
+			// só parecida: segue nova, com o cartão
+			p = await cena('domingao');
+			await enter(p, 200);
+			await p.keyboard.type('chamada', { delay: 60 });
+			await p.waitForTimeout(1800);
+			assert.deepStrictEqual(await estado(p), ['arq-what', 'chamada', false]);
+			assert.strictEqual((await lista(p)).parecida, 'DOMINGAO é uma atração nova já existe DOMINGÃO COM HUCK usar a que existe');
+			await p.context().close();
 		});
 
 		await check('EN14: a busca que não responde: o Enter mostra que está procurando e, ao desistir, o erro; outra tecla cancela', async () => {

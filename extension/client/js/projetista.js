@@ -558,6 +558,40 @@ projetos com o nome certo).
 		}
 	}
 
+	// a atração nova escolhida sem a busca (ela falhou: attr.semConferir), agora com a resposta. a de nome igual que já
+	// existe: a nova sai, e a que existe fica marcada na lista, para a pessoa decidir (o campo recolhido continua recolhido,
+	// e o foco fica onde está). só parecida: o cartão avisa. → true quando a nova saiu
+	function conferirNova(p) {
+		var attr = flow.attr;
+
+		if (!attr || !attr.isNewAttr || !attr.semConferir) return false;
+		attr.semConferir = false;
+		attr.conferida = true;
+
+		var igual = flow.matches.filter(function (m) {
+			return aepName(m.name) === aepName(attr.name);
+		})[0];
+
+		if (!igual) {
+			var atracoes = atracoesDaLista(p.first, { matches: flow.matches, cards: flow.cards });
+
+			attr.parecida = atracoes[BUSCA.parecida(attr.name, atracoes)] || null;
+
+			return false;
+		}
+		flow.attr = null;
+		flow.walk = null;
+		state.autoSettle = false;
+		state.settleAll = false;
+		state.campoDoDisco = false;
+		state.parecida = chaveDaAtracao(igual);
+		state.marcarParecida = true;
+		state.enterValeDe = Date.now() + MARCA_VISTA_MS;
+		if (state.claqClosed) status('#PAD_090 - escolha a atração do projeto.', 'error');
+
+		return true;
+	}
+
 	function lookup() {
 		clearTimeout(state.lookupTimer);
 		showShape();
@@ -606,7 +640,7 @@ projetos com o nome certo).
 					state.buscaFalhou = false;
 				}
 
-				if (p.deep) {
+				if (!(res && conferirNova(p)) && p.deep) {
 					// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
 					var exact = flow.matches.filter(function (m) {
 						return aepName(m.name) === aepName(p.first);
@@ -647,6 +681,7 @@ projetos com o nome certo).
 			} catch (err) {
 				if (seq !== state.lookupSeq) return;
 				flow.matches = [];
+				if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
 				state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
 				status(err.message, 'error');
 			}
@@ -1746,6 +1781,8 @@ projetos com o nome certo).
 	function collapseClaq(next) {
 		var input = $('claq');
 
+		// a nova escolhida com a busca falhando: procura de novo por trás (conferirNova)
+		if (flow.attr && flow.attr.semConferir && !state.lookupBusy) lookup();
 		input.value = input.value.replace(/\/+\s*$/, '');
 		flow.claquete = input.value.trim();
 		state.claqClosed = true;
@@ -1791,12 +1828,15 @@ projetos com o nome certo).
 
 					list.appendChild(ATR.group(found.length ? 'escolha a atração' : 'nenhuma atração com esse nome'));
 					found.forEach(function (match) {
-						list.appendChild(ATR.row(matchIcon(match), match.name.toUpperCase(), match.tipo || '', false, function () {
+						var igual = !!state.parecida && chaveDaAtracao(match) === state.parecida;
+						var row = list.appendChild(ATR.row(matchIcon(match), match.name.toUpperCase(), notaDaLinha(match, igual), false, function () {
 							if (match.noBase) return asNew(match);
 							$('claq').value = match.name.toUpperCase() + '/' + claqParts().parts.slice(1).join('/'); // o campo de agora (a lista pode ser a de antes)
 							flow.attr = match;
 							lookup();
 						}, match.display));
+
+						if (igual) marcaLinha(row, match);
 					});
 				} else {
 					// clicar na atração escolhida confirma: fica só com ela (sem pasta abaixo) e segue para o o que é.
@@ -2023,14 +2063,11 @@ projetos com o nome certo).
 				});
 
 				var marcada = !parecida && !!h.parecida && chaveDaAtracao(m) === h.parecida;
-				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), marcada ? (m.tipo ? m.tipo + ' · ' : '') + 'já\u00a0existe' : m.tipo || '', false, pick, m.display));
+				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), notaDaLinha(m, marcada), false, pick, m.display));
 
 				if (!marcada) return;
 				parecida = m;
-				row.classList.add('is-parecida');
-				row.querySelector('.combo-meta').classList.add('is-aviso');
-				// só aparece com a marca na linha. a do índice sem tipo não tem onde entrar: o Enter leva aos tipos, com o nome dela
-				row.querySelector('.combo-meta').appendChild(el('span', 'combo-meta-tecla', m.noBase ? ' · Enter escolhe o tipo' : ' · Enter entra nela'));
+				marcaLinha(row, m);
 			});
 			more(attrs.length - LIST_MAX);
 		}
@@ -2079,6 +2116,20 @@ projetos com o nome certo).
 		return (res.matches || []).filter(function (m) {
 			return !m.isFilm && !(carded[aepName(m.name)] && m.isFixed && m.month);
 		});
+	}
+
+	// a linha da que já existe (state.parecida): a nota depois do tipo e, com a marca na linha, o que o Enter faz
+	function notaDaLinha(m, existe) {
+		return existe ? (m.tipo ? m.tipo + ' · ' : '') + 'já\u00a0existe' : m.tipo || '';
+	}
+
+	function marcaLinha(row, m) {
+		var meta = row.querySelector('.combo-meta');
+
+		row.classList.add('is-parecida');
+		meta.classList.add('is-aviso');
+		// só aparece com a marca na linha. a do índice sem tipo não tem onde entrar: o Enter leva aos tipos, com o nome dela
+		meta.appendChild(el('span', 'combo-meta-tecla', m.noBase ? ' · Enter escolhe o tipo' : ' · Enter entra nela'));
 	}
 
 	function chaveDaAtracao(m) {
@@ -2362,6 +2413,8 @@ projetos com o nome certo).
 			var atracoes = atracoesDaLista(claqParts().first, { matches: flow.matches, cards: flow.cards });
 
 			ATR.pref(ATR.PREF_BASE, base.label); // o tipo da atração nova fica lembrado (o seletor dos templates usa)
+			r.attr.semConferir = !!state.buscaFalhou; // sem a lista: a conferência é quando a busca responder
+			r.attr.conferida = !state.buscaFalhou;
 			r.attr.parecida = atracoes[BUSCA.parecida(r.attr.name, atracoes)] || null; // o aviso até criar (renderParecida)
 		}
 		enterType(r);
@@ -5360,6 +5413,7 @@ projetos com o nome certo).
 			if (!state.claqClosed) return;
 
 			state.claqClosed = false;
+			if (state.marcarParecida) state.enterValeDe = Date.now() + MARCA_VISTA_MS; // a marca só aparece agora
 			renderAttractions();
 		});
 	}
