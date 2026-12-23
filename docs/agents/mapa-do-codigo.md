@@ -27,7 +27,11 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
 - Recarregar o host zera a memória dele (`PADX_run`, `padMigration*`): método novo que guarda estado entre chamadas entra em
   `PADX_flowOf` e `PADX_inFlow` (`loader.jsx`), ou outra janela que abrir recarrega o host no meio.
 - `PAD_BRIDGE.poll` é o `call` dos relógios: sem resposta, a consulta igual é aproveitada, e a fila não cresce com o After ocupado.
-  Só para leitura repetida; ação, e leitura que confere uma ação, vão pelo `call`.
+  Só para leitura repetida; ação, e leitura que confere uma ação, vão pelo `call`. Sem resposta em 60 s, rejeita com
+  `err.semResposta`, e o relógio segue.
+- O `PAD_NODE.fs` é o do Node com um limite: no máximo 3 operações na rede ao mesmo tempo por janela (o Node tem 4 vagas), para
+  sobrar uma para o disco deste computador. Código novo usa ele, não o `require('fs')`.
+- Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
 - No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
   Dentro do After o `mock-host.js` nem é pedido.
@@ -75,7 +79,7 @@ guarda o último `stamp` visto.
 | `fontbank.js` | conferir e copiar fontes pelo Node |
 | `promeiro.js` | a chave do Padeiro, a fila dos avisos, `PAD_PROMEIRO.project` |
 | `aepversion.js` | trocar a versão no cabeçalho do `.aep` |
-| `arvore-de-templates.js` | as subpastas de templates pelo Node, com a mesma lista do `PADX.listDir`; o que ele não sabe repetir vem do host |
+| `arvore-de-templates.js` | as subpastas de templates pelo Node, com a mesma lista do `PADX.listDir`, numa ordem só (`byName`); o que ele não sabe repetir vem do host |
 | `icons/_snapshot.js` | retrato dos ícones (o navegador e a primeira abertura), gerado por `scripts/build-icons.js`; a pasta é conferida por trás (`checkIcons`, `util.js`) |
 
 ## Regras compartilhadas (`extension/regras/`, ADR 0005)
@@ -216,7 +220,7 @@ O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!do
 | A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProducao` / arquivo de pedido, sem o host |
 | A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `duplicarRead`, `tagsSelection` |
 | O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
-| O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` |
+| O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` com a `chave` da última leitura (`{ igual: true }` sem edição no projeto); inteira no foco e a cada 60 s |
 | O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido, sem o host |
 | PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |
 
@@ -235,7 +239,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |
-| `test-desempenho` | 5 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, os ícones e as listas |
+| `test-desempenho` | 15 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
 | `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |
