@@ -395,11 +395,16 @@ function padWaitFolder(path, ms) {
 	return folder;
 }
 
-// 'path' existe e é o mesmo arquivo (mesmo(dest, src), ou o padSameFile)? Senão, um nome livre (_2, _3...).
+// 'path' existe e é o mesmo arquivo (mesmo(dest, src), ou o padSameFile)? Senão, um nome livre (_2, _3...). null: o
+// 'mesmo' parou no meio (também devolve null), chame de novo
 function padFreeFile(folderPath, fileName, src, mesmo) {
 	var dest = new File(folderPath + '/' + fileName);
 
-	for (var n = 2; dest.exists && !(mesmo || padSameFile)(dest, src); n++) {
+	for (var n = 2; dest.exists; n++) {
+		var same = (mesmo || padSameFile)(dest, src);
+
+		if (same === null) return null;
+		if (same) break;
 		dest = new File(folderPath + '/' + fileName.replace(/(\.[^.]+)?$/, '_' + n + '$1'));
 	}
 
@@ -410,8 +415,9 @@ function padFreeFile(folderPath, fileName, src, mesmo) {
 // a data não entra na conta: a cópia pode ganhar a de agora, e dois quadros renderizados no mesmo segundo têm a mesma. na
 // dúvida (não deu para ler), não é o mesmo. quick: no vídeo grande, os trechos iguais bastam quando a data também é a mesma
 // (só para reaproveitar uma cópia; para apagar, é sempre o arquivo inteiro). marks: as marcas dos dois, [dest, src], se
-// quem chama já as tem (cada tamanho e cada data é uma consulta à rede)
-function padSameFile(dest, src, quick, marks) {
+// quem chama já as tem (cada tamanho e cada data é uma consulta à rede). work e until: a comparação em partes. work: {},
+// onde ela parou; until: até quando ler. → null se falta (chame de novo com o mesmo work, se nenhum dos dois mudou)
+function padSameFile(dest, src, quick, marks, work, until) {
 	if (!marks) {
 		if (!dest.exists) return false;
 		marks = [padFileMark(dest), padFileMark(src)];
@@ -422,12 +428,16 @@ function padSameFile(dest, src, quick, marks) {
 
 	if (marks[0][0] != size) return false;
 
-	if (quick && size > PAD_SAME_BYTES_WHOLE && PAD_SAME_BYTES_VIDEO.test(padSlash(src.fsName))) {
-		if (!padSameBytes(dest, src, size, PAD_SAME_BYTES_SPOTS)) return false;
-		if (sameDate) return true;
-	}
+	if (quick && !(work && work.whole) && size > PAD_SAME_BYTES_WHOLE && PAD_SAME_BYTES_VIDEO.test(padSlash(src.fsName))) {
+		var spots = padSameBytes(dest, src, size, PAD_SAME_BYTES_SPOTS, work, until);
 
-	return padSameBytes(dest, src, size);
+		if (!spots) return spots; // false ou null
+		if (sameDate) return true;
+		if (work) work.at = 0;
+	}
+	if (work) work.whole = true; // os trechos já foram
+
+	return padSameBytes(dest, src, size, 0, work, until);
 }
 
 // 'part' é o começo de 'whole' (uma cópia que a rede cortou) ou igual a ele? o conteúdo dele está todo no outro
@@ -468,8 +478,9 @@ var PAD_SAME_BYTES_VIDEO = /\.(mov|mp4|m4v|mxf|avi|mkv|webm|mpe?g|mts|m2ts|r3d|b
 
 // Os mesmos bytes? lê os dois em blocos e para no primeiro diferente (dois letterings num TGA transparente só diferem
 // numa faixa: olhar uns poucos trechos não basta). size: até onde; some: só esses tantos trechos, espalhados. a leitura
-// que volta vazia ou curta (a rede caiu no meio) não prova nada: conta como diferente, também quando falta dos dois lados
-function padSameBytes(a, b, size, some) {
+// que volta vazia ou curta (a rede caiu no meio) não prova nada: conta como diferente, também quando falta dos dois lados.
+// work e until: até quando ler, e onde parou (work.at); → null se falta. cada chamada lê pelo menos um bloco
+function padSameBytes(a, b, size, some, work, until) {
 	var chunk = PAD_SAME_BYTES_CHUNK;
 	var spots = some || Math.ceil(size / chunk);
 	var step = some ? (size - chunk) / (spots - 1) : chunk;
@@ -489,7 +500,15 @@ function padSameBytes(a, b, size, some) {
 			try {
 				same = true;
 
-				for (var i = 0; i < spots && same; i++) {
+				var first = work && work.at ? work.at : 0;
+
+				for (var i = first; i < spots && same; i++) {
+					if (work && until && i > first && new Date().getTime() > until) {
+						work.at = i;
+						same = null;
+						break;
+					}
+
 					var at = Math.floor(i * step);
 					var n = Math.min(chunk, size - at);
 

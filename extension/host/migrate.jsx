@@ -57,8 +57,9 @@ var PAD_MIGRATION_BACKUP = '_originais_migracao'; // os .aep como eram antes de 
 // desfazer leva de volta. no fim, vira o registro (PAD_MIGRATION_LOG) e o diário sai
 var PAD_MIGRATION_JOURNAL = '_migracao_padeiro.andamento';
 
-// os arquivos do registro na raiz da pasta, com as sobras de uma gravação que parou no meio (padGravarTrocando)
-var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|troca\.json|novo-[\d\-]+\.json|novo-[\d\-]+\.andamento)$/i;
+// os arquivos do registro na raiz da pasta, com as sobras de uma gravação que parou no meio (padGravarTrocando) e os
+// estragados que o desfazer guardou (padUndoEstragado)
+var PAD_MIGRATION_OWN = /^_migracao_padeiro\.(json|andamento|troca\.json|novo-[\d\-]+\.json|novo-[\d\-]+\.andamento|estragado-\d+\.(json|andamento))$/i;
 
 // 'X = X || null': o host recarregado no meio (o código mudou na rede) não perde a migração em andamento
 var padMigration = padMigration || null; // o plano da migração em andamento: { root, ops, done, failed, guarda, ... }
