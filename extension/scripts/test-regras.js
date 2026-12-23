@@ -3568,18 +3568,59 @@ REGRAS.push({
 			});
 		}
 
-		test('blocos: a linha vazia separa; as das pontas não viram bloco e as do meio ficam como estão', function () {
+		test('blocos: a linha vazia separa (também a que só tem espaço ou tab); as das pontas não viram bloco', function () {
 			eq(api.blocos('ANA\n\nBIA'), ['ANA', 'BIA']);
 			eq(api.blocos('ANA\n\n'), ['ANA']);
 			eq(api.blocos('\n\nANA'), ['ANA']);
 			eq(api.blocos(' \n\nANA\n\n\u00A0\n\n'), ['ANA']);
 			eq(api.blocos('ANA\r\n\r\nBIA\r\r'), ['ANA', 'BIA']);
-			eq(api.blocos('ANA\n\n \n\nBIA'), ['ANA', ' ', 'BIA']); // no meio, a linha só com espaços ainda é um bloco
-			eq(api.blocos('ANA\n \nBIA'), ['ANA\n \nBIA']);
+			eq(api.blocos('ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA'), ['ANA\nDIRETORA', 'BRUNO\nREPÓRTER', 'CARLA\nAPRESENTADORA']);
+			eq(api.blocos('ANA\n\n \n\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\n \t \n\u00A0\n\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\r\n\t\r\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\r\nATRIZ'), ['ANA\nATRIZ']); // a quebra do Windows é uma quebra só
+			eq(api.blocos('ANA\n\n  BIA'), ['ANA', '  BIA']); // o recuo da linha com texto fica
 			eq(api.blocos('\nCARGO'), ['\nCARGO']); // uma quebra só: o 1º campo vazio (esconde o layer), não uma versão
 			eq(api.blocos(''), []);
 			eq(api.blocos(' \n\n '), []);
+			eq(api.blocos(' \n\t\n '), []);
 			eq(api.blocos(null), []);
+		});
+
+		test('versoes: os mesmos blocos, uma linha por layer; com 1 layer, o bloco inteiro', function () {
+			const T = 'ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA';
+
+			eq(api.versoes(T, '', 2), [['ANA', 'DIRETORA'], ['BRUNO', 'REPÓRTER'], ['CARLA', 'APRESENTADORA']]);
+			eq(api.versoes(T, '', 1), [['ANA\nDIRETORA'], ['BRUNO\nREPÓRTER'], ['CARLA\nAPRESENTADORA']]);
+			eq(api.versoes(' ANA \n\n BIA ', '---', 1), [['ANA'], ['BIA']]);
+			eq(api.versoes('ANA\nATRIZ\nSP\n\nBIA', '', 2), [['ANA', 'ATRIZ', 'SP'], ['BIA']]); // o que sobra e o que falta ficam à vista
+			eq(api.versoes('\nCARGO', '', 2), [['', 'CARGO']]); // como n'A FORMA: o 1º layer sem texto
+			eq(api.versoes('ANA\n', '', 2), [['ANA']]);
+			eq(api.versoes('', '', 2), []);
+			eq(api.versoes(' \n\t\n', '---', 2), []);
+			eq(api.versoes(null, null, 2), []);
+		});
+
+		test('versoes: com o separador, cada parte é de um layer; só a linha inteira separa', function () {
+			eq(api.versoes('JOÃO\nGOMES\n---\nCANTOR\n\nIVETE\n --- \nCANTORA', '---', 2), [['JOÃO\nGOMES', 'CANTOR'], ['IVETE', 'CANTORA']]);
+			eq(api.versoes('JEAN-LUC\n-\nATOR', '-', 2), [['JEAN-LUC', 'ATOR']]);
+			eq(api.versoes('---\nCARGO', '---', 2), [['', 'CARGO']]);
+			eq(api.versoes('ANA\n---\n---\nSP\n---', '---', 3), [['ANA', '', 'SP']]);
+			eq(api.versoes('---\n---\n\nANA', '---', 2), [['ANA']]);
+			eq(api.versoes('ANA\n---\nATRIZ', '', 2), [['ANA', '---', 'ATRIZ']]); // sem separador, o --- é uma linha
+		});
+
+		test('blocos e versoes contam o mesmo, em qualquer mistura de linhas vazias', function () {
+			const linhas = ['ANA', 'BIA', '', ' ', '\t', '\u00A0'];
+
+			for (let n = 0; n < 6 * 6 * 6 * 6 * 6; n++) {
+				let k = n;
+				const t = [0, 0, 0, 0, 0].map(function () { const l = linhas[k % 6]; k = Math.floor(k / 6); return l; }).join('\n');
+
+				[1, 2].forEach(function (layers) {
+					eq(api.versoes(t, '', layers).length, api.blocos(t).length, JSON.stringify(t) + ' com ' + layers);
+				});
+			}
 		});
 
 		test('campos: o separador é texto literal, sem diferenciar a caixa; o espaço dele vale qualquer espaço', function () {
@@ -3701,6 +3742,7 @@ REGRAS.push({
 	es3: function (api) {
 		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO NO');
 		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
+		eq(JSON.stringify(api.versoes('ANA\n \nBIA\nATRIZ', '', 2)), '[["ANA"],["BIA","ATRIZ"]]');
 		eq(api.validar({}).length > 0, true);
 	}
 });
