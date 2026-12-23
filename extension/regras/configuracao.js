@@ -9,8 +9,11 @@ Cada seção da configuração é uma linha da tabela (TABELA, abaixo), que diz:
     chave dentro dele;
   - o padrão (padrao): o valor quando não há nada guardado, ou quando o guardado não se aproveita;
   - a limpeza (limpar): valida e normaliza o valor vindo do painel; lança Error com a mensagem (#PAD_…) quando ele não
-    serve. Na leitura, um valor que não passa na limpeza vira o padrão (lerLimpo, quando existe, é a limpeza mais
-    tolerante usada só na leitura);
+    serve. Na leitura, um valor que não passa na limpeza perde só o que não serve (o campo volta ao padrão, o item
+    da lista sai), com um aviso (#PAD_151) pelo adaptador; lerLimpo, quando existe, é a limpeza mais tolerante usada
+    só na leitura;
+  - os códigos de erro (codigos) que a limpeza dela lança, para o painel achar a seção (e a aba) de um erro do host
+    (secaoDoErro); o #PAD_098 é do host (host/configuracao.jsx), que confere as produções deste computador com as da equipe;
   - os nomes antigos: as chaves antigas da seção (antigos) e os campos antigos de dentro dela (camposAntigos:
     { novo: [antigos] }), lidos quando o nome novo não existe; e os arquivos antigos do arquivo da seção
     (ARQUIVOS_ANTIGOS, abaixo: os arquivos de antes de cada arquivo deste computador, com as mesmas chaves), lidos
@@ -22,11 +25,12 @@ formato guardado de cada arquivo não muda: o da equipe guarda também o que a t
 regravado inteiro a cada gravação, com todas as seções dele limpas e só elas (gravar, abaixo).
 
 O módulo não acessa disco: recebe um adaptador que lê e grava um documento (um objeto) pelo nome do arquivo:
-  { ler: function (arquivo) → objeto ou null (pode lançar), gravar: function (arquivo, objeto) }
+  { ler: function (arquivo) → objeto ou null (pode lançar), gravar: function (arquivo, objeto),
+    avisar: function (texto) (opcional: o arquivo que não se lê, #PAD_150, e o valor que não serve, #PAD_151) }
 A configuração da equipe fica num arquivo na rede (EQUIPE); a deste computador, em arquivos da pasta de dados do
 usuário (COMPUTADOR, PERSONALIZADO, LINKS_DESTE_COMPUTADOR e
 PROMEIRO_DESTE_COMPUTADOR).
-O host tem o adaptador com os arquivos (host/productions.jsx), o host de teste o do localStorage (client/js/mock-host.js)
+O host tem o adaptador com os arquivos (host/configuracao.jsx), o host de teste o do localStorage (client/js/mock-host.js)
 e o teste em Node um em memória. O JSON fica com o adaptador.
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (a variável global PAD_CONFIGURACAO), o
@@ -35,18 +39,32 @@ painel por <script> (window.PAD_CONFIGURACAO) e o teste em Node por require: nod
 Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na linha da seção e o antigo em antigos
 (ou em camposAntigos).
 
+As seções só da rede (soDaRede na linha): o padrão delas é vazio, porque os endereços e os servidores da equipe não
+ficam no código (o repositório é público). Sem a seção no arquivo da equipe, o que depende dela não funciona: é a
+seção "não configurada", que é outra coisa que a seção desligada (gravada vazia, ou com ligado: false).
+  naoConfiguradas(adaptador) → os nomes das seções só da rede que o arquivo da equipe não tem (nem com o nome
+    antigo, nem pela reserva), na ordem da tabela; sem o arquivo, ou ilegível, todas. A seção gravada, mesmo vazia,
+    está configurada
+A reserva (reserva na linha): o valor de uma seção que o arquivo não tem, achado no resto do arquivo. Os webhooks
+d'O PROJETISTA (WEBHOOK_DO_PROJETO, PROJETOS_RECENTES, WEBHOOKS_DO_PROJETISTA) saem do endereço da busca (SEARCH) do
+arquivo antigo, no mesmo n8n: assim o arquivo da equipe de antes da revisão continua mandando e lendo os projetos.
+
 */
 
 (function (root) {
+	// as regras que esta usa, pedidas ao carregar (o host e as páginas carregam as duas antes desta)
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+	var TOKENS = root.PAD_TOKENS_DO_CAMINHO || (typeof module === 'object' && module && module.require ? module.require('./tokens-do-caminho.js') : null);
+
+	if (!TEXTO || !TOKENS) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto ou a dos tokens do caminho (regras/texto.js, regras/tokens-do-caminho.js).');
+
 	var EQUIPE = 'O_PADEIRO_GLOBAL_config.json';
 
 	// ---------------------------------------------------------------------------------------------------------
 	// ajudantes (ES3: sem trim, indexOf de array, Object.keys, Array.isArray…)
 	// ---------------------------------------------------------------------------------------------------------
 
-	function trim(value) {
-		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-	}
+	var trim = TEXTO.trim;
 
 	// o endereço de um webhook (a busca, o registro de uso, o webhook do projeto): http(s), sem espaços, aspas nem os
 	// símbolos do terminal (o endereço também vai para a linha de comando do curl, o plano B do host)
@@ -101,26 +119,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		return out;
 	}
 
-	// tira os acentos e os símbolos (o mesmo resultado de String.prototype.replaceSpecialCharacters, lib/PROT lib.js)
-	function semEspeciais(value) {
-		return String(value)
-			.replace(/[\u00C0-\u00C4]/g, 'A')
-			.replace(/[\u00E0-\u00E4]/g, 'a')
-			.replace(/[\u00C8-\u00CB]/g, 'E')
-			.replace(/[\u00E8-\u00EB]/g, 'e')
-			.replace(/[\u00CC-\u00CF\u00EE\u00EF]/g, 'I')
-			.replace(/[\u00EC-\u00EF]/g, 'i')
-			.replace(/[\u00D2-\u00D6]/g, 'O')
-			.replace(/[\u00F2-\u00F6]/g, 'o')
-			.replace(/[\u00D9-\u00DC]/g, 'U')
-			.replace(/[\u00F9-\u00FC]/g, 'u')
-			.replace(/\u00C7/g, 'C')
-			.replace(/\u00E7/g, 'c')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.replace(/^\W+|\W+$/, '')
-			.replace(/^\s+|\s+$/g, '');
-	}
+	// tira os acentos e os símbolos (regras/texto.js)
+	var semEspeciais = TEXTO.semEspeciais;
 
 	// um termo em maiúsculas, sem acentos e com espaços simples
 	function termo(value) {
@@ -142,7 +142,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			var name = trim(row.name);
 			var path = trim(row.templatesPath);
 
-			if (name == '') throw new Error('#PAD_052 - produção ' + (i + 1) + ': preencha o nome.');
+			if (name == '') throw new Error('#PAD_052 - preencha o nome de todas as produções.');
 			if (path == '') throw new Error('#PAD_053 - "' + name + '": preencha a pasta de templates.');
 			if (seen[name.toUpperCase()]) throw new Error('#PAD_054 - "' + name + '": já existe uma produção com esse nome.');
 
@@ -181,23 +181,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//   defaultServer → o servidor usado quando o share não está em nenhum dos dois
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_DRIVES = {
-		drives: [
-			{ letter: 'L', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l' },
-			{ letter: 'K', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_k' },
-			{ letter: 'T', path: '//egcdesign01.servicos.corp.tvglobo.com.br/cdesign' },
-			{ letter: 'V', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/EDIT_IN_PLACE' },
-			{ letter: 'Y', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX' },
-			{ letter: 'P', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_p' }
-		],
-		shares: [
-			{ share: 'VFX', server: 'vfx-ml-sp.servicos.corp.tvglobo.com.br' },
-			{ share: 'cdesign', server: 'egcdesign01.servicos.corp.tvglobo.com.br' },
-			{ share: 'EDIT_IN_PLACE', server: 'vfx-ml-hp.servicos.corp.tvglobo.com.br' },
-			{ share: 'promo_ber', server: '10.193.48.13' }
-		],
-		defaultServer: 'vfx-ml-sp.servicos.corp.tvglobo.com.br'
-	};
+	// o padrão é vazio: os servidores e caminhos da rede da equipe ficam só na configuração da equipe (DRIVES), nunca
+	// no código. sem a seção, o padeiro não converte entre letra, rede e /Volumes (regras/caminhos.js)
+	var PADRAO_DRIVES = { drives: [], shares: [], defaultServer: '' };
 
 	function limparDrives(d) {
 		d = d || {};
@@ -482,13 +468,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// sem 'url' nem os caminhos fixos (o formato de antes do índice da equipe): o padrão
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_BUSCA = {
-		url: 'https://workflows.jmbillard.com/webhook/buscar',
-		caminhosFixos: [
-			{ name: '#INGEST', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/#INGEST' },
-			{ name: 'BASES VALENDO', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/HOME OFFICE - NAO APAGAR/BASES E VALENDO' }
-		]
-	};
+	// o padrão é vazio (o endereço do n8n e os caminhos da rede ficam só na configuração da equipe): sem a seção, a
+	// busca da equipe avisa que não tem endereço (#PAD_058) e o índice local continua
+	var PADRAO_BUSCA = { url: '', caminhosFixos: [] };
 
 	function limparBusca(o) {
 		o = o || {};
@@ -497,13 +479,14 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 		if (o.url == null && list == null) return copiar(PADRAO_BUSCA);
 
-		var clean = { url: trim(o.url) || PADRAO_BUSCA.url, caminhosFixos: [] };
+		var clean = { url: trim(o.url), caminhosFixos: [] };
 		var seen = {};
 
 		list = isArray(list) ? list : [];
 
-		// o endereço também vai para a linha de comando do curl (plano B): sem espaços, aspas nem símbolos do terminal
-		if (!URL_DO_WEBHOOK.test(clean.url)) {
+		// o endereço também vai para a linha de comando do curl (plano B): sem espaços, aspas nem símbolos do terminal.
+		// vazio: sem a busca da equipe
+		if (clean.url && !URL_DO_WEBHOOK.test(clean.url)) {
 			throw new Error('#PAD_086 - busca: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
@@ -527,9 +510,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// binária, como o das produções); vazio = o favicon do site. A mesma forma dos links pessoais.
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_LINKS = [
-		{ name: 'apontamento de projetos', url: 'https://tvglobocorp.sharepoint.com/:x:/s/Planejamento-DTEN/Planejamento/EbkuFueT_DlFlUyRqlMSnJIBRpRsPPY72NSDqgKq0DvOKg?e=T7sn7i', icon: '' }
-	];
+	var PADRAO_LINKS = [];
 
 	function limparLinks(list) {
 		var clean = [];
@@ -659,12 +640,14 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// registro de uso da equipe ('LOG'): { mode, webhook }
+	// registro de uso da equipe ('REGISTRO_DE_USO'; antes 'LOG'): { mode, webhook }
 	//   mode → webhook (envia a linha para o webhook), csv (na pasta de templates da produção usada), csvEquipe (ao
 	//          lado da configuração da equipe; antes 'csvGlobal', ainda lido) ou off
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_REGISTRO = { mode: 'webhook', webhook: 'https://workflows.jmbillard.com/webhook/log_db_padeiro' };
+	// o endereço padrão é vazio (o webhook fica só na configuração da equipe): sem a seção, nada é enviado. gravar o modo
+	// webhook pede o endereço
+	var PADRAO_REGISTRO = { mode: 'webhook', webhook: '' };
 
 	function limparRegistro(o) {
 		var clean = copiar(PADRAO_REGISTRO);
@@ -677,7 +660,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 
 		// sem aspas, espaços e símbolos do terminal: o endereço vai para a linha de comando do curl
 		if (clean.mode == 'webhook' && !URL_DO_WEBHOOK.test(clean.webhook)) {
-			throw new Error('#PAD_078 - log: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
+			throw new Error('#PAD_078 - registro de uso: endereço do webhook inválido (comece com http:// ou https://, sem espaços nem aspas).');
 		}
 
 		return clean;
@@ -825,7 +808,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// tipos de projeto ('TIPOS_DE_PROJETO', antes 'PROJECT'; aba TIPOS DE PROJETO): { tipos: [{ name, path, output,
 	// file, icon, categoria }] }, a lista "dentro de" da atração nova (host/project.jsx). 'categories': o nome antigo de
 	// 'tipos' (camposAntigos, na tabela; #46)
-	//   path   → a pasta do projeto, com os tokens do caminho (TOKENS_DO_CAMINHO); sem {atracao}, o tipo é a atração
+	//   path   → a pasta do projeto, com os tokens do caminho (regras/tokens-do-caminho.js); sem {atracao}, o tipo é a
+	//            atração
 	//   output → a pasta de output proposta no projeto novo (opcional, com tokens); file → o nome do .aep (opcional,
 	//            com tokens); icon → um ícone do seletor (client/js/util.js)
 	//   categoria → a categoria da atração nova no banco das atrações (FIM DE ANO → INSTITUCIONAL), que vai no envio
@@ -834,11 +818,12 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// sem a seção (ou no formato antigo, com raiz e retrancas): sem tipos
 	// ---------------------------------------------------------------------------------------------------------
 
-	var TOKENS_DO_CAMINHO = ['atracao', 'ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'tipo', 'letra', 'o_que_e', 'ano_producao', 'designer'];
-	// os tokens com o nome antigo, lidos por compatibilidade nos caminhos já salvos (antigo → novo)
-	var TOKENS_ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
+	// o token do caminho, também com o nome antigo
+	function ehToken(nome) {
+		var t = TOKENS;
 
-	for (var tokenAntigo in TOKENS_ANTIGOS) TOKENS_DO_CAMINHO.push(tokenAntigo);
+		return indexOf(t.TOKENS, nome) >= 0 || t.ANTIGOS.hasOwnProperty(nome);
+	}
 
 	// um caminho de output sem espaços a mais: dois ou mais espaços seguidos viram um, e somem os espaços em volta das
 	// barras e nas pontas ("ARTE RJ /SHOWS  2026 " → "ARTE RJ/SHOWS 2026"). Vale em todo caminho de output (o host usa
@@ -848,9 +833,9 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		return String(path == null ? '' : path).replace(/[ \t\u00A0]{2,}/g, ' ').replace(/ *([\\\/]) */g, '$1').replace(/^ +| +$/g, '');
 	}
 
-	// o nome comparável de um tipo (o mesmo do nome do .aep, padAepName do host): sem acentos nem símbolos
+	// o nome comparável de um tipo: o nome do .aep (sem acentos nem símbolos)
 	function chaveDoTipo(name) {
-		return trim(semEspeciais(name).toUpperCase().replace(/[^A-Z0-9]+/g, ' '));
+		return TOKENS.nomeDoAep(name);
 	}
 
 	function limparTiposDeProjeto(o) {
@@ -881,7 +866,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			if (path.indexOf('{o_que_e}') >= 0) throw new Error('#PAD_089 - tipos de projeto: o tipo ' + name + ' usa {o_que_e} na pasta do PROJETO. ele só vale no OUTPUT e no ARQUIVO.');
 
 			while ((m = re.exec(path + ' ' + output + ' ' + fileName)) != null) {
-				if (indexOf(TOKENS_DO_CAMINHO, m[1]) < 0) throw new Error('#PAD_089 - tipos de projeto: {' + m[1] + '} não é um token do caminho (use {atracao}, {ano}, {mes}, {mes_extenso}, {proximo_mes}, {proximo_mes_num}, {ano_proximo_mes}, {tipo}, {letra}, {o_que_e}, {ano_producao} ou {designer}).');
+				if (!ehToken(m[1])) throw new Error('#PAD_089 - tipos de projeto: {' + m[1] + '} não é um token do caminho (use {atracao}, {ano}, {mes}, {mes_extenso}, {proximo_mes}, {proximo_mes_num}, {ano_proximo_mes}, {tipo}, {letra}, {o_que_e}, {ano_producao} ou {designer}).');
 			}
 
 			seen[key] = true;
@@ -909,10 +894,64 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
+	// a reserva dos webhooks d'O PROJETISTA no arquivo da equipe antigo: o arquivo que não tem WEBHOOK_DO_PROJETO,
+	// PROJETOS_RECENTES ou WEBHOOKS_DO_PROJETISTA (os de antes da revisão só têm o SEARCH) acha esses endereços ao
+	// lado de outro do mesmo n8n que ele tem, pelo nome do caminho: .../buscar dá .../projeto, .../projetos-recentes,
+	// .../projetos-recentes-sumiu e .../filmes-recentes. Sem nenhum endereço com esses nomes, sem reserva (null)
+	// ---------------------------------------------------------------------------------------------------------
+
+	var CAMINHO_DOS_WEBHOOKS = {
+		projeto: 'projeto',
+		recentes: 'projetos-recentes',
+		sumiu: 'projetos-recentes-sumiu',
+		filmes: 'filmes-recentes',
+		busca: 'buscar'
+	};
+
+	function baseDosWebhooks(doc) {
+		if (!doc || typeof doc != 'object') return '';
+
+		var guardado = function (chave, campo) {
+			return doc[chave] && typeof doc[chave] == 'object' ? trim(doc[chave][campo]) : '';
+		};
+		var conhecidos = [
+			[guardado('WEBHOOK_DO_PROJETO', 'url'), CAMINHO_DOS_WEBHOOKS.projeto],
+			[guardado('PROJETOS_RECENTES', 'leitura'), CAMINHO_DOS_WEBHOOKS.recentes],
+			[guardado('WEBHOOKS_DO_PROJETISTA', 'filmes'), CAMINHO_DOS_WEBHOOKS.filmes],
+			[guardado('WEBHOOKS_DO_PROJETISTA', 'sumiu'), CAMINHO_DOS_WEBHOOKS.sumiu],
+			[guardado('SEARCH', 'url'), CAMINHO_DOS_WEBHOOKS.busca]
+		];
+
+		for (var i = 0; i < conhecidos.length; i++) {
+			var url = conhecidos[i][0];
+			var fim = '/' + conhecidos[i][1];
+
+			if (URL_DO_WEBHOOK.test(url) && url.length > fim.length && url.slice(-fim.length) == fim) return url.slice(0, url.length - fim.length + 1);
+		}
+
+		return '';
+	}
+
+	function reservaDoWebhook(campos) {
+		return function (doc) {
+			var base = baseDosWebhooks(doc);
+			var out = {};
+
+			if (!base) return null;
+
+			for (var k in campos) {
+				if (campos.hasOwnProperty(k)) out[k] = campos[k] === true ? true : base + CAMINHO_DOS_WEBHOOKS[campos[k]];
+			}
+
+			return out;
+		};
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
 	// o webhook do projeto ('WEBHOOK_DO_PROJETO'; aba TELEMETRIA): { url }, o webhook do n8n que recebe o registro de
 	// cada .aep da rede criado ou aberto (os projetos recentes) e o cadastro da atração nova (regras/webhook-do-projeto.js;
 	// docs/webhook-projeto.md)
-	//   url → o padrão é o workflow da equipe (https://workflows.jmbillard.com/webhook/projeto); vazia: nada é
+	//   url → o padrão é vazio (o workflow da equipe fica só na configuração da equipe); vazia: nada é
 	//         enviado. a validação é a da URL do registro de uso: o
 	//         endereço também vai para a linha de comando do curl (o plano B do host, sem o Node do painel)
 	// ---------------------------------------------------------------------------------------------------------
@@ -921,7 +960,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		var url = trim(o && o.url);
 
 		if (url && !URL_DO_WEBHOOK.test(url)) {
-			throw new Error('#PAD_129 - telemetria: endereço do webhook do projeto inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
+			throw new Error('#PAD_129 - webhook do projeto: endereço inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: nada é enviado).');
 		}
 
 		return { url: url };
@@ -935,7 +974,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//             validação é a do webhook do projeto
 	// ---------------------------------------------------------------------------------------------------------
 
-	var PADRAO_PROJETOS_RECENTES = { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' };
+	// a leitura padrão é vazia (o webhook fica só na configuração da equipe): sem ela, a lista não aparece
+	var PADRAO_PROJETOS_RECENTES = { ligado: true, leitura: '' };
 
 	function limparProjetosRecentes(o) {
 		o = o && typeof o == 'object' ? o : {};
@@ -943,10 +983,75 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		var leitura = o.leitura === undefined ? PADRAO_PROJETOS_RECENTES.leitura : trim(o.leitura);
 
 		if (leitura && !URL_DO_WEBHOOK.test(leitura)) {
-			throw new Error('#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: a lista não aparece).');
+			throw new Error('#PAD_147 - projetos recentes: endereço da leitura inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: a lista não aparece).');
 		}
 
 		return { ligado: o.ligado !== false, leitura: leitura };
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// os webhooks d'O PROJETISTA ('WEBHOOKS_DO_PROJETISTA'; só no arquivo da equipe, sem aba no painel): { filmes, sumiu }
+	//   filmes → o webhook dos filmes criados na base nos últimos dias (docs/webhook-filmes.md); vazio: sem a lista
+	//   sumiu  → o webhook que apaga os registros do .aep que sumiu do disco (docs/webhook-projeto.md); vazio: não avisa
+	// o padrão é vazio: os endereços do n8n ficam só na configuração da equipe. a validação é a do webhook do projeto
+	// ---------------------------------------------------------------------------------------------------------
+
+	function limparWebhooksDoProjetista(o) {
+		o = o && typeof o == 'object' ? o : {};
+
+		var clean = { filmes: trim(o.filmes), sumiu: trim(o.sumiu) };
+
+		if ((clean.filmes && !URL_DO_WEBHOOK.test(clean.filmes)) || (clean.sumiu && !URL_DO_WEBHOOK.test(clean.sumiu))) {
+			throw new Error('#PAD_148 - webhooks d\'O PROJETISTA: endereço inválido (comece com http:// ou https://, sem espaços nem aspas; vazio: desligado).');
+		}
+
+		return clean;
+	}
+
+	// ---------------------------------------------------------------------------------------------------------
+	// o servidor pela pasta ('SERVIDOR_POR_PASTA'; só no arquivo da equipe, sem aba no painel): [{ pasta, servidor }]
+	//   no Mac, ao montar um compartilhamento: o caminho que tem a pasta (uma pasta inteira, sem diferença de
+	//   maiúsculas) monta do servidor dela, antes do mapa de drives. vale a primeira da lista que bate. ex.: um mesmo
+	//   compartilhamento em dois servidores, e uma pasta dele que só existe no segundo
+	// o padrão é vazio (os servidores ficam só na configuração da equipe): sem a seção, vale o mapa de drives
+	// ---------------------------------------------------------------------------------------------------------
+
+	function limparServidorPorPasta(list) {
+		var clean = [];
+
+		list = isArray(list) ? list : [];
+
+		for (var i = 0; i < list.length; i++) {
+			var pasta = trim((list[i] || {}).pasta).replace(/^[\\\/]+|[\\\/]+$/g, '');
+			var servidor = trim((list[i] || {}).servidor).replace(/^[\\\/]+|[\\\/]+$/g, '');
+
+			if (pasta == '' && servidor == '') continue;
+			if (pasta == '' || /[\\\/]/.test(pasta)) throw new Error('#PAD_149 - servidor pela pasta: a pasta ' + (i + 1) + ' precisa de um nome, sem barras.');
+			if (servidor == '' || /[\\\/\s]/.test(servidor)) throw new Error('#PAD_149 - servidor pela pasta: "' + pasta + '" precisa do servidor (só o nome, sem barras).');
+
+			clean.push({ pasta: pasta, servidor: servidor });
+		}
+
+		return clean;
+	}
+
+	// o servidor de um caminho do Mac (/Volumes/SHARE/…) pela lista do servidor pela pasta: '' quando nenhuma bate
+	function servidorPelaPasta(lista, path) {
+		var pastas = String(path || '').replace(/\\/g, '/').toLowerCase().split('/');
+
+		lista = isArray(lista) ? lista : [];
+
+		for (var i = 0; i < lista.length; i++) {
+			var alvo = String((lista[i] || {}).pasta || '').toLowerCase();
+
+			if (!alvo) continue;
+
+			for (var j = 0; j < pastas.length; j++) {
+				if (pastas[j] == alvo) return String(lista[i].servidor || '');
+			}
+		}
+
+		return '';
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -1003,7 +1108,7 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	//   render      → os presets de render { final, preview }
 	//   productions → as produções deste computador [{ name, path }] (configuração > templates)
 	//   localMode   → o modo local ligado à mão
-	//   log         → o registro de uso ligado neste computador (ligado: segue o da equipe)
+	//   registroDeUso → o registro de uso ligado neste computador, antes 'log' (ligado: segue o da equipe)
 	//   search      → o índice local { mode: webhook | local, folders, foldersOnly, daily }
 	//   lists       → a lista de templates { recents (0 a 30), newDays (0 a 90) }
 	//   fontsUpload → as fontes deste computador vão para o banco; fontsCheck → a barra confere as fontes sozinha
@@ -1022,9 +1127,10 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	ARQUIVOS_ANTIGOS[PERSONALIZADO] = ['personal_config.json'];
 	ARQUIVOS_ANTIGOS[LINKS_DESTE_COMPUTADOR] = ['personal_links.json'];
 
-	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login)
+	// o designer: letras, números, ponto, hífen e sublinhado, em maiúsculas (a mesma limpeza vale para o login). só os
+	// acentos saem (regras/texto.js: semAcento); o semEspeciais trocaria o ponto e o sublinhado por espaço (ANA.T → ANAT)
 	function limparSigla(value) {
-		return semEspeciais(value == null ? '' : value).replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
+		return TEXTO.semAcento(value).replace(/[^A-Za-z0-9._-]/g, '').substring(0, 24).toUpperCase();
 	}
 
 	// uma pasta deste computador: barras normais, sem barra no fim e sem o -1 a -5 de um volume montado de novo
@@ -1117,12 +1223,12 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
-	// a configuração da equipe vinda do painel (saveProductions): o campo do painel → a seção da tabela
+	// a configuração da equipe vinda do painel (saveConfiguracaoDaEquipe): o campo do painel → a seção da tabela
 	// ---------------------------------------------------------------------------------------------------------
 
 	var CAMPOS_DO_PAINEL = {
 		productions: 'producoes', drives: 'mapaDeDrives', rename: 'regraDoRenomear', organize: 'organizar', search: 'buscaDeCaminhos', links: 'links',
-		bar: 'barra', log: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
+		bar: 'barra', registroDeUso: 'registroDeUso', appearance: 'aparencia', coletar: 'coletar', fonts: 'bancoDeFontes', tiposDeProjeto: 'tiposDeProjeto',
 		webhookDoProjeto: 'webhookDoProjeto', projetosRecentes: 'projetosRecentes', promeiro: 'promeiro'
 	};
 
@@ -1143,40 +1249,42 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 	// ---------------------------------------------------------------------------------------------------------
 
 	var TABELA = [
-		{ nome: 'producoes', onde: 'equipe', arquivo: EQUIPE, chave: 'PRODUCTIONS', padrao: function () { return []; }, limpar: limparProducoes, lerLimpo: lerProducoes },
-		{ nome: 'mapaDeDrives', onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
-		{ nome: 'regraDoRenomear', onde: 'equipe', arquivo: EQUIPE, chave: 'RENAME', camposAntigos: { formatos: ['types'] }, padrao: function () { return PADRAO_RENOMEAR; }, limpar: limparRenomear },
-		{ nome: 'organizar', onde: 'equipe', arquivo: EQUIPE, chave: 'ORGANIZE', padrao: function () { return PADRAO_ORGANIZAR; }, limpar: limparOrganizar, depoisDeLer: organizarDepoisDeLer },
-		{ nome: 'buscaDeCaminhos', onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
-		{ nome: 'links', onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
+		{ nome: 'producoes', codigos: ['#PAD_051', '#PAD_052', '#PAD_053', '#PAD_054'], onde: 'equipe', arquivo: EQUIPE, chave: 'PRODUCTIONS', padrao: function () { return []; }, limpar: limparProducoes, lerLimpo: lerProducoes },
+		{ nome: 'mapaDeDrives', soDaRede: true, codigos: ['#PAD_079', '#PAD_080', '#PAD_081'], onde: 'equipe', arquivo: EQUIPE, chave: 'DRIVES', padrao: function () { return PADRAO_DRIVES; }, limpar: limparDrives },
+		{ nome: 'regraDoRenomear', codigos: ['#PAD_082', '#PAD_083'], onde: 'equipe', arquivo: EQUIPE, chave: 'RENAME', camposAntigos: { formatos: ['types'] }, padrao: function () { return PADRAO_RENOMEAR; }, limpar: limparRenomear },
+		{ nome: 'organizar', codigos: ['#PAD_084', '#PAD_085'], onde: 'equipe', arquivo: EQUIPE, chave: 'ORGANIZE', padrao: function () { return PADRAO_ORGANIZAR; }, limpar: limparOrganizar, depoisDeLer: organizarDepoisDeLer },
+		{ nome: 'buscaDeCaminhos', soDaRede: true, codigos: ['#PAD_086'], onde: 'equipe', arquivo: EQUIPE, chave: 'SEARCH', camposAntigos: { caminhosFixos: ['servidor'] }, padrao: function () { return PADRAO_BUSCA; }, limpar: limparBusca },
+		{ nome: 'links', codigos: ['#PAD_087'], onde: 'equipe', arquivo: EQUIPE, chave: 'LINKS', padrao: function () { return PADRAO_LINKS; }, limpar: limparLinks },
 		{ nome: 'barra', onde: 'equipe', arquivo: EQUIPE, chave: 'BAR', padrao: function () { return limparBarra({}); }, limpar: limparBarra },
-		{ nome: 'registroDeUso', onde: 'equipe', arquivo: EQUIPE, chave: 'LOG', padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
-		{ nome: 'aparencia', onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
+		{ nome: 'registroDeUso', soDaRede: true, codigos: ['#PAD_078'], onde: 'equipe', arquivo: EQUIPE, chave: 'REGISTRO_DE_USO', antigos: ['LOG'], padrao: function () { return PADRAO_REGISTRO; }, limpar: limparRegistro },
+		{ nome: 'aparencia', codigos: ['#PAD_088'], onde: 'equipe', arquivo: EQUIPE, chave: 'APPEARANCE', padrao: function () { return PADRAO_APARENCIA; }, limpar: limparAparencia },
 		// antigos: a chave com o nome antigo (o termo evitado pelo glossário), lida por compatibilidade
-		{ nome: 'coletar', onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
+		{ nome: 'coletar', codigos: ['#PAD_094'], onde: 'equipe', arquivo: EQUIPE, chave: 'COLETAR', antigos: ['COLLECT'], padrao: function () { return PADRAO_COLETAR; }, limpar: limparColetar },
 		{ nome: 'bancoDeFontes', onde: 'equipe', arquivo: EQUIPE, chave: 'FONTS', padrao: function () { return { bank: '', copyToBank: true, copyToProject: true }; }, limpar: limparBancoDeFontes },
-		{ nome: 'tiposDeProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
-		{ nome: 'webhookDoProjeto', onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', padrao: function () { return { url: 'https://workflows.jmbillard.com/webhook/projeto' }; }, limpar: limparWebhookDoProjeto },
-		{ nome: 'projetosRecentes', onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
-		{ nome: 'promeiro', onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
+		{ nome: 'tiposDeProjeto', codigos: ['#PAD_089'], onde: 'equipe', arquivo: EQUIPE, chave: 'TIPOS_DE_PROJETO', antigos: ['PROJECT'], camposAntigos: { tipos: ['categories'] }, padrao: function () { return { tipos: [] }; }, limpar: limparTiposDeProjeto },
+		{ nome: 'webhookDoProjeto', soDaRede: true, codigos: ['#PAD_129'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOK_DO_PROJETO', reserva: reservaDoWebhook({ url: 'projeto' }), padrao: function () { return { url: '' }; }, limpar: limparWebhookDoProjeto },
+		{ nome: 'projetosRecentes', soDaRede: true, codigos: ['#PAD_147'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROJETOS_RECENTES', reserva: reservaDoWebhook({ ligado: true, leitura: 'recentes' }), padrao: function () { return { ligado: PADRAO_PROJETOS_RECENTES.ligado, leitura: PADRAO_PROJETOS_RECENTES.leitura }; }, limpar: limparProjetosRecentes },
+		{ nome: 'promeiro', codigos: ['#PAD_124'], onde: 'equipe', arquivo: EQUIPE, chave: 'PROMEIRO', padrao: function () { return { url: '' }; }, limpar: limparPromeiro },
+		{ nome: 'webhooksDoProjetista', soDaRede: true, codigos: ['#PAD_148'], onde: 'equipe', arquivo: EQUIPE, chave: 'WEBHOOKS_DO_PROJETISTA', reserva: reservaDoWebhook({ filmes: 'filmes', sumiu: 'sumiu' }), padrao: function () { return { filmes: '', sumiu: '' }; }, limpar: limparWebhooksDoProjetista },
+		{ nome: 'servidorPorPasta', soDaRede: true, codigos: ['#PAD_149'], onde: 'equipe', arquivo: EQUIPE, chave: 'SERVIDOR_POR_PASTA', padrao: function () { return []; }, limpar: limparServidorPorPasta },
 
 		// deste computador
 		{ nome: 'sigla', onde: 'computador', arquivo: COMPUTADOR, chave: 'designer', antigos: ['user'], padrao: function () { return ''; }, limpar: limparSigla },
 		{ nome: 'modoLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'localMode', antigos: ['homeOffice'], padrao: function () { return false; }, limpar: function (v) { return v === true; } },
-		{ nome: 'registroDeUsoLigado', onde: 'computador', arquivo: COMPUTADOR, chave: 'log', padrao: function () { return true; }, limpar: ligado },
+		{ nome: 'registroDeUsoLigado', onde: 'computador', arquivo: COMPUTADOR, chave: 'registroDeUso', antigos: ['log'], padrao: function () { return true; }, limpar: ligado },
 		{ nome: 'pastaDosProjetos', onde: 'computador', arquivo: COMPUTADOR, chave: 'projects', padrao: function () { return ''; }, limpar: limparPasta },
 		{ nome: 'outputLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'outputs', padrao: function () { return ''; }, limpar: limparPasta },
 		{ nome: 'presetsDeRender', onde: 'computador', arquivo: COMPUTADOR, chave: 'render', padrao: function () { return limparPresetsDeRender({}); }, limpar: limparPresetsDeRender },
 		// sem a lista (padrão null), o host monta as produções deste computador das pastas de antes ('templates'), que
-		// dependem das produções da equipe (api.jsx: padProducoesDesteComputador)
-		{ nome: 'producoesDesteComputador', onde: 'computador', arquivo: COMPUTADOR, chave: 'productions', padrao: vazio, limpar: limparProducoesDesteComputador },
+		// dependem das produções da equipe (host/configuracao.jsx: padProducoesDesteComputador)
+		{ nome: 'producoesDesteComputador', codigos: ['#PAD_098'], onde: 'computador', arquivo: COMPUTADOR, chave: 'productions', padrao: vazio, limpar: limparProducoesDesteComputador },
 		{ nome: 'indiceLocal', onde: 'computador', arquivo: COMPUTADOR, chave: 'search', padrao: function () { return limparIndiceLocal({}); }, limpar: limparIndiceLocal },
 		{ nome: 'listaDosTemplates', onde: 'computador', arquivo: COMPUTADOR, chave: 'lists', padrao: function () { return limparListaDosTemplates({}); }, limpar: limparListaDosTemplates },
 		{ nome: 'fontesNoBanco', onde: 'computador', arquivo: COMPUTADOR, chave: 'fontsUpload', padrao: function () { return true; }, limpar: ligado },
 		{ nome: 'fontesConferir', onde: 'computador', arquivo: COMPUTADOR, chave: 'fontsCheck', padrao: function () { return true; }, limpar: ligado },
-		{ nome: 'linksDesteComputador', onde: 'computador', arquivo: LINKS_DESTE_COMPUTADOR, chave: 'LINKS', padrao: function () { return []; }, limpar: limparLinks },
+		{ nome: 'linksDesteComputador', codigos: ['#PAD_087'], onde: 'computador', arquivo: LINKS_DESTE_COMPUTADOR, chave: 'LINKS', padrao: function () { return []; }, limpar: limparLinks },
 		// sem a personalizada (padrão null): vale a da equipe
-		{ nome: 'aparenciaDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'APPEARANCE', padrao: vazio, limpar: limparAparencia },
+		{ nome: 'aparenciaDesteComputador', codigos: ['#PAD_088'], onde: 'computador', arquivo: PERSONALIZADO, chave: 'APPEARANCE', padrao: vazio, limpar: limparAparencia },
 		{ nome: 'barraDesteComputador', onde: 'computador', arquivo: PERSONALIZADO, chave: 'BAR', padrao: vazio, limpar: limparBarra },
 		// sem a chave (padrão null): o painel pede uma ao PROMeiro (js/promeiro.js)
 		{ nome: 'chaveDoPromeiro', onde: 'computador', arquivo: PROMEIRO_DESTE_COMPUTADOR, chave: 'CHAVE', padrao: vazio, limpar: limparChaveDoPromeiro }
@@ -1200,6 +1308,23 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			throw new Error('#PAD_099 - configuração: seção desconhecida: ' + nome);
 		}
 
+		// a seção de um erro (#PAD_…): a primeira com o código, de preferência do lado pedido ('equipe' ou
+		// 'computador'); null quando nenhuma seção lança o código
+		function secaoDoErro(mensagem, onde) {
+			var m = /#PAD_\d+/.exec(String(mensagem == null ? '' : mensagem));
+			var outra = null;
+
+			if (!m) return null;
+
+			for (var i = 0; i < tabela.length; i++) {
+				if (!tabela[i].codigos || indexOf(tabela[i].codigos, m[0]) < 0) continue;
+				if (!onde || tabela[i].onde == onde) return tabela[i].nome;
+				if (!outra) outra = tabela[i].nome;
+			}
+
+			return outra;
+		}
+
 		function padrao(nome) {
 			return copiar(secao(nome).padrao());
 		}
@@ -1209,7 +1334,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		// o valor guardado da seção num documento: a chave nova ou, sem ela, a primeira antiga que existir; os campos
-		// antigos de dentro viram os novos (só quando o novo não existe)
+		// antigos de dentro viram os novos (só quando o novo não existe). Sem nenhuma, a reserva da seção (os webhooks
+		// d'O PROJETISTA achados ao lado do SEARCH do arquivo antigo), quando ela tem
 		function bruto(s, doc) {
 			var valor = null;
 			var i, novo, k;
@@ -1221,6 +1347,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 			for (i = 0; valor == null && s.antigos && i < s.antigos.length; i++) {
 				if (doc[s.antigos[i]] != null) valor = doc[s.antigos[i]];
 			}
+
+			if (valor == null && s.reserva) return s.reserva(doc);
 
 			if (valor == null || !s.camposAntigos || typeof valor != 'object' || isArray(valor)) return valor;
 
@@ -1245,6 +1373,8 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		// Sem o arquivo da seção (ou ilegível), procura nos arquivos antigos dele (arquivosAntigos), na mesma chave, um
 		// depois do outro. Com o arquivo novo, os antigos não são mais lidos: ele foi gravado inteiro, com o que se
 		// aproveitou deles, e uma seção que saiu dele (null: de volta ao padrão) não volta do antigo.
+		// O arquivo que existe e não se lê (a rede fora, o JSON quebrado: o adaptador lança) e o valor que não se
+		// aproveita não ficam calados: o aviso vai ao adaptador (avisar, quando ele tem)
 		function ler(adaptador, nome) {
 			var s = secao(nome);
 			var arquivos = [s.arquivo].concat(s.arquivosAntigos || []);
@@ -1255,29 +1385,108 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 					doc = adaptador.ler(arquivos[i]);
 				} catch (err) {
 					doc = null;
+					avisar(adaptador, '#PAD_150 - configuração: ' + arquivos[i] + ' não pôde ser lido (' + mensagemDe(err) + '): o que está nele fica com o padrão.');
 				}
 
-				if (bruto(s, doc) != null) return lerDe(doc, nome);
+				if (bruto(s, doc) != null) return lerDe(doc, nome, adaptador);
 				if (i == 0 && doc && typeof doc == 'object') break;
 			}
 
 			return padrao(nome);
 		}
 
-		// a mesma leitura, de um documento já lido
-		function lerDe(doc, nome) {
+		function naoConfiguradas(adaptador) {
+			var doc = null;
+			var out = [];
+
+			try {
+				doc = adaptador.ler(EQUIPE);
+			} catch (err) {
+				doc = null;
+			}
+
+			for (var i = 0; i < tabela.length; i++) {
+				if (tabela[i].soDaRede && bruto(tabela[i], doc) == null) out.push(tabela[i].nome);
+			}
+
+			return out;
+		}
+
+		// a mesma leitura, de um documento já lido. O valor que não passa na limpeza perde só o que não serve (o campo
+		// do objeto, o item da lista: aproveitar, abaixo), com o aviso a quem lê (adaptador.avisar, opcional)
+		function lerDe(doc, nome, adaptador) {
 			var s = secao(nome);
 			var valor = bruto(s, doc);
+			var limparLido = function (v) {
+				var limpo = (s.lerLimpo || s.limpar)(copiar(v));
+
+				return s.depoisDeLer ? s.depoisDeLer(limpo, v) : limpo;
+			};
 
 			if (valor == null) return padrao(nome);
 
 			try {
-				var limpo = (s.lerLimpo || s.limpar)(copiar(valor));
-
-				return s.depoisDeLer ? s.depoisDeLer(limpo, valor) : limpo;
+				return limparLido(valor);
 			} catch (err) {
-				return padrao(nome);
+				var r = aproveitar(valor, padrao(nome), limparLido);
+
+				avisar(adaptador, '#PAD_151 - configuração: ' + nome + ' (' + s.chave + ') tem um valor que não serve (' + mensagemDe(err) + '): ' +
+					(r.fora.length ? 'fica o padrão em ' + r.fora.join(', ') + '.' : 'fica o padrão da seção.'));
+
+				return r.limpo;
 			}
+		}
+
+		// O valor que não passou na limpeza, sem o que não serve: num objeto, cada campo é provado sozinho sobre o padrão
+		// (o que falha fica com o padrão); numa lista, cada item sozinho (o que falha sai). Sem nada que se aproveite, ou
+		// quando a soma dos bons ainda falha, o padrão inteiro. → { limpo, fora: [os campos ou itens que saíram] }
+		function aproveitar(valor, base, limparLido) {
+			var bons, fora = [], tentativa, k, i;
+
+			if (isArray(valor)) {
+				bons = [];
+
+				for (i = 0; i < valor.length; i++) {
+					try {
+						limparLido([valor[i]]);
+						bons.push(valor[i]);
+					} catch (err) {
+						fora.push('o item ' + (i + 1));
+					}
+				}
+			} else if (valor && typeof valor == 'object') {
+				bons = base && typeof base == 'object' && !isArray(base) ? copiar(base) : {};
+
+				for (k in valor) {
+					if (!valor.hasOwnProperty(k)) continue;
+
+					tentativa = copiar(bons);
+					tentativa[k] = valor[k];
+
+					try {
+						limparLido(tentativa);
+						bons[k] = valor[k];
+					} catch (err) {
+						fora.push(k);
+					}
+				}
+			}
+
+			if (bons == null || !fora.length) return { limpo: copiar(base), fora: [] };
+
+			try {
+				return { limpo: limparLido(bons), fora: fora };
+			} catch (err) {
+				return { limpo: copiar(base), fora: [] };
+			}
+		}
+
+		function avisar(adaptador, texto) {
+			if (adaptador && typeof adaptador.avisar == 'function') adaptador.avisar(texto);
+		}
+
+		function mensagemDe(err) {
+			return trim(err && err.message ? err.message : err);
 		}
 
 		// um documento novo com as seções de 'valores' ({ nome: valor }) limpas, cada uma só com o nome novo; as
@@ -1378,13 +1587,15 @@ Para trocar o nome de uma chave guardada (ou de um campo dela): o nome novo na l
 		}
 
 		return {
-			secao: secao, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
+			secao: secao, secaoDoErro: secaoDoErro, padrao: padrao, limpar: limpar, ler: ler, lerDe: lerDe, naoConfiguradas: naoConfiguradas, aplicar: aplicar, gravar: gravar, criar: criar, paraLer: paraLer,
 			secoesDoPainel: secoesDoPainel, caminho: caminho, semEspacosAMais: semEspacosAMais, categoriaDoTipo: categoriaDoTipo,
 			EQUIPE: EQUIPE, COMPUTADOR: COMPUTADOR, PERSONALIZADO: PERSONALIZADO, LINKS_DESTE_COMPUTADOR: LINKS_DESTE_COMPUTADOR, PROMEIRO_DESTE_COMPUTADOR: PROMEIRO_DESTE_COMPUTADOR, COPIA_DA_BUSCA: COPIA_DA_BUSCA
 		};
 	}
 
 	var api = criar(TABELA);
+
+	api.servidorPelaPasta = servidorPelaPasta;
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_CONFIGURACAO = api;

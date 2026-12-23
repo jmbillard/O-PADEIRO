@@ -14,6 +14,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/acessorista.md';
 
@@ -196,7 +197,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 
 		try {
 			if (!copied) await call('copyText', { text: text });
-			toast('success', label + ' copiado.');
+			toast(null, label + ' copiado.'); // o copiado fica neutro, sem o verde do sucesso
 		} catch (err) {
 			toast('error', err.message);
 		}
@@ -218,7 +219,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	}
 
 	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'finder-toast', kind, text);
+		PAD_UTIL.toast($('toast'), 'toast', kind, text);
 	}
 
 	var store = {
@@ -333,11 +334,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 	];
 
 	function nodeFs() {
-		try {
-			return typeof require === 'function' ? require('fs') : null;
-		} catch (err) {
-			return null;
-		}
+		return PAD_NODE.fs;
 	}
 
 	// os caminhos fixos (configuração > buscar), com o texto de busca
@@ -430,7 +427,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			} catch (err) { }
 		} catch (err) {
 			try {
-				var res = await call('searchDownload', { force: !!force });
+				var res = await call('searchDownload', {});
 
 				text = res.downloaded || !shown ? res.text : '';
 			} catch (err2) {
@@ -657,7 +654,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (btn) btn.classList.add('is-busy');
 
 		try {
-			var res = await call('openPath', { path: path, server: group.server, share: group.share });
+			var res = await callComAvisos('openPath', { path: path, server: group.server, share: group.share });
 
 			if (res.messages && res.messages.length) toast('error', res.messages.join('\n'));
 		} catch (err) {
@@ -760,7 +757,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		atracoes: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 3.5 3.5 4 3.5-4" /><rect x="3" y="7.5" width="18" height="13" rx="2.5" /><rect x="5.5" y="10" width="10.5" height="8" rx="2" /><path d="M18.5 11.5h.01M18.5 15h.01" /></svg>',
 		filmes: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7.500 5v14M16.500 5v14" /><path class="film-holes" d="M5.500 6v12M18.500 6v12" /></svg>',
 		caminhosFixos: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="6" rx="1.5" /><rect x="4" y="13.5" width="16" height="6" rx="1.5" /><path d="M7.5 7.5h.01M7.5 16.5h.01" /></svg>',
-		pasta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>',
+		pasta: PAD_UTIL.iconMarkup('pasta'),
 		arquivo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>'
 	};
 	var NO_GROUP = { server: '', share: '' };
@@ -1205,17 +1202,19 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		} catch (err) { }
 	}
 
+	var requestedTab = function () { }; // o vigia da aba pedida (PAD_UTIL.vigiar), ligado no fim do init
+
 	async function watchRequestedTab() {
 		if (document.hidden) return;
 
 		try {
-			var req = await call('requestedTab');
+			var req = await call('promeiroPedido', { para: 'buscar' });
 
 			if (!req.stamp || req.stamp <= state.lastTabStamp) return;
 
 			state.lastTabStamp = req.stamp;
 
-			if (req.tab && req.tab !== state.tab) switchTab(req.tab);
+			if (req.dados.aba && req.dados.aba !== state.tab) switchTab(req.dados.aba);
 		} catch (err) { }
 	}
 
@@ -1348,7 +1347,9 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 				}
 			});
 		});
-		window.addEventListener('focus', watchRequestedTab);
+		window.addEventListener('focus', function () {
+			requestedTab();
+		});
 		window.addEventListener('focus', watchSearchSource);
 	}
 
@@ -1479,18 +1480,18 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			await call('ping');
 
 			// a barra pode ter pedido uma aba há pouco (o painel estava fechado)
-			var req = await call('requestedTab');
+			var req = await call('promeiroPedido', { para: 'buscar' });
 
 			state.lastTabStamp = req.stamp || 0;
 
-			if (req.stamp && req.now - req.stamp < TAB_REQUEST_TTL && req.tab) tab = req.tab;
+			if (req.stamp && req.now - req.stamp < TAB_REQUEST_TTL && req.dados.aba) tab = req.dados.aba;
 		} catch (err) {
 			showState($('results-paths'), 'sem conexão com o After Effects', err.message);
 		}
 
 		switchTab(tab);
 
-		setInterval(watchRequestedTab, 1000);
+		requestedTab = PAD_UTIL.vigiar(watchRequestedTab, 1000);
 	}
 
 	init();

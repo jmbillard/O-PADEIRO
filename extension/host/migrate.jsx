@@ -25,8 +25,8 @@ com outra grafia (02 ARQUIVOS, 02_ARQUIVOS) se juntam e nada fica solto.
   PADX.migrateStep()   → move um lote
   PADX.migrateEnd()    → religa os itens, salva o .aep no lugar novo, aponta a fila de render, apaga as pastas antigas
                          que ficaram vazias e grava o registro (PAD_MIGRATION_LOG, na raiz)
-  PADX.migrateUndo()   → desfaz pelo registro (ou, parada no meio, pelo diário: PAD_MIGRATION_JOURNAL)
-  PADX.migrateState()  → { interrupted, undo }: há uma migração parada no meio / um registro, na pasta do projeto
+  PADX.migrateUndo()   → (desfazer-a-migracao.jsx) desfaz pelo registro (ou, parada no meio, pelo diário: PAD_MIGRATION_JOURNAL)
+  PADX.migrateState()  → (desfazer-a-migracao.jsx) { interrupted, undo }: há uma migração parada no meio / um registro, na pasta do projeto
 
 Todos os projetos da pasta (opcional; o padrão é só o aberto): para saber o que cada .aep usa e religar os arquivos
 dele, o After Effects precisa abrir cada um.
@@ -42,14 +42,10 @@ Arquivo movido no disco não volta com o Ctrl+Z do After Effects: por isso o reg
 
 */
 
-var PAD_MIGRATION_LOG = '_migracao_padeiro.json';
 var PAD_MIGRATION_MS = 15000; // o tempo máximo da leitura da pasta
 var PAD_MIGRATION_FILES = 30000; // e o máximo de arquivos
 var PAD_MIGRATION_DEPTH = 3; // até quantas pastas para dentro a leitura vai (as de saída e as que o designer manda mover, inteiras)
 var PAD_MIGRATION_BULK = 100; // mais arquivos sem uso do que isto numa pasta: é um banco, fica como está
-var PAD_MIGRATION_FALLBACK = { projeto: '01_PROJETOS', saidas: '03_SAIDA', externos: '05_EXTERNOS' };
-var PAD_FONT_EXT = /\.(otf|ttf|ttc|otc|woff2?|pfb|pfm|dfont)$/i;
-var PAD_PROJECT_EXT = /\.(aep|aet|aepx)$/i;
 // os projetos de outros programas: com um deles entre os arquivos que seriam movidos, a pasta não é migrada (o padeiro
 // só religa os projetos do After; o Cinema 4D, o Max, o Premiere… perderiam os arquivos). o caminho é o Coletar, que copia
 var PAD_FOREIGN_EXT = /\.(c4d|max|blend|ma|mb|hip|hiplc|hipnc|prproj|nk|drp|spp|sbs|ztl|zpr|uproject|indd)$/i;
@@ -64,10 +60,6 @@ var PAD_MIGRATION_JOURNAL = '_migracao_padeiro.andamento';
 var padMigration = null; // o plano da migração em andamento: { root, ops, done, failed, ... }
 var padMigrationRead = null; // a leitura dos outros projetos: { root, origin, list, at, used, failed }
 var padMigrationRest = null; // o que falta depois de mover, com todos os projetos: { plan, log, res, map, ... }
-
-function padSlash(path) {
-	return String(path).replace(/\\/g, '/');
-}
 
 // Acrescenta linhas ao diário (cada uma, um array em JSON: ['m', de, para] movido, ['c', de, para] copiado de
 // fora, ['p', de, para] o .aep aberto, ['q', de, para] output da fila, ['b', cópia, projeto] original guardado,
@@ -130,7 +122,8 @@ function padJournalRead(root) {
 // aí (a Área de Trabalho de alguém, outra pasta da rede) continuam sendo copiados para a estrutura, como sempre.
 // → '' (pode) | o motivo
 function padMigrateBlocked(rootPath) {
-	var key = padPathKey(rootPath);
+	var mapa = padMapaDeDrives();
+	var key = PAD_CAMINHOS.chave(rootPath, mapa);
 	// quantas pastas abaixo do volume: /Volumes/VFX/PROGRAMAS → 1; L:/PROGRAMAS → 1; //servidor/share/PROGRAMAS → 1;
 	// /Users/fulano/Projetos → 1 (abaixo da pasta do usuário)
 	var full = padSlash(new Folder(rootPath).fsName).replace(/\/+$/, '');
@@ -147,7 +140,7 @@ function padMigrateBlocked(rootPath) {
 
 	for (i = 0; i < system.length; i++) {
 		try {
-			if (system[i] && padPathKey(system[i].fsName) == key) return 'o .aep está salvo direto numa pasta do sistema (Área de Trabalho, Documentos, Downloads…), e a migração arruma a pasta inteira onde ele está. leve o projeto para a pasta dele (gaveta Projeto, botão Projetos) e use o Coletar: ele copia para lá os arquivos usados, estejam onde estiverem';
+			if (system[i] && PAD_CAMINHOS.chave(system[i].fsName, mapa) == key) return 'o .aep está salvo direto numa pasta do sistema (Área de Trabalho, Documentos, Downloads…), e a migração arruma a pasta inteira onde ele está. leve o projeto para a pasta dele (gaveta Projeto, botão Projetos) e use o Coletar: ele copia para lá os arquivos usados, estejam onde estiverem';
 		} catch (err) { }
 	}
 
@@ -166,18 +159,9 @@ function padMigrateBlocked(rootPath) {
 	return '';
 }
 
-// A pasta (relativa à raiz) que recebe o tipo; sem pasta na árvore, o padrão do tipo (ou a dos externos).
-function padMigrateDest(settings, type) {
-	var path = padColetarFolderPath(settings, type);
-
-	if (path != null) return path;
-	if (PAD_MIGRATION_FALLBACK[type]) return PAD_MIGRATION_FALLBACK[type];
-
-	return padMigrateDest(settings, 'externos');
-}
-
 // Os arquivos usados pelo projeto: { chave do caminho: { id, kind, seq (o nome da subpasta da sequência), first, path } }.
 function padMigrateUsed() {
+	var mapa = padMapaDeDrives();
 	var used = {};
 
 	for (var i = 1; i <= app.project.numItems; i++) {
@@ -195,9 +179,9 @@ function padMigrateUsed() {
 			var seq = padSequenceFrames(item);
 
 			for (var f = 0; f < seq.files.length; f++) {
-				used[padPathKey(seq.files[f].fsName)] = { id: item.id, kind: kind, seq: seq.base, first: padPathKey(seq.files[f].fsName) == padPathKey(seq.first.fsName), path: seq.files[f].fsName };
+				used[PAD_CAMINHOS.chave(seq.files[f].fsName, mapa)] = { id: item.id, kind: kind, seq: seq.base, first: PAD_CAMINHOS.chave(seq.files[f].fsName, mapa) == PAD_CAMINHOS.chave(seq.first.fsName, mapa), path: seq.files[f].fsName };
 			}
-		} else used[padPathKey(path)] = { id: item.id, kind: kind, seq: '', first: true, path: path };
+		} else used[PAD_CAMINHOS.chave(path, mapa)] = { id: item.id, kind: kind, seq: '', first: true, path: path };
 	}
 
 	return used;
@@ -244,47 +228,27 @@ function padMigrateScan(folder, rel, depth, state) {
 	}
 }
 
-// A pasta é de saída (render)? pelo nome, sem números e símbolos: SAIDA, SAIDAS, OUTPUT, RENDER(S), EXPORT…
-function padIsOutputFolder(name, destKey) {
-	var key = padFolderKey(name);
-
-	return key == destKey || /^\d*(SAIDAS?|OUTPUTS?|RENDERS?|EXPORTS?|EXPORTADOS?)$/.test(key);
-}
-
 // O arquivo está dentro de uma pasta que não interessa (autosave, OLD, NÃO VALE…)?
-function padMigrateInJunk(rel) {
-	var parts = rel.split('/');
-
-	for (var i = 0; i < parts.length - 1; i++) {
-		if (padIsJunkFolder(parts[i])) return true;
-	}
-
-	return false;
-}
-
-function padIsFontsFolder(name) {
-	return /^\d*(FONTS?|FONTES?)$/.test(padFolderKey(name));
-}
-
 // O plano: o que vai para onde. → { root, name, project, ops, stay, conflicts, others, outside, partial, sources, ... }
 // ops: [{ from, to (relativo à raiz), type, top, id (o item do After, se usado), first, project (o .aep aberto) }]
 // all: soma o que os outros projetos da pasta usam (lido pelo migrateRead*)
 // move: as pastas grandes que o designer mandou mover também (as outras ficam como estão: plan.bulk, plan.kept)
 function padMigrateBuild(all, move) {
+	var mapa = padMapaDeDrives();
 	var file = app.project.file;
 
 	if (!file) throw new Error('#PAD_104 - migrar: salve o projeto antes (a migração arruma a pasta onde ele está).');
 
 	var settings = padLerSecao('coletar');
 	var root = new Folder(padColetarRoot(file, settings));
-	var rootKey = padPathKey(root.fsName);
+	var rootKey = PAD_CAMINHOS.chave(root.fsName, mapa);
 	var used = padMigrateUsed();
 	var state = { files: [], deep: [], until: new Date().getTime() + PAD_MIGRATION_MS, partial: false };
 	var plan = { root: root.fsName, name: decodeURI(root.name), project: file.fsName, ops: [], stay: 0, conflicts: 0, others: 0, outside: 0, partial: false, settings: settings, all: false, bulk: [], kept: 0, blocked: '', loose: false };
 
 	// a pasta que não pode ser migrada nem é lida (pode ser enorme): o plano volta vazio, com o motivo
 	plan.blocked = padMigrateBlocked(root.fsName);
-	plan.loose = padPathKey(root.fsName) == padPathKey(file.parent.fsName); // o .aep fora de uma pasta de projetos: a raiz é a pasta onde ele está
+	plan.loose = PAD_CAMINHOS.chave(root.fsName, mapa) == PAD_CAMINHOS.chave(file.parent.fsName, mapa); // o .aep fora de uma pasta de projetos: a raiz é a pasta onde ele está
 	if (plan.blocked) return plan;
 
 	var moveSet = {};
@@ -293,7 +257,7 @@ function padMigrateBuild(all, move) {
 	var m;
 
 	for (m = 0; move && m < move.length; m++) moveSet[move[m]] = true;
-	var extra = all && padMigrationRead && padPathKey(padMigrationRead.root) == rootKey ? padMigrationRead.used : null;
+	var extra = all && padMigrationRead && PAD_CAMINHOS.chave(padMigrationRead.root, mapa) == rootKey ? padMigrationRead.used : null;
 
 	// o que os outros projetos usam (o projeto aberto vem primeiro: os itens dele são os que este After religa agora)
 	if (extra) {
@@ -307,7 +271,7 @@ function padMigrateBuild(all, move) {
 	var destSaidas = padMigrateDest(settings, 'saidas');
 	var destExt = padMigrateDest(settings, 'externos');
 	var saidasKey = padFolderKey(destSaidas.split('/')[0]);
-	var extKey = padPathKey(root.fsName + '/' + destExt);
+	var extKey = PAD_CAMINHOS.chave(root.fsName + '/' + destExt, mapa);
 	var k;
 
 	padMigrateScan(root, '', PAD_MIGRATION_DEPTH, state);
@@ -336,14 +300,14 @@ function padMigrateBuild(all, move) {
 	// os usados que estão na raiz mas fundo demais para a leitura: entram pelo caminho do item do After
 	var scanned = {};
 
-	for (m = 0; m < state.files.length; m++) scanned[padPathKey(state.files[m].path)] = true;
+	for (m = 0; m < state.files.length; m++) scanned[PAD_CAMINHOS.chave(state.files[m].path, mapa)] = true;
 
 	for (k in used) {
 		if (!used.hasOwnProperty(k) || k.indexOf(rootKey) != 0 || scanned[k]) continue;
 
 		var deepRel = padSlash(used[k].path).substring(padSlash(root.fsName).length + 1);
 
-		if (padPathKey(root.fsName + '/' + deepRel) != k) continue;
+		if (PAD_CAMINHOS.chave(root.fsName + '/' + deepRel, mapa) != k) continue;
 
 		state.files.push({ path: used[k].path, rel: deepRel, top: deepRel.indexOf('/') < 0 ? '' : deepRel.split('/')[0] });
 	}
@@ -359,51 +323,31 @@ function padMigrateBuild(all, move) {
 		plan.outside++;
 	}
 
+	// a escada de cada arquivo (regras/destino-na-migracao.js)
+	var aepKey = PAD_CAMINHOS.chave(file.fsName, mapa);
+	var destinos = { projeto: padMigrateDest(settings, 'projeto'), saidas: destSaidas, fontes: padMigrateDest(settings, 'fontes'), externos: destExt };
+	var pastaDoTipo = function (kind) {
+		return padColetarFolderPath(settings, kind);
+	};
+
 	for (var i = 0; i < state.files.length; i++) {
 		var f = state.files[i];
-		var name = f.rel.replace(/^.*\//, '');
-		var key = padPathKey(f.path);
+		var key = PAD_CAMINHOS.chave(f.path, mapa);
 		var u = used[key];
-		var op = { from: f.rel, to: '', type: 'externos', top: f.top, id: 0, first: false, project: false };
+		var op = PAD_DESTINO_NA_MIGRACAO.destino(f, {
+			eOProjeto: key == aepKey,
+			usado: u,
+			naPastaDosExternos: key.indexOf(extKey) == 0,
+			pastaDeRender: f.top != '' && padIsOutputFolder(f.top, saidasKey),
+			pastaDeFontes: f.rel.indexOf('/') >= 0 && padIsFontsFolder(f.rel.split('/').slice(-2)[0]),
+			pastaDoTipo: pastaDoTipo,
+			destinos: destinos
+		});
 
-		// os projetos mantêm a subpasta em que estavam (01 PROJETOS/versoes/x.aep → 01_PROJETOS/versoes/x.aep): só a
-		// pasta de cima muda
-		var below = f.top == '' ? name : f.rel.split('/').slice(1).join('/');
-
-		if (key == padPathKey(file.fsName)) {
-			op.type = 'projeto';
-			op.project = true;
-			op.to = padMigrateDest(settings, 'projeto') + '/' + below;
-		} else if (padMigrateInJunk(f.rel)) {
-			// autosave, OLD, NÃO VALE…: não é do projeto de hoje; vai inteiro para os externos, com o caminho de antes
-			op.to = key.indexOf(extKey) == 0 ? f.rel : destExt + '/' + f.rel;
-		} else if (PAD_PROJECT_EXT.test(name)) {
-			op.type = 'projeto';
-			op.other = true;
-			op.to = padMigrateDest(settings, 'projeto') + '/' + below;
-			plan.others++;
-		} else if (u && padColetarFolderPath(settings, u.kind) != null) {
-			op.type = u.kind;
-			op.id = u.id;
-			op.first = u.first;
-			op.to = padColetarFolderPath(settings, u.kind) + (u.seq ? '/' + u.seq : '') + '/' + name;
-		} else if (f.top != '' && padIsOutputFolder(f.top, saidasKey)) {
-			op.type = 'saidas';
-			op.to = destSaidas + '/' + f.rel.split('/').slice(1).join('/');
-		} else if (PAD_FONT_EXT.test(name) && f.rel.indexOf('/') >= 0 && padIsFontsFolder(f.rel.split('/').slice(-2)[0])) {
-			op.type = 'fontes';
-			op.to = padMigrateDest(settings, 'fontes') + '/' + name;
-		} else {
-			if (u) {
-				op.id = u.id;
-				op.first = u.first;
-			}
-			// o que já está na pasta dos externos fica onde está; o resto entra nela com o caminho de antes
-			op.to = key.indexOf(extKey) == 0 ? f.rel : destExt + '/' + f.rel;
-		}
+		if (op.other) plan.others++;
 
 		// já está no lugar
-		if (padPathKey(root.fsName + '/' + op.to) == key) {
+		if (PAD_CAMINHOS.chave(root.fsName + '/' + op.to, mapa) == key) {
 			taken[key] = true;
 			plan.stay++;
 			continue;
@@ -445,7 +389,7 @@ function padMigrateBuild(all, move) {
 		var to = plan.ops[o].to;
 		var n = 1;
 
-		while (taken[padPathKey(root.fsName + '/' + to)] || new File(root.fsName + '/' + to).exists) {
+		while (taken[PAD_CAMINHOS.chave(root.fsName + '/' + to, mapa)] || new File(root.fsName + '/' + to).exists) {
 			n++;
 			to = plan.ops[o].to.replace(/(\.[^.\/]+)?$/, '_' + n + '$1');
 		}
@@ -454,7 +398,7 @@ function padMigrateBuild(all, move) {
 			plan.ops[o].to = to;
 			plan.conflicts++;
 		}
-		taken[padPathKey(root.fsName + '/' + to)] = true;
+		taken[PAD_CAMINHOS.chave(root.fsName + '/' + to, mapa)] = true;
 	}
 
 	// a pasta de destino de cada arquivo no desenho (a mais funda da árvore que o contém, ou a primeira parte do
@@ -566,112 +510,24 @@ PADX.migratePlan = function (a) {
 	return res;
 };
 
-// Move um arquivo: pelo sistema (na mesma unidade é só trocar o nome: instantâneo, mesmo com vídeo grande); se não
-// der, copia, confere o tamanho e apaga o original. → true se o arquivo está no lugar novo e saiu do antigo
-function padMoveFile(from, to) {
-	var src = new File(from);
-	var dst = new File(to);
-
-	if (!src.exists || dst.exists) return false;
-
-	padEnsureFolder(dst.parent.fsName);
-
-	try {
-		system.callSystem(appOs == 'Win'
-			? 'cmd.exe /c move /Y "' + src.fsName.replace(/"/g, '') + '" "' + dst.fsName.replace(/"/g, '') + '" 2>&1'
-			: 'mv -n ' + psShellQuote(src.fsName) + ' ' + psShellQuote(dst.fsName) + ' 2>&1');
-	} catch (err) { }
-
-	src = new File(from);
-	dst = new File(to);
-
-	if (dst.exists && !src.exists) return true;
-	if (dst.exists) return false; // os dois existem: algo no meio do caminho; não apaga nada
-
-	var size = src.length;
-
-	if (!src.copy(dst.fsName)) return false;
-
-	dst = new File(to);
-	if (!dst.exists || dst.length != size) return false;
-
-	return src.remove();
-}
-
-// Apaga a pasta se ela ficou vazia (e as de dentro, antes); o lixo do sistema (.DS_Store, Thumbs.db) não conta.
-// → quantas pastas saíram
-function padRemoveEmpty(folder) {
-	var list = [];
-	var removed = 0;
-	var left = 0;
-	var i;
-
-	if (!folder.exists) return 0;
-
-	try {
-		list = folder.getFiles() || [];
-	} catch (err) {
-		return 0;
-	}
-
-	for (i = 0; i < list.length; i++) {
-		var name = decodeURI(list[i].name);
-
-		if (list[i] instanceof Folder) {
-			removed += padRemoveEmpty(list[i]);
-			if (new Folder(list[i].fsName).exists) left++;
-		} else if (!/^(\.DS_Store|\._.*|Thumbs\.db|desktop\.ini)$/i.test(name)) left++;
-	}
-
-	if (left > 0) return removed;
-
-	for (i = 0; i < list.length; i++) {
-		if (list[i] instanceof File) {
-			try {
-				list[i].remove();
-			} catch (err) { }
-		}
-	}
-
-	try {
-		if (folder.remove()) removed++;
-	} catch (err) { }
-
-	return removed;
-}
-
 // Religa os itens do After que apontavam para 'fromKey → to' (o mapa { chave do caminho antigo: caminho novo }).
 // → quantos itens
 function padMigrateReligar(map) {
-	var count = 0;
+	var mapa = padMapaDeDrives();
 
-	for (var i = 1; i <= app.project.numItems; i++) {
-		var item = app.project.item(i);
-
-		if (!(item instanceof FootageItem)) continue;
-
+	return padReligar(function (item) {
 		var path = padFootagePath(item);
-		var to = path ? map[padPathKey(path)] : null;
+		var to = path ? map[PAD_CAMINHOS.chave(path, mapa)] : null;
+		var file = to ? new File(to) : null;
 
-		if (!to) continue;
-
-		var file = new File(to);
-
-		if (!file.exists) continue;
-
-		try {
-			if (padPathKind(item, path) == 'sequencias') padReplaceSequence(item, file);
-			else item.replace(file);
-			count++;
-		} catch (err) { }
-	}
-
-	return count;
+		return file && file.exists ? file : null;
+	}).religados;
 }
 
 // A fila de render: os outputs que apontam para uma pasta que mudou passam a apontar para a nova.
 // prefixes: [{ from (chave da pasta antiga), fromPath, toPath }] → [[de, para]] do que mudou
 function padMigrateQueue(prefixes) {
+	var mapa = padMapaDeDrives();
 	var changed = [];
 
 	for (var i = 1; i <= app.project.renderQueue.numItems; i++) {
@@ -681,7 +537,7 @@ function padMigrateQueue(prefixes) {
 			try {
 				var om = rq.outputModule(m);
 				var path = om.file ? om.file.fsName : '';
-				var key = path ? padPathKey(path) : '';
+				var key = path ? PAD_CAMINHOS.chave(path, mapa) : '';
 
 				for (var p = 0; p < prefixes.length; p++) {
 					if (key.indexOf(prefixes[p].from) != 0) continue;
@@ -713,6 +569,7 @@ function padMigrateClose() {
 
 // Abre um projeto sem os avisos do After Effects (arquivos faltando, fontes…). → true se abriu
 function padMigrateOpen(path) {
+	var mapa = padMapaDeDrives();
 	var ok = false;
 
 	try {
@@ -721,7 +578,7 @@ function padMigrateOpen(path) {
 
 	try {
 		app.open(new File(path));
-		ok = !!app.project.file && padPathKey(app.project.file.fsName) == padPathKey(path);
+		ok = !!app.project.file && PAD_CAMINHOS.chave(app.project.file.fsName, mapa) == PAD_CAMINHOS.chave(path, mapa);
 	} catch (err) { }
 
 	try {
@@ -775,11 +632,12 @@ PADX.migrateReadStep = function () {
 
 // Termina a leitura: volta ao projeto de antes. → { failed: [nome] } (os que não abriram: versão mais nova, corrompido…)
 PADX.migrateReadEnd = function () {
+	var mapa = padMapaDeDrives();
 	var read = padMigrationRead;
 
 	if (!read) throw new Error('#PAD_107 - migrar: a leitura dos projetos não foi começada.');
 
-	if (!app.project.file || padPathKey(app.project.file.fsName) != padPathKey(read.origin)) {
+	if (!app.project.file || PAD_CAMINHOS.chave(app.project.file.fsName, mapa) != PAD_CAMINHOS.chave(read.origin, mapa)) {
 		padMigrateClose();
 		padMigrateOpen(read.origin);
 	}
@@ -856,6 +714,7 @@ PADX.migrateStep = function (a) {
 // com todos os projetos (o plano com all), as pastas vazias e o registro ficam para o migrateOthersEnd: 'others' diz
 // quantos projetos falta religar
 PADX.migrateEnd = function () {
+	var mapa = padMapaDeDrives();
 	var plan = padMigration;
 
 	if (!plan) throw new Error('#PAD_107 - migrar: a migração não foi começada.');
@@ -878,12 +737,12 @@ PADX.migrateEnd = function () {
 		// copiado de fora: o registro guarda o caminho inteiro do original (o desfazer religa e apaga a cópia)
 		if (op.copy) {
 			log.copies.push([padSlash(op.from), op.to]);
-			map[padPathKey(op.from)] = plan.root + '/' + op.to;
+			map[PAD_CAMINHOS.chave(op.from, mapa)] = plan.root + '/' + op.to;
 			continue;
 		}
 
 		log.moves.push([op.from, op.to]);
-		map[padPathKey(plan.root + '/' + op.from)] = plan.root + '/' + op.to;
+		map[PAD_CAMINHOS.chave(plan.root + '/' + op.from, mapa)] = plan.root + '/' + op.to;
 		if (op.top != '') tops[op.top] = true;
 		if (op.other) others.push(op);
 	}
@@ -896,7 +755,7 @@ PADX.migrateEnd = function () {
 		// as pastas de saída antigas → a nova
 		for (var top in tops) {
 			if (!tops.hasOwnProperty(top) || !padIsOutputFolder(top, saidasKey) || padFolderKey(top) == padFolderKey(destSaidas)) continue;
-			prefixes.push({ from: padPathKey(plan.root + '/' + top), fromPath: plan.root + '/' + top, toPath: plan.root + '/' + destSaidas });
+			prefixes.push({ from: PAD_CAMINHOS.chave(plan.root + '/' + top, mapa), fromPath: plan.root + '/' + top, toPath: plan.root + '/' + destSaidas });
 		}
 
 		var changed = padMigrateQueue(prefixes);
@@ -917,7 +776,7 @@ PADX.migrateEnd = function () {
 		padEnsureFolder(next.parent.fsName);
 		app.project.save(next);
 
-		if (new File(next.fsName).exists && padPathKey(old.fsName) != padPathKey(next.fsName)) {
+		if (new File(next.fsName).exists && PAD_CAMINHOS.chave(old.fsName, mapa) != PAD_CAMINHOS.chave(next.fsName, mapa)) {
 			try {
 				old.remove();
 			} catch (err) { }
@@ -952,7 +811,7 @@ PADX.migrateEnd = function () {
 // O fim de tudo: as pastas antigas que ficaram vazias saem e o registro é gravado.
 function padMigrateFinish(plan, log, tops, res) {
 	// o registro primeiro (o diário só sai com ele gravado); as pastas vazias, depois
-	saveTextFile(JSON.stringify(log), plan.root + '/' + PAD_MIGRATION_LOG);
+	padGravarJson(plan.root + '/' + PAD_MIGRATION_LOG, log);
 
 	if (new File(plan.root + '/' + PAD_MIGRATION_LOG).exists) {
 		try {
@@ -1013,6 +872,7 @@ PADX.migrateOthersStep = function () {
 // Termina com todos os projetos: volta ao de antes, apaga as pastas vazias e grava o registro.
 // → { projects (religados), failed: [nome], folders }
 PADX.migrateOthersEnd = function () {
+	var mapa = padMapaDeDrives();
 	var rest = padMigrationRest;
 
 	if (!rest) throw new Error('#PAD_107 - migrar: a migração não foi começada.');
@@ -1020,7 +880,7 @@ PADX.migrateOthersEnd = function () {
 	padMigrationRest = null;
 	padMigrationRead = null;
 
-	if (!app.project.file || padPathKey(app.project.file.fsName) != padPathKey(rest.origin)) {
+	if (!app.project.file || PAD_CAMINHOS.chave(app.project.file.fsName, mapa) != PAD_CAMINHOS.chave(rest.origin, mapa)) {
 		padMigrateClose();
 		padMigrateOpen(rest.origin);
 	}
@@ -1030,150 +890,3 @@ PADX.migrateOthersEnd = function () {
 	return { projects: rest.done, failed: rest.failed, folders: rest.res.folders };
 };
 
-// A pasta do projeto aberto tem uma migração parada no meio (o diário) ou já feita (o registro)? leve: só confere
-// os dois arquivos. → { interrupted, undo }
-PADX.migrateState = function () {
-	var file = app.project.file;
-
-	if (!file) return { interrupted: false, undo: false };
-
-	var root = new Folder(padColetarRoot(file, padLerSecao('coletar'))).fsName;
-	var hasLog = new File(root + '/' + PAD_MIGRATION_LOG).exists;
-	var hasJournal = new File(root + '/' + PAD_MIGRATION_JOURNAL).exists;
-
-	return { interrupted: hasJournal && !hasLog, undo: hasLog || hasJournal };
-};
-
-// Desfaz a última migração da pasta do projeto aberto, pelo registro: os arquivos voltam, os itens são religados,
-// o .aep volta para o lugar de antes e a fila de render também. → { restored, failed: [nome], religados,
-// newer: [nome] (outros projetos salvos de novo depois da migração: ficam como estão, sem o original por cima) }
-PADX.migrateUndo = function () {
-	var file = app.project.file;
-
-	if (!file) throw new Error('#PAD_104 - migrar: salve o projeto antes (a migração arruma a pasta onde ele está).');
-
-	var settings = padLerSecao('coletar');
-	var root = new Folder(padColetarRoot(file, settings)).fsName;
-	var logFile = new File(root + '/' + PAD_MIGRATION_LOG);
-
-	var journalFile = new File(root + '/' + PAD_MIGRATION_JOURNAL);
-	// o registro ou, se a migração parou no meio, o diário (o que foi movido até ali)
-	var log = logFile.exists ? JSON.parse(readFileContent(logFile)) : padJournalRead(root);
-
-	if (!log) throw new Error('#PAD_108 - migrar: não há um registro de migração nesta pasta para desfazer.');
-
-	var res = { restored: 0, failed: [], religados: 0, newer: [] };
-	var map = {};
-	var dirs = {};
-	var i;
-
-	for (i = log.moves.length - 1; i >= 0; i--) {
-		var from = root + '/' + log.moves[i][1];
-		var to = root + '/' + log.moves[i][0];
-
-		if (padMoveFile(from, to)) {
-			res.restored++;
-			map[padPathKey(from)] = to;
-			dirs[log.moves[i][1].split('/')[0]] = true;
-		} else res.failed.push(log.moves[i][1]);
-	}
-
-	// os copiados de fora da pasta: os itens voltam a apontar para o original (se ele ainda existe) e a cópia sai
-	var copies = [];
-
-	for (i = 0; i < (log.copies || []).length; i++) {
-		if (!new File(log.copies[i][0]).exists) continue; // o original sumiu: a cópia fica, e o item com ela
-
-		map[padPathKey(root + '/' + log.copies[i][1])] = log.copies[i][0];
-		copies.push(root + '/' + log.copies[i][1]);
-		dirs[log.copies[i][1].split('/')[0]] = true;
-	}
-
-	// os outros projetos: o original de cada um (guardado antes de religar) volta para o lugar de antes, por cima
-	// do religado
-	var backTo = {};
-
-	for (i = 0; i < log.moves.length; i++) backTo[log.moves[i][1]] = log.moves[i][0];
-
-	for (i = 0; i < (log.backups || []).length; i++) {
-		var original = new File(root + '/' + log.backups[i][0]);
-		var place = backTo[log.backups[i][1]] ? root + '/' + backTo[log.backups[i][1]] : '';
-
-		if (!place || !original.exists) continue;
-
-		// o projeto religado foi salvo de novo depois da migração (alguém trabalhou nele): não passa por cima. ele
-		// volta para o lugar de antes como está, e o original fica guardado onde estava (nos externos)
-		var religados = new File(place);
-
-		if (religados.exists && log.date && religados.modified && religados.modified.getTime() > log.date + 10 * 60 * 1000) {
-			res.newer.push(decodeURI(religados.name));
-			continue;
-		}
-
-		try {
-			new File(place).remove();
-		} catch (err) { }
-
-		padMoveFile(original.fsName, place);
-		dirs[log.backups[i][0].split('/')[0]] = true;
-	}
-
-	padUndoBegin('PADEIRO - desfazer a migração');
-
-	try {
-		res.religados = padMigrateReligar(map);
-
-		for (i = 0; i < (log.queue || []).length; i++) {
-			for (var q = 1; q <= app.project.renderQueue.numItems; q++) {
-				var rq = app.project.renderQueue.item(q);
-
-				for (var m = 1; m <= rq.numOutputModules; m++) {
-					try {
-						var om = rq.outputModule(m);
-
-						if (om.file && padPathKey(om.file.fsName) == padPathKey(log.queue[i][1])) om.file = new File(log.queue[i][0]);
-					} catch (err) { }
-				}
-			}
-		}
-	} finally {
-		padUndoEnd();
-	}
-
-	for (i = 0; i < copies.length; i++) {
-		try {
-			new File(copies[i]).remove();
-			res.restored++;
-		} catch (err) { }
-	}
-
-	if (log.project) {
-		var back = new File(root + '/' + log.project[0]);
-		var cur = new File(root + '/' + log.project[1]);
-
-		padEnsureFolder(back.parent.fsName);
-		app.project.save(back);
-
-		if (new File(back.fsName).exists) {
-			try {
-				cur.remove();
-			} catch (err) { }
-		}
-	} else app.project.save();
-
-	// as pastas que a migração encheu e ficaram vazias saem (as da estrutura, o coletar cria de novo quando precisar)
-	for (var d in dirs) {
-		if (dirs.hasOwnProperty(d)) padRemoveEmpty(new Folder(root + '/' + d));
-	}
-
-	if (!res.failed.length) {
-		try {
-			logFile.remove();
-		} catch (err) { }
-		try {
-			journalFile.remove();
-		} catch (err) { }
-	}
-
-	return res;
-};

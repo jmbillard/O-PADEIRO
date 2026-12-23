@@ -11,27 +11,6 @@ de texto em lotes de comps.
 
 */
 
-// Pedido de aba feito pela barra principal (o painel do acessorista acompanha o arquivo).
-PADX.requestTab = function (a) {
-	saveTextFile(JSON.stringify({ tab: a.tab, stamp: new Date().getTime() }), scriptPreferencesPath + '/finder_tab.json');
-
-	return { tab: a.tab };
-};
-
-PADX.requestedTab = function () {
-	var file = new File(scriptPreferencesPath + '/finder_tab.json');
-
-	if (!file.exists) return { tab: null, stamp: 0 };
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return { tab: data.tab || null, stamp: data.stamp || 0, now: new Date().getTime() };
-	} catch (err) {
-		return { tab: null, stamp: 0 };
-	}
-};
-
 /*
 
 ---------------------------------------------------------------
@@ -44,7 +23,9 @@ PADX.requestedTab = function () {
 // do índice (onde o painel grava); 'copiasAntigas': as dos nomes de antes (regras/configuracao.js: COPIA_DA_BUSCA), lidas
 // enquanto não há a de agora.
 // 'recentes': a leitura dos projetos recentes ('' desligados ou sem endereço); 'recentesLigado': false, a lista não aparece.
-// → { url, films, recentes, recentesLigado, sumiu, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
+// 'naoConfiguradas': as seções só da rede que o arquivo da equipe não tem (O PROJETISTA diz que falta o endereço, em vez
+// de "nenhum projeto"; regras/configuracao.js: naoConfiguradas); o aviso #PAD_146 sai uma vez (padAvisoNaoConfiguradas).
+// → { url, films, recentes, recentesLigado, naoConfiguradas, sumiu, copia, copiasAntigas, local, platform, caminhosFixos, mode, folders, foldersOnly, daily, localIndex }
 PADX.searchInfo = function () {
 	var list = PS_CAMINHOS_FIXOS || PAD_CONFIGURACAO.padrao('buscaDeCaminhos').caminhosFixos;
 	var caminhosFixos = [];
@@ -69,13 +50,18 @@ PADX.searchInfo = function () {
 	var search = padLerSecao('indiceLocal');
 	// os projetos recentes (configuração da equipe, aba TELEMETRIA): desligados, o painel nem lê a lista
 	var recentes = padLerSecao('projetosRecentes');
+	// os filmes recentes e o .aep que sumiu: os webhooks d'O PROJETISTA (configuração da equipe; vazios, desligados)
+	var projetista = padLerSecao('webhooksDoProjetista');
+
+	padAvisoNaoConfiguradas();
 
 	return {
 		url: PS_INDEX_URL,
-		films: PS_FILMS_URL,
+		films: projetista.filmes,
 		recentes: recentes.ligado ? recentes.leitura : '',
 		recentesLigado: recentes.ligado,
-		sumiu: PS_SUMIU_URL,
+		naoConfiguradas: padSecoesNaoConfiguradas(),
+		sumiu: projetista.sumiu,
 		copia: psCopyFile().fsName,
 		copiasAntigas: psOldCopyPaths(),
 		local: padLocalMode(),
@@ -100,22 +86,16 @@ PADX.searchCopy = function () {
 };
 
 // Plano B: baixa o índice da busca pelo curl (quando o painel não conseguir sozinho) e devolve o texto.
-// a: { force }  →  { text, downloaded }
-PADX.searchDownload = function (a) {
+// →  { text, downloaded }
+function padSearchDownload() {
 	var copy = psCopyFile();
 	var part = new File(copy.fsName + '.part');
 	var downloaded = false;
 
-	if (!padLocalMode()) {
+	if (!padLocalMode() && PS_INDEX_URL) {
 		if (part.exists) part.remove();
 
-		var cmd = appOs == 'Win'
-			? 'cmd.exe /c curl.exe -s -L --compressed --connect-timeout 5 --max-time 25 -o "' + part.fsName.replace(/"/g, '') + '" "' + PS_INDEX_URL + '"'
-			: 'curl -s -L --compressed --connect-timeout 5 --max-time 25 -o ' + psShellQuote(part.fsName) + ' ' + psShellQuote(PS_INDEX_URL);
-
-		try {
-			system.callSystem(cmd);
-		} catch (err) { }
+		padCurl({ url: PS_INDEX_URL, saida: part.fsName, conectar: 5, maximo: 25, redirecionar: true });
 
 		if (part.exists && part.length > 0) {
 			var text = readFileContent(part);
@@ -133,17 +113,18 @@ PADX.searchDownload = function (a) {
 
 	var read = psCopyToRead();
 
+	if (!read.exists && !PS_INDEX_URL) throw new Error('#PAD_058 - a busca da equipe não tem endereço: confira a aba BUSCAR da configuração da equipe.');
 	if (!read.exists) throw new Error('#PAD_058 - não foi possível carregar o índice. verifique a conexão e o workflow.');
 
 	return { text: readFileContent(read), downloaded: downloaded };
-};
+}
+
+PADX.searchDownload = padSearchDownload;
 
 // Abre a pasta de um caminho (no macOS, monta o volume SMB se for preciso).
 // a: { path, server, share }
 PADX.openPath = function (a) {
-	return padGatherAlerts(function () {
-		psOpenFolder(a.path, a.server || '', a.share || '');
-	});
+	psOpenFolder(a.path, a.server || '', a.share || '');
 };
 
 /*
@@ -264,60 +245,26 @@ PADX.openTextResult = function (a) {
 > conversor de caminhos Windows / macOS
 ---------------------------------------------------------------
 
-Conversão em lib/acessorista.js (cleanPathInput / toMacPath / toWinPath).
+A conversão é a regra compartilhada (regras/caminhos.js: PAD_CAMINHOS.conversor), pelo mapa de drives.
 
 */
 
-// Pedido de abertura feito pela barra principal ('pastas', clique direito): o painel do conversor
-// começa com a pasta do último output da fila de render.
-PADX.requestConverter = function () {
-	var request = { stamp: new Date().getTime(), path: '' };
-
-	try {
-		var outputFile = getLastOutputFile();
-
-		if (outputFile != null) request.path = decodeURI(outputFile.parent.fsName);
-	} catch (err) { }
-
-	saveTextFile(JSON.stringify(request), scriptPreferencesPath + '/converter_request.json');
-
-	return { path: request.path };
-};
-
-PADX.requestedConverter = function () {
-	var file = new File(scriptPreferencesPath + '/converter_request.json');
-
-	if (!file.exists) return { stamp: 0, path: '' };
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return { stamp: data.stamp || 0, path: data.path || '', now: new Date().getTime() };
-	} catch (err) {
-		return { stamp: 0, path: '' };
-	}
-};
 
 // Converte o texto colado em um dos formatos e devolve os dois. a: { text, from: 'mac' | 'win' }
 PADX.convertPaths = function (a) {
-	var mac;
-	var win;
+	var c = PAD_CAMINHOS.conversor(a.text, padMapaDeDrives());
 
-	if (a.from == 'mac') {
-		mac = a.text;
-		win = toWinPath(mac);
-	} else {
-		win = a.text;
-		mac = toMacPath(win);
-	}
+	// no Mac, o volume que existe de fato (VFX-1 … VFX-5), como o caminho que se abre
+	if (appOs == 'Mac') c.mac = resolveMacVolumePath(c.mac);
 
-	return { mac: mac, win: win, os: appOs };
+	return { mac: a.from == 'mac' ? a.text : c.mac, win: a.from == 'mac' ? c.win : a.text, os: appOs };
 };
 
 // Abre a pasta do caminho (ou a mais próxima que existe) no Finder / Explorer. a: { text }
 // O texto é o do campo do sistema atual.
 PADX.openConvertedPath = function (a) {
-	var fldPath = appOs == 'Mac' ? toMacPath(a.text) : toWinPath(a.text);
+	var c = PAD_CAMINHOS.conversor(a.text, padMapaDeDrives());
+	var fldPath = appOs == 'Mac' ? resolveMacVolumePath(c.mac) : c.win;
 
 	if (fldPath == '') throw new Error('#PAD_061 - informe um caminho.');
 

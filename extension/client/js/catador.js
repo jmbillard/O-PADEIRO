@@ -17,6 +17,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#coletar';
 	var STATES = {
 		ok: ['✓', 'na pasta do projeto'],
@@ -78,13 +79,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		return node;
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-		node.title = '';
-	}
+	var status = PAD_UTIL.statusLine('fw-status', { title: false });
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);
@@ -354,7 +349,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		try {
 			// só os que aparecem na lista (o filtro)
-			var res = await call('coletarProject', { path: path || '', ids: pending().map(function (it) {
+			var res = await callComAvisos('coletarProject', { path: path || '', ids: pending().map(function (it) {
 				return it.id;
 			}) });
 			var d = res.data || {};

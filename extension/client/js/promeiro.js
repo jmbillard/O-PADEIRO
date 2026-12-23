@@ -10,7 +10,7 @@ X-Chave-Do-Padeiro (o resto do PROMeiro fica atrás do login, que o After Effect
   - na primeira vez (sem chave guardada), pede a chave: POST /api/padeiro/cadastro { usuario, computador, sistema,
     sigla } → { chave, estado: 'pendente' }. A chave fica nas configurações deste computador (host/promeiro.jsx);
   - depois, confere o estado: GET /api/padeiro/eu → { estado: pendente | ligada | revogada, designer }. A chave que o
-    PROMeiro não conhece mais (401) ou revogada pede outra, que volta a ficar pendente;
+    PROMeiro não conhece mais (o 401 dele, duas vezes seguidas) ou revogada pede outra, que volta a ficar pendente;
   - com a chave ligada, o grupo NO TRELLO d'O PROJETISTA lê as Produções em Entrada e Produzindo:
     GET /api/padeiro/producoes → { trello: [...] }, no mesmo formato do índice do buscar (docs/webhook-trello.md).
   - com a chave (pendente ou ligada), os filmes recentes d'O PROJETISTA vêm do PROMeiro (jmbillard/TEXTAO#142):
@@ -41,10 +41,12 @@ X-Chave-Do-Padeiro (o resto do PROMeiro fica atrás do login, que o After Effect
     As ações dela (#149): pegar é o aviso (take); marcar a arte, o fogo, entregar, voltar e desfazer são
     POST /api/padeiro/<rota> { acao, feitaEm, … } (windowAction), só com a chave ligada.
     Sem rede (#150), todas elas vão pela fila dos avisos, a mesma: cada uma entra com o identificador (`acao`) e a hora
-    certa (`feitaEm`) e a fila manda em ordem quando a rede volta. A resposta (200, ou a recusa de vez: 400, 401, 403,
+    certa (`feitaEm`) e a fila manda em ordem quando a rede volta. A resposta (200, ou a recusa de vez: 400, 403,
     404, 409) tira da fila; o PROMeiro fora do ar (502, 503) ou sem rede deixa ela e o que vem depois para a próxima vez,
-    para não passar à frente. A recusa de vez de uma ação da janela que ninguém está esperando fica guardada no host
-    (promeiroRecusadas) para a janela mostrar ao designer.
+    para não passar à frente. A recusa pela chave (401, ou 403 com o estado da chave) e a chave pendente também deixam a
+    fila: ela espera a chave valer (só a ação que a janela está esperando sai, e a janela mostra o estado da chave). A
+    recusa de vez de uma ação da janela que ninguém está esperando fica guardada no host (promeiroRecusadas) para a
+    janela mostrar ao designer.
 
 Sem o endereço do PROMeiro na configuração (aba BUSCAR), no modo local, com a chave pendente ou com o PROMeiro fora do
 ar, nada muda: o NO TRELLO continua vindo do webhook do n8n. Quem fala é o Node do painel (sem travar o After
@@ -61,87 +63,31 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 	var FRESH = 60000; // o estado lido vale 1 min (o painel fica aberto o dia todo: a chave aprovada aparece sozinha)
 	var cache = { state: null, at: 0, loading: null };
 
-	function nodeRequire(name) {
-		try {
-			return typeof require === 'function' ? require(name) : null;
-		} catch (err) {
-			return null;
-		}
-	}
-
-	// um pedido ao PROMeiro → { status, body } (o corpo em JSON, ou null). rejeita sem rede ou sem resposta a tempo
+	// um pedido ao PROMeiro → { status, body } (o corpo em JSON, ou null). rejeita sem rede ou sem resposta a tempo. pelo
+	// Node do painel (PAD_NODE; no navegador, pelo fetch; no modo de teste, o PROMeiro de mentira responde)
 	function request(base, method, path, key, body) {
-		// o modo de teste da janela PROMeiro · produções (mock-host.js, '?mock=janela'): o PROMeiro de mentira responde
-		if (window.PAD_MOCK_PROMEIRO) {
-			return new Promise(function (resolve) {
-				setTimeout(resolve, 120);
-			}).then(function () {
-				return window.PAD_MOCK_PROMEIRO(method, path, key, body);
-			});
-		}
-
-		var url = base.replace(/\/+$/, '') + path;
-		var text = body ? JSON.stringify(body) : '';
 		var headers = { Accept: 'application/json' };
 
 		if (key) headers['X-Chave-Do-Padeiro'] = key;
 		if (body) headers['Content-Type'] = 'application/json';
 
-		var http = nodeRequire(/^https:/i.test(url) ? 'https' : 'http');
+		return PAD_NODE.request(base.replace(/\/+$/, '') + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : null, timeout: TIMEOUT }).then(function (res) {
+			var parsed = null;
 
-		if (!http) return browserRequest(url, method, headers, text);
+			try {
+				parsed = JSON.parse(res.text());
+			} catch (err) { }
 
-		headers['User-Agent'] = 'O PADEIRO';
-		if (body) headers['Content-Length'] = Buffer.byteLength(text);
-
-		return new Promise(function (resolve, reject) {
-			var req = http.request(url, { method: method, headers: headers, timeout: TIMEOUT }, function (res) {
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					var parsed = null;
-
-					try {
-						parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-					} catch (err) { }
-
-					resolve({ status: res.statusCode, body: parsed });
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			if (text) req.write(text);
-			req.end();
+			return { status: res.status, body: parsed };
 		});
 	}
 
-	// no navegador de teste (sem o Node do painel)
-	function browserRequest(url, method, headers, text) {
-		var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-		var timer = ctrl ? setTimeout(function () {
-			ctrl.abort();
-		}, TIMEOUT) : null;
+	var KEY_RECHECK_MS = 1500; // o 401 do /eu é conferido de novo depois desse tempo
 
-		return fetch(url, { method: method, headers: headers, body: text || undefined, signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
-			return res.text().then(function (t) {
-				var parsed = null;
-
-				try {
-					parsed = JSON.parse(t);
-				} catch (err) { }
-
-				return { status: res.status, body: parsed };
-			});
-		}).finally(function () {
-			clearTimeout(timer);
-		});
+	// o PROMeiro diz que não conhece a chave: o 401 com o corpo dele ({ erro }). o 401 sem ele (a tela de login do
+	// Access, um proxy) não é dele
+	function unknownKey(res) {
+		return res.status === 401 && !!res.body && typeof res.body.erro === 'string';
 	}
 
 	// pede uma chave nova (a primeira, ou no lugar da que não vale mais) e guarda neste computador
@@ -177,10 +123,20 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 				done = await register(info);
 			} else {
 				var res = await request(info.url, 'GET', '/api/padeiro/eu', info.chave);
+
+				// o 401 só vale confirmado: um instante depois, de novo (um 401 passageiro, de um proxy ou de um PROMeiro
+				// voltando, não desliga a chave aprovada nem pede outra)
+				if (unknownKey(res)) {
+					await new Promise(function (resolve) {
+						setTimeout(resolve, KEY_RECHECK_MS);
+					});
+					res = await request(info.url, 'GET', '/api/padeiro/eu', info.chave);
+				}
+
 				var estado = res.body && res.body.estado;
 
 				// a chave que o PROMeiro não conhece (trocada por outro cadastro, apagada) ou revogada: pede outra
-				if (res.status === 401 || (res.status === 200 && estado === 'revogada')) {
+				if (unknownKey(res) || (res.status === 200 && estado === 'revogada')) {
 					done = await register(info);
 				} else if (res.status === 200 && estado) {
 					var designer = res.body.designer && res.body.designer.nome ? String(res.body.designer.nome) : '';
@@ -298,10 +254,8 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 
 	// o índice da busca (jmbillard/TEXTAO#143): o endereço e o cabeçalho da chave, para js/search-index.js baixar (o
 	// índice é grande e vem comprimido: o download é o dele). só a chave ligada lê. → { url, headers }, ou null (sem a
-	// chave ligada, ou na janela de teste: vale o webhook)
+	// chave ligada: vale o webhook)
 	async function searchSource() {
-		if (window.PAD_MOCK_PROMEIRO) return null;
-
 		var s = await state();
 
 		if (s.estado !== 'ligada' || !s.chave) return null;
@@ -603,15 +557,9 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 		var sent = 0;
 		var refusals = [];
 
-		// a chave pendente não avisa (o PROMeiro recusa): a fila sai (as ações da janela, como recusadas). sem o endereço
-		// ou no modo local, ela fica
-		if (s.estado === 'pendente') {
-			done = list.map(function (x) {
-				if (x.rota && !waiting[x.aviso]) refusals.push(refusalOf(x, { status: 403, body: { erro: 'A chave do Padeiro está pendente: falta um administrador do PROMeiro ligar.' } }));
-
-				return x.aviso;
-			});
-		} else if (s.estado === 'ligada') {
+		// a chave pendente não avisa (o PROMeiro recusa): a fila fica e espera a chave ser ligada (a de agora, ou a nova
+		// do cadastro de novo). sem o endereço ou no modo local, ela também fica
+		if (s.estado === 'ligada') {
 			for (var i = 0; i < list.length; i++) {
 				var x = list[i];
 
@@ -637,6 +585,14 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 				// seguintes também, para a fila não passar à frente dela
 				var settled = (res.status >= 200 && res.status < 300) || (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429);
 
+				// a recusa pela chave (401, ou 403 com o estado dela: pendente, revogada) não é a recusa da ação: o estado é
+				// lido de novo e a fila espera a chave valer. só a ação que a janela está esperando sai (a janela mostra o
+				// estado da chave na hora)
+				if (keyRefusal(res)) {
+					cache.at = 0;
+					if (!waiting[x.aviso]) break;
+				}
+
 				if (!settled) break;
 
 				answers[x.aviso] = { status: res.status, corpo: res.body };
@@ -652,6 +608,11 @@ Effects); no navegador de teste, o fetch. Nenhuma falha daqui aparece como erro:
 		if (done.length) left = (await call('promeiroQueueDrop', { avisos: done, recusadas: refusals })).itens;
 
 		return { sent: sent, left: left };
+	}
+
+	// a recusa por causa da chave, não da ação: 401 (a chave que o PROMeiro não conhece) ou 403 com o estado dela
+	function keyRefusal(res) {
+		return res.status === 401 || (res.status === 403 && !!res.body && !!res.body.estado);
 	}
 
 	// a rota de um item da fila: o aviso (sem rota: o da abertura do projeto) ou a ação da janela (#150)

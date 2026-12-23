@@ -21,12 +21,12 @@ Este é o primeiro webhook que pede mudanças no banco: os outros (a [busca](ace
 ## endereço
 
 ```
-POST https://workflows.jmbillard.com/webhook/projeto
+POST <n8n da equipe>/webhook/projeto
 ```
 
 O endereço fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **registro** (a
-chave `WEBHOOK_DO_PROJETO` do arquivo da equipe). O padrão é o endereço acima, o workflow da equipe; **vazio, nada é
-enviado** (é assim que se desliga o envio todo, o cadastro junto). Para desligar só o registro dos projetos recentes,
+chave `WEBHOOK_DO_PROJETO` do arquivo da equipe). O endereço do workflow da equipe fica só no arquivo da rede, nunca no
+código: o padrão é vazio. **Vazio, nada é enviado** (é assim que se desliga o envio todo, o cadastro junto). Para desligar só o registro dos projetos recentes,
 há o switch da mesma seção ([os projetos recentes](#os-projetos-recentes)). A validação é a mesma da URL do registro de
 uso (`http://` ou `https://`, sem espaços, aspas nem símbolos do terminal): uma URL inválida é recusada ao salvar
 (`#PAD_129`).
@@ -69,7 +69,7 @@ enviado (e nenhum aviso aparece).
   editor), sem criar, abrir nem salvar;
 - **não** envia no **modo local**;
 - **não** envia ao n8n com o endereço vazio (a chave `WEBHOOK_DO_PROJETO` gravada com `url: ""`). Sem a chave no
-  arquivo da equipe, vale o padrão. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
+  arquivo da equipe, vale o padrão, que é vazio. Com a chave do Padeiro ligada, envia ao PROMeiro mesmo assim (acima).
 - e, fora d'O PROJETISTA, a **barra** envia o registro de todo `.aep` aberto no After e de todo projeto salvo pela
   primeira vez, calada ([os projetos recentes](#os-projetos-recentes)).
 
@@ -94,9 +94,9 @@ A atração nova, sem card:
     "tipo": "PROGRAMAS",
     "nova": true,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/LA NA MINHA TERRA",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026/01_PROJETOS/LA NA MINHA TERRA CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/LA NA MINHA TERRA",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/LA NA MINHA TERRA/2026/01_PROJETOS/LA NA MINHA TERRA CHAMADA.aep"
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -138,9 +138,9 @@ A atração conhecida escolhida sem card, pela busca (o n8n só registra o proje
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/MAIS VOCE",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/MAIS VOCE",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE CHAMADA.aep"
   },
   "card": null,
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -159,9 +159,9 @@ registra o projeto, o banco dos filmes é outro):
     "tipo": "FILME",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)/01_PROJETOS/OS PEQUENOS VESTIGIOS (2021) CHAMADA.aep",
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_P_/OS PEQUENOS VESTIGIOS (2021)/01_PROJETOS/OS PEQUENOS VESTIGIOS (2021) CHAMADA.aep",
     "filme": { "ano": "2021" }
   },
   "card": null,
@@ -180,9 +180,9 @@ A atração nova a partir de um card sem atração (o n8n cadastra, liga o card 
     "tipo": "SHOWS",
     "nova": true,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/RIO SUMMER BEATS",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/RIO SUMMER BEATS",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee03", "claquete": "RIO SUMMER BEATS 5-12" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -200,9 +200,9 @@ A atração conhecida escolhida por um card (o n8n só põe o designer no card; 
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CHAMADA.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CHAMADA.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee09", "claquete": "DOMINGAO 25/11" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -225,9 +225,9 @@ janela e a pasta dela, e o output vai vazio:
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026/01 PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO REDE GLOBO/2026/01 PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee04", "claquete": "PREMIO 2026 CH PGM REGIONAL G5" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -246,9 +246,9 @@ pasta, o output e o `.aep` são os do projeto já salvo:
     "tipo": "",
     "nova": false,
     "quadro": "",
-    "pasta": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "output": "//vfx-ml-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
-    "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep"
+    "pasta": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "output": "//srv-sp/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026",
+    "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep"
   },
   "card": { "id": "6750aa11bb22cc33dd44ee09", "claquete": "DOMINGAO 25/11" },
   "designer": { "login": "jmbillard", "sigla": "JMBILLARD" },
@@ -418,20 +418,57 @@ por qualquer caminho: o menu do After, o Finder, um duplo clique, O PROJETISTA),
   mesmo enviou) não vai de novo. As marcas ficam em `projetos-registrados.json`, na pasta de dados deste computador
   (`regras/projetos-recentes.js`, `devoRegistrar`). Salvar de novo o mesmo `.aep` não conta como troca; fechar o projeto e abrir o mesmo `.aep` de novo conta como outra abertura (a barra zera o que lembrava; a marca de 10 min é do host).
 
+### o que o arquivo da equipe precisa ter
+
+Os endereços do n8n e os servidores da equipe não ficam no código (o repositório é público): só no arquivo da equipe,
+na rede. Sem a seção, o que depende dela fica desligado. A seção gravada vazia (ou com `ligado: false`) é desligada de
+propósito; a que **falta** é a "não configurada": o host avisa uma vez por sessão (`#PAD_146`, com o nome das seções que
+faltam) e O PROJETISTA diz, na lista do campo vazio, que falta o endereço da leitura (em vez de "nenhum projeto"):
+
+```json
+{
+  "DRIVES": { "drives": [{ "letter": "L", "path": "//<servidor>/VFX/imagem/drive_l" }], "shares": [{ "share": "VFX", "server": "<servidor>" }], "defaultServer": "<servidor>" },
+  "SEARCH": { "url": "https://<n8n da equipe>/webhook/buscar", "caminhosFixos": [] },
+  "REGISTRO_DE_USO": { "mode": "webhook", "webhook": "https://<n8n da equipe>/webhook/<registro de uso>" },
+  "WEBHOOK_DO_PROJETO": { "url": "https://<n8n da equipe>/webhook/projeto" },
+  "PROJETOS_RECENTES": { "ligado": true, "leitura": "https://<n8n da equipe>/webhook/projetos-recentes" },
+  "WEBHOOKS_DO_PROJETISTA": { "filmes": "https://<n8n da equipe>/webhook/filmes-recentes", "sumiu": "https://<n8n da equipe>/webhook/projetos-recentes-sumiu" },
+  "SERVIDOR_POR_PASTA": [{ "pasta": "edit_output", "servidor": "<servidor do edit_output>" }]
+}
+```
+
+- `DRIVES`: o mapa de drives (sem ele, a letra `L:\…` não é da rede, e o `.aep` nela não vai ao registro);
+- `SEARCH`: o índice da busca das atrações (O PROJETISTA e O ACESSORISTA); `LOG`, o nome antigo do `REGISTRO_DE_USO`, também vale;
+- `WEBHOOK_DO_PROJETO`: o registro dos projetos (o envio de cada `.aep` aberto ou criado);
+- `PROJETOS_RECENTES`: a lista d'O PROJETISTA (`leitura`) e o switch;
+- `WEBHOOKS_DO_PROJETISTA`: os filmes recentes e o aviso do `.aep` que sumiu (sem aba na configuração: só no arquivo);
+- `SERVIDOR_POR_PASTA`: no Mac, a pasta que monta noutro servidor que o resto do compartilhamento (a `edit_output`);
+  sem ela, a pasta monta pelo servidor do volume no mapa de drives. Sem pasta nenhuma assim, `[]`.
+
+O arquivo de antes da revisão não tem `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES` nem `WEBHOOKS_DO_PROJETISTA`. Sem elas,
+o padeiro acha os endereços ao lado de outro do mesmo n8n que o arquivo tem, pelo nome do caminho (a reserva): o
+`SEARCH.url` que termina em `/buscar` dá `…/projeto`, `…/projetos-recentes`, `…/projetos-recentes-sumiu` e
+`…/filmes-recentes` (o mesmo a partir de `…/projeto` ou de `…/projetos-recentes`). A seção gravada, mesmo vazia, vale
+mais que a reserva. Com o n8n noutros caminhos, grave as três seções.
+
+Com a chave do Padeiro, o PROMeiro cobre o registro e as leituras; o n8n é a reserva, e só funciona com esses endereços.
+
 ### a leitura
 
-Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou com o PROMeiro fora do ar, do n8n:
+Com a chave do Padeiro (pendente ou ligada), do PROMeiro; sem ela, revogada ou com o PROMeiro fora do ar, do n8n. O
+PROMeiro que responde a lista vazia não esconde o n8n: com o endereço, ele também é lido, e vale a resposta que tem
+projetos (o mesmo nos filmes recentes):
 
 ```
 GET <endereço do PROMeiro>/api/padeiro/projetos-recentes
 X-Chave-Do-Padeiro: <a chave deste computador>
 
-GET https://workflows.jmbillard.com/webhook/projetos-recentes
+GET <n8n da equipe>/webhook/projetos-recentes
 ```
 
 O endereço do n8n fica na configuração da equipe: configuração > **TELEMETRIA** > **webhook do projeto** > **leitura**
-(a chave `PROJETOS_RECENTES` do arquivo da equipe, `{ ligado, leitura }`; o padrão é o endereço acima, o workflow
-**PADEIRO - PROJETOS RECENTES**). Os dois respondem igual:
+(a chave `PROJETOS_RECENTES` do arquivo da equipe, `{ ligado, leitura }`; o workflow **PADEIRO - PROJETOS RECENTES**.
+O endereço fica só no arquivo da rede: o padrão é vazio, e sem ele a lista não aparece). Os dois respondem igual:
 
 ```json
 {
@@ -440,7 +477,7 @@ O endereço do n8n fica na configuração da equipe: configuração > **TELEMETR
   "projetos": [
     {
       "nome": "DOMINGAO COM HUCK CHAMADA",
-      "aep": "//vfx-ml-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
+      "aep": "//srv-sp/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep",
       "designer": "J M Billard",
       "sigla": "JMBILLARD",
       "login": "jmbillard",
@@ -491,15 +528,17 @@ Só o `sumiu` vai ao servidor, em segundo plano, calado e **uma vez por `.aep`**
 POST <endereço do PROMeiro>/api/padeiro/projetos-recentes/sumiu      (com a chave do Padeiro, pendente ou ligada)
 X-Chave-Do-Padeiro: <a chave deste computador>
 
-POST https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PROMeiro fora)
+POST <n8n da equipe>/webhook/projetos-recentes-sumiu  (sem a chave, ou com o PROMeiro fora; o endereço é o campo
+                                                     `sumiu` da chave WEBHOOKS_DO_PROJETISTA do arquivo da equipe)
 
-{ "aep": "//vfx-ml-sp/VFX/…/01_PROJETOS/ZZ.aep" }   →   200 { "apagados": 2 }
+{ "aep": "//srv-sp/VFX/…/01_PROJETOS/ZZ.aep" }   →   200 { "apagados": 2 }
 ```
 
 Os dois apagam da tabela `projetos` **todos** os registros desse `.aep`, comparando o caminho como a leitura compara (o
 mesmo arquivo no Windows e no Mac é um só, sem caixa nem acento). O servidor só confere o formato (um caminho que
-termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica em
-`PS_SUMIU_URL`, em `extension/host/lib/acessorista.js` (o workflow **PADEIRO - PROJETO SUMIU**).
+termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o Padeiro. O endereço do n8n fica na
+configuração da equipe, em `webhooksDoProjetista.sumiu` (`extension/regras/configuracao.js`; o workflow **PADEIRO -
+PROJETO SUMIU**).
 
 ## onde está no código
 
@@ -507,7 +546,7 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
   (`avisos`, os avisos e a cópia velha). Os casos ficam em `extension/scripts/test-regras.js`.
 - `extension/regras/configuracao.js`: a seção `webhookDoProjeto` (`WEBHOOK_DO_PROJETO`), o endereço e a validação; a
   `categoria` de cada tipo de projeto (`limparTiposDeProjeto`) e `categoriaDoTipo`, que o host usa no envio.
-- `extension/host/project.jsx`: o host monta o envio (`padEnvioDoProjeto`), porque é ele que sabe o `.aep` salvo ou
+- `extension/host/webhook-do-projeto.jsx`: o host monta o envio (`padEnvioDoProjeto`), porque é ele que sabe o `.aep` salvo ou
   aberto e os dados gravados no projeto, e o devolve junto: `PADX.projectCreate` (criado), `PADX.projectOpenFile`
   (aberto, com ou sem card, se o After abriu o `.aep`) e `PADX.projectSave` (alterado, só com o card). O card entra só
   no envio, não nos metadados. `PADX.projectWebhook` é o plano B pelo `curl`.
@@ -515,16 +554,16 @@ termina em `.aep`; senão `400`) e não vê o disco: quem prova que sumiu é o P
   claquete }`, só para o envio) e o filme (`filmeDoEnvio()`: `{ ano }`); `openPicked()` (o JÁ NA PASTA) manda o
   card, o filme e a atração escolhida; `editorSave()`
   (o editor) manda o card escolhido na lista do editor (`edCardDoEnvio()`: só enquanto a atração do campo for a do
-  card). `startEnvio()` / `webhookDoProjeto()` enviam (`postJson()`, o Node do painel) e `waitAvisos()` mostra os
+  card). `startEnvio()` / `webhookDoProjeto()` enviam (`PAD_NODE.postJson()`, o Node do painel) e `waitAvisos()` mostra os
   avisos (`showAvisos()`) antes de a janela fechar.
 - `extension/client/js/promeiro.js`: `project()`, o envio ao PROMeiro com a chave ligada (`null`: vale o n8n);
   `sendEnvio()`, n'O PROJETISTA, pergunta a ele primeiro.
 - `extension/client/js/search-index.js`: `markStale()`, a cópia marcada como velha.
-- `extension/client/productions.html` e `js/productions.js`: o campo na aba TIPOS DE PROJETO.
+- `extension/client/productions.html` e `js/configuracao/telemetria.js`: o campo na aba TELEMETRIA.
 - `extension/client/js/mock-host.js`: `projectWebhook`, o n8n de mentira do modo de teste (`window.PAD_MOCK_N8N`), e
-  `projectRecentes`, os projetos recentes de mentira.
+  `mockRecentes`, os projetos recentes de mentira (a rede de mentira do `PAD_NODE`, `mockRequest`).
 - os projetos recentes: `extension/regras/projetos-recentes.js` (sem repetir, a leitura, os seus e os da equipe, a
-  hora); `PADX.projectRegistro` em `extension/host/project.jsx` (o envio da barra); `syncRegistro()` em
+  hora); `PADX.projectRegistro` em `extension/host/webhook-do-projeto.jsx` (o envio da barra); `syncRegistro()` em
   `extension/client/js/bar.js` (o envio em segundo plano); `recentProjects()` em `extension/client/js/attractions.js`
   e `recentProjects()` em `extension/client/js/promeiro.js` (a leitura).
 

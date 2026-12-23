@@ -43,7 +43,12 @@
   --text-tertiary: #8b94a6;
   /* texto sobre o degradê: branco; com cores claras o tema (theme.js) troca por um tom escuro */
   --on-brand: 255 255 255;
+  --on-brand-contra: 24 33 58; /* o oposto da tinta sobre o degradê (o theme.js troca com ela): a letra do texto selecionado */
   --text-on-brand: rgb(var(--on-brand));
+  /* o texto selecionado: nos campos e nas listas, o destaque com transparência; sobre o degradê, a tinta cheia
+     com a letra oposta (o realce do sistema some no azul) */
+  --selecao-fundo: rgb(var(--accent-rgb) / 34%);
+  --selecao-texto: var(--text-primary);
   --text-on-brand-muted: rgb(var(--on-brand) / 78%);
 
   --border: #e5e9f0;
@@ -65,10 +70,14 @@
 
   --success: #168055;
   --success-bg: #e7f7ef;
+  --success-border: #bde5d2;
+  --success-dot: #27a874; /* a bolinha do caminho que existe */
 
   --danger: #c23b3b;
   --danger-bg: #ffeded;
   --danger-border: #f0c3c3;
+  --danger-vivid: #d64545; /* o vermelho da lixeira no hover e do que falta na prévia do caminho */
+  --danger-dot: #dd5656; /* a bolinha do caminho que não existe */
 
   --shadow-shell:
     0 34px 100px rgb(24 35 85 / 24%),
@@ -90,7 +99,7 @@
 }
 
 /* as barras de rolagem, as mesmas em todo lugar: finas, sem trilho, arredondadas e discretas (na cor do contorno;
-   sobre o degradê, na cor do texto dele: panel.css). o After Effects usa um Chromium que não entende scrollbar-color:
+   sobre o degradê, na cor do texto dele: componentes.css). o After Effects usa um Chromium que não entende scrollbar-color:
    sem estas regras, aparece a barra cinza do sistema */
 ::-webkit-scrollbar {
   width: 8px;
@@ -228,6 +237,19 @@ button,
 input,
 summary {
   font: inherit;
+}
+
+::selection {
+  background: var(--selecao-fundo);
+  color: var(--selecao-texto);
+}
+
+/* sobre o degradê (a busca, o vidro do confeiteiro, o cartão do projeto): a tinta cheia e a letra oposta */
+.picker-search:not(.prods-filter),
+.confeiteiro-glass,
+.org-card {
+  --selecao-fundo: rgb(var(--on-brand));
+  --selecao-texto: rgb(var(--on-brand-contra));
 }
 
 button,
@@ -1027,7 +1049,7 @@ body.motion-ready .queue-content {
 
 @keyframes completed-flash {
   40% {
-    border-color: #bde5d2;
+    border-color: var(--success-border);
     background: var(--success-surface);
   }
 }

@@ -18,23 +18,23 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/conversor.md';
 		var REQUEST_TTL = 15000; // ms: um pedido da barra feito há pouco vale ao abrir o painel
 
-	var state = { os: 'Mac', seq: 0, lastStamp: 0, timer: null, statusTimer: null, opening: false };
+	var state = { os: 'Mac', seq: 0, lastStamp: 0, timer: null, opening: false };
 
 	function $(id) {
 		return document.getElementById(id);
 	}
 
 	// A mensagem ocupa o lugar do breadcrumb; as que não são erro somem sozinhas.
+	var statusLine = PAD_UTIL.statusLine('cv-status', {
+		title: true,
+		clearAfter: 2600,
+		onChange: function (text) {
+			$('converter').classList.toggle('has-status', text !== '');
+		}
+	});
+
 	function status(text, isError) {
-		var node = $('cv-status');
-
-		clearTimeout(state.statusTimer);
-		node.textContent = isError ? PAD_UTIL.errorText(text) : text || '';
-		node.title = node.textContent;
-		node.classList.toggle('is-error', !!isError);
-		$('converter').classList.toggle('has-status', node.textContent !== '');
-
-		if (text && !isError) state.statusTimer = setTimeout(status, 2600);
+		statusLine(text, isError ? 'error' : '');
 	}
 
 	/* ---------------------------------------------------------------
@@ -251,7 +251,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		if (document.hidden && !initial) return;
 
 		try {
-			var req = await call('requestedConverter');
+			var req = await call('promeiroPedido', { para: 'conversor' });
 
 			if (!req.stamp || req.stamp <= state.lastStamp) return;
 
@@ -259,7 +259,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 
 			if (initial && req.now - req.stamp > REQUEST_TTL) return; // pedido antigo: não vale ao abrir
 
-			if (req.path) setPath(req.path);
+			if (req.dados.path) setPath(req.dados.path);
 		} catch (err) { }
 	}
 
@@ -329,10 +329,10 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		fitHeight();
 		window.addEventListener('resize', renderCrumbs);
 
-		await watchRequest(true);
+		var request = PAD_UTIL.vigiar(watchRequest, 1000);
 
-		setInterval(watchRequest, 1000);
-		window.addEventListener('focus', watchRequest);
+		await request(true);
+		window.addEventListener('focus', request);
 	}
 
 	init();

@@ -16,7 +16,7 @@ todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo 
 | A FORMA | `com.jmbillard.opadeiro.panel` | `index.html` | `js/app.js` | 8088 |
 | O ACESSORISTA | `com.jmbillard.opadeiro.finder` | `finder.html` | `js/finder.js` | 8090 |
 | O ADAPTADOR | `com.jmbillard.opadeiro.converter` | `converter.html` | `js/converter.js` | 8091 |
-| O PRODUTOR | `com.jmbillard.opadeiro.productions` | `productions.html` | `js/productions.js` | 8092 |
+| O PRODUTOR | `com.jmbillard.opadeiro.productions` | `productions.html` | `js/janela-de-configuracao.js` | 8092 |
 | O CONFEITEIRO | `com.jmbillard.opadeiro.confeiteiro` | `confeiteiro.html` | `js/confeiteiro.js` | 8093 |
 | O PROJETISTA | `com.jmbillard.opadeiro.projetista` | `projetista.html` | `js/projetista.js` | 8094 |
 | O TIPÓGRAFO | `com.jmbillard.opadeiro.fonts` | `fonts.html` | `js/fonts.js` | 8095 |
@@ -24,7 +24,7 @@ todos os painéis vêm do mesmo pacote (`CSXS/manifest.xml`) e carregam o mesmo 
 | O VERSIONADOR | `com.jmbillard.opadeiro.versioner` | `versioner.html` | `js/versioner.js` | 8097 |
 | O CONTRARREGRA | `com.jmbillard.opadeiro.labels` | `labels.html` | `js/labels.js` | 8098 |
 | O ARQUIVISTA | `com.jmbillard.opadeiro.files` | `files.html` | `js/files.js` | 8099 |
-| A FORMINHA | `com.jmbillard.opadeiro.light` | `light.html` | `js/light.js` | 8100 |
+| A FORMINHA | `com.jmbillard.opadeiro.light` | `light.html` | `js/duplicar.js` | 8100 |
 | PROMeiro · produções | `com.jmbillard.opadeiro.promeiro` | `promeiro.html` | `js/promeiro-janela.js` | 8101 |
 
 os ids seguem o glossário: a janela de projeto é `projetista`, o criador de templates é `confeiteiro` e a janela do coletar é `catador`. id que muda de nome é outra janela para o After: o instalador tira as antigas (a lista `OLD_IDS` em `INSTALAR O PADEIRO.jsx`) e o que o After guardava delas (tamanho e posição) volta ao padrão. o `<Size>` de cada janela no manifest é o tamanho recomendado, o mesmo da tabela de tamanhos do [README principal](../README.md#-a-turma); as checagens de interface (`scripts/check-*.js`) abrem cada tela nele (`windowSize` em `scripts/ui-states.js`).
@@ -36,7 +36,7 @@ os ids seguem o glossário: a janela de projeto é `projetista`, o criador de te
 ```text
 O-PADEIRO/
 ├─ INSTALAR O PADEIRO.jsx        → instalador do carregador (File > Scripts > Run Script File... no After Effects)
-├─ O_PADEIRO_GLOBAL_config.json         → lista de produções COMPARTILHADA pela equipe
+├─ O_PADEIRO_GLOBAL_config.json  → a configuração da equipe COMPARTILHADA (só na pasta da rede; fora do repositório)
 ├─ docs/images/                  → imagens da documentação
 └─ extension/
    ├─ CSXS/manifest.xml          → os 14 painéis (os ids, as páginas e o tamanho padrão de cada janela)
@@ -45,7 +45,8 @@ O-PADEIRO/
    ├─ client/                    → painéis (HTML / CSS / JS)
    │  ├─ *.html                  → uma página por painel
    │  ├─ css/styles.css          → tokens e componentes da linguagem visual (degradê, folha branca, contornos finos)
-   │  ├─ css/panel.css           → componentes comuns (busca, árvore, dropdown, foco) e o painel de templates
+   │  ├─ css/componentes.css     → componentes de todas as janelas (seletor, dropdown, foco, lixeira, avisos, toast, layout fw-)
+   │  ├─ css/forma.css           → só da A FORMA, o painel de templates (busca e árvore, fila de render, editor de config)
    │  ├─ css/loader.css          → o forninho (loader)
    │  ├─ css/<painel>.css        → bar, finder, converter, productions, confeiteiro, projetista, catador…
    │  ├─ css/attractions.css     → o seletor de atração (cartões e atração nova): janela de projeto, criador e editor de config
@@ -54,32 +55,49 @@ O-PADEIRO/
    │  ├─ lib/                    → bibliotecas de terceiros (lottie_light.min.js, licença MIT)
    │  ├─ fonts/promeiro/         → as fontes do PROMeiro (Inter, Newsreader, IBM Plex Mono, Caveat; licença OFL), só da janela PROMeiro · produções
    │  └─ js/
-   │     ├─ bridge.js            → ponte com o host (PAD_BRIDGE.call), diálogos de arquivo, abrir / fechar painéis
+   │     ├─ bridge.js            → ponte com o host (PAD_BRIDGE.call), diálogos de arquivo, abrir / fechar painéis; o Node do painel (PAD_NODE: fs, exec, a rede)
    │     ├─ keys.js              → teclado comum (setas, Esc, Ctrl/Cmd+F / S) e registerKeyEventsInterest
    │     ├─ dropdown.js          → lista suspensa arredondada (com filtro digitado)
+   │     ├─ combo.js             → o teclado do campo com lista de sugestões (setas, Enter, Tab, Esc)
    │     ├─ config-editor.js     → formulário do _config.json (painel de templates)
    │     ├─ fontbank.js          → banco de fontes pelo Node (conferir e copiar para o banco e a pasta do projeto)
    │     ├─ attractions.js       → a busca das atrações (índice do webhook ou local), os tipos e o seletor (PAD_ATTRACTIONS)
    │     ├─ search-index.js      → o índice da busca no painel, dividido pelo acessorista e pela janela de projeto: qual índice usar, a cópia e o download (PAD_SEARCH_INDEX)
    │     ├─ util.js              → biblioteca de ícones (lê a pasta icons/), lixeira, forninho, URLs de arquivo
    │     ├─ icons.js             → os ícones das ferramentas da barra (barra e configuração), lidos da pasta icons/ (barra-<nome>.svg)
-   │     ├─ mock-host.js         → host de mentira, para abrir os painéis no navegador (com um PROMeiro de mentira: ?mock=janela)
+   │     ├─ modo-de-teste.js     → carrega o mock-host.js quando a página abre no navegador com ?mock (no After, nunca)
+   │     ├─ mock-host.js         → host, rede e disco de mentira, para abrir os painéis no navegador (troca o PAD_BRIDGE.call e o PAD_NODE; com um PROMeiro de mentira: ?mock=janela)
    │     ├─ promeiro.js          → a conversa com o PROMeiro pelo Node do painel: a chave do Padeiro, as Produções, o aviso e a fila (PAD_PROMEIRO)
    │     ├─ promeiro-janela.js   → a janela PROMeiro · produções
+   │     ├─ configuracao/        → as abas da configuração, uma por arquivo (o janela-de-configuracao.js lê, salva e liga; cada aba se registra com C.registrarAba), e a árvore de pastas (arvore.js)
    │     └─ <painel>.js          → lógica de cada painel
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
-   │  ├─ index.jsx               → entrada: includes
-   │  ├─ env.jsx                 → nome, versão, sistema e pastas de dados
-   │  ├─ api.jsx                 → PADX_call e os métodos da barra e dos templates
+   │  ├─ index.jsx               → entrada: os includes, na ordem das dependências (regras, libs, módulos e o api.jsx por último)
+   │  ├─ env.jsx                 → nome, versão, sistema, pastas de dados e o objeto PADX
+   │  ├─ configuracao.jsx        → a configuração da equipe e a deste computador (o adaptador da tabela de seções, o modo local, a primeira vez)
+   │  ├─ estrutura.jsx           → a estrutura padrão: as pastas dentro da pasta do projeto, as grafias e a raiz
+   │  ├─ dados-do-padeiro.jsx    → os dados do padeiro no projeto aberto (metadados XMP)
+   │  ├─ registro-de-uso.jsx     → o registro de uso dos preenchimentos (CSV ou webhook)
+   │  ├─ fontes.jsx              → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto) e as fontes do template
+   │  ├─ janela-de-configuracao.jsx → a janela de configuração (O PRODUTOR): a gravação com conferência de conflito, as produções, links, barra e aparência
+   │  ├─ templates.jsx           → a pasta de templates, o preview, a config e a importação do template
    │  ├─ finder.jsx              → O ACESSORISTA e o conversor
-   │  ├─ productions.jsx         → lista de produções (gravação com conferência de conflito)
    │  ├─ promeiro.jsx            → o PROMeiro: a chave do Padeiro (a seção chaveDoPromeiro), a fila dos avisos e das ações e os pedidos da janela PROMeiro · produções
-   │  ├─ confeiteiro.jsx         → criador de templates
-   │  ├─ fontbank.jsx            → banco de fontes (as fontes usadas, instalar do banco, trocar no projeto)
-   │  ├─ project.jsx             → janela de projeto (dados no XMP, retranca, salvar na pasta da retranca)
+   │  ├─ webhook-do-projeto.jsx  → o envio ao webhook do projeto e o registro dos projetos recentes
+   │  ├─ project.jsx             → janela de projeto (retranca, salvar na pasta da retranca)
    │  ├─ coletar.jsx             → botão COLETAR (cópia dos arquivos e das sequências para a pasta do projeto)
-   │  └─ lib/                    → funções de apoio (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template.js, as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
+   │  ├─ migrate.jsx             → migrar a pasta do projeto para a estrutura padrão (O CATADOR)
+   │  ├─ desfazer-a-migracao.jsx → desfazer a última migração, pelo registro ou pelo diário
+   │  ├─ preencher.jsx           → preencher: fillBegin / fillStep / fillFinish, voltar e desfazer, o _script.js do template
+   │  ├─ render.jsx              → a fila de render (O FORNO e a do preencher)
+   │  ├─ files.jsx               → O ARQUIVISTA
+   │  ├─ duplicar.jsx            → duplicar a comp aberta
+   │  ├─ confeiteiro.jsx         → criador de templates
+   │  ├─ barra.jsx               → as ações da barra sem tela própria (outputs, último render, renomear, etiquetas, organizar, versões)
+   │  ├─ brand.jsx               → o logo
+   │  ├─ api.jsx                 → PADX_call (a porta de entrada do painel) e os métodos do ambiente
+   │  └─ lib/                    → funções de apoio, que não chamam nenhum módulo: disco.js (o caminho deste sistema, pastas na rede, mover e comparar arquivos), projeto-aberto.js (as comps, as sequências, as expressões e o desfazer), acessorista.js (montagem SMB e servidores), as libs antigas em functions/ (texto, arquivos, layers, renomear, projeto, metadados, rede, fontes) e, em scripts-de-template/ (um arquivo por assunto; a lista em docs/scripts-de-template.md), as funções globais do padeiro antigo que os _script.js dos templates chamam (não renomear)
    └─ scripts/                   → instaladores de desenvolvimento (install-mac.sh, install-win.ps1), as checagens de UI (check-corners.js, check-footers.js, check-focus-crop.js e check-scroll-corners.js, com as telas em ui-states.js), a do glossário (check-glossario.js), o teste das regras (test-regras.js), o dos scripts de template (test-scripts-de-template.js: as funções globais do padeiro antigo que os _script.js chamam), o do preenchimento (test-preenchimento.js: o fillBegin, o fillStep e o fillFinish num modelo do projeto do After) e a do ternário (check-ternary.js), os de ponta a ponta com um PROMeiro de teste (e2e-promeiro.js e e2e-janela.js, com PROMEIRO=/caminho/do/TEXTAO), o retrato da pasta de ícones para o modo de teste (build-icons.js) e as imagens da documentação (doc-media.js)
 ```
 
@@ -116,8 +134,8 @@ o client chama `PAD_BRIDGE.call('método', { ...argumentos })`, que vira `PADX_c
 var info = await PAD_BRIDGE.call('templateInfo', { uri: node.uri });
 ```
 
-- **métodos** → cada um é uma função `PADX.<nome>` no host (`api.jsx`, `finder.jsx`, `productions.jsx`, `confeiteiro.jsx`, `project.jsx`, `coletar.jsx`).
-- **avisos das libs** → as libs avisam com `alert()`. dentro de `padGatherAlerts(fn)` esses avisos são recolhidos e voltam como `{ messages, data }`, para o painel mostrar no próprio estilo.
+- **métodos** → cada um é uma função `PADX.<nome>` no host, no arquivo do módulo dela (`templates.jsx`, `preencher.jsx`, `configuracao.jsx`, `project.jsx`, `coletar.jsx`…). Um módulo não chama o `PADX.*` de outro: chama a função `pad…` de lá.
+- **avisos do host** → um canal só: o `padAviso(texto)` (e o `alert()` de um `_script.js`) entra nas notas da chamada em andamento (`res.notes` do `PADX_call`). O `PAD_BRIDGE.call` mostra as notas na linha de status ou no aviso da barra; o `PAD_BRIDGE.callComAvisos` devolve `{ messages, data }`, para a ação que mostra os avisos no próprio resultado.
 - **desfazer** → `padGroup('nome', fn)` agrupa as alterações num único passo de *undo*.
 - **operações longas em passos** → o After Effects ocupado congela o painel. por isso o trabalho é dividido em chamadas curtas, e o painel anima entre elas:
   - pasta de templates → `listDir` (uma pasta por chamada);
@@ -132,8 +150,7 @@ cada painel é uma página separada. eles combinam o que fazer por arquivos pequ
 | arquivo | quem grava | quem lê |
 | --- | --- | --- |
 | `selected_production.json` | templates (produção escolhida, no rodapé) | host (o preenchimento e o registro de uso) |
-| `finder_tab.json` | barra (Buscar) | O ACESSORISTA (aba a abrir) |
-| `converter_request.json` | barra (Pastas, clique direito) | conversor (caminho a mostrar) |
+| `promeiro-pedido-<para>.json` | a barra, as janelas e a PROMeiro (`promeiroPedir`) | a janela do destino: `buscar` (a aba d'O ACESSORISTA), `conversor` (o caminho a mostrar), `configuracao` (a aba a abrir), `projetista`, `projeto`, `templates` (`promeiroPedido`) |
 | `shared_config.txt` | instaladores | host (onde está a lista compartilhada) |
 | `temp/template_lists.json` | templates | templates (fixados e recentes, por produção) |
 
@@ -160,24 +177,25 @@ powershell -ExecutionPolicy Bypass -File extension\scripts\install-win.ps1
 no Windows o instalador sempre copia (`-Uninstall` remove).
 
 > 🚩 *obs:*\
-> • rodando a partir do repositório, a lista "compartilhada" é o `O_PADEIRO_GLOBAL_config.json` da raiz do repo: salvar no editor de produções grava nele.\
+> • rodando a partir do repositório, a lista "compartilhada" é o `O_PADEIRO_GLOBAL_config.json` da raiz do repo, que não vem no repositório (está no `.gitignore`: a configuração de verdade, com os servidores e os webhooks, fica só na rede). aponte para o da rede na primeira vez ou crie um novo; salvar no editor de produções grava nele.\
 > • os instaladores ligam o `PlayerDebugMode` (CSXS 9 a 13), sem o qual o CEP não carrega extensões sem assinatura.\
 > • os instaladores também removem o `O PADEIRO.jsx` da versão antiga (script ScriptUI) das pastas `Scripts/ScriptUI Panels`.\
 > • mudanças no `manifest.xml` só valem depois de reiniciar o After Effects.
 
 ### abrir os painéis no navegador
 
-sem o After Effects, os painéis usam o `mock-host.js` (templates, produções e respostas de mentira). abra qualquer página de `extension/client/` no Chrome:
+sem o After Effects, os painéis usam o `mock-host.js` (templates, produções e respostas de mentira). abra qualquer página de `extension/client/` no Chrome com `?mock` no endereço (`index.html?mock`): sem ele, o modo de teste não carrega.
 
 | parâmetro | efeito |
 | --- | --- |
+| `?mock` | o modo de teste, com as respostas de exemplo |
 | `?mock=slow` | respostas lentas (para ver os loaders) |
 | `?mock=fail` | erros nas chamadas |
 | `?mock=conflict` | conflito ao salvar a lista de produções |
 | `?mock=local` | lista compartilhada inacessível (até `window.PAD_MOCK_NETBACK = true`) |
 | `?mock=nonet` | sem acesso à rede nas preferências |
-| `?nocomp` | criador de templates sem comp aberta |
-| `?path=...` | conversor aberto com um caminho |
+| `?mock&nocomp` | criador de templates sem comp aberta |
+| `?mock&path=...` | conversor aberto com um caminho |
 
 no mock, o template **TARJA DUPLA** tem fontes faltando (para testar a pergunta das fontes).
 
@@ -231,7 +249,7 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 
 ## 📍 onde mudar o quê
 
-- **ferramentas da barra** → `TOOLS` em `client/js/bar.js` (rótulo, ícone, apelido, dicas e ações dos cliques esquerdo e direito; o botão do projeto se chama sempre **Projetos**) e `GROUPS`, as gavetas **Templates**, **Projeto** e **Organização**. as ações ficam em `actions`, no mesmo arquivo. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
+- **ferramentas da barra** → `BAR_TOOLS` em `client/js/util.js` (`PAD_UTIL.barTools`: rótulo, ícone, apelido e dicas dos cliques esquerdo e direito, e os textos do tour e da configuração; o botão do projeto se chama sempre **Projetos**), lido pela barra, pelo tour e pela configuração; as gavetas **Templates**, **Projeto** e **Organização** em `BAR_GROUP_INFO`. as ações de cada clique ficam em `CLICKS` e `actions`, em `client/js/bar.js`. quem fica em cada gaveta e a ordem padrão: `BARRA_GAVETAS` e `BARRA_PADRAO` em `regras/configuracao.js` (e `BAR_GROUPS` em `client/js/util.js`, a mesma lista para o painel).
 - **links da barra** → a aba **links** da configuração (os da equipe e os deste computador).
 - **documentação de cada painel** → `docs/<painel>.md` (templates, criador, produções, acessorista, conversor); o `DOCS_URL` de cada `client/js/<painel>.js` aponta para ela (o ⋯ > ajuda abre).
 - **formatos do renomear** (prefixos e termos) → o padrão na seção `regraDoRenomear` de `regras/configuracao.js` (a tabela de seções; a aba renomear da configuração substitui); a regra do renomear em `regras/regra-do-renomear.js` (a mesma no host, na prévia da configuração e no host de teste), as chamadas do After em `host/lib/functions/rename lib.js`.
@@ -251,6 +269,6 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 
 ## 📍 notas
 
-- ao concluir um preenchimento, o host envia um registro ao *webhook* de log (`log_db_padeiro`); a falha dele é silenciosa.
+- ao concluir um preenchimento, o host envia o registro de uso ao *webhook* dele (`log_db_padeiro`); a falha dele é silenciosa.
 - as fontes da interface usam a pilha do sistema (`Inter` se estiver instalada).
 - para distribuir sem o `PlayerDebugMode`, o caminho é empacotar e assinar um `.zxp` (`ZXPSignCmd`).

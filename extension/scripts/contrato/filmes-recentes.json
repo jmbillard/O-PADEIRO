@@ -1,0 +1,85 @@
+{
+	"atualizado_em": "2026-12-18T06:00:00.000-03:00",
+	"filmes": [
+		{
+			"exibicao_id": "recExibFicticio0001",
+			"filme_id": "recFilmFicticio0001",
+			"titulo": "A Casa do Lago",
+			"ano": 2006,
+			"pasta": "A CASA DO LAGO (2006)",
+			"projeto": {
+				"win": "\\\\srv-ficticio.exemplo.com\\VFX\\imagem\\drive_l\\Fileserver_1\\FILMES\\TITULOS\\_C_\\A CASA DO LAGO (2006)",
+				"mac": "/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_C_/A CASA DO LAGO (2006)"
+			},
+			"output": {
+				"win": "\\\\srv-ficticio.exemplo.com\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\C# ABERTA & INTER\\ARTE RJ\\FILMES\\TITULOS\\_C_\\A CASA DO LAGO (2006)",
+				"mac": "/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_C_/A CASA DO LAGO (2006)"
+			},
+			"exibicao": "2026-12-23",
+			"sessao": "Sessão Vespertina",
+			"inedito": false,
+			"trello": "https://trello.com/c/AbCdEf12",
+			"poster": "https://posters.exemplo.com/fic/1.jpg?token=ficticio"
+		},
+		{
+			"exibicao_id": "recExibFicticio0002",
+			"filme_id": "recFilmFicticio0002",
+			"titulo": "O Farol",
+			"ano": 2019,
+			"pasta": "O FAROL (2019)",
+			"projeto": {
+				"win": "\\\\srv-ficticio.exemplo.com\\VFX\\imagem\\drive_l\\Fileserver_1\\FILMES\\TITULOS\\_F_\\O FAROL (2019)",
+				"mac": "/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_F_/O FAROL (2019)"
+			},
+			"output": {
+				"win": "\\\\srv-ficticio.exemplo.com\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\C# ABERTA & INTER\\ARTE RJ\\FILMES\\TITULOS\\_F_\\O FAROL (2019)",
+				"mac": "/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_F_/O FAROL (2019)"
+			},
+			"exibicao": "2026-12-20",
+			"sessao": "Supercine",
+			"inedito": false,
+			"trello": "https://trello.com/c/MnOpQr56",
+			"poster": "https://posters.exemplo.com/fic/2.jpg?token=ficticio"
+		},
+		{
+			"exibicao_id": "recExibFicticio0003",
+			"filme_id": "recFilmFicticio0003",
+			"titulo": "Estrela Cadente: A Volta",
+			"ano": null,
+			"pasta": "ESTRELA CADENTE - A VOLTA",
+			"projeto": {
+				"win": "\\\\srv-ficticio.exemplo.com\\VFX\\imagem\\drive_l\\Fileserver_1\\FILMES\\TITULOS\\_E_\\ESTRELA CADENTE - A VOLTA",
+				"mac": "/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_E_/ESTRELA CADENTE - A VOLTA"
+			},
+			"output": {
+				"win": "\\\\srv-ficticio.exemplo.com\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\C# ABERTA & INTER\\ARTE RJ\\FILMES\\TITULOS\\_E_\\ESTRELA CADENTE - A VOLTA",
+				"mac": "/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_E_/ESTRELA CADENTE - A VOLTA"
+			},
+			"exibicao": "2026-12-21",
+			"sessao": "Cinema Especial",
+			"inedito": false,
+			"trello": "https://trello.com/c/StUvWx78",
+			"poster": null
+		},
+		{
+			"exibicao_id": "recExibFicticio0004",
+			"filme_id": "recFilmFicticio0004",
+			"titulo": "007 – Ilha Fictícia",
+			"ano": 1999,
+			"pasta": "007 - ILHA FICTICIA (1999)",
+			"projeto": {
+				"win": "\\\\srv-ficticio.exemplo.com\\VFX\\imagem\\drive_l\\Fileserver_1\\FILMES\\TITULOS\\_#_\\007 - ILHA FICTICIA (1999)",
+				"mac": "/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_#_/007 - ILHA FICTICIA (1999)"
+			},
+			"output": {
+				"win": "\\\\srv-ficticio.exemplo.com\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\C# ABERTA & INTER\\ARTE RJ\\FILMES\\TITULOS\\_#_\\007 - ILHA FICTICIA (1999)",
+				"mac": "/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_#_/007 - ILHA FICTICIA (1999)"
+			},
+			"exibicao": "2026-12-22",
+			"sessao": "Tela Quente",
+			"inedito": false,
+			"trello": "https://trello.com/c/YzAbCd90",
+			"poster": "https://posters.exemplo.com/fic/4.jpg?token=ficticio"
+		}
+	]
+}

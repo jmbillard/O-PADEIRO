@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>O PROJETISTA</title>
 	<link rel="stylesheet" href="css/styles.css">
-	<link rel="stylesheet" href="css/panel.css">
+	<link rel="stylesheet" href="css/componentes.css">
 	<link rel="stylesheet" href="css/attractions.css">
 	<link rel="stylesheet" href="css/projetista.css">
 	<link rel="stylesheet" href="css/theme.css">
@@ -108,9 +108,9 @@
 					</div>
 					<div class="combo-panel" id="ed-atr-list" role="listbox" aria-label="Atração" hidden></div>
 				</div>
-				<div class="has-field-icon ed-user" title="designer">
+				<div class="has-field-icon ed-designer" title="designer">
 					<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>
-					<input type="text" class="cfg-input" id="ed-user" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Designer">
+					<input type="text" class="cfg-input" id="ed-designer" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Designer">
 				</div>
 			</div>
 			<p class="wz-hint" id="ed-hint" hidden></p>
@@ -163,25 +163,38 @@
 	<script src="js/motion.js"></script>
 	<script src="js/tooltip.js"></script>
 	<script src="js/bridge.js"></script>
+	<!-- o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar -->
+	<script src="../regras/texto.js"></script>
+	<!-- os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos -->
+	<script src="../regras/tokens-do-caminho.js"></script>
 	<!-- a tabela de seções da configuração: a cópia do índice da busca (search-index.js) -->
 	<script src="../regras/configuracao.js"></script>
+	<!-- caminhos e rede: a chave para comparar dois caminhos -->
+	<script src="../regras/caminhos.js"></script>
 	<script src="../regras/webhook-do-projeto.js"></script>
 	<script src="../regras/projetos-recentes.js"></script>
 	<!-- onde o navegador de pastas abre: a conta do host, também no modo de teste (mock-host.js) -->
 	<script src="../regras/pasta-mais-proxima.js"></script>
+	<!-- o nome da pasta nova: sem . nem .., sem os caracteres que o Windows recusa -->
+	<script src="../regras/nome-de-pasta.js"></script>
+	<!-- a pasta que não entra nas listas (autosave, logs, OLD…): a mesma do host -->
+	<script src="../regras/pasta-lixo.js"></script>
 	<!-- o nome digitado entra no tipo: a tabela de docs/projetista-fluxo.md -->
 	<script src="../regras/entrada-no-tipo.js"></script>
-	<script src="js/mock-host.js"></script>
+	<script src="js/modo-de-teste.js"></script>
 	<script src="js/theme.js"></script>
 	<script src="icons/_snapshot.js"></script>
 	<script src="js/util.js"></script>
 	<script src="js/dropdown.js"></script>
+	<script src="js/combo.js"></script>
 	<script src="js/keys.js"></script>
 	<script src="js/local-index.js"></script>
 	<!-- o acento do Mac lido errado: consertado no índice da busca (search-index.js) e no envio do projeto -->
 	<script src="../regras/acento-do-mac.js"></script>
 	<script src="js/search-index.js"></script>
 	<script src="js/promeiro.js"></script>
+	<!-- a busca da atração pela claquete -->
+	<script src="../regras/busca-da-atracao.js"></script>
 	<script src="js/attractions.js"></script>
 	<script src="js/shape-anim.js"></script>
 	<script src="js/projetista.js"></script>

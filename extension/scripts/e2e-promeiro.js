@@ -207,12 +207,12 @@ async function n8nFalso(context) {
 async function urlDoWebhookDoProjeto(context, url) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(800);
 	await page.evaluate(async (u) => {
-		const prods = await window.PAD_MOCK_HOST.call('productions', {});
+		const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-		await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, webhookDoProjeto: { url: u } });
+		await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, webhookDoProjeto: { url: u } });
 	}, url);
 }
 
@@ -236,7 +236,7 @@ async function noTrello(context, typed) {
 	const page = await pagina(context);
 	const errors = page.errors;
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(1200);
 	await page.fill('#claq', typed);
 	await page.waitForTimeout(2200);
@@ -253,7 +253,7 @@ async function noTrello(context, typed) {
 async function filmesRecentes(context, typed) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(1200);
 	await page.click('#claq');
 	await page.waitForTimeout(1500);
@@ -278,7 +278,7 @@ filmesRecentes.vez = 0;
 async function acessorista(context, typed) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'finder.html');
+	await page.goto(CLIENT + 'finder.html?mock');
 	await page.waitForTimeout(1500);
 	await page.fill('#q-paths', typed);
 	await page.waitForTimeout(1500);
@@ -306,7 +306,7 @@ async function downloadPeloNode(url, headers) {
 async function aviso(context) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'bar.html');
+	await page.goto(CLIENT + 'bar.html?mock');
 	await page.waitForTimeout(2500);
 
 	const box = page.locator('#toast');
@@ -322,7 +322,7 @@ async function aviso(context) {
 async function abrirPeloCard(context, typed, claq, antes) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(1200);
 	await page.fill('#claq', typed);
 	await page.waitForTimeout(2200);
@@ -342,7 +342,7 @@ async function abrirPeloCard(context, typed, claq, antes) {
 async function estadoNaConfiguracao(context) {
 	const page = await pagina(context);
 
-	await page.goto(CLIENT + 'productions.html');
+	await page.goto(CLIENT + 'productions.html?mock');
 	await page.waitForTimeout(1200);
 	await page.locator('.tab[data-tab="search"]').click();
 	await page.waitForTimeout(1500);
@@ -487,7 +487,7 @@ async function estadoNaConfiguracao(context) {
 		await abrirPeloCard(context, 'domingao', 'DOMINGAO 26/11 SP');
 		assert.equal(promeiro.projetos().length, 2, 'sem o endereço do n8n: o PROMeiro registrou o projeto');
 		assert.equal(n8n.length, 1);
-		await urlDoWebhookDoProjeto(context, 'https://workflows.jmbillard.com/webhook/projeto');
+		await urlDoWebhookDoProjeto(context, 'https://n8n.exemplo.com/webhook/projeto');
 		promeiro.trello.pedidos.length = 2; // o designer de novo no card (o webhook do projeto): fora da conta de baixo
 		passo('o webhook do projeto: sem o endereço do n8n, a chave ligada manda ao PROMeiro');
 

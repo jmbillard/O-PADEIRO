@@ -73,7 +73,7 @@ não muda nada no projeto. O resultado aparece num campo de texto para copiar.
 			var clean = '';
 
 			line('  normalizado', function () {
-				norm = padReligarNormalize(raw);
+				norm = PAD_CAMINHOS.normalizar(raw);
 
 				return norm;
 			});
@@ -91,12 +91,8 @@ não muda nada no projeto. O resultado aparece num campo de texto para copiar.
 				if (!m) return '(não é um caminho de volume)';
 
 				var vol = m[1];
-				var low = vol.toLowerCase();
-				var server = '';
-
-				if (/(^|\/)edit_output(\/|$)/i.test(clean)) server = PS_SMB.cppHp;
-				else if (low == 'vfx' || low == 'edit_in_place') server = PS_SMB.sp;
-				else server = findServerForShare(vol) || '';
+				var onde = psServidorDoCaminho(clean);
+				var server = onde ? onde.server : '';
 
 				return vol + ' / ' + (server || '(servidor desconhecido: o padeiro não monta)');
 			});

@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>O CONFEITEIRO</title>
 	<link rel="stylesheet" href="css/styles.css">
-	<link rel="stylesheet" href="css/panel.css">
+	<link rel="stylesheet" href="css/componentes.css">
 	<link rel="stylesheet" href="css/attractions.css">
 	<link rel="stylesheet" href="css/confeiteiro.css">
 	<link rel="stylesheet" href="css/theme.css">
@@ -30,7 +30,7 @@
 					</div>
 					<div class="confeiteiro-name-col">
 						<p class="cfg-title confeiteiro-name-title">O QUE É</p>
-						<div class="has-field-icon" title="o que é: identifica o template no log">
+						<div class="has-field-icon" title="o que é: identifica o template no registro de uso">
 							<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>
 							<input class="cfg-input" id="f-config" type="text" spellcheck="false" autocomplete="off" placeholder="ex: SERVIÇO, CONVIDADO, AESP" aria-label="O que é">
 						</div>
@@ -198,27 +198,36 @@ use 1 linha vazia para criar mais de 1 versão.</textarea>
 			</div>
 		</section>
 
-		<div class="finder-toast" id="toast" role="status" aria-live="polite" hidden></div>
+		<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 	</main>
 
 	<script src="js/motion.js"></script>
 	<script src="js/tooltip.js"></script>
 	<script src="js/bridge.js"></script>
+	<!-- o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar -->
+	<script src="../regras/texto.js"></script>
+	<!-- os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos -->
+	<script src="../regras/tokens-do-caminho.js"></script>
 	<!-- a tabela de seções da configuração: a cópia do índice da busca (search-index.js) -->
 	<script src="../regras/configuracao.js"></script>
-	<script src="js/mock-host.js"></script>
+	<script src="js/modo-de-teste.js"></script>
 	<script src="js/theme.js"></script>
 	<script src="icons/_snapshot.js"></script>
 	<script src="js/util.js"></script>
 	<script src="js/keys.js"></script>
 	<script src="js/dropdown.js"></script>
+	<script src="js/combo.js"></script>
 	<script src="js/sortable.js"></script>
 	<script src="js/local-index.js"></script>
 	<!-- o acento do Mac lido errado: consertado no índice da busca (search-index.js) e no envio do projeto -->
 	<script src="../regras/acento-do-mac.js"></script>
 	<script src="js/search-index.js"></script>
 	<script src="js/promeiro.js"></script>
+	<!-- a busca da atração pela claquete -->
+	<script src="../regras/busca-da-atracao.js"></script>
 	<script src="js/attractions.js"></script>
+	<!-- a config do template: as caixas de texto e o que impede de gravar -->
+	<script src="../regras/config-do-template.js"></script>
 	<script src="js/confeiteiro.js"></script>
 </body>
 

@@ -24,6 +24,12 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     vem 20 min depois. indices: na ordem da fila. Teto de arquivos (12, as linhas da imagem): passando, entram os mais
     recentes (o mais recente sempre entra) e fora diz quantos itens ficaram de fora. Sem nenhum DONE com fim, o escolher
     (um item só, como antes)
+    caminhos (opcional, em cada item): as chaves dos arquivos do item (PAD_CAMINHOS.chave). O mesmo arquivo renderizado
+    de novo (o render substituído, num item novo da fila) vale uma vez só, o do render mais recente: o item mais antigo
+    cujos arquivos já vieram todos de um mais recente sai do lote sem contar no fora, e só os arquivos novos contam no teto
+
+  unicos(arquivos) → os arquivos sem repetir o caminho: de cada chave, o do render mais recente (o maior fim; no empate
+    ou sem o fim, o mais embaixo na fila), na ordem que vieram. arquivos: [{ chave, fim, item, … }] (sem chave, o caminho)
 
   timecode(segundos, fps) → '00:00:30:00' (sem drop frame: os quadros pela taxa arredondada)
   numero(n, casas) → '29,97' (vírgula; sem os zeros do fim)
@@ -66,7 +72,7 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     Win → abas 34 · endereco 40 · cabecalho 24 · linhas · status 24. Cada faixa: { y, h }
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O host carrega por #include (PAD_ULTIMO_RENDER: escolher,
-em PADX.ultimoRender, api.jsx), o painel por <script> (a barra) e o teste em Node por require:
+em PADX.ultimoRender, host/barra.jsx), o painel por <script> (a barra) e o teste em Node por require:
 node extension/scripts/test-regras.js.
 
 */
@@ -130,7 +136,7 @@ node extension/scripts/test-regras.js.
 			var it = itens[i];
 
 			if (!it || it.status != 'DONE' || !(it.arquivos > 0) || it.fim == null || isNaN(Number(it.fim))) continue;
-			feitos.push({ indice: i, fim: Number(it.fim), arquivos: it.arquivos });
+			feitos.push({ indice: i, fim: Number(it.fim), arquivos: it.arquivos, caminhos: it.caminhos || null });
 			if (recente == null || Number(it.fim) > recente) recente = Number(it.fim);
 		}
 
@@ -155,20 +161,83 @@ node extension/scripts/test-regras.js.
 			return b.indice - a.indice;
 		});
 
+		// o arquivo que um render mais recente já trouxe não conta de novo: o item só com repetidos sai do lote
 		var escolhidos = [];
+		var vistos = {};
 		var soma = 0;
+		var fora = 0;
+		var cheio = false;
 
 		for (i = 0; i < dentro.length; i++) {
-			if (escolhidos.length && soma + dentro[i].arquivos > maximo) break;
+			var novos = novosCaminhos(dentro[i].caminhos, vistos);
+			var conta = novos ? novos.length : dentro[i].arquivos;
+
+			if (novos && !novos.length) continue;
+			if (cheio || (escolhidos.length && soma + conta > maximo)) {
+				cheio = true;
+				fora++;
+				continue;
+			}
 			escolhidos.push(dentro[i].indice);
-			soma += dentro[i].arquivos;
+			soma += conta;
+			if (novos) {
+				for (var k = 0; k < novos.length; k++) vistos[novos[k]] = true;
+			}
 		}
 
 		escolhidos.sort(function (a, b) {
 			return a - b;
 		});
 
-		return { indices: escolhidos, feito: true, fora: dentro.length - escolhidos.length };
+		return { indices: escolhidos, feito: true, fora: fora };
+	}
+
+	// as chaves do item que ainda não vieram (sem repetir dentro do item); null: o item não diz os caminhos
+	function novosCaminhos(caminhos, vistos) {
+		if (!caminhos || !caminhos.length) return null;
+
+		var out = [];
+		var aqui = {};
+
+		for (var i = 0; i < caminhos.length; i++) {
+			var c = String(caminhos[i]);
+
+			if (vistos.hasOwnProperty(c) || aqui.hasOwnProperty(c)) continue;
+			aqui[c] = true;
+			out.push(c);
+		}
+
+		return out;
+	}
+
+	// o mais recente de dois arquivos com o mesmo caminho: o maior fim; no empate (ou sem o fim), o mais embaixo na fila
+	function maisRecente(a, b) {
+		var fa = a.fim == null || isNaN(Number(a.fim)) ? -Infinity : Number(a.fim);
+		var fb = b.fim == null || isNaN(Number(b.fim)) ? -Infinity : Number(b.fim);
+
+		if (fa != fb) return fa > fb;
+
+		return (Number(a.item) || 0) >= (Number(b.item) || 0);
+	}
+
+	function unicos(arquivos) {
+		var lista = arquivos || [];
+		var fica = {};
+		var i;
+
+		for (i = 0; i < lista.length; i++) {
+			var c = String(lista[i].chave || lista[i].caminho || '');
+
+			if (!fica.hasOwnProperty(c) || maisRecente(lista[i], lista[fica[c]])) fica[c] = i;
+		}
+
+		var out = [];
+
+		for (i = 0; i < lista.length; i++) {
+			if (fica[String(lista[i].chave || lista[i].caminho || '')] === i) out.push(lista[i]);
+		}
+
+		return out;
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -535,6 +604,7 @@ node extension/scripts/test-regras.js.
 	var api = {
 		escolher: escolher,
 		lote: lote,
+		unicos: unicos,
 		MINUTOS: MINUTOS,
 		TETO: TETO,
 		timecode: timecode,

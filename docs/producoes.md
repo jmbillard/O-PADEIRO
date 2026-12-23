@@ -273,15 +273,16 @@ a aba **rede** junta o que é configurado uma vez para a equipe e quase nunca mu
 
 ### drives
 
-é o mapa da rede que o padeiro usa para converter caminhos entre Windows e Mac (conversor, busca de caminhos e os caminhos dos templates). vem preenchida com o mapa de sempre; outra equipe, com outros servidores, ajusta aqui.
+é o mapa da rede que o padeiro usa para converter caminhos entre Windows e Mac (conversor, busca de caminhos e os caminhos dos templates). o mapa fica só na configuração da equipe, na rede (o código não traz servidor nenhum): sem ele, o padeiro não converte e avisa. outra equipe, com outros servidores, ajusta aqui.
 
-- **drives da rede** → a letra do Windows e o caminho de rede que ela representa (`//servidor/share/pasta`). ex: `L:` → `//vfx-ml-sp.../VFX/imagem/drive_l`: `L:\PROMO\x` vira `//vfx-ml-sp.../VFX/imagem/drive_l/PROMO/x` (e `/Volumes/drive_l/PROMO/x` no Mac).
+- **drives da rede** → a letra do Windows e o caminho de rede que ela representa (`//servidor/share/pasta`). ex: `L:` → `//srv-sp.../VFX/imagem/drive_l`: `L:\PROMO\x` vira `//srv-sp.../VFX/imagem/drive_l/PROMO/x` (e `/Volumes/drive_l/PROMO/x` no Mac).
 - **volumes sem letra** → volumes montados no Mac (`/Volumes/NOME`) que não têm letra no Windows: o nome do volume e o servidor onde ele está.
 - **servidor padrão** → usado quando o volume não está em nenhuma das listas.
 
 > 🚩 *obs:*\
 > • a letra pode ser digitada com ou sem `:`; caminhos com `\` são convertidos para `/` ao salvar.\
 > • os painéis passam a usar o mapa novo em alguns segundos, sem reiniciar o After Effects.
+> • no Mac, uma pasta que fica num servidor diferente do resto do compartilhamento (o mesmo `EDIT_IN_PLACE` em dois servidores, por exemplo) vai na chave `SERVIDOR_POR_PASTA` do arquivo da equipe, sem aba no painel: `[{ "pasta": "edit_output", "servidor": "nome-do-servidor" }]`. ao montar, o caminho que tem essa pasta monta desse servidor, antes do mapa de drives.
 <br>
 
 ---
@@ -317,7 +318,7 @@ faz duas coisas, em segundo plano: cada **`.aep` da rede** criado ou aberto no A
 | **leitura** | o endereço de onde O PROJETISTA lê a lista dos projetos recentes, sem a chave do Padeiro (a seção `projetosRecentes`, chave `PROJETOS_RECENTES`). vazio: a lista não aparece |
 | **registrar os projetos abertos e mostrar a lista n'O PROJETISTA** | ligado (o padrão). desligado, nenhum `.aep` vai ao registro e o clique no campo vazio d'O PROJETISTA não abre a lista; o **cadastro da atração nova continua**, e o card também |
 
-a validação dos dois endereços é a mesma da URL do registro de uso: um inválido é recusado ao salvar (`#PAD_129`).
+a validação dos dois endereços é a mesma da URL do registro de uso: um inválido é recusado ao salvar (`#PAD_129` no webhook do projeto, `#PAD_147` na leitura dos projetos recentes).
 
 ### deste computador
 
@@ -377,7 +378,7 @@ a aba **deste computador** (👤) guarda o que é seu e não é de nenhuma ferra
   - só as [produções deste computador](#-templates) aparecem no painel de templates, e a busca de caminhos usa na hora a **cópia do último índice baixado** (ou o índice local), sem tentar a rede e mostrando de quando é a cópia.
   - as atrações novas vão para a [pasta dos projetos](#-tipos-de-projeto) daqui (sem ela, a Área de Trabalho).
   - **todos** os renders da fila vão para o [output local](#-templates) daqui (sem ele, a Área de Trabalho).
-  - os logs esperam a volta para a rede (o webhook não é chamado).
+  - os registros de uso esperam a volta para a rede (o webhook não é chamado).
   - o ícone na ponta da barra oposta à do pãozinho (à esquerda; na vertical, no topo) mostra o modo: **servidor** na rede, **servidor com o alerta amarelo** quando a rede caiu e **notebook** no modo local ligado por você. um clique no servidor abre a aba **rede**; no notebook, esta aba. a aba deste computador também avisa quando a rede caiu.
 
 > 🚩 *obs:* a cópia da configuração é guardada na primeira vez que o padeiro abre com a rede: sem ela, o modo local não liga (`#PAD_096`). a configuração da equipe só volta a ser editável com a rede.

@@ -107,6 +107,8 @@ const store = {};
 
 global.window = { PAD_FONTES_DO_PROJETO: require(path.join(EXT, 'regras', 'fontes-do-projeto.js')) };
 global.localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
+// o Node do painel (js/bridge.js: PAD_NODE), com os módulos de verdade
+global.PAD_NODE = { fs: require('fs'), path: require('path'), os: require('os'), crypto: require('crypto'), available: () => true };
 require(path.join(EXT, 'client', 'js', 'fontbank.js'));
 
 const FB = global.window.PAD_FONTBANK;
@@ -118,7 +120,7 @@ function info(fonts, extra) {
 		projectFonts: path.join(ATRACAO, '02_ARQUIVOS', 'FONTS'),
 		projectRoots: [ATRACAO, path.dirname(ATRACAO), path.dirname(path.dirname(ATRACAO))],
 		projectFontsSub: '02_ARQUIVOS/FONTS',
-		project: 'PABLO E LUISAO_ (converted).aep', user: 'TESTE', machine: 'MAC',
+		project: 'PABLO E LUISAO_ (converted).aep', sigla: 'TESTE', machine: 'MAC',
 		fonts: fonts
 	}, extra || {});
 }

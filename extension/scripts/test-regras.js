@@ -14,7 +14,9 @@ Cada regra é carregada de dois jeitos (e o host tem de incluí-la em host/index
     (forEach, map, filter, indexOf, Object.keys, trim, normalize…). A regra tem de carregar, virar uma variável global e
     responder a um caso simples.
 
-Para acrescentar uma regra: uma entrada em REGRAS (o arquivo, a variável global e os casos). Para acrescentar casos: mais
+Para acrescentar uma regra: uma entrada em REGRAS (o arquivo, a variável global, os casos e, se ela usa outra regra,
+antes: os arquivos dela). A regra que o host ainda não inclui leva semHost, com o motivo (a conferência do
+#include fica de fora até o host passar a usá-la). Para acrescentar casos: mais
 uma chamada a test() dentro dos casos da regra.
 
 uso: node extension/scripts/test-regras.js   (sai com 1 se algum caso falhar)
@@ -27,6 +29,9 @@ const vm = require('vm');
 const assert = require('assert');
 
 const DIR = path.resolve(__dirname, '..', 'regras');
+
+// a tabela de seções usa os tokens do caminho (a variável global, como no host e nas páginas)
+global.PAD_TOKENS_DO_CAMINHO = require(path.join(DIR, 'tokens-do-caminho.js'));
 
 let failed = 0;
 let passed = 0;
@@ -46,8 +51,9 @@ function eq(got, want, msg) {
 	assert.deepStrictEqual(got, want, msg);
 }
 
-// carrega a regra como o ExtendScript: sem module, a variável global no lugar de window, sem os métodos do ES5
-function loadEs3(file, globalName) {
+// carrega a regra como o ExtendScript: sem module, a variável global no lugar de window, sem os métodos do ES5. antes:
+// as regras que ela usa, carregadas antes no mesmo contexto (como no host/index.jsx)
+function loadEs3(file, globalName, antes) {
 	const ctx = vm.createContext({});
 
 	vm.runInContext(
@@ -59,6 +65,11 @@ function loadEs3(file, globalName) {
 		].join('\n'),
 		ctx
 	);
+	(antes || []).forEach(function (dep) {
+		const depFile = path.join(DIR, dep);
+
+		vm.runInContext(fs.readFileSync(depFile, 'utf8'), ctx, { filename: depFile });
+	});
 	vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 
 	return ctx[globalName];
@@ -84,7 +95,7 @@ function finais(api, list, others) {
 	});
 }
 
-// a regra do renomear da equipe, como vem de fábrica (padDefaultRename, host/productions.jsx ← host/lib/globals.js)
+// a regra do renomear da equipe, como vem de fábrica (padDefaultRename, host/configuracao.jsx ← host/lib/globals.js)
 const RENOMEAR_PADRAO = {
 	formatos: [
 		{ prefix: 'RDP', etiqueta: 'RODAPE', terms: ['RODAPE', 'RDP'] },
@@ -120,6 +131,7 @@ const REGRAS = [
 		arquivo: 'regra-do-renomear.js',
 		global: 'PAD_REGRA_DO_RENOMEAR',
 		titulo: 'a regra do renomear (o etiquetador, os outputs da fila, a prévia da configuração)',
+		antes: ['texto.js'],
 		casos: function (api) {
 			test('o termo de formato no nome vira o prefixo do formato, com o separador', function () {
 				eq(renomeia(api, 'rodapé_joão silva'), 'RDP - JOAO SILVA · RODAPE');
@@ -325,11 +337,11 @@ const REGRAS = [
 		global: 'PAD_CAMINHOS',
 		titulo: "caminhos do religar d'O CATADOR (o caminho guardado → os lugares de hoje)",
 		casos: function (api) {
-			const SRV = 'vfx-ml-sp.servicos.corp.tvglobo.com.br';
+			const SRV = 'srv-sp.exemplo.local';
 			const HOJE = '//' + SRV + '/VFX/imagem/drive_k/3_ABERTURAS/4_VARIEDADES/x.mov';
 			const COM_K = {
-				drives: [{ letter: 'L', path: '//' + SRV + '/VFX/imagem/drive_l' }, { letter: 'K', path: '//' + SRV + '/VFX/imagem/drive_k' }, { letter: 'T', path: '//egcdesign01/cdesign' }],
-				shares: [{ share: 'VFX', server: SRV }, { share: 'promo_ber', server: '10.193.48.13' }]
+				drives: [{ letter: 'L', path: '//' + SRV + '/VFX/imagem/drive_l' }, { letter: 'K', path: '//' + SRV + '/VFX/imagem/drive_k' }, { letter: 'T', path: '//srv-design/cdesign' }],
+				shares: [{ share: 'VFX', server: SRV }, { share: 'share_exemplo', server: '192.0.2.13' }]
 			};
 			const SEM_K = { drives: [COM_K.drives[0], COM_K.drives[2]], shares: COM_K.shares };
 			// os caminhos que saem, na ordem
@@ -422,7 +434,7 @@ const LINKS_DESTE_COMPUTADOR = 'computador_links.json';
 const ONDE_COMPUTADOR = {
 	sigla: 'computador ' + COMPUTADOR + ' designer',
 	modoLocal: 'computador ' + COMPUTADOR + ' localMode',
-	registroDeUsoLigado: 'computador ' + COMPUTADOR + ' log',
+	registroDeUsoLigado: 'computador ' + COMPUTADOR + ' registroDeUso',
 	pastaDosProjetos: 'computador ' + COMPUTADOR + ' projects',
 	outputLocal: 'computador ' + COMPUTADOR + ' outputs',
 	presetsDeRender: 'computador ' + COMPUTADOR + ' render',
@@ -474,6 +486,7 @@ REGRAS.push({
 	arquivo: 'configuracao.js',
 	global: 'PAD_CONFIGURACAO',
 	titulo: 'a tabela de seções da configuração',
+	antes: ['texto.js', 'tokens-do-caminho.js'], // o texto, os tokens dos tipos de projeto e o nome do .aep
 	casos: function (api) {
 		test('as seções da equipe moram no arquivo da equipe, cada uma na sua chave', function () {
 			const onde = {};
@@ -502,17 +515,74 @@ REGRAS.push({
 		test('sem o arquivo da equipe (o adaptador lança, como sem a rede): o padrão', function () {
 			const fora = { ler: function () { throw new Error('#PAD_064 - sem a rede'); }, gravar: function () {} };
 
-			eq(api.ler(fora, 'links').length, 1);
+			eq(api.ler(fora, 'links'), []);
 			eq(api.ler(fora, 'producoes'), []);
+			eq(api.ler(fora, 'mapaDeDrives'), { drives: [], shares: [], defaultServer: '' });
 		});
 
-		test('mapa de drives, sem nada: as letras, os volumes e o servidor de sempre', function () {
-			const d = api.ler(memoria(), 'mapaDeDrives');
+		// o arquivo da equipe de antes da revisão (o da rede): sem as seções que só existem nele. os webhooks d'O
+		// PROJETISTA saem do endereço da busca (a reserva); o mapa de drives e o servidor pela pasta ficam não configurados
+		const ANTIGO = { PRODUCTIONS: [], LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log' }, SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar' } };
 
-			eq(d.drives.map(function (x) { return x.letter; }).join(''), 'LKTVYP');
-			eq(d.drives[0], { letter: 'L', path: '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l' });
-			eq(d.shares.map(function (x) { return x.share; }), ['VFX', 'cdesign', 'EDIT_IN_PLACE', 'promo_ber']);
-			eq(d.defaultServer, 'vfx-ml-sp.servicos.corp.tvglobo.com.br');
+		test('naoConfiguradas: o arquivo da equipe de antes (com SEARCH e LOG) lista as que faltam; sem arquivo, todas, na ordem da tabela', function () {
+			eq(api.naoConfiguradas(memoria({ [EQUIPE]: ANTIGO })), ['mapaDeDrives', 'servidorPorPasta']);
+			const todas = ['mapaDeDrives', 'buscaDeCaminhos', 'registroDeUso', 'webhookDoProjeto', 'projetosRecentes', 'webhooksDoProjetista', 'servidorPorPasta'];
+
+			eq(api.naoConfiguradas(memoria()), todas);
+			eq(api.naoConfiguradas({ ler: function () { throw new Error('#PAD_064 - sem a rede'); } }), todas);
+		});
+
+		test('reserva: o arquivo de antes (só com SEARCH) acha o webhook do projeto, a leitura dos recentes, os filmes e o "sumiu" no mesmo n8n', function () {
+			const antigo = memoria({ [EQUIPE]: ANTIGO });
+
+			eq(api.ler(antigo, 'webhookDoProjeto'), { url: 'https://n8n.exemplo.com/webhook/projeto' });
+			eq(api.ler(antigo, 'projetosRecentes'), { ligado: true, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' });
+			eq(api.ler(antigo, 'webhooksDoProjetista'), { filmes: 'https://n8n.exemplo.com/webhook/filmes-recentes', sumiu: 'https://n8n.exemplo.com/webhook/projetos-recentes-sumiu' });
+			eq(api.lerDe(ANTIGO, 'webhooksDoProjetista').filmes, 'https://n8n.exemplo.com/webhook/filmes-recentes');
+		});
+
+		test('reserva: sem a busca, o webhook do projeto ou a leitura dos recentes gravados dão os outros; a seção gravada (mesmo vazia) vale', function () {
+			const soProjeto = memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'https://n8n.exemplo.com/hook/projeto' } } });
+
+			eq(api.ler(soProjeto, 'projetosRecentes').leitura, 'https://n8n.exemplo.com/hook/projetos-recentes');
+			eq(api.ler(soProjeto, 'webhooksDoProjetista').sumiu, 'https://n8n.exemplo.com/hook/projetos-recentes-sumiu');
+
+			const soRecentes = memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'https://n8n.exemplo.com/hook/projetos-recentes' } } });
+
+			eq(api.ler(soRecentes, 'webhookDoProjeto').url, 'https://n8n.exemplo.com/hook/projeto');
+			eq(api.ler(soRecentes, 'projetosRecentes').ligado, false);
+
+			const gravadasVazias = memoria({ [EQUIPE]: Object.assign({ WEBHOOK_DO_PROJETO: { url: '' }, PROJETOS_RECENTES: { ligado: true, leitura: '' }, WEBHOOKS_DO_PROJETISTA: { filmes: '', sumiu: '' } }, ANTIGO) });
+
+			eq(api.ler(gravadasVazias, 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(gravadasVazias, 'projetosRecentes').leitura, '');
+			eq(api.ler(gravadasVazias, 'webhooksDoProjetista'), { filmes: '', sumiu: '' });
+		});
+
+		test('reserva: a busca com outro caminho (ou fora do formato) não dá endereço nenhum, e as seções ficam não configuradas', function () {
+			const outra = memoria({ [EQUIPE]: { SEARCH: { url: 'https://n8n.exemplo.com/webhook/indice' } } });
+
+			eq(api.ler(outra, 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(outra, 'projetosRecentes').leitura, '');
+			eq(api.naoConfiguradas(outra), ['mapaDeDrives', 'registroDeUso', 'webhookDoProjeto', 'projetosRecentes', 'webhooksDoProjetista', 'servidorPorPasta']);
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: { url: '/buscar' } } }), 'webhookDoProjeto'), { url: '' });
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: 'https://n8n.exemplo.com/webhook/buscar' } }), 'webhookDoProjeto'), { url: '' });
+		});
+
+		test('naoConfiguradas: a seção gravada, mesmo vazia ou desligada, está configurada (desligada não é "não configurada")', function () {
+			const equipe = memoria({ [EQUIPE]: {
+				DRIVES: { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/imagem/drive_l' }] },
+				WEBHOOK_DO_PROJETO: { url: '' },
+				PROJETOS_RECENTES: { ligado: false, leitura: '' },
+				SERVIDOR_POR_PASTA: []
+			} });
+
+			eq(api.naoConfiguradas(equipe), ['buscaDeCaminhos', 'registroDeUso', 'webhooksDoProjetista']);
+		});
+
+		// os servidores, os caminhos da rede, os links e os webhooks da equipe ficam só no arquivo da equipe: o padrão é vazio
+		test('mapa de drives, sem nada: vazio (sem servidor nenhum no código)', function () {
+			eq(api.ler(memoria(), 'mapaDeDrives'), { drives: [], shares: [], defaultServer: '' });
 		});
 
 		test('regra do renomear, sem nada: os 9 formatos, LOGO GLOBO, maiúsculas e " - "', function () {
@@ -533,21 +603,12 @@ REGRAS.push({
 			eq(o.fileTags, ['FUNDO', 'LOGO', 'FOTO', 'TRILHA', 'LOC']);
 		});
 
-		test('busca de caminhos, sem nada: o webhook e os dois caminhos fixos, com barras normais', function () {
-			eq(api.ler(memoria(), 'buscaDeCaminhos'), {
-				url: 'https://workflows.jmbillard.com/webhook/buscar',
-				caminhosFixos: [
-					{ name: '#INGEST', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/#INGEST' },
-					{ name: 'BASES VALENDO', path: '//cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE/CPP_JB_PROMO/HOME OFFICE - NAO APAGAR/BASES E VALENDO' }
-				]
-			});
+		test('busca de caminhos, sem nada: sem webhook e sem caminhos fixos', function () {
+			eq(api.ler(memoria(), 'buscaDeCaminhos'), { url: '', caminhosFixos: [] });
 		});
 
-		test('links, sem nada: o apontamento de projetos', function () {
-			const l = api.ler(memoria(), 'links');
-
-			eq(l.length, 1);
-			eq(l[0].name, 'apontamento de projetos');
+		test('links, sem nada: nenhum', function () {
+			eq(api.ler(memoria(), 'links'), []);
 		});
 
 		test('barra, sem nada: a ordem de sempre, nada escondido', function () {
@@ -588,7 +649,7 @@ REGRAS.push({
 			const m = memoria({ [EQUIPE]: { DRIVES: { drives: [{ letter: 'x: ', path: '\\\\srv\\share\\pasta\\' }], shares: [{ share: '/VOL/', server: 'srv' }], defaultServer: '//srv//' } } });
 
 			eq(api.ler(m, 'mapaDeDrives'), { drives: [{ letter: 'X', path: '//srv/share/pasta' }], shares: [{ share: 'VOL', server: 'srv' }], defaultServer: 'srv' });
-			eq(api.ler(memoria({ [EQUIPE]: { DRIVES: { drives: [{ letter: 'L', path: 'C:/local' }] } } }), 'mapaDeDrives').drives.length, 6);
+			eq(api.ler(memoria({ [EQUIPE]: { DRIVES: { drives: [{ letter: 'L', path: 'C:/local' }] } } }), 'mapaDeDrives').drives.length, 0);
 			lancaErro(function () { api.gravar(memoria(), { mapaDeDrives: { drives: [{ letter: 'L', path: 'C:/local' }] } }); }, /^#PAD_080/);
 		});
 
@@ -673,18 +734,19 @@ REGRAS.push({
 			eq(api.ler(memoria({ [EQUIPE]: { ORGANIZE: { folders: [{ name: 'A', parent: 'B' }], renderComments: ['EXPORT'], autoComment: 'EXPORT' } } }), 'organizar').folders.length, 9);
 		});
 
-		test('busca de caminhos: o url vazio vira o padrão, a linha vazia sai e as barras são normalizadas', function () {
+		test('busca de caminhos: o url vazio fica vazio (sem a busca da equipe), a linha vazia sai e as barras são normalizadas', function () {
 			const m = memoria({ [EQUIPE]: { SEARCH: { url: ' ', caminhosFixos: [{ name: ' INGEST ', path: '\\\\srv\\INGEST\\' }, { name: '', path: '' }] } } });
 
-			eq(api.ler(m, 'buscaDeCaminhos'), { url: 'https://workflows.jmbillard.com/webhook/buscar', caminhosFixos: [{ name: 'INGEST', path: '//srv/INGEST' }] });
-			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: { indice: 'formato antigo' } } }), 'buscaDeCaminhos').caminhosFixos.length, 2);
+			eq(api.ler(m, 'buscaDeCaminhos'), { url: '', caminhosFixos: [{ name: 'INGEST', path: '//srv/INGEST' }] });
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar', caminhosFixos: [] } } }), 'buscaDeCaminhos').url, 'https://n8n.exemplo.com/webhook/buscar');
+			eq(api.ler(memoria({ [EQUIPE]: { SEARCH: { indice: 'formato antigo' } } }), 'buscaDeCaminhos'), { url: '', caminhosFixos: [] });
 			lancaErro(function () { api.gravar(memoria(), { buscaDeCaminhos: { url: 'ftp://x', caminhosFixos: [] } }); }, /^#PAD_086/);
 		});
 
 		test('links: espaços saem; um link sem endereço volta ao padrão na leitura e lança o erro ao gravar', function () {
 			eq(api.ler(memoria({ [EQUIPE]: { LINKS: [{ name: ' meu   link ', url: ' https://x.com ' }] } }), 'links'), [{ name: 'meu link', url: 'https://x.com', icon: '' }]);
 			eq(api.ler(memoria({ [EQUIPE]: { LINKS: [] } }), 'links'), []);
-			eq(api.ler(memoria({ [EQUIPE]: { LINKS: [{ name: 'x', url: 'sem' }] } }), 'links')[0].name, 'apontamento de projetos');
+			eq(api.ler(memoria({ [EQUIPE]: { LINKS: [{ name: 'x', url: 'sem' }] } }), 'links'), []);
 			lancaErro(function () { api.gravar(memoria(), { links: [{ name: 'x', url: 'sem' }] }); }, /^#PAD_087/);
 		});
 
@@ -749,7 +811,7 @@ REGRAS.push({
 		test('salvar uma seção não mexe nas outras (nem nas chaves de fora da tabela)', function () {
 			const antes = {
 				PRODUCTIONS: [{ name: 'DIA-A-DIA', icon: '', templatesPath: '//srv/T' }],
-				LOG: { mode: 'off' },
+				REGISTRO_DE_USO: { mode: 'off' },
 				DRIVES: { drives: [], shares: [], defaultServer: 'srv' },
 				RENAME: { formatos: [], fixed: [] },
 				ORGANIZE: { quebrado: true },
@@ -776,12 +838,12 @@ REGRAS.push({
 		});
 
 		test('gravar várias seções grava o arquivo uma vez; um valor que não serve não grava nada', function () {
-			const m = memoria({ [EQUIPE]: { LOG: { mode: 'off' } } });
+			const m = memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'off' } } });
 			const r = api.gravar(m, { links: [{ name: ' a ', url: 'https://a.com' }], barra: {} });
 
 			eq(m.gravacoes, 1);
 			eq(r.links, [{ name: 'a', url: 'https://a.com', icon: '' }]);
-			eq(Object.keys(m.doc(EQUIPE)), ['LOG', 'LINKS', 'BAR']);
+			eq(Object.keys(m.doc(EQUIPE)), ['REGISTRO_DE_USO', 'LINKS', 'BAR']);
 			lancaErro(function () { api.gravar(m, { links: [], producoes: [] }); }, /^#PAD_051/);
 			eq(m.gravacoes, 1);
 		});
@@ -814,7 +876,7 @@ REGRAS.push({
 			['registroDeUso', 'aparencia', 'coletar', 'bancoDeFontes'].forEach(function (nome) {
 				onde[nome] = api.secao(nome).onde + ' ' + api.secao(nome).arquivo + ' ' + api.secao(nome).chave;
 			});
-			eq(onde, { registroDeUso: 'equipe ' + EQUIPE + ' LOG', aparencia: 'equipe ' + EQUIPE + ' APPEARANCE', coletar: 'equipe ' + EQUIPE + ' COLETAR', bancoDeFontes: 'equipe ' + EQUIPE + ' FONTS' });
+			eq(onde, { registroDeUso: 'equipe ' + EQUIPE + ' REGISTRO_DE_USO', aparencia: 'equipe ' + EQUIPE + ' APPEARANCE', coletar: 'equipe ' + EQUIPE + ' COLETAR', bancoDeFontes: 'equipe ' + EQUIPE + ' FONTS' });
 		});
 
 		// sem nada: o padrão
@@ -843,8 +905,8 @@ REGRAS.push({
 			});
 		});
 
-		test('da equipe, sem nada: o registro de uso pelo webhook, a aparência, a estrutura do coletar e o banco padrão', function () {
-			eq(api.ler(memoria(), 'registroDeUso'), { mode: 'webhook', webhook: 'https://workflows.jmbillard.com/webhook/log_db_padeiro' });
+		test('da equipe, sem nada: o registro de uso pelo webhook sem endereço (nada é enviado), a aparência, a estrutura do coletar e o banco padrão', function () {
+			eq(api.ler(memoria(), 'registroDeUso'), { mode: 'webhook', webhook: '' });
 			eq(api.ler(memoria(), 'aparencia'), { mode: 'light', background: 'gradient', accent: '#5184f8', gradientStart: '#67b7ff', gradientEnd: '#5649e9', font: 'inter', logo: '' });
 			eq(api.ler(memoria(), 'coletar').folders.length, 11);
 			eq(api.ler(memoria(), 'coletar').folders[0], { name: '01_PROJETOS', parent: '', contents: ['projeto'] });
@@ -854,12 +916,12 @@ REGRAS.push({
 		// campos faltando ou inválidos: limpo
 		test('deste computador: os valores guardados saem limpos', function () {
 			const m = memoria({ [COMPUTADOR]: {
-				user: 'joão.silva_ ç!', localMode: 'sim', log: 0, projects: ' C:\\proj\\ ', outputs: '/Volumes/VFX-2/out/',
+				user: 'joão.silva_ ç!', localMode: 'sim', registroDeUso: 0, projects: ' C:\\proj\\ ', outputs: '/Volumes/VFX-2/out/',
 				render: { 'final': ' H264 ' }, productions: [{ name: ' minha   prod ', path: '/x/' }, { name: '', path: '/y' }, { name: 'MINHA PROD', path: '/z' }],
 				search: { mode: 'outro', folders: ['/a/', ' '], foldersOnly: false }, lists: { recents: 99, newDays: -3 }, fontsUpload: 'nao', fontsCheck: false
 			} });
 
-			eq(api.ler(m, 'sigla'), 'JOAOSILVAC');
+			eq(api.ler(m, 'sigla'), 'JOAO.SILVA_C');
 			eq(api.ler(m, 'modoLocal'), false);
 			eq(api.ler(m, 'registroDeUsoLigado'), true);
 			eq(api.ler(m, 'pastaDosProjetos'), 'C:/proj');
@@ -874,11 +936,16 @@ REGRAS.push({
 
 		test('a sigla: no máximo 24 caracteres, em maiúsculas (a mesma limpeza para o login)', function () {
 			eq(api.limpar('sigla', 'abcdefghijklmnopqrstuvwxyz'), 'ABCDEFGHIJKLMNOPQRSTUVWX');
-			eq(api.limpar('sigla', 'j.m billard'), 'JMBILLARD');
+			eq(api.limpar('sigla', 'j.m billard'), 'J.MBILLARD');
+			// o ponto, o sublinhado e o hífen ficam (o campo do tour aceita os três); o acento sai letra a letra
+			eq(api.limpar('sigla', 'ANA.T'), 'ANA.T');
+			eq(api.limpar('sigla', 'ana_t-2'), 'ANA_T-2');
+			eq(api.limpar('sigla', 'José.Ü'), 'JOSE.U');
+			eq(api.limpar('sigla', 'Ñ.Å'), 'N.A'); // o semAcento de regras/texto.js: o Ñ e o Å viram letra, não somem
 			eq(api.limpar('sigla', null), '');
 		});
 
-		test('links deste computador: a mesma limpeza dos links da equipe; um link quebrado faz a lista voltar ao padrão (vazia)', function () {
+		test('links deste computador: a mesma limpeza dos links da equipe; o link quebrado sai da lista lida', function () {
 			eq(api.ler(memoria({ [LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: ' meu ', url: ' https://meu.com ' }] } }), 'linksDesteComputador'), [{ name: 'meu', url: 'https://meu.com', icon: '' }]);
 			eq(api.ler(memoria({ [LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: 'x', url: 'sem' }] } }), 'linksDesteComputador'), []);
 			lancaErro(function () { api.gravar(memoria(), { linksDesteComputador: [{ name: 'x', url: 'sem' }] }); }, /^#PAD_087/);
@@ -895,8 +962,12 @@ REGRAS.push({
 		});
 
 		test('registro de uso, coletar e banco de fontes da equipe: limpos; o que não serve lança o erro', function () {
-			eq(api.ler(memoria({ [EQUIPE]: { LOG: { mode: 'csv', webhook: ' x ' } } }), 'registroDeUso'), { mode: 'csv', webhook: 'x' });
-			eq(api.ler(memoria({ [EQUIPE]: { LOG: { mode: 'webhook', webhook: 'ftp://x' } } }), 'registroDeUso').webhook, 'https://workflows.jmbillard.com/webhook/log_db_padeiro');
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'csv', webhook: ' x ' } } }), 'registroDeUso'), { mode: 'csv', webhook: 'x' });
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: 'ftp://x' } } }), 'registroDeUso').webhook, '');
+			eq(api.ler(memoria({ [EQUIPE]: { REGISTRO_DE_USO: { mode: 'webhook', webhook: ' https://n8n.exemplo.com/webhook/log ' } } }), 'registroDeUso').webhook, 'https://n8n.exemplo.com/webhook/log');
+			// o modo webhook pede o endereço; nos outros modos, vazio passa
+			lancaErro(function () { api.limpar('registroDeUso', { mode: 'webhook', webhook: ' ' }); }, /^#PAD_078/);
+			eq(api.limpar('registroDeUso', { mode: 'off', webhook: '' }), { mode: 'off', webhook: '' });
 			lancaErro(function () { api.gravar(memoria(), { registroDeUso: { mode: 'webhook', webhook: 'a b' } }); }, /^#PAD_078/);
 			eq(api.ler(memoria({ [EQUIPE]: { COLETAR: { folders: [{ name: ' 01  PROJ ', contents: ['projeto'] }, { name: 'IMGS', parent: '01 proj', contents: ['imagens', ''] }], saveAfter: true } } }), 'coletar'),
 				{ folders: [{ name: '01 PROJ', parent: '', contents: ['projeto'] }, { name: 'IMGS', parent: '01 PROJ', contents: ['imagens'] }] });
@@ -928,7 +999,7 @@ REGRAS.push({
 			eq(api.ler(memoria({ 'project_user.json': { user: 'velho' } }), 'sigla'), 'VELHO');
 			eq(api.ler(memoria({ [COMPUTADOR]: { user: 'NOVO' }, 'project_user.json': { user: 'velho' } }), 'sigla'), 'NOVO');
 			api.gravar(m, { sigla: api.ler(m, 'sigla') });
-			eq([m.doc(COMPUTADOR).log, m.doc(COMPUTADOR).designer], [false, 'VELHO']);
+			eq([m.doc(COMPUTADOR).registroDeUso, m.doc(COMPUTADOR).designer], [false, 'VELHO']);
 			eq([m.doc('machine_config.json'), m.doc('project_user.json')], [antigos['machine_config.json'], antigos['project_user.json']]);
 		});
 
@@ -940,6 +1011,68 @@ REGRAS.push({
 			api.gravar(m, { aparenciaDesteComputador: null }); // volta à da equipe
 			eq(api.ler(m, 'aparenciaDesteComputador'), null);
 			eq(m.doc('personal_config.json').APPEARANCE.accent, '#111111'); // o antigo fica no lugar
+		});
+
+		test('os códigos de erro na tabela: todo código que a limpeza de uma seção lança está nos codigos dela', function () {
+			['producoes', 'mapaDeDrives', 'regraDoRenomear', 'organizar', 'buscaDeCaminhos', 'links', 'registroDeUso', 'aparencia', 'coletar', 'tiposDeProjeto', 'webhookDoProjeto', 'projetosRecentes', 'promeiro', 'webhooksDoProjetista', 'servidorPorPasta', 'linksDesteComputador', 'aparenciaDesteComputador'].forEach(function (nome) {
+				const s = api.secao(nome);
+				const lancados = (s.limpar.toString().match(/#PAD_\d+(?= - )/g) || []).filter(function (c) {
+					return c !== '#PAD_099';
+				});
+
+				assert.ok(lancados.length > 0, nome + ': a limpeza não lança código');
+				lancados.forEach(function (c) {
+					assert.ok(s.codigos.indexOf(c) >= 0, nome + ': ' + c + ' fora dos codigos');
+				});
+			});
+		});
+
+		test('secaoDoErro: a seção do código, de preferência do lado pedido', function () {
+			eq(api.secaoDoErro('#PAD_078 - registro de uso: endereço do webhook inválido'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'equipe'), 'links');
+			eq(api.secaoDoErro('#PAD_087 - links: o link 1 precisa de um nome.', 'computador'), 'linksDesteComputador');
+			eq(api.secaoDoErro('#PAD_088 - aparência: cor inválida', 'computador'), 'aparenciaDesteComputador');
+			eq(api.secaoDoErro('#PAD_098 - produção deste computador 1: precisa de um nome e de uma pasta.', 'equipe'), 'producoesDesteComputador');
+			eq(api.secaoDoErro('#PAD_078 - registro de uso', 'computador'), 'registroDeUso');
+			eq(api.secaoDoErro('#PAD_045 - outra coisa'), null);
+			eq(api.secaoDoErro('sem código'), null);
+			eq(api.secaoDoErro(null), null);
+		});
+
+		test('secaoDoErro: cada webhook d\'O PROJETISTA e o servidor pela pasta têm o código deles (a aba certa)', function () {
+			eq(api.secaoDoErro('#PAD_129 - webhook do projeto: endereço inválido'), 'webhookDoProjeto');
+			eq(api.secaoDoErro('#PAD_147 - projetos recentes: endereço da leitura inválido'), 'projetosRecentes');
+			eq(api.secaoDoErro('#PAD_148 - webhooks d\'O PROJETISTA: endereço inválido'), 'webhooksDoProjetista');
+			eq(api.secaoDoErro('#PAD_149 - servidor pela pasta: a pasta 1 precisa de um nome'), 'servidorPorPasta');
+			eq(api.secaoDoErro('#PAD_081 - drives: o volume 1 precisa de um nome'), 'mapaDeDrives');
+		});
+
+		// a leitura que falha não fica calada: o aviso vai ao adaptador (avisar, opcional)
+		test('ler: o arquivo que não se lê (a rede fora, o JSON quebrado) avisa (#PAD_150) e a seção fica com o padrão', function () {
+			const avisos = [];
+			const m = { ler: function () { throw new Error('sem rede'); }, gravar: function () {}, avisar: function (t) { avisos.push(t); } };
+
+			eq(api.ler(m, 'registroDeUso'), api.padrao('registroDeUso'));
+			eq(avisos.length, 1);
+			eq(/^#PAD_150 - configuração: O_PADEIRO_GLOBAL_config\.json não pôde ser lido \(sem rede\)/.test(avisos[0]), true);
+			// sem o avisar, como antes: o padrão, calado
+			eq(api.ler({ ler: function () { throw new Error('x'); } }, 'sigla'), '');
+			// o arquivo que não existe (null) não é falha: sem aviso
+			avisos.length = 0;
+			eq(api.ler(Object.assign(memoria(), { avisar: function (t) { avisos.push(t); } }), 'sigla'), '');
+			eq(avisos, []);
+		});
+
+		test('ler: o campo que não serve volta ao padrão sozinho, com o aviso (#PAD_151); o resto da seção fica', function () {
+			const avisos = [];
+			const m = Object.assign(memoria({ [EQUIPE]: { APPEARANCE: { mode: 'dark', accent: 'azul', font: 'mono' }, LINKS: [{ name: 'a', url: 'https://a.exemplo.com' }, { name: 'b', url: 'sem' }] } }), { avisar: function (t) { avisos.push(t); } });
+			const ap = api.ler(m, 'aparencia');
+
+			eq([ap.mode, ap.accent, ap.font], ['dark', api.padrao('aparencia').accent, 'mono']);
+			eq(api.ler(m, 'links'), [{ name: 'a', url: 'https://a.exemplo.com', icon: '' }]);
+			eq(avisos.length, 2);
+			eq(/^#PAD_151 - configuração: aparencia \(APPEARANCE\).*fica o padrão em accent\.$/.test(avisos[0]), true);
+			eq(/^#PAD_151 - configuração: links \(LINKS\).*fica o padrão em o item 2\.$/.test(avisos[1]), true);
 		});
 
 		// #45: as chaves guardadas da configuração passam aos termos do glossário. Cada uma: a antiga é lida, a nova é
@@ -975,23 +1108,25 @@ REGRAS.push({
 			eq(api.secoesDoPainel({ coletar: coletar }), { producoes: [], coletar: coletar });
 		});
 
-		test('registro de uso: o modo "csvGlobal" (o nome antigo) é lido como "csvEquipe"; gravar grava "csvEquipe"', function () {
+		test('registro de uso: a chave "LOG" e o modo "csvGlobal" (os nomes antigos) são lidos; gravar grava "REGISTRO_DE_USO" e "csvEquipe"', function () {
 			const m = memoria({ [EQUIPE]: { LOG: { mode: 'csvGlobal', webhook: '' } } });
 
 			eq(api.ler(m, 'registroDeUso').mode, 'csvEquipe');
 			api.gravar(m, { registroDeUso: api.ler(m, 'registroDeUso') });
-			eq(m.doc(EQUIPE).LOG.mode, 'csvEquipe');
+			eq(m.doc(EQUIPE).REGISTRO_DE_USO.mode, 'csvEquipe');
+			eq('LOG' in m.doc(EQUIPE), false);
 			eq(api.limpar('registroDeUso', { mode: 'csvEquipe' }).mode, 'csvEquipe');
 		});
 
-		test('o designer: "user" (o nome antigo) é lido; gravar grava só "designer"', function () {
+		test('o designer e o registro de uso: "user" e "log" (os nomes antigos) são lidos; gravar grava só "designer" e "registroDeUso"', function () {
 			const m = memoria({ [COMPUTADOR]: { user: 'velho', log: false } });
 
 			eq(api.secao('sigla').chave, 'designer');
 			eq(api.ler(m, 'sigla'), 'VELHO');
 			api.gravar(m, { sigla: api.ler(m, 'sigla') });
-			eq([m.doc(COMPUTADOR).designer, m.doc(COMPUTADOR).log], ['VELHO', false]);
+			eq([m.doc(COMPUTADOR).designer, m.doc(COMPUTADOR).registroDeUso], ['VELHO', false]);
 			eq('user' in m.doc(COMPUTADOR), false);
+			eq('log' in m.doc(COMPUTADOR), false);
 		});
 
 		test('o arquivo deste computador: "machine_config.json" (o nome antigo) é lido; gravar grava "computador_config.json" e deixa o antigo no lugar', function () {
@@ -1033,7 +1168,7 @@ REGRAS.push({
 
 			api.gravar(m, { sigla: 'abc' });
 			eq(m.doc(COMPUTADOR), {
-				designer: 'ABC', localMode: true, log: true, projects: '/p', outputs: '', render: { 'final': '', preview: '' },
+				designer: 'ABC', localMode: true, registroDeUso: true, projects: '/p', outputs: '', render: { 'final': '', preview: '' },
 				search: { mode: 'webhook', folders: [], foldersOnly: true, daily: true }, lists: { recents: 5, newDays: 15 }, fontsUpload: true, fontsCheck: true
 			});
 		});
@@ -1081,18 +1216,18 @@ REGRAS.push({
 		});
 
 		// #49: a URL do webhook do projeto (o registro dos projetos recentes e o cadastro da atração nova), na aba TELEMETRIA
-		test('webhook do projeto: na tabela (WEBHOOK_DO_PROJETO da equipe); o padrão é o workflow da equipe (vazio desliga o envio)', function () {
+		test('webhook do projeto: na tabela (WEBHOOK_DO_PROJETO da equipe); o padrão é vazio (nada é enviado): o endereço fica só no arquivo da equipe', function () {
 			const s = api.secao('webhookDoProjeto');
 
 			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' WEBHOOK_DO_PROJETO');
-			eq(api.ler(memoria(), 'webhookDoProjeto'), { url: 'https://workflows.jmbillard.com/webhook/projeto' });
+			eq(api.ler(memoria(), 'webhookDoProjeto'), { url: '' });
 			eq(api.secoesDoPainel({ webhookDoProjeto: { url: 'https://a/b' } }), { producoes: [], webhookDoProjeto: { url: 'https://a/b' } });
 		});
 
 		test('webhook do projeto: aceita a URL válida (sem espaços nas pontas) e a vazia; grava só a chave dele', function () {
 			const m = memoria({ [EQUIPE]: { TIPOS_DE_PROJETO: { tipos: [] } } });
 
-			eq(api.limpar('webhookDoProjeto', { url: '  https://workflows.jmbillard.com/webhook/projeto ' }), { url: 'https://workflows.jmbillard.com/webhook/projeto' });
+			eq(api.limpar('webhookDoProjeto', { url: '  https://n8n.exemplo.com/webhook/projeto ' }), { url: 'https://n8n.exemplo.com/webhook/projeto' });
 			eq(api.limpar('webhookDoProjeto', { url: '' }), { url: '' });
 			eq(api.limpar('webhookDoProjeto', null), { url: '' });
 			api.gravar(m, { webhookDoProjeto: { url: 'http://n8n.local:5678/webhook/projeto' } });
@@ -1101,26 +1236,26 @@ REGRAS.push({
 		});
 
 		test('webhook do projeto: recusa a URL inválida ao salvar (#PAD_129, a mesma regra da URL do registro de uso); lida, vira o padrão', function () {
-			['ftp://x/y', 'workflows.jmbillard.com/webhook/projeto', 'https://a b/c', 'https://a/"b"', 'https://a/b;rm -rf', "https://a/'b'", 'https://a/$(x)'].forEach(function (url) {
-				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_129 - telemetria: endereço do webhook do projeto inválido/);
+			['ftp://x/y', 'n8n.exemplo.com/webhook/projeto', 'https://a b/c', 'https://a/"b"', 'https://a/b;rm -rf', "https://a/'b'", 'https://a/$(x)'].forEach(function (url) {
+				lancaErro(function () { api.limpar('webhookDoProjeto', { url: url }); }, /^#PAD_129 - webhook do projeto: endereço inválido/);
 			});
 			lancaErro(function () { api.gravar(memoria(), { webhookDoProjeto: { url: 'a b' } }); }, /^#PAD_129/);
-			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'ftp://x' } } }), 'webhookDoProjeto'), { url: 'https://workflows.jmbillard.com/webhook/projeto' });
+			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'ftp://x' } } }), 'webhookDoProjeto'), { url: '' });
 		});
 
 		// os projetos recentes (aba TELEMETRIA): ligar/desligar o registro e a lista, e o endereço da leitura
-		test('projetos recentes: na tabela (PROJETOS_RECENTES da equipe); o padrão é ligado, com a leitura do workflow da equipe', function () {
+		test('projetos recentes: na tabela (PROJETOS_RECENTES da equipe); o padrão é ligado, sem leitura (o endereço fica só no arquivo da equipe)', function () {
 			const s = api.secao('projetosRecentes');
 
 			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' PROJETOS_RECENTES');
-			eq(api.ler(memoria(), 'projetosRecentes'), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
+			eq(api.ler(memoria(), 'projetosRecentes'), { ligado: true, leitura: '' });
 			eq(api.secoesDoPainel({ projetosRecentes: { ligado: false, leitura: '' } }), { producoes: [], projetosRecentes: { ligado: false, leitura: '' } });
 		});
 
 		test('projetos recentes: só false desliga; a leitura sem espaços nas pontas, vazia aceita, ausente vira o padrão; grava só a chave dele', function () {
 			const m = memoria({ [EQUIPE]: { WEBHOOK_DO_PROJETO: { url: 'https://a/b' } } });
 
-			eq(api.limpar('projetosRecentes', null), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
+			eq(api.limpar('projetosRecentes', null), { ligado: true, leitura: '' });
 			eq(api.limpar('projetosRecentes', { ligado: 0, leitura: ' https://a/c ' }), { ligado: true, leitura: 'https://a/c' });
 			eq(api.limpar('projetosRecentes', { ligado: false, leitura: '' }), { ligado: false, leitura: '' });
 			api.gravar(m, { projetosRecentes: { ligado: false, leitura: 'http://n8n.local:5678/webhook/projetos-recentes' } });
@@ -1128,11 +1263,41 @@ REGRAS.push({
 			eq(api.ler(m, 'projetosRecentes').ligado, false);
 		});
 
-		test('projetos recentes: recusa a leitura inválida ao salvar (#PAD_129); lida, vira o padrão', function () {
+		test('projetos recentes: recusa a leitura inválida ao salvar (#PAD_147); lida, só a leitura vira o padrão', function () {
 			['ftp://x/y', 'https://a b/c', 'https://a/$(x)'].forEach(function (url) {
-				lancaErro(function () { api.limpar('projetosRecentes', { leitura: url }); }, /^#PAD_129 - telemetria: endereço da leitura dos projetos recentes inválido/);
+				lancaErro(function () { api.limpar('projetosRecentes', { leitura: url }); }, /^#PAD_147 - projetos recentes: endereço da leitura inválido/);
 			});
-			eq(api.ler(memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'ftp://x' } } }), 'projetosRecentes'), { ligado: true, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' });
+			eq(api.ler(memoria({ [EQUIPE]: { PROJETOS_RECENTES: { ligado: false, leitura: 'ftp://x' } } }), 'projetosRecentes'), { ligado: false, leitura: '' });
+		});
+
+		// os webhooks d'O PROJETISTA: só no arquivo da equipe (sem aba no painel); o padrão é vazio (desligados)
+		test('webhooks d\'O PROJETISTA: na tabela (WEBHOOKS_DO_PROJETISTA da equipe); vazios sem nada; a URL inválida lança ao gravar e vira o padrão na leitura', function () {
+			const s = api.secao('webhooksDoProjetista');
+
+			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' WEBHOOKS_DO_PROJETISTA');
+			eq(api.ler(memoria(), 'webhooksDoProjetista'), { filmes: '', sumiu: '' });
+			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOKS_DO_PROJETISTA: { filmes: ' https://n8n.exemplo.com/webhook/filmes ', sumiu: 'https://n8n.exemplo.com/webhook/sumiu' } } }), 'webhooksDoProjetista'),
+				{ filmes: 'https://n8n.exemplo.com/webhook/filmes', sumiu: 'https://n8n.exemplo.com/webhook/sumiu' });
+			eq(api.ler(memoria({ [EQUIPE]: { WEBHOOKS_DO_PROJETISTA: { filmes: 'ftp://x' } } }), 'webhooksDoProjetista'), { filmes: '', sumiu: '' });
+			lancaErro(function () { api.gravar(memoria(), { webhooksDoProjetista: { sumiu: 'https://a/$(x)' } }); }, /^#PAD_148 - webhooks d'O PROJETISTA/);
+		});
+
+		// o servidor pela pasta: só no arquivo da equipe; no Mac, decide o servidor da montagem antes do mapa de drives
+		test('servidor pela pasta: vazio sem nada; limpa as barras; a linha sem pasta ou sem servidor lança; a primeira que bate vale', function () {
+			const s = api.secao('servidorPorPasta');
+
+			eq(s.onde + ' ' + s.arquivo + ' ' + s.chave, 'equipe ' + EQUIPE + ' SERVIDOR_POR_PASTA');
+			eq(api.ler(memoria(), 'servidorPorPasta'), []);
+
+			const lista = api.ler(memoria({ [EQUIPE]: { SERVIDOR_POR_PASTA: [{ pasta: '/edit_output/', servidor: '//srv-b/' }, { pasta: '', servidor: '' }, { pasta: 'OUTRA', servidor: 'srv-c' }] } }), 'servidorPorPasta');
+
+			eq(lista, [{ pasta: 'edit_output', servidor: 'srv-b' }, { pasta: 'OUTRA', servidor: 'srv-c' }]);
+			eq(api.servidorPelaPasta(lista, '/Volumes/EDIT_IN_PLACE/PROMO/EDIT_OUTPUT/a.mov'), 'srv-b');
+			eq(api.servidorPelaPasta(lista, '/Volumes/EDIT_IN_PLACE/PROMO/edit_outputs/a.mov'), '');
+			eq(api.servidorPelaPasta(lista, '/Volumes/VFX/outra/a.mov'), 'srv-c');
+			eq(api.servidorPelaPasta([], '/Volumes/VFX/a.mov'), '');
+			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a/b', servidor: 'srv' }] }); }, /^#PAD_149 - servidor pela pasta/);
+			lancaErro(function () { api.gravar(memoria(), { servidorPorPasta: [{ pasta: 'a', servidor: '' }] }); }, /^#PAD_149/);
 		});
 
 		// jmbillard/TEXTAO#140 e #164: o endereço do PROMeiro (aba BUSCAR, da equipe) e a chave do Padeiro (deste computador)
@@ -1178,7 +1343,7 @@ REGRAS.push({
 		});
 
 		test('os campos da configuração da equipe vindos do painel viram as seções (as que não vierem ficam de fora; sem produções, a lista vazia)', function () {
-			eq(api.secoesDoPainel({ productions: [1], drives: 2, rename: 3, organize: 4, search: 5, links: 6, bar: 7, log: 8, appearance: 9, coletar: 10, fonts: 11, tiposDeProjeto: 12 }),
+			eq(api.secoesDoPainel({ productions: [1], drives: 2, rename: 3, organize: 4, search: 5, links: 6, bar: 7, registroDeUso: 8, appearance: 9, coletar: 10, fonts: 11, tiposDeProjeto: 12 }),
 				{ producoes: [1], mapaDeDrives: 2, regraDoRenomear: 3, organizar: 4, buscaDeCaminhos: 5, links: 6, barra: 7, registroDeUso: 8, aparencia: 9, coletar: 10, bancoDeFontes: 11, tiposDeProjeto: 12 });
 			eq(api.secoesDoPainel({ links: [] }), { producoes: [], links: [] });
 
@@ -1210,10 +1375,10 @@ REGRAS.push({
 		// salvar uma seção não mexe nas outras
 		test('deste computador: salvar uma seção não mexe nas outras seções', function () {
 			const antes = {
-				[COMPUTADOR]: { designer: 'ABC', projects: '/p', outputs: '/o', render: { 'final': 'F', preview: 'P' }, productions: [{ name: 'X', path: '/x' }], log: false, localMode: true, search: { mode: 'local', folders: ['/s'], foldersOnly: true, daily: false }, fontsUpload: false, fontsCheck: false, lists: { recents: 1, newDays: 2 } },
+				[COMPUTADOR]: { designer: 'ABC', projects: '/p', outputs: '/o', render: { 'final': 'F', preview: 'P' }, productions: [{ name: 'X', path: '/x' }], registroDeUso: false, localMode: true, search: { mode: 'local', folders: ['/s'], foldersOnly: true, daily: false }, fontsUpload: false, fontsCheck: false, lists: { recents: 1, newDays: 2 } },
 				[PERSONALIZADO]: { APPEARANCE: { mode: 'dark', background: 'gradient', accent: '#111111', gradientStart: '#222222', gradientEnd: '#333333', font: 'inter', logo: '' }, BAR: api.limpar('barra', { items: ['pastas'], hidden: [] }) }, // já limpos: o arquivo é regravado limpo
 				[LINKS_DESTE_COMPUTADOR]: { LINKS: [{ name: 'a', url: 'https://a.com', icon: '' }] },
-				[EQUIPE]: { LOG: { mode: 'off' } }
+				[EQUIPE]: { REGISTRO_DE_USO: { mode: 'off' } }
 			};
 			const novos = { sigla: 'XYZ', modoLocal: false, registroDeUsoLigado: true, pastaDosProjetos: '/np', outputLocal: '/no', presetsDeRender: { 'final': 'G' }, producoesDesteComputador: [{ name: 'Y', path: '/y' }], indiceLocal: { mode: 'webhook' }, listaDosTemplates: { recents: 9 }, fontesNoBanco: true, fontesConferir: true, linksDesteComputador: [], aparenciaDesteComputador: { mode: 'light', accent: '#444444', gradientStart: '#555555', gradientEnd: '#666666' }, barraDesteComputador: {} };
 
@@ -1313,7 +1478,7 @@ REGRAS.push({
 	}
 });
 
-// as referências de comp nas expressões: comp("NOME") reescrito para o nome novo (o preenchimento, host/api.jsx)
+// as referências de comp nas expressões: comp("NOME") reescrito para o nome novo (o preenchimento, host/preencher.jsx)
 REGRAS.push({
 	arquivo: 'referencias-de-comp.js',
 	global: 'PAD_REFERENCIAS_DE_COMP',
@@ -1394,7 +1559,7 @@ REGRAS.push({
 
 // o webhook do projeto (#49): o envio ao n8n ao criar o projeto de uma atração nova, e a resposta virando os avisos
 // (O PROJETISTA, client/js/projetista.js; o host monta o envio no projectCreate; docs/webhook-projeto.md)
-const URL_DO_PROJETO = 'https://workflows.jmbillard.com/webhook/projeto';
+const URL_DO_PROJETO = 'https://n8n.exemplo.com/webhook/projeto';
 
 // a situação de um projeto criado: a atração nova sem card (o caso desta fatia); 'mudar' troca o que o caso pede
 function situacao(mudar) {
@@ -1413,6 +1578,7 @@ REGRAS.push({
 	arquivo: 'webhook-do-projeto.js',
 	global: 'PAD_WEBHOOK_DO_PROJETO',
 	titulo: 'o webhook do projeto (o envio ao n8n e os avisos da resposta)',
+	antes: ['texto.js'],
 	casos: function (api) {
 		test('atração nova sem card: envia o momento, a atração, o designer e a versão para a URL do webhook do projeto', function () {
 			eq(api.envio(situacao()), {
@@ -1798,10 +1964,10 @@ REGRAS.push({
 	titulo: 'o acento do Mac lido errado (o til separado lido como Mac Roman: LUISAÃÉO)',
 	casos: function (api) {
 		// o caso do índice da equipe: a PASTA DO PROJETO de Pablo & Luisão, como veio do banco das atrações
-		const PABLO = '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u00c3\u00c9O/01PROJETOS';
+		const PABLO = '//srv-sp.exemplo.local/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u00c3\u00c9O/01PROJETOS';
 
 		test('o til separado lido como Mac Roman (A + Ã + É) volta a ser o Ã, junto (NFC)', function () {
-			eq(api.consertar(PABLO), '//vfx-ml-sp.servicos.corp.tvglobo.com.br/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUIS\u00c3O/01PROJETOS');
+			eq(api.consertar(PABLO), '//srv-sp.exemplo.local/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUIS\u00c3O/01PROJETOS');
 			eq(api.consertar('PABLO E LUISA\u00c3\u00c9O'), 'PABLO E LUIS\u00c3O');
 		});
 
@@ -1841,26 +2007,26 @@ REGRAS.push({
 	}
 });
 
-// ---- o lugar do arquivo: neste computador ou na rede (a etiqueta "neste computador" d'O CATADOR) ----
+// ---- caminhos e rede: o lugar do arquivo, neste computador ou na rede (a etiqueta "neste computador" d'O CATADOR) ----
 REGRAS.push({
-	arquivo: 'lugar-do-arquivo.js',
-	global: 'PAD_LUGAR_DO_ARQUIVO',
-	titulo: "o lugar do arquivo: neste computador ou na rede (O CATADOR)",
+	arquivo: 'caminhos.js',
+	global: 'PAD_CAMINHOS',
+	titulo: "caminhos e rede: o lugar do arquivo, neste computador ou na rede (O CATADOR)",
 	casos: function (api) {
-		const SP = 'vfx-ml-sp.servicos.corp.tvglobo.com.br';
+		const SP = 'srv-sp.exemplo.local';
 		const MAPA = {
 			drives: [{ letter: 'L', path: '//' + SP + '/VFX/imagem/drive_l' }, { letter: 'K', path: '//' + SP + '/VFX/imagem/drive_k' }, { letter: 'V', path: '//' + SP + '/EDIT_IN_PLACE' }],
-			shares: [{ share: 'VFX', server: SP }, { share: 'promo_ber', server: '10.193.48.13' }],
+			shares: [{ share: 'VFX', server: SP }, { share: 'share_exemplo', server: '192.0.2.13' }],
 			defaultServer: SP
 		};
-		// o mount de um Mac (sem as marcas de disco interno, que o parser ignora) com o VFX, o PROMO_SP e o cpp-ml-sp da rede e um SSD externo
+		// o mount de um Mac (sem as marcas de disco interno, que o parser ignora) com o VFX, o PROMO_SP e o srv-cpp-sp da rede e um SSD externo
 		const MOUNT = [
 			'/dev/disk3s1s1 on / (apfs, sealed, read-only, journaled)',
 			'/dev/disk3s5 on /System/Volumes/Data (apfs, journaled, nobrowse)',
 			'//JMBILLARD@' + SP + '/VFX on /Volumes/VFX (smbfs, nodev, nosuid, mounted by jmbillard)',
-			'//corp%5Cjmbillard@cpp-ml-sp.servicos.corp.tvglobo.com.br/PROMO_REDE on /Volumes/PROMO_REDE (smbfs, nodev, nosuid, mounted by jmbillard)',
+			'//corp%5Cjmbillard@srv-cpp-sp.exemplo.local/REDE_EXEMPLO on /Volumes/REDE_EXEMPLO (smbfs, nodev, nosuid, mounted by jmbillard)',
 			'//jmbillard@nas-sp/PROMO SP on /Volumes/PROMO_SP (smbfs, nodev, nosuid, mounted by jmbillard)',
-			'//jmbillard@cpp-ml-sp/cpp-ml-sp on /Volumes/cpp-ml-sp (smbfs, nodev, nosuid, mounted by jmbillard)',
+			'//jmbillard@srv-cpp-sp/srv-cpp-sp on /Volumes/srv-cpp-sp (smbfs, nodev, nosuid, mounted by jmbillard)',
 			'afp_xyz@arquivo-sp on /Volumes/ARQUIVO\\040SP (afpfs, nodev, nosuid, mounted by jmbillard)',
 			'/dev/disk5s1 on /Volumes/SSD (apfs, nodev, nosuid, journaled, noowners, mounted by jmbillard)'
 		].join('\n');
@@ -1869,17 +2035,21 @@ REGRAS.push({
 			'New connections will be remembered.',
 			'',
 			'-------------------------------------------------------------------------------',
-			'OK           M:        \\\\cpp-ml-sp.servicos.corp.tvglobo.com.br\\PROMO_REDE',
+			'OK           M:        \\\\srv-cpp-sp.exemplo.local\\REDE_EXEMPLO',
 			'                                                Microsoft Windows Network',
 			'Unavailable  N:        \\\\nas-sp\\PROMO          Microsoft Windows Network',
 			'OK                     \\\\' + SP + '\\IPC$       Microsoft Windows Network',
 			'The command completed successfully.'
 		].join('\r\n');
-		const MAC = { mapa: MAPA, volumesDaRede: api.volumesDaRede(MOUNT) };
-		const WIN = { mapa: MAPA, letrasDaRede: api.letrasDaRede(NET_USE) };
+		const MAC = { volumes: api.volumesDaRede(MOUNT) };
+		const WIN = { letras: api.letrasDaRede(NET_USE) };
+		// o lugar do arquivo (foraDaRede): o caminho, o que está montado e o mapa (sem ele, o MAPA)
+		const deste = function (p, montados, mapa) {
+			return api.foraDaRede(p, mapa === undefined ? MAPA : mapa, montados);
+		};
 
 		test('os volumes da rede saem do mount do Mac (smbfs, afpfs…; o SSD e o disco do Mac não)', function () {
-			eq(api.volumesDaRede(MOUNT), ['VFX', 'PROMO_REDE', 'PROMO_SP', 'cpp-ml-sp', 'ARQUIVO SP']);
+			eq(api.volumesDaRede(MOUNT), ['VFX', 'REDE_EXEMPLO', 'PROMO_SP', 'srv-cpp-sp', 'ARQUIVO SP']);
 			eq(api.volumesDaRede(''), []);
 		});
 
@@ -1889,57 +2059,181 @@ REGRAS.push({
 		});
 
 		test('servidor de SP fora do mapa de drives, montado no Mac: na rede, não neste computador', function () {
-			eq(api.desteComputador('/Volumes/PROMO_SP/BRUTOS/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/cpp-ml-sp/PROMO_REDE/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/PROMO_REDE/CPP_JB_PROMO/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/ARQUIVO SP/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/PROMO_SP-1/BRUTOS/a.mov', MAC), false); // o mesmo share montado de novo
+			eq(deste('/Volumes/PROMO_SP/BRUTOS/a.mov', MAC), false);
+			eq(deste('/Volumes/srv-cpp-sp/REDE_EXEMPLO/a.mov', MAC), false);
+			eq(deste('/Volumes/REDE_EXEMPLO/PROJETOS_EXEMPLO/a.mov', MAC), false);
+			eq(deste('/Volumes/ARQUIVO SP/a.mov', MAC), false);
+			eq(deste('/Volumes/PROMO_SP-1/BRUTOS/a.mov', MAC), false); // o mesmo share montado de novo
 		});
 
 		test('caminho de rede (\\\\servidor\\share ou //servidor/share): na rede, em qualquer sistema', function () {
-			eq(api.desteComputador('\\\\cpp-ml-sp.servicos.corp.tvglobo.com.br\\PROMO_REDE\\CPP_JB_PROMO\\a.mov', WIN), false);
-			eq(api.desteComputador('//servidor/share/a.mov', MAC), false);
-			eq(api.desteComputador('//servidor/share/a.mov', {}), false);
+			eq(deste('\\\\srv-cpp-sp.exemplo.local\\REDE_EXEMPLO\\PROJETOS_EXEMPLO\\a.mov', WIN), false);
+			eq(deste('//servidor/share/a.mov', MAC), false);
+			eq(deste('//servidor/share/a.mov', {}, null), false);
 		});
 
 		test('letra do Windows: a do mapa de drives e a mapeada para a rede (net use) são da rede; C: e D: são deste computador', function () {
-			eq(api.desteComputador('K:\\3_ABERTURAS\\a.mov', WIN), false);
-			eq(api.desteComputador('k:/3_ABERTURAS/a.mov', WIN), false);
-			eq(api.desteComputador('M:\\BRUTOS\\a.mov', WIN), false);
-			eq(api.desteComputador('C:\\Users\\joao\\a.mov', WIN), true);
-			eq(api.desteComputador('D:\\BRUTOS\\a.mov', WIN), true);
-			eq(api.desteComputador('X:\\a.mov', { mapa: MAPA }), true); // sem o net use: só o mapa diz
+			eq(deste('K:\\3_ABERTURAS\\a.mov', WIN), false);
+			eq(deste('k:/3_ABERTURAS/a.mov', WIN), false);
+			eq(deste('M:\\BRUTOS\\a.mov', WIN), false);
+			eq(deste('C:\\Users\\joao\\a.mov', WIN), true);
+			eq(deste('D:\\BRUTOS\\a.mov', WIN), true);
+			eq(deste('X:\\a.mov'), true); // sem o net use: só o mapa diz
 		});
 
 		test('no Mac, as pastas do mapa de drives valem mesmo sem saber o que está montado (/Volumes/VFX, /Volumes/imagem/drive_k)', function () {
-			eq(api.desteComputador('/Volumes/imagem/drive_k/a.mov', MAC), false);
-			eq(api.desteComputador('/Volumes/drive_k/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/VFX-1/imagem/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/EDIT_IN_PLACE/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
-			eq(api.desteComputador('/Volumes/promo_ber/a.mov', { mapa: MAPA, volumesDaRede: [] }), false);
+			eq(deste('/Volumes/imagem/drive_k/a.mov', MAC), false);
+			eq(deste('/Volumes/drive_k/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/VFX-1/imagem/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/EDIT_IN_PLACE/a.mov', { volumes: [] }), false);
+			eq(deste('/Volumes/share_exemplo/a.mov', { volumes: [] }), false);
 		});
 
 		test('o disco do Mac e um disco externo: neste computador', function () {
-			eq(api.desteComputador('/Users/joao/Desktop/a.mov', MAC), true);
-			eq(api.desteComputador('~/Desktop/a.mov', MAC), true);
-			eq(api.desteComputador('/Volumes/Macintosh HD/Users/joao/a.mov', MAC), true);
-			eq(api.desteComputador('/Volumes/SSD/a.mov', MAC), true);
-			eq(api.desteComputador('/private/tmp/a.mov', MAC), true);
+			eq(deste('/Users/joao/Desktop/a.mov', MAC), true);
+			eq(deste('~/Desktop/a.mov', MAC), true);
+			eq(deste('/Volumes/Macintosh HD/Users/joao/a.mov', MAC), true);
+			eq(deste('/Volumes/SSD/a.mov', MAC), true);
+			eq(deste('/private/tmp/a.mov', MAC), true);
 		});
 
 		test('sem saber o que está montado (o mount não respondeu): o volume fora do mapa conta como da rede', function () {
-			eq(api.desteComputador('/Volumes/PROMO_SP/a.mov', { mapa: MAPA }), false);
-			eq(api.desteComputador('/Volumes/SSD/a.mov', { mapa: MAPA }), false);
+			eq(deste('/Volumes/PROMO_SP/a.mov'), false);
+			eq(deste('/Volumes/SSD/a.mov'), false);
+		});
+
+		test('a produção da equipe com caminho deste computador: a pasta do usuário, o disco do Mac e a letra fora do mapa (Mac e Windows)', function () {
+			eq(api.desteComputador('~/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/Users/ana/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/home/ana/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('/Volumes/Macintosh HD/PRODUCOES', MAPA), true);
+			eq(api.desteComputador('C:\\PRODUCOES', MAPA), true);
+			eq(api.desteComputador('l:\\PRODUCOES', { drives: [{ letter: 'L:', path: '//s/VFX/l' }] }), false); // a letra com os dois pontos
+			eq(api.desteComputador('//' + SP + '/VFX/PRODUCOES', MAPA), false);
+			eq(api.desteComputador('/Volumes/VFX/PRODUCOES', MAPA), false);
+			eq(api.desteComputador('  ', MAPA), false);
+		});
+
+		// a regra da df28afe (padIsLocalPath e isLocalPath): só a pasta do usuário, o disco do Mac e a letra que não é da
+		// rede. o que não é nem um nem outro (o caminho do Mac que o After mostra para o Windows, /mnt, o relativo) não some
+		// das produções da equipe
+		test('desteComputador, Mac e Windows: /K/…, /mnt/…, /Volumes/X e o caminho relativo não são deste computador', function () {
+			['/K/3_ABERTURAS/PRODUCOES', '/mnt/rede/PRODUCOES', 'PRODUCOES/TEMPLATES', '/Volumes/SSD/PRODUCOES', '/private/tmp/PRODUCOES', '//' + SP + '/VFX/PRODUCOES', 'K:\\3_ABERTURAS'].forEach(function (p) {
+				eq(api.desteComputador(p, MAPA), false, p);
+			});
+		});
+
+		test('desteComputador sem mapa de drives (o arquivo da equipe sem DRIVES): só o C: e as pastas do usuário; a letra da equipe fica', function () {
+			[null, {}, { drives: [] }].forEach(function (semMapa) {
+				eq(api.desteComputador('L:\\PRODUCOES', semMapa), false);
+				eq(api.desteComputador('D:\\PRODUCOES', semMapa), false);
+				eq(api.desteComputador('C:\\PRODUCOES', semMapa), true);
+				eq(api.desteComputador('/Users/ana/PRODUCOES', semMapa), true);
+				eq(api.desteComputador('~/PRODUCOES', semMapa), true);
+				eq(api.desteComputador('/Volumes/VFX/PRODUCOES', semMapa), false);
+			});
+		});
+
+		test('desteComputador com o mapa: a letra fora dele é deste computador, a do mapa não', function () {
+			const L = { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/imagem/drive_l' }] };
+
+			eq(api.desteComputador('D:\\PRODUCOES', L), true);
+			eq(api.desteComputador('L:\\PRODUCOES', L), false);
+		});
+
+		test('quem é deste computador nunca é da rede (daRede), com e sem mapa', function () {
+			const casos = ['~/a', '/Users/ana/a', '/home/ana/a', '/Volumes/Macintosh HD/a', 'C:\\a', 'D:\\a', 'L:\\a', '/K/a', '/mnt/a', 'a/b', '/Volumes/VFX/a', '//' + SP + '/VFX/a'];
+
+			[MAPA, null, { drives: [{ letter: 'L', path: '//srv.exemplo.local/VFX/l' }] }].forEach(function (mapa) {
+				casos.forEach(function (p) {
+					if (api.desteComputador(p, mapa)) eq(api.daRede(p, mapa), false, p);
+				});
+			});
+		});
+
+		test('daRede: o .aep do registro (UNC, /Volumes, letra do mapa de drives); C: nunca, nem no mapa', function () {
+			const L = { drives: [{ letter: 'L', path: '\\\\srv\\VFX\\drive_l' }] };
+
+			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA.aep'), true);
+			eq(api.daRede('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep', L), true);
+			eq(api.daRede('l:/SHOWS/FESTA.aep', L), true);
+			eq(api.daRede('Z:\\SHOWS\\FESTA.aep', L), false);
+			eq(api.daRede('L:\\SHOWS\\FESTA.aep'), false);
+			eq(api.daRede('C:\\Users\\ana\\Desktop\\TESTE.aep', { drives: [{ letter: 'C', path: '//x/y' }] }), false);
+			eq(api.daRede('/Users/ana/Desktop/TESTE.aep'), false);
+			eq(api.daRede('/Volumes/Macintosh HD/Users/ana/TESTE.aep'), false);
+			eq(api.daRede(''), false);
+		});
+
+		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
+			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
+
+			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
+			eq(api.chave('\\\\' + SP + '\\VFX\\imagem\\drive_k\\3_ABERTURAS\\A.mov', MAPA), K);
+			eq(api.chave('//outro-nome/VFX/imagem/drive_k/3_ABERTURAS/A.mov/', MAPA), K); // o servidor não entra
+			eq(api.chave('/Volumes/VFX-2/imagem/drive_k/3_ABERTURAS/A.mov', MAPA), K);
+			eq(api.chave('/Volumes/Macintosh HD/Users/a', MAPA), '/volumes/macintosh hd/users/a/');
+			eq(api.chave('C:\\Users\\Ana\\\\x\\', MAPA), 'c:/users/ana/x/');
+			eq(api.chave('X:\\a', MAPA), 'x:/a/'); // a letra fora do mapa fica como está
+			eq(api.chave('/Users/ana/x'), '/users/ana/x/'); // sem o mapa
+			eq(api.chave(''), '/');
+		});
+
+		test('barras: as barras normais e sem a do fim, na caixa e com os espaços de antes', function () {
+			eq(api.barras('C:\\Pasta\\Sub \\'), 'C:/Pasta/Sub ');
+			eq(api.barras('/Volumes/VFX/a//'), '/Volumes/VFX/a');
+			eq(api.barras(null), '');
+		});
+
+		test('servidorDoVolume: o da letra (o share no começo ou no fim do caminho dela), o dos volumes sem letra', function () {
+			eq(api.servidorDoVolume('VFX', MAPA), SP);
+			eq(api.servidorDoVolume('drive_k', MAPA), SP);
+			eq(api.servidorDoVolume('EDIT_IN_PLACE', MAPA), SP);
+			eq(api.servidorDoVolume('share_exemplo', MAPA), '192.0.2.13');
+			eq(api.servidorDoVolume('OUTRO', MAPA), '');
+		});
+
+		test('paraMac: a letra do mapa e o caminho de rede viram /Volumes/share/…; o resto só ganha as barras normais', function () {
+			eq(api.paraMac('K:\\3_ABERTURAS\\a.mov', MAPA), '/Volumes/VFX/imagem/drive_k/3_ABERTURAS/a.mov');
+			eq(api.paraMac('\\\\' + SP + '\\EDIT_IN_PLACE\\PROMO\\', MAPA), '/Volumes/EDIT_IN_PLACE/PROMO');
+			eq(api.paraMac('//' + SP, MAPA), ''); // sem o share
+			eq(api.paraMac('X:\\a', MAPA), 'X:/a'); // a letra fora do mapa
+			eq(api.paraMac("  /Volumes/VFX/D'AVILA \"X\"  ", MAPA), "/Volumes/VFX/D'AVILA \"X\""); // sem escapar as aspas
+			eq(api.paraMac(null, MAPA), '');
+		});
+
+		test('paraWin: /Volumes/SHARE (com ou sem sufixo) vira //servidor/SHARE pelo mapa ou pelo servidor padrão', function () {
+			eq(api.paraWin('/Volumes/VFX-1/imagem/drive_k/a.mov/', MAPA), '//' + SP + '/VFX/imagem/drive_k/a.mov');
+			eq(api.paraWin('/Volumes/share_exemplo/a', MAPA), '//192.0.2.13/share_exemplo/a');
+			eq(api.paraWin('/Volumes/OUTRO/a', MAPA), '//' + SP + '/OUTRO/a'); // o servidor padrão
+			eq(api.paraWin('/Volumes/OUTRO/a', { drives: [], shares: [] }), '/Volumes/OUTRO/a'); // sem servidor: como está
+			eq(api.paraWin('K:\\a', MAPA), '//' + SP + '/VFX/imagem/drive_k/a');
+			eq(api.paraWin('C:\\Users\\a', MAPA), 'C:/Users/a');
+			eq(api.paraWin('\\\\srv\\x\\a', MAPA), '//srv/x/a');
+		});
+
+		test('conversor: o texto colado nos dois formatos (as aspas e o smb:// saem; C:\\Users e /Users trocam de lado)', function () {
+			eq(api.conversor('"K:\\3_ABERTURAS\\a.mov"', MAPA), { mac: '/Volumes/VFX/imagem/drive_k/3_ABERTURAS/a.mov', win: '\\\\' + SP + '\\VFX\\imagem\\drive_k\\3_ABERTURAS\\a.mov' });
+			eq(api.conversor('smb://ana@' + SP + '/VFX/a', MAPA), { mac: '/Volumes/VFX/a', win: '\\\\' + SP + '\\VFX\\a' });
+			eq(api.conversor('C:\\Users\\ana\\x', MAPA), { mac: '/Users/ana/x', win: 'C:\\Users\\ana\\x' });
+			eq(api.conversor('/Users/ana/x', MAPA), { mac: '/Users/ana/x', win: 'C:\\Users\\ana\\x' });
+			eq(api.conversor("/Volumes/VFX/D'AVILA", MAPA).mac, "/Volumes/VFX/D'AVILA");
+			eq(api.conversor('  ', MAPA), { mac: '', win: '' });
 		});
 
 		test('sem caminho: não é deste computador (não vira etiqueta)', function () {
-			eq(api.desteComputador('', MAC), false);
-			eq(api.desteComputador(null, MAC), false);
+			eq(deste('', MAC), false);
+			eq(deste(null, MAC), false);
 		});
 	},
 	es3: function (g) {
-		eq(g.desteComputador('/Volumes/PROMO_SP/a.mov', { volumesDaRede: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
-		eq(g.desteComputador('C:\\a.mov', {}), true);
+		eq(g.foraDaRede('/Volumes/PROMO_SP/a.mov', null, { volumes: g.volumesDaRede('//x@srv/P on /Volumes/PROMO_SP (smbfs, nodev)') }), false);
+		eq(g.foraDaRede('C:\\a.mov', null, {}), true);
+		eq(g.desteComputador('/mnt/a', null), false);
+		eq(g.desteComputador('C:\\a', null), true);
+		eq(g.chave('L:\\A\\', { drives: [{ letter: 'L', path: '//s/VFX/l' }] }), 'rede:vfx/l/a/');
+		eq(g.paraWin('/Volumes/VFX-1/a', { shares: [{ share: 'VFX', server: 's' }] }), '//s/VFX/a');
 		eq(JSON.stringify(g.letrasDaRede('OK           M:        \\\\srv\\P')), '["M"]'); // a lista vem de outro contexto (vm)
 	}
 });
@@ -1999,6 +2293,166 @@ REGRAS.push({
 		eq(g.achar('/Volumes/VFX/PROGRAMAS/NOVA', function (p) {
 			return p !== '/Volumes/VFX/PROGRAMAS/NOVA';
 		}), '/Volumes/VFX/PROGRAMAS');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'pasta-lixo.js',
+	global: 'PAD_PASTA_LIXO',
+	titulo: 'a pasta que não entra nas listas (autosave, logs, OLD, as sem nome)',
+	casos: function (api) {
+		test('a "X.aep Logs" do After, os logs e o autosave ficam de fora', function () {
+			['ATRACAO TESTE.aep Logs', 'ATRACAO.aet_logs', 'Logs', 'log', 'Adobe After Effects Auto-Save', 'auto_save'].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('o que saiu de uso: OLD, _old, NÃO VALE, nao_vale, NÃO USAR', function () {
+			['OLD', '_old', 'olds', 'NÃO VALE', 'nao_vale', 'NÃO USAR', ' Nao-Usar '].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('as pastas sem nome e os arquivos do Windows que a rede do Mac lista como pasta', function () {
+			['New Folder', 'untitled folder 2', 'Nova pasta (3)', 'Sem título', 'sem titulo', 'Thumbs.db', 'desktop.ini'].forEach(function (n) {
+				eq(api.ehLixo(n), true, n);
+			});
+		});
+
+		test('as pastas do projeto entram', function () {
+			['CHAMADAS', 'VERSOES', 'BLOG', 'ATRACAO TESTE.aep', 'GOLD', 'CATALOGS', '01_PROJETOS', ''].forEach(function (n) {
+				eq(api.ehLixo(n), false, n);
+			});
+		});
+	},
+	es3: function (g) {
+		eq(g.ehLixo('NÃO VALE'), true);
+		eq(g.ehLixo('CHAMADAS'), false);
+	}
+});
+
+// a escada da migração da pasta (host/migrate.jsx, padMigrateBuild): o tipo e o caminho novo de cada arquivo
+const DESTINOS_DA_MIGRACAO = { projeto: '01_PROJETOS', saidas: '04_SAIDAS', fontes: '02_ARQUIVOS/FONTES', externos: '03_EXTERNOS' };
+const PASTAS_DA_MIGRACAO = { imagens: '02_ARQUIVOS/IMAGENS', audio: null };
+
+function contextoDaMigracao(c) {
+	return Object.assign({
+		eOProjeto: false,
+		usado: null,
+		naPastaDosExternos: false,
+		pastaDeRender: false,
+		pastaDeFontes: false,
+		pastaDoTipo: function (kind) {
+			return PASTAS_DA_MIGRACAO.hasOwnProperty(kind) ? PASTAS_DA_MIGRACAO[kind] : null;
+		},
+		destinos: DESTINOS_DA_MIGRACAO
+	}, c || {});
+}
+
+REGRAS.push({
+	arquivo: 'destino-na-migracao.js',
+	global: 'PAD_DESTINO_NA_MIGRACAO',
+	titulo: 'o destino de cada arquivo na migração da pasta (a escada do padMigrateBuild)',
+	antes: ['pasta-lixo.js'],
+	casos: function (api) {
+		const d = function (rel, top, c) {
+			return api.destino({ rel: rel, top: top }, contextoDaMigracao(c));
+		};
+
+		test('o .aep aberto vai à pasta dos projetos, na mesma subpasta', function () {
+			eq(d('01 PROJETOS/versoes/x.aep', '01 PROJETOS', { eOProjeto: true }), { from: '01 PROJETOS/versoes/x.aep', to: '01_PROJETOS/versoes/x.aep', type: 'projeto', top: '01 PROJETOS', id: 0, first: false, project: true });
+			eq(d('x.aep', '', { eOProjeto: true }).to, '01_PROJETOS/x.aep');
+		});
+
+		test('o .aep aberto ganha até de uma pasta lixo', function () {
+			eq(d('OLD/x.aep', 'OLD', { eOProjeto: true }).to, '01_PROJETOS/x.aep');
+		});
+
+		test('dentro de uma pasta lixo: os externos com o caminho de antes, mesmo usado ou sendo projeto', function () {
+			const op = d('BKP/OLD/foto.png', 'BKP', { usado: { kind: 'imagens', id: 7, first: true } });
+
+			eq([op.type, op.to, op.id], ['externos', '03_EXTERNOS/BKP/OLD/foto.png', 0]);
+			eq(d('Adobe After Effects Auto-Save/x.aep', 'Adobe After Effects Auto-Save').type, 'externos');
+			eq(d('NÃO VALE/a.png', 'NÃO VALE', { naPastaDosExternos: true }).to, 'NÃO VALE/a.png');
+		});
+
+		test('o arquivo chamado OLD (não a pasta) não é lixo', function () {
+			eq(api.naPastaLixo('A/OLD'), false);
+			eq(api.naPastaLixo('OLD/a'), true);
+		});
+
+		test('outro projeto do After: a pasta dos projetos, marcado como outro', function () {
+			const op = d('VERSOES/y.aepx', 'VERSOES');
+
+			eq([op.type, op.to, op.other, op.project], ['projeto', '01_PROJETOS/y.aepx', true, false]);
+		});
+
+		test('usado pelo projeto: a pasta do tipo, com a sequência e o item do After', function () {
+			const op = d('IMG/foto.png', 'IMG', { usado: { kind: 'imagens', id: 7, first: true, seq: 'seq_01' } });
+
+			eq([op.type, op.to, op.id, op.first], ['imagens', '02_ARQUIVOS/IMAGENS/seq_01/foto.png', 7, true]);
+			eq(d('foto.png', '', { usado: { kind: 'imagens', id: 3, first: false } }).to, '02_ARQUIVOS/IMAGENS/foto.png');
+		});
+
+		test('usado, mas o tipo sem pasta: segue a escada e leva o item do After', function () {
+			const op = d('SOM/trilha.wav', 'SOM', { usado: { kind: 'audio', id: 4, first: true } });
+
+			eq([op.type, op.to, op.id, op.first], ['externos', '03_EXTERNOS/SOM/trilha.wav', 4, true]);
+			eq(d('RENDER/trilha.wav', 'RENDER', { usado: { kind: 'audio', id: 4, first: true }, pastaDeRender: true }).type, 'saidas');
+		});
+
+		test('na pasta de render: as saídas, sem a pasta de cima; na raiz não conta', function () {
+			eq(d('RENDER/v1/a.mov', 'RENDER', { pastaDeRender: true }).to, '04_SAIDAS/v1/a.mov');
+			eq(d('a.mov', '', { pastaDeRender: true }).type, 'externos');
+		});
+
+		test('a fonte numa pasta de fontes: as fontes, só o nome; fora dela ou solta na raiz, os externos', function () {
+			eq(d('ARQ/FONTS/Bold.otf', 'ARQ', { pastaDeFontes: true }), { from: 'ARQ/FONTS/Bold.otf', to: '02_ARQUIVOS/FONTES/Bold.otf', type: 'fontes', top: 'ARQ', id: 0, first: false, project: false });
+			eq(d('ARQ/Bold.otf', 'ARQ').type, 'externos');
+			eq(d('Bold.otf', '', { pastaDeFontes: true }).type, 'externos');
+			eq(d('ARQ/FONTS/leia.txt', 'ARQ', { pastaDeFontes: true }).type, 'externos');
+		});
+
+		test('o resto: os externos com o caminho de antes; o que já está nos externos fica', function () {
+			eq(d('DOCS/roteiro.pdf', 'DOCS').to, '03_EXTERNOS/DOCS/roteiro.pdf');
+			eq(d('03_EXTERNOS/roteiro.pdf', '03_EXTERNOS', { naPastaDosExternos: true }).to, '03_EXTERNOS/roteiro.pdf');
+		});
+
+		test('a regra não carrega sem a da pasta lixo (o #PAD_099 ao carregar)', function () {
+			assert.throws(function () {
+				vm.runInContext(fs.readFileSync(path.join(DIR, 'destino-na-migracao.js'), 'utf8'), vm.createContext({}));
+			}, /#PAD_099/);
+		});
+	},
+	es3: function (g) {
+		eq(g.destino({ rel: 'OLD/a.png', top: 'OLD' }, contextoDaMigracao()).to, '03_EXTERNOS/OLD/a.png');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'nome-de-pasta.js',
+	global: 'PAD_NOME_DE_PASTA',
+	titulo: "o nome da pasta nova (O PROJETISTA: um nível do caminho do projeto ou do output)",
+	casos: function (api) {
+		test('sem acento, em maiúsculas e com os espaços juntos (como antes)', function () {
+			eq(api.limpar('  festa   anual  são joão '), { nome: 'FESTA ANUAL SAO JOAO', tirados: false, recusado: false });
+		});
+
+		test('saem os caracteres que o Windows não aceita no nome: \\ : * ? " < > |', function () {
+			eq(api.limpar('a\\b:c*d?e"f<g>h|i'), { nome: 'ABCDEFGHI', tirados: true, recusado: false });
+			eq(api.limpar('?'), { nome: '', tirados: true, recusado: false });
+		});
+
+		test('. e .. não viram pasta (o caminho sairia da pasta da atração)', function () {
+			eq(api.limpar('..'), { nome: '', tirados: false, recusado: true });
+			eq(api.limpar(' . '), { nome: '', tirados: false, recusado: true });
+			eq(api.limpar('...').nome, '...');
+			eq(api.limpar('.oculta').nome, '.OCULTA');
+		});
+	},
+	es3: function (g) {
+		eq(g.limpar('a:..').nome, 'A..');
+		eq(g.limpar('..').recusado, true);
 	}
 });
 
@@ -2133,6 +2587,7 @@ REGRAS.push({
 	arquivo: 'projetos-recentes.js',
 	global: 'PAD_PROJETOS_RECENTES',
 	titulo: "os projetos recentes (o registro de cada .aep aberto e a lista d'O PROJETISTA)",
+	antes: ['texto.js'],
 	casos: function (api) {
 		const AGORA = new Date(2026, 11, 15, 14, 30).getTime();
 		const MIN = 60000;
@@ -2156,26 +2611,14 @@ REGRAS.push({
 			eq(r.marcas, { '/b.aep': AGORA - 2 * MIN, '/c.aep': AGORA });
 		});
 
-		test('daRede: só o .aep em volume da rede (UNC, /Volumes, letra do mapa de drives) vai ao registro', function () {
-			const L = { L: '\\\\srv\\VFX\\drive_l' };
-
-			eq(api.daRede(MAC), true);
-			eq(api.daRede('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
-			eq(api.daRede('L:\\SHOWS\\FESTA.aep', L), true);
-			eq(api.daRede('l:/SHOWS/FESTA.aep', L), true);
-			eq(api.daRede('Z:\\SHOWS\\FESTA.aep', L), false);
-			eq(api.daRede('L:\\SHOWS\\FESTA.aep'), false);
-		});
-
-		test('daRede: o .aep deste computador (pasta do usuário, Área de Trabalho, C:, disco do Mac) e o Auto-Save ficam de fora', function () {
-			eq(api.daRede('C:\\Users\\ana\\Desktop\\TESTE.aep', { C: 'x' }), false);
-			eq(api.daRede('C:\\Users\\ana\\Documents\\TESTE.aep'), false);
-			eq(api.daRede('/Users/ana/Desktop/TESTE.aep'), false);
-			eq(api.daRede('/Volumes/Macintosh HD/Users/ana/TESTE.aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/Adobe After Effects 2025 Auto-Save/FESTA-auto-save1.aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA (converted).aep'), false);
-			eq(api.daRede('/Volumes/VFX/SHOWS/FESTA.aet'), false);
-			eq(api.daRede(''), false);
+		test('aepDoRegistro: o .aep vai; o Auto-Save, o (converted) e o .aet ficam de fora (a rede, PAD_CAMINHOS.daRede)', function () {
+			eq(api.aepDoRegistro(MAC), true);
+			eq(api.aepDoRegistro('\\\\srv\\VFX\\SHOWS\\FESTA.aep'), true);
+			eq(api.aepDoRegistro('C:\\Users\\ana\\Desktop\\TESTE.aep'), true);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/Adobe After Effects 2025 Auto-Save/FESTA-auto-save1.aep'), false);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/FESTA (converted).aep'), false);
+			eq(api.aepDoRegistro('/Volumes/VFX/SHOWS/FESTA.aet'), false);
+			eq(api.aepDoRegistro(''), false);
 		});
 
 		test('sem .aep, nada vai', function () {
@@ -2352,7 +2795,7 @@ REGRAS.push({
 			return String(t).length * 7;
 		};
 		const MAC = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DOMINGAO COM HUCK CHAMADA 1.mov';
-		const WIN = '\\\\vfx-ml-sp.servicos.corp.tvglobo.com.br\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\DOMINGAO COM HUCK CHAMADA 1.mov';
+		const WIN = '\\\\srv-sp.exemplo.local\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\DOMINGAO COM HUCK CHAMADA 1.mov';
 		const CRIADO = new Date(2026, 10, 27, 14, 32).getTime();
 		// 30 s em 29,97: o After guarda 900 quadros (900 / 29,97 s), como mostra 00:00:30:00
 		const FINAL = { nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', mac: MAC, win: WIN, segundos: 900 / 29.97, fps: 29.97, largura: 1920, altura: 1080, preset: 'ProRes 422 HQ', bytes: 827400000, criado: CRIADO };
@@ -2405,6 +2848,47 @@ REGRAS.push({
 			eq(api.TETO, 12);
 			eq(api.lote([{ status: 'DONE', arquivos: 20, fim: 1 }]), { indices: [0], feito: true, fora: 0 });
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 1 }, { status: 'DONE', arquivos: 1, fim: 1 }], 5, 1), { indices: [1], feito: true, fora: 1 });
+		});
+
+		test('o render substituído: o mesmo arquivo em dois itens da fila entra uma vez, o do render mais recente', function () {
+			const M = 60000;
+			const rdp = 'rede:edit_in_place/fim de ano/2026/retrospectiva 2026/rdp - imagem gerada por ia.mov/';
+
+			// os 10 s e depois os 8 s, por cima do mesmo arquivo: o lote fica só com o segundo
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 1, fim: 10 * M, caminhos: [rdp] },
+				{ status: 'DONE', arquivos: 1, fim: 12 * M, caminhos: [rdp] }
+			]), { indices: [1], feito: true, fora: 0 });
+
+			// o repetido não come o teto: os 3 arquivos diferentes cabem no teto de 3
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 1, fim: 1, caminhos: ['a/'] },
+				{ status: 'DONE', arquivos: 1, fim: 2, caminhos: ['b/'] },
+				{ status: 'DONE', arquivos: 1, fim: 3, caminhos: ['a/'] },
+				{ status: 'DONE', arquivos: 1, fim: 4, caminhos: ['c/'] }
+			], 5, 3), { indices: [1, 2, 3], feito: true, fora: 0 });
+
+			// o item com um arquivo repetido e um novo fica no lote; os arquivos repetidos saem no unicos
+			eq(api.lote([
+				{ status: 'DONE', arquivos: 2, fim: 1, caminhos: ['final/', 'preview/'] },
+				{ status: 'DONE', arquivos: 1, fim: 2, caminhos: ['final/'] }
+			]), { indices: [0, 1], feito: true, fora: 0 });
+
+			const linhas = api.unicos([
+				{ nome: 'RDP - IMAGEM GERADA POR IA.mov', chave: rdp, fim: 10 * M, item: 1, segundos: 10 },
+				{ nome: 'RDP - IMAGEM GERADA POR IA.mov', chave: rdp, fim: 12 * M, item: 2, segundos: 8 }
+			]);
+
+			eq(linhas.length, 1);
+			eq(api.colunas(Object.assign({ fps: 30 }, linhas[0]), 'Mac').duracao, '00:00:08:00');
+
+			// sem o fim (ou no empate): o mais embaixo na fila; sem a chave, o caminho; a ordem fica a de chegada
+			eq(api.unicos([
+				{ caminho: '/x.mov', item: 3, fim: null, segundos: 10 },
+				{ caminho: '/y.mov', item: 4, fim: null },
+				{ caminho: '/x.mov', item: 5, fim: null, segundos: 8 }
+			]).map(function (a) { return a.item; }), [4, 5]);
+			eq(api.unicos([]), []);
 		});
 
 		test('timecode: sem drop frame, os quadros pela taxa arredondada', function () {
@@ -2654,6 +3138,7 @@ REGRAS.push({
 	arquivo: 'fontes-do-projeto.js',
 	global: 'PAD_FONTES_DO_PROJETO',
 	titulo: 'as fontes que faltam, achadas na pasta de arquivos do projeto (O TIPÓGRAFO)',
+	antes: ['texto.js'],
 	casos: function (api) {
 		const ATR = '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais/PABLO E LUISA\u0303O';
 		const ROOTS = [ATR, '/Volumes/VFX/imagem/drive_l/Fileserver_1/SERIES nacionais', '/Volumes/VFX/imagem/drive_l/Fileserver_1'];
@@ -2737,6 +3222,463 @@ REGRAS.push({
 	}
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// a linha de comando do curl (regras/curl.js): o corpo num arquivo, os tempos, as aspas de cada sistema
+// ---------------------------------------------------------------------------------------------------------------
+
+REGRAS.push({
+	arquivo: 'curl.js',
+	global: 'PAD_CURL',
+	titulo: 'a linha de comando do curl (o plano B do host)',
+	casos: function (api) {
+		const URL = 'https://n8n.exemplo.com/webhook/log';
+		// o que já quebrou a linha do registro de uso no Windows: %, &, aspas, acentos e a barra invertida no fim
+		const DIFICIL = 'ação 100% "certa" & C:\\pasta\\';
+
+		test('o POST: o corpo num arquivo (--data-binary @), -s, os dois tempos e o TLS da empresa, nos dois sistemas', function () {
+			eq(api.command({ os: 'Mac', url: URL, bodyFile: '/tmp/corpo.json', connectTimeout: 3, maxTime: 5, companyTls: true }),
+				"curl -s -k --tlsv1.2 --connect-timeout 3 --max-time 5 -X POST -H \"Content-Type: application/json\" --data-binary @'/tmp/corpo.json' '" + URL + "'");
+			eq(api.command({ os: 'Win', url: URL, bodyFile: 'C:\\temp\\corpo.json', connectTimeout: 3, maxTime: 5, companyTls: true }),
+				'cmd.exe /c curl.exe -s -k --tlsv1.2 --connect-timeout 3 --max-time 5 -X POST -H "Content-Type: application/json" --data-binary @"C:\\temp\\corpo.json" "' + URL + '"');
+		});
+
+		test('sem tempo dado: 5 s para conectar e 10 s no total (nunca sem --max-time)', function () {
+			const cmd = api.command({ os: 'Win', url: URL, bodyFile: 'C:\\c.json' });
+
+			assert.ok(/--connect-timeout 5 --max-time 10 /.test(cmd), cmd);
+		});
+
+		test('o -k mora num lugar só: sem companyTls, sem -k', function () {
+			eq(api.COMPANY_TLS, '-k --tlsv1.2');
+			assert.ok(api.command({ os: 'Mac', url: URL }).indexOf('-k') < 0);
+		});
+
+		test('no Mac, aspas simples: a aspa simples de dentro vira \'\\\'\', o resto (%, &, ", acento, \\) passa inteiro', function () {
+			const cmd = api.command({ os: 'Mac', url: URL, outputFile: "/Users/x/d'água/" + DIFICIL });
+
+			assert.ok(cmd.indexOf("-o '/Users/x/d'\\''água/" + DIFICIL + "' ") > 0, cmd);
+		});
+
+		test('no Windows, aspas duplas: a aspa de dentro sai e a barra invertida no fim dobra (não escapa a aspa que fecha)', function () {
+			const cmd = api.command({ os: 'Win', url: URL, outputFile: 'C:\\saída\\' + DIFICIL });
+
+			assert.ok(cmd.indexOf('-o "C:\\saída\\ação 100% certa & C:\\pasta\\\\" ') > 0, cmd);
+			eq(api.command({ os: 'Win', url: URL, bodyFile: 'C:\\a"b.json' }).indexOf('@"C:\\ab.json"') > 0, true);
+		});
+
+		test('o download do índice: -L --compressed e -o, sem POST', function () {
+			eq(api.command({ os: 'Mac', url: URL, outputFile: '/tmp/i.part', connectTimeout: 5, maxTime: 25, followRedirects: true }),
+				"curl -s -L --compressed --connect-timeout 5 --max-time 25 -o '/tmp/i.part' '" + URL + "'");
+		});
+
+		test('com status: o -w do código HTTP; a resposta separa o texto do código da última linha', function () {
+			assert.ok(api.command({ os: 'Win', url: URL, bodyFile: 'c', withStatus: true }).indexOf(' -w "\\n%{http_code}" "') > 0);
+			eq(api.parseResponse('{"ok":true}\n200\n'), { status: 200, text: '{"ok":true}' });
+			eq(api.parseResponse('linha 1\r\nlinha 2\r\n404'), { status: 404, text: 'linha 1\nlinha 2' });
+			eq(api.parseResponse(''), { status: 0, text: '' });
+			eq(api.parseResponse(null), { status: 0, text: '' });
+		});
+	},
+	es3: function (api) {
+		eq(api.command({ os: 'Mac', url: 'https://a/b', bodyFile: "/tmp/it's.json", connectTimeout: 3, maxTime: 8 }),
+			"curl -s --connect-timeout 3 --max-time 8 -X POST -H \"Content-Type: application/json\" --data-binary @'/tmp/it'\\''s.json' 'https://a/b'");
+		eq(api.parseResponse('x\n201').status, 201);
+	}
+});
+
+// o texto (regras/texto.js): as três cópias de antes, tal e qual, para provar que cada uso dá o mesmo resultado
+const TEXTO_ANTES = {
+	// regras/regra-do-renomear.js (specials)
+	specials: function (text) {
+		const t = String(text).replace(/À|Á|Â|Ã|Ä/g, 'A').replace(/à|á|â|ã|ä/g, 'a').replace(/È|É|Ê|Ë/g, 'E').replace(/è|é|ê|ë/g, 'e')
+			.replace(/Ì|Í|Î|Ï/g, 'I').replace(/ì|í|î|ï/g, 'i').replace(/Ò|Ó|Ô|Õ|Ö/g, 'O').replace(/ò|ó|ô|õ|ö/g, 'o')
+			.replace(/Ù|Ú|Û|Ü/g, 'U').replace(/ù|ú|û|ü/g, 'u').replace(/Ç/g, 'C').replace(/ç/g, 'c')
+			.replace(/[^\w\s-]/g, ' ').replace(/[\s_]+/g, ' ').replace(/^\W+|\W+$/, '');
+
+		return t.replace(/^\s+|\s+$/g, '');
+	},
+	// regras/configuracao.js (semEspeciais: o î e o ï viravam I maiúsculo; quem chama põe em maiúsculas antes ou depois)
+	semEspeciais: function (value) {
+		return String(value).replace(/[\u00C0-\u00C4]/g, 'A').replace(/[\u00E0-\u00E4]/g, 'a').replace(/[\u00C8-\u00CB]/g, 'E')
+			.replace(/[\u00E8-\u00EB]/g, 'e').replace(/[\u00CC-\u00CF\u00EE\u00EF]/g, 'I').replace(/[\u00EC-\u00EF]/g, 'i')
+			.replace(/[\u00D2-\u00D6]/g, 'O').replace(/[\u00F2-\u00F6]/g, 'o').replace(/[\u00D9-\u00DC]/g, 'U')
+			.replace(/[\u00F9-\u00FC]/g, 'u').replace(/\u00C7/g, 'C').replace(/\u00E7/g, 'c').replace(/[^\w\s-]/g, ' ')
+			.replace(/[\s_]+/g, ' ').replace(/^\W+|\W+$/, '').replace(/^\s+|\s+$/g, '');
+	},
+	// regras/fontes-do-projeto.js (semAcento)
+	semAcento: function (texto) {
+		const ACENTOS = [
+			[/[\u00C0-\u00C5]/g, 'A'], [/[\u00E0-\u00E5]/g, 'a'], [/[\u00C8-\u00CB]/g, 'E'], [/[\u00E8-\u00EB]/g, 'e'],
+			[/[\u00CC-\u00CF]/g, 'I'], [/[\u00EC-\u00EF]/g, 'i'], [/[\u00D2-\u00D6]/g, 'O'], [/[\u00F2-\u00F6]/g, 'o'],
+			[/[\u00D9-\u00DC]/g, 'U'], [/[\u00F9-\u00FC]/g, 'u'], [/\u00C7/g, 'C'], [/\u00E7/g, 'c'], [/\u00D1/g, 'N'], [/\u00F1/g, 'n'],
+			[/[\u0300-\u036F]/g, '']
+		];
+		let s = String(texto == null ? '' : texto);
+
+		ACENTOS.forEach(function (a) {
+			s = s.replace(a[0], a[1]);
+		});
+
+		return s;
+	}
+};
+
+// os textos que as três recebem: o Latin-1 e o Latin Extended-A inteiros, os símbolos, as pontas e o NFD
+const NOMES_DO_TEXTO = (function () {
+	let todos = '';
+
+	for (let c = 0xc0; c <= 0x17f; c++) todos += String.fromCharCode(c);
+
+	return [todos, todos.toUpperCase(), todos.toLowerCase(), 'Café_+ Já!', '  _a_ ', '!x!', 'Ação Ñ Å', 'a\u0301b', 'são joão / 2026', '', 'RODAPÉ_JOÃO silva', 'SupraW03-BoldRoundedItalic'];
+})();
+
+REGRAS.push({
+	arquivo: 'texto.js',
+	global: 'PAD_TEXTO',
+	titulo: 'o texto: as pontas, os acentos e os símbolos (as três cópias de antes numa regra só)',
+	casos: function (api) {
+		test('semEspeciais dá o mesmo que o specials da regra do renomear', function () {
+			NOMES_DO_TEXTO.forEach(function (n) {
+				eq(api.semEspeciais(n), TEXTO_ANTES.specials(n), n);
+			});
+		});
+
+		test('semEspeciais dá o mesmo que o da configuração, em cada uso (em maiúsculas antes, ou depois)', function () {
+			NOMES_DO_TEXTO.forEach(function (n) {
+				eq(api.semEspeciais(n.toUpperCase()), TEXTO_ANTES.semEspeciais(n.toUpperCase()), n);
+				eq(api.semEspeciais(n).toUpperCase(), TEXTO_ANTES.semEspeciais(n).toUpperCase(), n);
+			});
+		});
+
+		test('semAcento dá o mesmo que o das fontes do projeto', function () {
+			NOMES_DO_TEXTO.concat([null, undefined]).forEach(function (n) {
+				eq(api.semAcento(n), TEXTO_ANTES.semAcento(n), String(n));
+			});
+		});
+
+		test('trim: as pontas, e null ou undefined viram vazio', function () {
+			eq(api.trim('  a b \n'), 'a b');
+			eq(api.trim(null), '');
+			eq(api.trim(undefined), '');
+			eq(api.trim(12), '12');
+		});
+
+		test('a regra que usa o texto não carrega sem ele (o #PAD_099 ao carregar, não na hora do uso)', function () {
+			const ctx = vm.createContext({});
+
+			assert.throws(function () {
+				vm.runInContext(fs.readFileSync(path.join(DIR, 'configuracao.js'), 'utf8'), ctx);
+			}, /#PAD_099/);
+		});
+	},
+	es3: function (g) {
+		eq(g.semEspeciais('São João!'), 'Sao Joao');
+		eq(g.trim('  x '), 'x');
+	}
+});
+
+// os tokens do caminho e o nome do .aep: O PROJETISTA, a prévia da configuração e as pastas de output do template
+REGRAS.push({
+	arquivo: 'tokens-do-caminho.js',
+	global: 'PAD_TOKENS_DO_CAMINHO',
+	titulo: 'os tokens do caminho e o nome do .aep',
+	antes: ['texto.js'],
+	casos: function (api) {
+		const NOV = new Date(2026, 10, 12); // novembro
+		const DEZ = new Date(2026, 11, 3);
+
+		test('valores de data: o mês, o próximo mês e o ano dele (em dezembro, o ano que vem)', function () {
+			eq(api.valores(NOV), { ano: '2026', mes: '11', mes_extenso: 'NOVEMBRO', proximo_mes: 'DEZEMBRO', proximo_mes_num: '12', ano_proximo_mes: '2026' });
+			eq(api.valores(DEZ).proximo_mes, 'JANEIRO');
+			eq(api.valores(DEZ).proximo_mes_num, '01');
+			eq(api.valores(DEZ).ano_proximo_mes, '2027');
+		});
+
+		test('o ano escolhido n\'O PROJETISTA vale para o {ano} e o {ano_proximo_mes}', function () {
+			const v = api.valores(DEZ, { ano: 2028 });
+
+			eq([v.ano, v.ano_proximo_mes, v.mes], ['2028', '2028', '12']);
+		});
+
+		test('o mês do card vale mais que a data (JANEIRO NA GLOBO)', function () {
+			const v = api.valores(NOV, { mes: { index: 0, year: 2027 } });
+
+			eq([v.ano, v.ano_proximo_mes, v.mes, v.proximo_mes_num, v.mes_extenso, v.proximo_mes], ['2027', '2027', '01', '01', 'JANEIRO', 'JANEIRO']);
+		});
+
+		test('os outros tokens só quando vêm, como vieram; os nomes antigos valem o mesmo', function () {
+			const v = api.valores(NOV, { atracao: 'MAIS VOCE', tipo: 'PROGRAMAS', letra: 'M', designer: 'JMB', ano_producao: '', o_que_e: 'SERVICO' });
+
+			eq([v.atracao, v.tipo, v.letra, v.designer, v.ano_producao, v.o_que_e, v.categoria, v.usuario], ['MAIS VOCE', 'PROGRAMAS', 'M', 'JMB', '', 'SERVICO', 'PROGRAMAS', 'JMB']);
+			eq(api.valores(NOV, { atracao: null }).hasOwnProperty('atracao'), false);
+			eq(api.valores(NOV).hasOwnProperty('categoria'), false);
+		});
+
+		test('preencher: troca os tokens; o desconhecido e o sem valor ficam como estão', function () {
+			const v = api.valores(NOV, { atracao: 'BBB' });
+
+			eq(api.preencher('/x/{atracao}/BBB {ano}/{mes}_{mes_extenso}/{tipo}/{nada}', v), '/x/BBB/BBB 2026/11_NOVEMBRO/{tipo}/{nada}');
+			eq(api.preencher('{constructor}', v), '{constructor}');
+			eq(api.preencher(null, v), '');
+		});
+
+		test('preencher: o ano de produção vazio sai com os parênteses (ou colchetes) e o espaço antes', function () {
+			eq(api.preencher('{atracao} ({ano_producao}) {o_que_e}', api.valores(NOV, { atracao: 'FILME', ano_producao: '', o_que_e: 'X' })), 'FILME X');
+			eq(api.preencher('{atracao} [ {ano_producao} ]', api.valores(NOV, { atracao: 'FILME', ano_producao: '' })), 'FILME');
+			eq(api.preencher('{atracao} {ano_producao}', api.valores(NOV, { atracao: 'FILME', ano_producao: '' })), 'FILME');
+			eq(api.preencher('{atracao} ({ano_producao})', api.valores(NOV, { atracao: 'FILME', ano_producao: '2022' })), 'FILME (2022)');
+			eq(api.preencher('{atracao} ({ano_producao})', api.valores(NOV, { atracao: 'FILME' })), 'FILME ({ano_producao})'); // o host não troca
+		});
+
+		test('o token do caminho: os da lista, os antigos e os do output do template', function () {
+			eq(api.TOKENS.length, 12);
+			eq(api.ANTIGOS, { categoria: 'tipo', usuario: 'designer' });
+			eq(api.DO_OUTPUT, ['ano', 'mes', 'mes_extenso', 'proximo_mes', 'proximo_mes_num', 'ano_proximo_mes', 'atracao']);
+			eq(api.MESES[2], 'MARCO');
+		});
+
+		test('nomeDoAep: sem acento e sem símbolos, em maiúsculas (o Ñ e o acento separado do Mac também)', function () {
+			eq(api.nomeDoAep('Não! Não olhe!'), 'NAO NAO OLHE');
+			eq(api.nomeDoAep('S.Tarde 3/11'), 'S TARDE 3 11');
+			eq(api.nomeDoAep('Edição_Especial  — Ação'), 'EDICAO ESPECIAL ACAO');
+			eq(api.nomeDoAep('España Åçaí îï ÿ'), 'ESPANA ACAI II Y');
+			eq(api.nomeDoAep('JOA\u0303O'), 'JOAO');
+			eq(api.nomeDoAep(null), '');
+		});
+
+		test('nomeDoAepComAno: o ano de produção fica entre parênteses', function () {
+			eq(api.nomeDoAepComAno('Não, não olhe (2022) chamada'), 'NAO NAO OLHE (2022) CHAMADA');
+			eq(api.nomeDoAepComAno('A (2020) B (2021)'), 'A (2020) B (2021)');
+			eq(api.nomeDoAepComAno('A (20) B'), 'A 20 B');
+		});
+
+		test('nomeDoProjeto: o quadro, o nome do tipo ({o_que_e}) ou a atração, + o que é', function () {
+			eq(api.nomeDoProjeto({ atracao: 'Dança dos Famosos', quadro: 'DANÇA DOS FAMOSOS/Final', what: 'chamada' }), 'FINAL CHAMADA');
+			eq(api.nomeDoProjeto({ atracao: 'Mood Mensal', fileName: '{proximo_mes} NA GLOBO {o_que_e}', what: 'tarja' }), 'PROXIMO MES NA GLOBO TARJA');
+			eq(api.nomeDoProjeto({ atracao: 'Mood Mensal', fileName: 'JANEIRO NA GLOBO', what: 'tarja' }), 'JANEIRO NA GLOBO TARJA');
+			eq(api.nomeDoProjeto({ atracao: 'X', quadro: 'X/Y', fileName: 'Z {o_que_e}', what: 'w' }), 'Y W'); // o quadro vale mais que o nome do tipo
+			eq(api.nomeDoProjeto({ atracao: 'Não Olhe (2022)', what: 'chamada' }), 'NAO OLHE (2022) CHAMADA');
+			eq(api.nomeDoProjeto({ atracao: 'Mais Você', what: '' }), 'MAIS VOCE');
+			eq(api.nomeDoProjeto({}), '');
+		});
+
+		test('letra: a primeira do título sem o artigo; # para números', function () {
+			eq(api.letra('O Poderoso Chefão'), 'P');
+			eq(api.letra('The Batman'), 'B');
+			eq(api.letra('Os'), 'O');
+			eq(api.letra('2 Filhos'), '#');
+			eq(api.letra(''), '#');
+		});
+	},
+	es3: function (api) {
+		eq(api.preencher('{atracao} {mes_extenso}', api.valores(new Date(2026, 2, 1), { atracao: api.nomeDoAep('Ação') })), 'ACAO MARCO');
+		eq(api.letra('Um Lugar'), 'L');
+		eq(api.nomeDoAepComAno('X (2022)'), 'X (2022)');
+		eq(api.nomeDoProjeto({ atracao: 'Ação', quadro: '', what: 'x' }), 'ACAO X');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'busca-da-atracao.js',
+	global: 'PAD_BUSCA_DA_ATRACAO',
+	titulo: 'a busca da atração pela claquete',
+	antes: ['texto.js', 'tokens-do-caminho.js'],
+	casos: function (api) {
+		function pts(nome, claquete) {
+			return api.pontos(api.chave(nome), global.PAD_TOKENS_DO_CAMINHO.nomeDoAep(claquete).split(' ').filter(Boolean));
+		}
+
+		test('chave: as palavras juntas e onde cada uma começa', function () {
+			eq(api.chave('Mais Você'), { f: 'MAISVOCE', s: '10001000' });
+			eq(api.chave('G. Repórter'), { f: 'GREPORTER', s: '110000000' });
+			eq(api.chave(''), { f: '', s: '' });
+		});
+
+		// a captura do After: "Domingão" n'O PROJETISTA. com acento e sem, e o acento decomposto (o nome que vem do disco do Mac)
+		test('pontos: "Domingão", "domingao" e o ã decomposto acham DOMINGÃO COM HUCK pelo começo', function () {
+			['Domingão', 'domingao', 'DOMINGAO', 'Domingão'.normalize('NFD')].forEach(function (claq) {
+				eq(pts('Domingão com Huck', claq), 8, claq);
+				eq(pts('Domingão com Huck'.normalize('NFD'), claq), 8, claq + ' (o nome decomposto)');
+			});
+			eq(pts('Domingão com Huck', 'domingao com huck'), 1015);
+		});
+
+		test('pontos: o nome inteiro abrindo a claquete vale 1000 + o tamanho', function () {
+			eq(pts('Mais Você', 'mais voce 30 10'), 1008);
+			eq(pts('Mais Você', 'maisvoce'), 0); // tudo junto não marca onde começa cada palavra
+		});
+
+		test('pontos: o começo do nome, palavra a palavra (a última pela metade, ou antes de um número)', function () {
+			eq(pts('Lá na Minha Terra', 'la na minha'), 9);
+			eq(pts('G Repórter', 'GREP 6 11'), 4);
+			eq(pts('A Nobreza do Amor', 'a nobre dama'), 0);
+			eq(pts('Mais Você', 'ma'), 0); // menos de 3 letras
+		});
+
+		test('pontosNoMeio: a partir de uma palavra do meio, entre 1 e 2', function () {
+			const words = ['BRASILEIRO'];
+
+			eq(api.pontosNoMeio(api.chave('Campeonato Brasileiro Masculino'), words), 1.1);
+			eq(api.pontosNoMeio(api.chave('Mais Você'), ['MAIS']), 4);
+			eq(api.pontosNoMeio(api.chave('Mais Você'), ['XY']), 0);
+		});
+
+		test('chavesDaPasta: a pasta da atração, sem a de projetos e as de ano', function () {
+			eq(api.chavesDaPasta('/Volumes/VFX/PROGRAMAS/BBB/BBB 2026/01 PROJETOS'), [api.chave('BBB 2026')]);
+			eq(api.chavesDaPasta('//srv/VFX/NOVELAS/QUEM AMA CUIDA/01PROJETOS'), [api.chave('QUEM AMA CUIDA')]);
+			eq(api.chavesDaPasta('/Volumes/VFX/PROGRAMAS/2026'), []);
+			eq(api.chavesDaPasta(''), []);
+		});
+
+		test('pelaClaquete: o maior nome que abre a claquete, tudo junto', function () {
+			eq(api.pelaClaquete('mais voce 30 10', ['MAIS VOCE', 'Mais']), 8);
+			eq(api.pelaClaquete('S.Tarde hoje', ['S TARDE', 'STARDE']), 6);
+			eq(api.pelaClaquete('domingão', ['DOMINGAO COM HUCK']), 0);
+			eq(api.pelaClaquete('constructor', ['constructor']), 11);
+			eq(api.pelaClaquete('', ['X']), 0);
+		});
+	},
+	es3: function (api) {
+		eq(api.pelaClaquete('Mais Você hoje', ['mais voce']), 8);
+		eq(JSON.stringify(api.chavesDaPasta('/a/PROGRAMAS/X/2026')), '[{"f":"X","s":"1"}]');
+	}
+});
+
+REGRAS.push({
+	arquivo: 'config-do-template.js',
+	global: 'PAD_CONFIG_DO_TEMPLATE',
+	titulo: 'a config do template: caixas, nome da comp e validação',
+	casos: function (api) {
+		function cfgBoa() {
+			return {
+				atracao: { name: 'MAIS VOCE', path: '/x', out: '' },
+				configName: 'SERVICO',
+				compName: 'COMP TEMPLATE',
+				textCase: 'upperCase',
+				refTime: 2,
+				inputLayers: [{ layerIndex: 1, method: 'textContent' }, { layerIndex: 2, method: 'layerName' }],
+				outputPath: ['~/Desktop'],
+				importPath: '~/Downloads'
+			};
+		}
+
+		function campos(cfg) {
+			return api.validar(cfg).map(function (e) {
+				return e.campo + ': ' + e.texto;
+			});
+		}
+
+		test('as caixas do editor, na ordem do seletor', function () {
+			eq(api.CAIXAS.map(function (c) { return c[0]; }), ['upperCase', 'lowerCase', 'titleCase', 'freeCase']);
+		});
+
+		test('aplicarCaixa: alta, baixa, título; livre e desconhecida ficam como vieram', function () {
+			eq(api.aplicarCaixa('João da silva', 'upperCase'), 'JOÃO DA SILVA');
+			eq(api.aplicarCaixa('João DA Silva', 'lowerCase'), 'joão da silva');
+			eq(api.aplicarCaixa('JOÃO DA SILVA\nrua x', 'titleCase'), 'João Da Silva\nRua X');
+			eq(api.aplicarCaixa('JoÃo', 'freeCase'), 'JoÃo');
+			eq(api.aplicarCaixa('JoÃo', undefined), 'JoÃo');
+		});
+
+		test('limparNome: os acentos do português saem, os símbolos viram espaço', function () {
+			eq(api.limparNome('TARJA - JOÃO D\'ÁVILA'), 'TARJA - JOAO D AVILA');
+			eq(api.limparNome('Ação_Especial!!'), 'Acao Especial');
+			eq(api.limparNome('A/B\\C  x — y'), 'A B C x y');
+			eq(api.limparNome(null), '');
+		});
+
+		test('limparNome: o que a prévia do painel mostra é o que grava (a letra perde o sinal, as pontas ficam)', function () {
+			eq(api.limparNome('ESPAÑA'), 'ESPANA');
+			eq(api.limparNome('ŠKODA'), 'SKODA');
+			eq(api.limparNome('STRASSE'.replace('SS', 'ß').toUpperCase()), 'STRASSE'); // a prévia põe em maiúsculas antes
+			eq(api.limparNome('straße'), 'stra e');
+			eq(api.limparNome('-ABC-'), '-ABC-');
+			eq(api.limparNome('ABC-'), 'ABC-');
+			eq(api.limparNome('pîn ïx'), 'pin ix');
+			eq(api.limparNome('JOA\u0303O'), 'JOAO'); // o til solto (o nome que veio do Mac)
+			eq(api.limparNome('ØRSTED Ł'), 'RSTED');
+		});
+
+		// a regra de antes, do painel (confeiteiro.js e config-editor.js): o limparNome dá o mesmo em toda letra do BMP
+		function cleanName(str) {
+			return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\s-]/g, ' ').replace(/[\s_]+/g, ' ').trim();
+		}
+
+		test('limparNome: igual à limpeza do painel (NFD sem os sinais) em cada caractere e em frases', function () {
+			const diferentes = [];
+
+			for (let c = 0; c < 0x10000; c++) {
+				if (c >= 0xd800 && c < 0xe000) continue;
+
+				const t = 'A' + String.fromCharCode(c) + 'B';
+
+				if (api.limparNome(t) !== cleanName(t)) diferentes.push(c.toString(16));
+			}
+			eq(diferentes, []);
+			['TARJA - JOÃO D\'ÁVILA', ' Crème Brûlée  _x_ ', 'Ångström — Øre', 'Ação_Especial!!', 'naïve café 2ª ed.'].forEach(function (t) {
+				eq(api.limparNome(t), cleanName(t));
+				eq(api.limparNome(t.toUpperCase()), cleanName(t.toUpperCase()));
+			});
+		});
+
+		test('validar: a config completa passa', function () {
+			eq(api.validar(cfgBoa()), []);
+		});
+
+		test('validar: todos os problemas, na ordem dos campos do editor', function () {
+			const cfg = cfgBoa();
+
+			cfg.atracao = null;
+			cfg.configName = ' ';
+			cfg.compName = '';
+			cfg.textCase = 'x';
+			cfg.refTime = NaN;
+			cfg.importPath = ''; // a pasta de import não é conferida (a regra do host de antes)
+			eq(campos(cfg), [
+				'atracao: escolha a atração do template (ou crie uma nova).',
+				'configName: preencha o que é.',
+				'compName: preencha o nome da comp principal.',
+				'textCase: tipo de caixa de texto inválido: x',
+				'refTime: o tempo de referência precisa ser um número maior ou igual a 0.'
+			]);
+		});
+
+		test('validar: layers e pastas de output', function () {
+			const cfg = cfgBoa();
+
+			cfg.inputLayers = [{ layerIndex: 0, method: 'textContent' }, { layerIndex: 3, method: 'x' }];
+			cfg.outputPath = ['~/a', ' ']; // a pasta de output vazia na lista não é conferida (a regra do host de antes)
+			eq(campos(cfg), [
+				'null: campo 1: o índice do layer precisa ser um número maior que 0.',
+				'null: campo 2: método inválido.'
+			]);
+			cfg.inputLayers = null;
+			cfg.outputPath = [];
+			eq(campos(cfg), ['null: lista de layers inválida.', 'null: informe ao menos uma pasta de output.']);
+			eq(campos(null), ['null: configuração inválida.']);
+		});
+
+		test('validar: o efeito de variações, quando tem', function () {
+			const cfg = cfgBoa();
+
+			cfg.inputFx = { layerIndex: 1, fxName: 'LAYOUT', optionIndex: 1, options: ['A', 'B'] };
+			eq(api.validar(cfg), []);
+			cfg.inputFx = { layerIndex: NaN, fxName: '', optionIndex: 0, options: [] };
+			// os índices do efeito não são conferidos (a regra do host de antes): só o nome e os sufixos
+			eq(api.validar(cfg).map(function (e) { return e.campo; }), ['fxName', 'fxOptions']);
+			cfg.inputFx = { layerIndex: 1, fxName: 'X', optionIndex: 1, kind: 'checkbox', options: ['A', 'B', 'C'] };
+			eq(campos(cfg), ['fxOptions: variações: o checkbox tem só 2 sufixos (desligado e ligado).']);
+			cfg.inputFx = null;
+			eq(api.validar(cfg), []);
+		});
+	},
+	es3: function (api) {
+		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO NO');
+		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
+		eq(api.validar({}).length > 0, true);
+	}
+});
+
 REGRAS.forEach(function (r) {
 	const file = path.join(DIR, r.arquivo);
 
@@ -2751,7 +3693,7 @@ REGRAS.forEach(function (r) {
 	if (api) r.casos(api);
 
 	test('carrega como no ExtendScript (ES3, variável global ' + r.global + ')', function () {
-		const g = loadEs3(file, r.global);
+		const g = loadEs3(file, r.global, r.antes);
 
 		assert.ok(g, 'a variável global ' + r.global + ' não existe');
 		r.es3(g);
@@ -2762,9 +3704,16 @@ REGRAS.forEach(function (r) {
 		const ctx = vm.createContext({ module: { exports: {} } });
 
 		vm.runInContext('var window = this;', ctx);
+		(r.antes || []).forEach(function (dep) {
+			const depFile = path.join(DIR, dep);
+
+			vm.runInContext(fs.readFileSync(depFile, 'utf8'), ctx, { filename: depFile });
+		});
 		vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 		assert.ok(ctx.window[r.global], 'window.' + r.global + ' não existe');
 	});
+
+	if (r.semHost) return console.log('- o host ainda não inclui ../regras/' + r.arquivo + ': ' + r.semHost);
 
 	test('o host inclui a regra (host/index.jsx: #include "../regras/' + r.arquivo + '")', function () {
 		const index = path.resolve(__dirname, '..', 'host', 'index.jsx');

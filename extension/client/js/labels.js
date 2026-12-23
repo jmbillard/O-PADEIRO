@@ -21,6 +21,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md#organizar';
 	var POLL_MS = 1500; // a seleção do painel Project
 	var L_CLICK = '◖  →  ';
@@ -75,12 +76,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		return n + ' ' + (n === 1 ? one : many);
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.className = 'fw-status' + (kind ? ' is-' + kind : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status');
 
 	function replay(node, cls) {
 		node.classList.remove(cls);
@@ -231,7 +227,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		return run(async function () {
 			btn.disabled = true;
 			try {
-				var res = await call('organizeProject');
+				var res = await callComAvisos('organizeProject');
 				var messages = res && res.messages ? res.messages : [];
 
 				if (messages.length) status(messages.join(' · '), /^#PAD/.test(messages[0]) ? 'error' : '');
@@ -295,7 +291,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 			try {
 				if (btn.dataset.action === 'clearSel') await apply('', null);
 				if (btn.dataset.action === 'config') {
-					await call('requestConfigTab', { tab: 'organize' });
+					await call('promeiroPedir', { para: 'configuracao', dados: { aba: 'organize' } });
 					PAD_BRIDGE.openPanel('com.jmbillard.opadeiro.productions');
 				}
 				if (btn.dataset.action === 'docs') PAD_BRIDGE.openUrl(DOCS_URL);

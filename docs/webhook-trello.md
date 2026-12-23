@@ -43,8 +43,8 @@ não bate com nenhuma atração aparece **sem atração** e vira uma **atração
 claquete sem a data, a versão e o ano (`RIO SUMMER BEATS 5-12` → `RIO SUMMER BEATS`), editável, com os chips dos
 tipos para escolher onde criar. O card de filme leva ao filme (a pasta do filme, ADR 0004), com o pôster.
 
-A atração que tem card não aparece de novo no grupo ATRAÇÕES (no tipo fixo, só a do mês do card sai; a regra de
-sempre fica), e o filme que tem card não aparece de novo em FILMES.
+A atração que tem card seu continua no grupo ATRAÇÕES (no tipo fixo, só a do mês do card sai; a regra de sempre
+fica), e o filme que tem card seu não aparece de novo em FILMES.
 
 A busca também procura pela claquete dos cards novos: o card ligado a uma atração traz ela para o grupo **NO TRELLO**
 mesmo que o nome dela não bata com o digitado (`fut` → o card `FUT FEM AMIS 29/11` → **AMISTÓSOS DA SELEÇÃO

@@ -1,0 +1,433 @@
+#!/usr/bin/env node
+/*
+
+---------------------------------------------------------------
+> O PADEIRO — o teste dos achados da revisão no painel (Node)
+---------------------------------------------------------------
+
+Carrega pedaços do painel (client/js) num contexto à parte (vm), com o mínimo do navegador, e confere:
+
+- o índice da busca: a cópia deste computador só é trocada pelo índice no formato da equipe (v: 2); um JSON qualquer
+  (a página de erro de um proxy, outra versão) não apaga a cópia boa (search-index.js: writeCopy, o mesmo para o
+  acessorista e para a busca das atrações);
+- o vigia periódico (util.js: PAD_UTIL.vigiar): nunca duas voltas ao mesmo tempo, a próxima só depois da resposta, e a
+  chamada de fora (o foco) com uma volta em curso roda uma vez quando ela termina; os vigias das janelas usam ele, e
+  não o setInterval;
+- o banco de fontes (fontbank.js): a pasta criada pela pasta temporária leva o nome como argumento (o nome com $(…)
+  não vira comando), e a fonte enviada nunca grava por cima de um arquivo do banco com o mesmo nome;
+- a chave do Padeiro (promeiro.js): a fila guardada fica quando a chave está pendente; um 401 passageiro não pede
+  outra chave; o 401 confirmado (duas vezes, com o corpo do PROMeiro) pede; a recusa pela chave não tira da fila a
+  ação que ninguém espera;
+- a barra (bar.js): os arquivos de código que ela confere saem dos <script src> do bar.html;
+- o host de teste (mock-host.js): a fila corta os textos como o host (host/promeiro.jsx: padPromeiroText).
+
+Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
+
+uso: node extension/scripts/test-painel.js   (sai com 1 se algum caso falhar)
+
+*/
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const EXT = path.resolve(__dirname, '..');
+const JS = path.join(EXT, 'client', 'js');
+
+let failed = 0;
+let passed = 0;
+
+async function test(name, fn) {
+	try {
+		await fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed++;
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+	}
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// um contexto com window = o próprio contexto, como a página (com a ponte e o Node: bridge.js); extra: o que mais a
+// página tem
+function page(files, extra) {
+	const store = {};
+	const ctx = vm.createContext(Object.assign({
+		console, setTimeout, clearTimeout, Promise, URL, Buffer, require,
+		localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+		document: { write() { }, addEventListener() { }, querySelector() { return null; }, querySelectorAll() { return []; }, documentElement: {} },
+		location: { search: '', href: 'file:///padeiro/extension/client/index.html', pathname: '/padeiro/extension/client/index.html', host: '' },
+		navigator: { platform: 'MacIntel', userAgent: 'Mac' }
+	}, extra || {}));
+
+	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
+	// a ponte e o Node do painel (PAD_BRIDGE, PAD_NODE) vêm antes, como nas páginas; os de mentira do extra ficam no lugar
+	vm.runInContext(fs.readFileSync(path.join(EXT, 'client/js/bridge.js'), 'utf8'), ctx, { filename: 'client/js/bridge.js' });
+	['PAD_BRIDGE', 'PAD_NODE'].forEach((k) => {
+		if (extra && extra[k]) ctx[k] = extra[k];
+	});
+	files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f }));
+
+	return ctx;
+}
+
+// os <script src> e as folhas de estilo de uma página, como o document.querySelectorAll
+function fakeDoc(html) {
+	const nodes = [];
+	const re = /<(script)\s[^>]*src="([^"]+)"|<(link)\s[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g;
+	let m;
+
+	while ((m = re.exec(html))) {
+		const attr = m[1] ? { src: m[2] } : { href: m[4] };
+
+		nodes.push({ getAttribute: (k) => attr[k] || null });
+	}
+
+	return { querySelectorAll: () => nodes };
+}
+
+(async function () {
+	// ---------------------------------------------------------------
+	console.log('\no índice da busca (search-index.js: writeCopy)');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['client/js/search-index.js']);
+		const SI = ctx.PAD_SEARCH_INDEX;
+		const files = {};
+		const memFs = {
+			writeFileSync: (f, t) => { files[f] = t; },
+			renameSync: (a, b) => { files[b] = files[a]; delete files[a]; }
+		};
+		const info = { copia: '/copia.json' };
+		const BOA = JSON.stringify({ v: 2, stamp: 's1', teams: [] });
+
+		await test('o índice no formato da equipe troca a cópia (direto e embrulhado pelo n8n)', () => {
+			SI.writeCopy(memFs, info, BOA);
+			assert.strictEqual(files['/copia.json'], BOA);
+			SI.writeCopy(memFs, info, JSON.stringify([{ indice: BOA }]));
+			assert.ok(files['/copia.json'].indexOf('indice') > 0);
+		});
+
+		await test('um JSON qualquer (sem o v: 2) não troca a cópia boa: lança, e a de antes fica', () => {
+			SI.writeCopy(memFs, info, BOA);
+			[JSON.stringify({ erro: 'Forbidden' }), JSON.stringify({ v: 1 }), '[]', 'null'].forEach((t) => {
+				assert.throws(() => SI.writeCopy(memFs, info, t), /formato inesperado/, t);
+			});
+			assert.strictEqual(files['/copia.json'], BOA);
+		});
+
+		await test('a busca das atrações (attractions.js) grava pela mesma conferência', () => {
+			const src = fs.readFileSync(path.join(JS, 'attractions.js'), 'utf8');
+			const body = src.slice(src.indexOf('function refreshIndex'), src.indexOf('function folderKeys'));
+
+			assert.ok(/SEARCH_INDEX\.writeCopy\(/.test(body), 'o refreshIndex não grava pelo writeCopy');
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\no vigia periódico (util.js: PAD_UTIL.vigiar)');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['client/js/util.js']);
+		const vigiar = ctx.PAD_UTIL.vigiar;
+
+		await test('a resposta lenta (mais que o intervalo) nunca empilha voltas', async () => {
+			let now = 0;
+			let max = 0;
+			let calls = 0;
+			const fn = async () => {
+				calls++;
+				now++;
+				max = Math.max(max, now);
+				await sleep(60);
+				now--;
+			};
+
+			const run = vigiar(fn, 10);
+
+			run(); // o foco, logo no começo
+			run(); // e de novo: as duas viram uma volta só, depois da de agora
+			await sleep(400);
+			assert.strictEqual(max, 1, 'duas voltas ao mesmo tempo');
+			assert.ok(calls >= 3 && calls <= 7, 'voltas: ' + calls);
+		});
+
+		await test('a chamada de fora com uma volta em curso roda depois dela, com os argumentos dela', async () => {
+			const seen = [];
+			const run = vigiar(async (force) => {
+				seen.push(force === true);
+				await sleep(40);
+
+				return force === true ? 'forçado' : 'normal';
+			}, 100000);
+
+			const first = run();
+			const second = run(true);
+			const third = run(); // sem argumento: não tira o "força" da que espera
+
+			assert.strictEqual(await first, 'normal');
+			assert.strictEqual(await second, 'forçado');
+			assert.strictEqual(await third, 'forçado');
+			assert.deepStrictEqual(seen, [false, true]);
+		});
+
+		await test('o erro de uma volta não para o vigia', async () => {
+			let calls = 0;
+
+			vigiar(() => {
+				calls++;
+				throw new Error('rede fora');
+			}, 10);
+			await sleep(120);
+			assert.ok(calls >= 3, 'voltas: ' + calls);
+		});
+
+		await test('os vigias das janelas usam o PAD_UTIL.vigiar, não o setInterval', () => {
+			const VIGIAS = {
+				'bar.js': ['loadLinks', 'watchProject'],
+				'projetista.js': ['watchModo', 'watchPedido'],
+				'app.js': ['watchProduction', 'watchPedido'],
+				'converter.js': ['watchRequest'],
+				'finder.js': ['watchRequestedTab'],
+				'janela-de-configuracao.js': ['C.watchRequestedTab'] // a função mora em configuracao/abas.js
+			};
+
+			Object.keys(VIGIAS).forEach((file) => {
+				const src = fs.readFileSync(path.join(JS, file), 'utf8');
+
+				VIGIAS[file].forEach((fn) => {
+					assert.ok(!new RegExp('setInterval\\(\\s*' + fn + '\\b').test(src), file + ': setInterval(' + fn + ')');
+					assert.ok(new RegExp('PAD_UTIL\\.vigiar\\(\\s*' + fn + '\\b').test(src), file + ': ' + fn + ' sem o vigia');
+				});
+			});
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\no banco de fontes (fontbank.js)');
+	// ---------------------------------------------------------------
+	{
+		const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pad-painel-')));
+		const ctx = page(['regras/texto.js', 'regras/fontes-do-projeto.js', 'client/js/fontbank.js'], { process });
+		const FB = ctx.PAD_FONTBANK;
+		const FONT = path.join(TMP, 'Teste-Regular.otf');
+
+		fs.writeFileSync(FONT, 'a fonte de agora');
+
+		const font = { name: 'Teste-Regular', family: 'Teste', style: 'Regular', ext: 'otf', location: FONT, md5: 'md5-de-agora', inProject: true, inBank: false };
+
+		await test('a pasta que a rede recusa criar: o nome com $(…) não vira comando (execFile, nunca a linha montada)', async () => {
+			if (process.platform === 'win32') return console.log('    (no Windows, o robocopy: o caso é do Mac)');
+
+			const above = path.join(TMP, 'ATRACAO');
+			const target = path.join(above, 'X $(touch INVADIU)', 'FONTS');
+			const mkdir = fs.mkdir;
+			const cwd = process.cwd();
+
+			fs.mkdirSync(above);
+			// a rede recusa criar a pasta direto: vai pela pasta temporária (stageDir)
+			fs.mkdir = function (dir, opts, cb) {
+				if (String(dir).indexOf(above) === 0) return cb(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+				return mkdir.apply(fs, arguments);
+			};
+			process.chdir(TMP);
+			try {
+				await FB.upload({ copyToProject: true, copyToBank: false }, Object.assign({}, font, { inProject: false }), { bank: '', projectFonts: target });
+			} catch (err) { }
+			fs.mkdir = mkdir;
+			process.chdir(cwd);
+
+			assert.ok(!fs.existsSync(path.join(TMP, 'INVADIU')) && !fs.existsSync(path.join(above, 'INVADIU')), 'o $(touch …) do nome rodou');
+			assert.ok(fs.existsSync(target), 'a pasta não foi criada pela pasta temporária');
+		});
+
+		await test('a fonte do banco nunca grava por cima: o nome já existe (outra pessoa mandou agora), vai com a data', async () => {
+			const bank = path.join(TMP, 'BANCO');
+
+			fs.mkdirSync(bank);
+			// outra pessoa copiou a versão dela com o mesmo nome e ainda não gravou o registro
+			fs.writeFileSync(path.join(bank, 'Teste-Regular.otf'), 'a fonte da outra pessoa');
+			await FB.upload({ copyToProject: false, copyToBank: true, sigla: 'T', machine: 'M', project: 'P' }, font, { bank: bank, bankOk: true, projectFonts: '' });
+
+			assert.strictEqual(fs.readFileSync(path.join(bank, 'Teste-Regular.otf'), 'utf8'), 'a fonte da outra pessoa');
+
+			const entry = JSON.parse(fs.readFileSync(path.join(bank, '_registro', 'Teste-Regular.json'), 'utf8'));
+			const file = entry.versions[0].file;
+
+			assert.ok(/^Teste-Regular@\d{8}-\d{4}\.otf$/.test(file), file);
+			assert.strictEqual(fs.readFileSync(path.join(bank, file), 'utf8'), 'a fonte de agora');
+			assert.deepStrictEqual(fs.readdirSync(bank).filter((f) => /\.part$/.test(f)), [], 'sobrou o .part');
+		});
+
+		fs.rmSync(TMP, { recursive: true, force: true });
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\na chave do Padeiro e a fila (promeiro.js)');
+	// ---------------------------------------------------------------
+	{
+		// o host (a chave e a fila deste computador) e o PROMeiro de mentira; respostas: a fila do que ele responde
+		function promeiro(saved, respostas) {
+			const host = { saved: Object.assign({ url: 'http://promeiro.teste', local: false }, saved), fila: [], cadastros: 0, pedidos: [] };
+			const call = async (name, a) => {
+				if (name === 'promeiroInfo') return Object.assign({}, host.saved);
+				if (name === 'promeiroSave') return Object.assign(host.saved, a);
+				if (name === 'promeiroQueue') return { itens: host.fila.slice() };
+				if (name === 'promeiroQueueDrop') {
+					host.fila = host.fila.filter((x) => a.avisos.indexOf(x.aviso) < 0);
+
+					return { itens: host.fila.length };
+				}
+				if (name === 'promeiroQueueAdd') {
+					host.fila.push(Object.assign({ url: host.saved.url }, a));
+
+					return { queued: true, itens: host.fila.length };
+				}
+				throw new Error('chamada fora do teste: ' + name);
+			};
+			const ctx = page(['client/js/promeiro.js'], {
+				crypto: require('crypto').webcrypto,
+				PAD_BRIDGE: { call },
+				// a rede: o PROMeiro de mentira responde (como o do mock-host.js)
+				PAD_NODE: {
+					request: async (url, o) => {
+						const p = url.replace('http://promeiro.teste', '');
+						let r;
+
+						host.pedidos.push((o.method || 'GET') + ' ' + p);
+						if (p === '/api/padeiro/cadastro') {
+							host.cadastros++;
+							r = { status: 201, body: { chave: 'chave-nova', estado: 'pendente' } };
+						} else {
+							r = (respostas[p] || []).shift() || { status: 500, body: null };
+						}
+
+						return { status: r.status, headers: {}, text: () => (r.body === null ? '' : JSON.stringify(r.body)) };
+					}
+				}
+			});
+
+			return { host, P: ctx.PAD_PROMEIRO };
+		}
+
+		const DESCONHECIDA = { status: 401, body: { erro: 'Chave do Padeiro desconhecida: faça o cadastro de novo.' } };
+		const LIGADA = { status: 200, body: { estado: 'ligada', designer: { nome: 'DESIGNER' } } };
+		const item = (aviso) => ({ aviso: aviso, abertoEm: '2026-01-01T00:00:00Z', producao: 'rec1', card: '', filme: '', url: 'http://promeiro.teste' });
+
+		await test('com a chave pendente, a fila guardada fica e espera a chave ser ligada', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'pendente' }, { '/api/padeiro/eu': [{ status: 200, body: { estado: 'pendente' } }] });
+
+			host.fila = [item('a1'), Object.assign(item('a2'), { rota: 'arte', dados: { arte: 'x' } })];
+			await P.flush();
+			assert.deepStrictEqual(host.fila.map((x) => x.aviso), ['a1', 'a2']);
+		});
+
+		await test('um 401 passageiro não pede outra chave nem desliga a aprovada', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'ligada' }, { '/api/padeiro/eu': [DESCONHECIDA, LIGADA] });
+			const s = await P.state(true);
+
+			assert.strictEqual(host.cadastros, 0, 'pediu outra chave');
+			assert.strictEqual(s.estado, 'ligada');
+			assert.strictEqual(host.saved.chave, 'k');
+		});
+
+		await test('o 401 sem o corpo do PROMeiro (a tela de login, um proxy) não pede outra chave', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'ligada' }, { '/api/padeiro/eu': [{ status: 401, body: null }, { status: 401, body: null }] });
+			const s = await P.state(true);
+
+			assert.strictEqual(host.cadastros, 0, 'pediu outra chave');
+			assert.strictEqual(s.estado, 'fora');
+			assert.strictEqual(s.ultimo, 'ligada');
+			assert.strictEqual(host.saved.estado, 'ligada');
+		});
+
+		await test('o 401 confirmado (duas vezes, do PROMeiro) pede outra chave', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'ligada' }, { '/api/padeiro/eu': [DESCONHECIDA, DESCONHECIDA] });
+			const s = await P.state(true);
+
+			assert.strictEqual(host.cadastros, 1);
+			assert.strictEqual(s.estado, 'pendente');
+			assert.strictEqual(host.saved.chave, 'chave-nova');
+		});
+
+		await test('a recusa pela chave no envio da fila não tira o aviso que ninguém espera', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'ligada' }, {
+				'/api/padeiro/eu': [LIGADA],
+				'/api/padeiro/aviso': [DESCONHECIDA]
+			});
+
+			host.fila = [item('a1')];
+			await P.flush();
+			assert.deepStrictEqual(host.fila.map((x) => x.aviso), ['a1']);
+		});
+
+		await test('a recusa de vez da ação (403 sem o estado da chave) ainda tira da fila', async () => {
+			const { host, P } = promeiro({ chave: 'k', estado: 'ligada' }, {
+				'/api/padeiro/eu': [LIGADA],
+				'/api/padeiro/arte': [{ status: 403, body: { erro: 'Só o designer da Produção.' } }]
+			});
+
+			host.fila = [Object.assign(item('a1'), { rota: 'arte', dados: { arte: 'x' } })];
+			await P.flush();
+			assert.deepStrictEqual(host.fila, []);
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\na barra (bar.js): os arquivos de código que ela confere');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['client/js/util.js']);
+		const html = fs.readFileSync(path.join(EXT, 'client', 'bar.html'), 'utf8');
+
+		await test('todo <script src> do bar.html entra na conferência (com o caminho a partir da pasta extension)', () => {
+			const files = ctx.PAD_UTIL.codeFilesOf(fakeDoc(html), 'file:///servidor/padeiro/extension/client/bar.html');
+			const scripts = (html.match(/<script\s[^>]*src="[^"]+"/g) || []).map((s) => path.posix.normalize('client/' + s.match(/src="([^"]+)"/)[1]));
+
+			assert.ok(scripts.length > 10, 'poucos scripts no bar.html');
+			scripts.forEach((s) => assert.ok(files.indexOf(s) >= 0, 'falta ' + s));
+			['client/js/promeiro.js', 'regras/fontes-do-projeto.js', 'client/css/bar.css'].forEach((s) => assert.ok(files.indexOf(s) >= 0, 'falta ' + s));
+		});
+
+		await test('a barra monta a lista pela página, não à mão', () => {
+			const src = fs.readFileSync(path.join(JS, 'bar.js'), 'utf8');
+
+			assert.ok(/PAD_UTIL\.codeFilesOf\(document, location\.href\)/.test(src));
+			assert.ok(!/'client\/js\/bar\.js'/.test(src), 'a lista à mão ainda tem os scripts da página');
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\no host de teste (mock-host.js) × o host: a fila dos avisos');
+	// ---------------------------------------------------------------
+	{
+		const ctx = page(['regras/texto.js', 'regras/tokens-do-caminho.js', 'regras/configuracao.js', 'client/js/mock-host.js'], { location: { search: '?mock=janela', href: 'file:///x/client/promeiro.html', pathname: '/x/client/promeiro.html', host: '' } });
+		const H = ctx.PAD_MOCK_HOST;
+
+		await test('a ação na fila sai cortada como no host: arte em 200, produção e desfaz em 100, claquete em 120', async () => {
+			await H.call('promeiroQueueAdd', { aviso: 'a1', producao: ' ' + 'p'.repeat(150), rota: 'arte', claq: 'c'.repeat(200), dados: { arte: 'x'.repeat(300), desfaz: 'd'.repeat(150), nivel: '2' } });
+
+			const x = (await H.call('promeiroQueue')).itens[0];
+
+			assert.strictEqual(x.producao.length, 100);
+			assert.strictEqual(x.producao.charAt(0), 'p', 'sem aparar');
+			assert.strictEqual(x.claq.length, 120);
+			assert.strictEqual(x.dados.arte.length, 200);
+			assert.strictEqual(x.dados.desfaz.length, 100);
+			assert.strictEqual(x.dados.nivel, 2, 'o nível em texto, como o host aceita');
+		});
+	}
+
+	console.log('');
+	if (failed) {
+		console.log(failed + ' de ' + (failed + passed) + ' casos falharam.');
+		process.exit(1);
+	}
+	console.log('painel: ' + passed + ' casos passaram (Node; não é teste no After de verdade).');
+	process.exit(0); // os vigias do teste continuam marcando a próxima volta
+})();

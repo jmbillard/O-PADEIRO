@@ -19,10 +19,9 @@ digitando, todos os que batem com o texto. O formato da leitura (o PROMeiro ou o
     enviar: false quando o mesmo .aep (sem caixa; a barra do Windows ou a do Mac) foi registrado há menos que ESPERA.
     marcas: as de antes sem as vencidas e, quando envia, com a deste .aep agora
 
-  daRede(aep, drives) → true quando o .aep está num volume da rede: só ele vai ao registro (o .aep deste computador, na pasta do
-    usuário, na Área de Trabalho ou no Auto-Save do After, não é projeto da equipe). Rede: \\servidor\share, /Volumes/…
-    (menos o disco do Mac, Macintosh HD) e a letra do drive que está no mapa de drives (drives: { L: algo }); C: nunca.
-    O Auto-Save e o (converted) ficam de fora em qualquer volume
+  aepDoRegistro(aep) → true quando o caminho é de um .aep que pode ir ao registro: o Auto-Save e o (converted) ficam
+    de fora. Se ele está num volume da rede (só o da rede vai: o .aep deste computador, na pasta do usuário ou na Área
+    de Trabalho, não é projeto da equipe), quem diz é PAD_CAMINHOS.daRede (regras/caminhos.js)
 
   lista(resposta) → [{ nome, aep, designer, sigla, login, quando (ms), momento }], ou null (fora do formato)
     resposta: { projetos: [...] }, o objeto ou o JSON em texto, ou embrulhado numa lista pelo n8n. o item sem .aep ou sem
@@ -63,14 +62,16 @@ node extension/scripts/test-regras.js.
 */
 
 (function (root) {
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	var ESPERA = 10 * 60 * 1000;
 	var PRAZO_DA_CONFERENCIA = 60 * 1000;
 	var DIAS_DO_CAMPO_VAZIO = 3;
 	var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-	function texto(value) {
-		return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
-	}
+	var texto = TEXTO.trim;
 
 	// o .aep com a barra normal e sem caixa: o mesmo arquivo dito pelo Windows ou pelo Mac na mesma máquina
 	function chaveDoAep(aep) {
@@ -93,16 +94,10 @@ node extension/scripts/test-regras.js.
 		return { enviar: enviar, marcas: novas };
 	}
 
-	function daRede(aep, drives) {
+	function aepDoRegistro(aep) {
 		var p = texto(aep).replace(/\\/g, '/');
 
-		if (!/\.aep$/i.test(p) || /(^|\/)Adobe After Effects [^\/]*Auto-Save(\/|$)/i.test(p) || /\(converted\)[^\/]*$/i.test(p)) return false;
-		if (/^\/\/[^\/]+\/[^\/]+/.test(p)) return true;
-		if (/^\/Volumes\/(?!Macintosh HD(\/|$))[^\/]+\//i.test(p)) return true;
-
-		var drive = /^([A-Za-z]):\//.exec(p);
-
-		return !!drive && drive[1].toUpperCase() != 'C' && !!(drives && drives[drive[1].toUpperCase()]);
+		return /\.aep$/i.test(p) && !/(^|\/)Adobe After Effects [^\/]*Auto-Save(\/|$)/i.test(p) && !/\(converted\)[^\/]*$/i.test(p);
 	}
 
 	function nomeDoAep(aep) {
@@ -277,7 +272,7 @@ node extension/scripts/test-regras.js.
 		return out;
 	}
 
-	var api = { ESPERA: ESPERA, DIAS_DO_CAMPO_VAZIO: DIAS_DO_CAMPO_VAZIO, PRAZO_DA_CONFERENCIA: PRAZO_DA_CONFERENCIA, aConferir: aConferir, semOsQueSumiram: semOsQueSumiram, devoRegistrar: devoRegistrar, daRede: daRede, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, dosUltimosDias: dosUltimosDias, quandoNaTela: quandoNaTela };
+	var api = { ESPERA: ESPERA, DIAS_DO_CAMPO_VAZIO: DIAS_DO_CAMPO_VAZIO, PRAZO_DA_CONFERENCIA: PRAZO_DA_CONFERENCIA, aConferir: aConferir, semOsQueSumiram: semOsQueSumiram, devoRegistrar: devoRegistrar, aepDoRegistro: aepDoRegistro, lista: lista, nomes: nomes, nomeNaTela: nomeNaTela, separar: separar, dosUltimosDias: dosUltimosDias, quandoNaTela: quandoNaTela };
 
 	// a variável global sempre (o painel do After tem window e também module, com o Node ligado); o module.exports no Node
 	root.PAD_PROJETOS_RECENTES = api;

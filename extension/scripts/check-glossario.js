@@ -30,7 +30,9 @@ código citado entre crases). No meio do texto, um nome de código (colado por _
 procurados nos dois.
 
 Além disso, as exceções declaradas abaixo (SENTIDO_GERAL, SO_NO_TEXTO, EXPRESSOES_PERMITIDAS, COMPATIBILIDADE e DE_FORA),
-poucas e comentadas uma a uma. O próprio GLOSSARY.md não é lido (é ele que cita os termos), nem esta checagem.
+poucas e comentadas uma a uma, e os termos evitados só num sentido que ainda assim não aparecem na tela (NA_TELA):
+procurados só no texto que a pessoa lê no painel (o texto e os atributos de texto do HTML e as strings com espaço
+dos JS; não os comentários nem os documentos). O próprio GLOSSARY.md não é lido (é ele que cita os termos), nem esta checagem.
 
 uso: node extension/scripts/check-glossario.js           (sai com 1 se achar algum termo evitado)
      node extension/scripts/check-glossario.js --termos  (mostra como cada termo do glossário foi tratado)
@@ -39,6 +41,7 @@ uso: node extension/scripts/check-glossario.js           (sai com 1 se achar alg
 
 const fs = require('fs');
 const path = require('path');
+const { readText } = require('./read-source');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const GLOSSARIO = path.join(RAIZ, 'GLOSSARY.md');
@@ -90,13 +93,24 @@ const SO_NO_TEXTO = {
 	global: 'o $.global do ExtendScript e o arquivo O_PADEIRO_GLOBAL_config.json da rede'
 };
 
+// Termos evitados só num sentido (a nota do glossário), mas que na tela só teriam esse sentido: procurados só no
+// texto visível do painel (o HTML e as strings com espaço dos JS), nunca nos comentários, nos nomes nem nos documentos
+const NA_TELA = {
+	// evitado para a linha do registro de uso; na tela, "log" seria sempre ele (o tour e o modo local já disseram
+	// "os logs"). no código e nos comentários, o log do curl e o log_pendente.json antigo são outra coisa
+	log: 'na tela, "log" é sempre o registro de uso'
+};
+// onde mora o texto da tela: o painel, o host (os avisos e os erros) e as regras (as mensagens da limpeza); os testes
+// e os documentos ficam de fora
+const NA_TELA_ONDE = /^extension\/(client|host|regras)\//;
+
 // Expressões em que o termo evitado vale (além dos termos do glossário que o contêm e das notas "é do X e do Y").
 const EXPRESSOES_PERMITIDAS = {
 	// o comando do After (File > Dependencies > Collect Files)
 	collect: ['collect files'],
 	// a variável global do JavaScript (o jeito de cada regra compartilhada chegar ao host e ao painel) e a função
 	// global, no mesmo sentido: as que os scripts de template (_script.js) do padeiro antigo chamam pelo nome
-	// (host/lib/scripts-de-template.js)
+	// (host/lib/scripts-de-template/)
 	global: ['variável global', 'variáveis globais', 'função global', 'funções globais']
 };
 
@@ -233,6 +247,11 @@ function tratar(g) {
 		r.permitidas = r.permitidas.concat(EXPRESSOES_PERMITIDAS[baixo] || []).filter((p, i, todas) => todas.indexOf(p) === i);
 		r.caixa = t.termo === t.termo.toUpperCase() && /[A-Z]{2}/.test(t.termo) && t.termo.indexOf(' ') > 0;
 		r.soNoTexto = !!SO_NO_TEXTO[baixo];
+		if (r.fora && NA_TELA[baixo] && !vistos[baixo + ' na tela']) {
+			r.fora = '';
+			r.naTela = true;
+			vistos[baixo + ' na tela'] = true;
+		}
 
 		return r;
 	});
@@ -315,6 +334,7 @@ function trechosJs(s, base) {
 			} else {
 				// string com espaço é frase (texto visível, mensagem); sem espaço é nome (id, chave, classe)
 				fechar(j + 1, /\s/.test(conteudo.trim()));
+				if (/\s/.test(conteudo.trim()) && out.length) out[out.length - 1].tela = true;
 			}
 			i = j + 1;
 			ultimo = 'a';
@@ -368,7 +388,7 @@ function trechosHtml(s, base) {
 	let m;
 
 	while ((m = re.exec(s))) {
-		out.push({ ini: base + ini, fim: base + m.index, texto: true }); // o texto entre as tags
+		out.push({ ini: base + ini, fim: base + m.index, texto: true, tela: true }); // o texto entre as tags
 		if (m[0].slice(0, 4) === '<!--') out.push({ ini: base + m.index, fim: base + re.lastIndex, texto: true });
 		else if (m[1] != null) out.push.apply(out, trechosJs(m[1], base + m.index + m[0].indexOf('>') + 1));
 		else if (m[2] != null) out.push.apply(out, trechosCss(m[2], base + m.index + m[0].indexOf('>') + 1));
@@ -383,14 +403,14 @@ function trechosHtml(s, base) {
 				const v = base + m.index + a.index + a[0].indexOf(a[2]);
 
 				out.push({ ini: base + m.index + k, fim: v, texto: false });
-				out.push({ ini: v, fim: v + a[2].length, texto: ATRIBUTOS_DE_TEXTO.test(a[1]) });
+				out.push({ ini: v, fim: v + a[2].length, texto: ATRIBUTOS_DE_TEXTO.test(a[1]), tela: ATRIBUTOS_DE_TEXTO.test(a[1]) });
 				k = a.index + a[0].length;
 			}
 			out.push({ ini: base + m.index + k, fim: base + re.lastIndex, texto: false });
 		}
 		ini = re.lastIndex;
 	}
-	out.push({ ini: base + ini, fim: base + s.length, texto: true });
+	out.push({ ini: base + ini, fim: base + s.length, texto: true, tela: true });
 
 	return out;
 }
@@ -431,7 +451,7 @@ function procurar(termos) {
 	let total = 0;
 
 	arquivos().forEach(function (arquivo) {
-		const s = fs.readFileSync(arquivo, 'utf8');
+		const s = readText(arquivo); // UTF-8 ou UTF-16 (o JSON lib.js do host)
 		const rel = path.relative(RAIZ, arquivo).split(path.sep).join('/');
 		const partes = trechos(arquivo, s);
 		const linhas = s.split('\n');
@@ -524,6 +544,7 @@ function procurar(termos) {
 					const n = linhaDe(pos);
 
 					if (t.soNoTexto && (!p.texto || nome(p, pos, fim))) continue;
+					if (t.naTela && (!p.tela || !NA_TELA_ONDE.test(rel) || nome(p, pos, fim))) continue;
 					if (permitida(t, pos, fim) || compatibilidade(n)) continue;
 					if (DE_FORA[rel] && DE_FORA[rel][t.termo]) continue;
 					achados.push({ termo: t, arquivo: rel, linha: n + 1, texto: linhas[n].trim() });
@@ -543,7 +564,7 @@ const termos = tratar(g);
 if (process.argv.indexOf('--termos') >= 0) {
 	termos.forEach(function (t) {
 		console.log((t.fora ? '  · ' : '  ✓ ') + t.termo + ' (de ' + t.de + ')' + (t.fora ? ': ' + t.fora : '') +
-			(t.permitidas.length ? ' · valem: ' + t.permitidas.join(', ') : '') + (t.soNoTexto ? ' · só no texto' : '') + (t.caixa ? ' · em maiúsculas' : ''));
+			(t.permitidas.length ? ' · valem: ' + t.permitidas.join(', ') : '') + (t.soNoTexto ? ' · só no texto' : '') + (t.naTela ? ' · só na tela' : '') + (t.caixa ? ' · em maiúsculas' : ''));
 	});
 	console.log('');
 }

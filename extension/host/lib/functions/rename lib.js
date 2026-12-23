@@ -9,7 +9,7 @@
 A regra do renomear mora em regras/regra-do-renomear.js (PAD_REGRA_DO_RENOMEAR, compartilhada com a prévia da
 configuração e o host de teste, ADR 0005). Aqui ficam só as chamadas: a regra da equipe que o host já tem
 (PAD_RENAME_FORMATS, PAD_RENAME_FIXED, PAD_RENAME_OPTIONS e PAD_RENAME_SEPARATOR, de globals.js ou da aba RENOMEAR
-da configuração, padApplyConfig em productions.jsx) vai como parâmetro para o módulo, e o que depende do After (as
+da configuração, padApplyConfig em configuracao.jsx) vai como parâmetro para o módulo, e o que depende do After (as
 pastas da comp, a etiqueta, a fila de render) fica aqui.
 
 */
@@ -41,11 +41,6 @@ function padRenameRule() {
 // A formatação do nome (configuração > renomear): os especiais e a caixa (a forminha e o arquivista).
 function padRenameFormat(text) {
 	return PAD_REGRA_DO_RENOMEAR.styleText(padRenameRule(), text);
-}
-
-// Nome normalizado para comparação: maiúsculas, sem acentos (a forminha).
-function renameNormalize(str) {
-	return PAD_REGRA_DO_RENOMEAR.normalize(str);
 }
 
 // Os formatos da regra ('renameRefArray', globals.js): { prefix, etiqueta }, para a lista das etiquetas.
@@ -144,11 +139,6 @@ function renamePromoComps(items) {
 	}
 }
 
-// Caracteres que não podem existir em nomes de arquivo (Windows / macOS) viram _ (regras/regra-do-renomear.js)
-function sanitizeFileName(name) {
-	return PAD_REGRA_DO_RENOMEAR.fileName(name);
-}
-
 // Renomeia os outputs de toda a fila de render com o nome padronizado da comp.
 // Itens já renderizados ou em render não são alterados. Nomes repetidos na mesma pasta
 // recebem um sufixo (_2, _3...) para um render não sobrescrever o outro.
@@ -167,7 +157,7 @@ function renameOutputs() {
 
 		var comp = outputItem.comp;
 		var nameLayer = getTemplateNameLayer(comp);
-		var baseName = sanitizeFileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comp).name);
+		var baseName = PAD_REGRA_DO_RENOMEAR.fileName(nameLayer ? templateNameValue(nameLayer) : getPromoRename(comp).name);
 
 		for (var j = 1; j <= outputItem.numOutputModules; j++) {
 			try {

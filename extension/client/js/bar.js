@@ -24,6 +24,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var TEMPLATES_PANEL_ID = 'com.jmbillard.opadeiro.panel';
 	var FINDER_PANEL_ID = 'com.jmbillard.opadeiro.finder';
@@ -36,7 +37,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	var VERSIONER_PANEL_ID = 'com.jmbillard.opadeiro.versioner';
 	var LABELS_PANEL_ID = 'com.jmbillard.opadeiro.labels';
 	var FILES_PANEL_ID = 'com.jmbillard.opadeiro.files';
-	var LIGHT_PANEL_ID = 'com.jmbillard.opadeiro.light';
+	var DUPLICAR_PANEL_ID = 'com.jmbillard.opadeiro.light';
 	var COLETAR_BATCH = 1; // O CATADOR copia um arquivo por chamada: a barra conta cada um
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/README.md';
 
@@ -255,7 +256,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// After Effects anterior ao 2024: sem a lista das fontes, o jeito de antes
 			if (!info.supported) {
 				await requireNetwork('PAD_004');
-				report(await call('installFonts'), 'fontes enviadas para instalação.');
+				report(await callComAvisos('fontsInstall', { from: 'project' }), 'fontes enviadas para instalação.');
 				return;
 			}
 
@@ -276,7 +277,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			progress('fontes', 'projeto', 0.15);
 
 			try {
-				var local = await call('fontsInstallProject');
+				var local = await call('fontsInstall', { from: 'projectFolder' });
 
 				installed += local.installed;
 			} catch (err) { }
@@ -303,7 +304,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 				if (files.length) {
 					try {
-						var res = await call('fontsInstall', { files: files });
+						var res = await call('fontsInstall', { from: 'files', files: files });
 
 						installed += res.installed + res.already;
 					} catch (err) { }
@@ -364,7 +365,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 			var res = await call('openLastOutput');
 
-			if (res && res.data && res.data.note) toast('warn', res.data.note);
+			if (res && res.note) toast('warn', res.note);
 		},
 
 		// Pastas (clique direito): a pasta do projeto aberto, a do .aep
@@ -387,7 +388,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameComps: async function () {
-			var res = await call('renameComps');
+			var res = await callComAvisos('renameComps');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum nome mudou: as comps selecionadas já estavam no padrão.');
@@ -395,7 +396,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 
 		renameOutputs: async function () {
-			var res = await call('renameOutputs');
+			var res = await callComAvisos('renameOutputs');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'nenhum output mudou: a fila de render já estava no padrão.');
@@ -426,7 +427,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 			}
 
-			var res = await call('organizeProject');
+			var res = await callComAvisos('organizeProject');
 			var n = res && res.data ? res.data.count : null;
 
 			if (n === 0) report(res, 'projeto já organizado: nada mudou de lugar.');
@@ -442,9 +443,9 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			PAD_BRIDGE.openPanel(FILES_PANEL_ID);
 		},
 
-		// A FORMINHA: o preenchimento leve (duplica a comp aberta e preenche os layers de texto selecionados)
-		openLight: function () {
-			PAD_BRIDGE.openPanel(LIGHT_PANEL_ID);
+		// A FORMINHA: duplica a comp aberta e preenche os layers de texto selecionados
+		openDuplicar: function () {
+			PAD_BRIDGE.openPanel(DUPLICAR_PANEL_ID);
 		},
 
 		// O CONFEITEIRO, o criador de templates: precisa da comp principal aberta (a comp ativa)
@@ -456,13 +457,13 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		// O ACESSORISTA, a busca de caminhos (esquerdo, aba principal), e a busca em layers de texto (direito):
 		// um painel só, que abre na aba pedida
 		searchTexts: async function () {
-			await call('requestTab', { tab: 'texts' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'texts' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
 		searchPaths: async function () {
 			await requireNetwork('PAD_PATH_003');
-			await call('requestTab', { tab: 'paths' });
+			await call('promeiroPedir', { para: 'buscar', dados: { aba: 'paths' } });
 			PAD_BRIDGE.openPanel(FINDER_PANEL_ID);
 		},
 
@@ -491,7 +492,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				}
 
 				progress('coletar', total ? total + '/' + total : 'salvando', total ? 1 : null);
-				res = await call('coletarEnd', sum);
+				res = await callComAvisos('coletarEnd', sum);
 				d = res.data || {};
 			} catch (err) {
 				progressEnd('coletar', false);
@@ -533,7 +534,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 			if (!path) return;
 
-			var nodePath = require('path');
+			var nodePath = PAD_NODE.path;
 			var ae = await call('aeVersion');
 			var res = await PAD_AEPVERSION.convert(path, ae.major, '');
 			var from = res.converted ? ' (do AE ' + res.from + ' para o ' + res.to + ')' : '';
@@ -563,20 +564,22 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		// conversor de caminhos Windows / macOS: painel próprio, já com a pasta do último output da fila de render
 		convertPaths: async function () {
-			await call('requestConverter');
+			var ultimo = await call('lastOutputFolder');
+
+			await call('promeiroPedir', { para: 'conversor', dados: { path: ultimo.path } });
 			PAD_BRIDGE.openPanel(CONVERTER_PANEL_ID);
 		},
 
 		// a configuração, já na aba pedida (o botão da rede: a aba rede, ou a deste computador no modo local)
 		config: async function (tab) {
-			await call('requestConfigTab', { tab: tab });
+			await call('promeiroPedir', { para: 'configuracao', dados: { aba: tab } });
 			PAD_BRIDGE.openPanel(CONFIG_PANEL_ID);
 		}
 	};
 
 	// as que só abrem uma janela (sem falar com o After Effects) rodam mesmo com o botão ocupado: o clique direito
 	// do coletar abre O CATADOR enquanto uma coleta (do clique esquerdo) ainda está andando ou travou no meio
-	['openColetar', 'openFonts', 'openVersioner', 'openLabels', 'project', 'openLight'].forEach(function (key) {
+	['openColetar', 'openFonts', 'openVersioner', 'openLabels', 'project', 'openDuplicar'].forEach(function (key) {
 		actions[key].opensWindow = true;
 	});
 
@@ -584,52 +587,20 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   Estrutura da barra
 	   ========================================================= */
 
-	// As ferramentas da barra; a ordem e os grupos vêm da configuração (aba LAYOUT).
-	var TOOLS = [
-		// a gaveta Templates (GROUPS): Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO)
-		{ key: 'preencher', win: 'left', label: 'Preencher', icon: 'fill', name: 'A FORMA', tips: [L_CLICK + 'preencher um template e criar a fila de render'], left: actions.templates },
-		{ key: 'duplicar', win: 'left', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', tips: [L_CLICK + 'duplicar a comp aberta e preencher os layers de texto selecionados'], left: actions.openLight },
-		{ key: 'criar-template', win: 'left', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', tips: [L_CLICK + 'criar um template a partir da comp aberta'], left: actions.createTemplate },
-		// a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render
-		// (O FORNO); a ordem de dentro é a de GROUPS (util.js: barGroups), não a desta lista
-		{
-			key: 'fontes',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Fontes',
-			icon: 'fonts',
-			name: 'O TIPÓGRAFO',
-			tips: [L_CLICK + 'instalar as fontes que faltam no projeto', R_CLICK + 'ver as fontes do projeto: trocar e copiar para uma pasta'],
-			left: actions.resolveFonts,
-			right: actions.openFonts
-		},
-		{
-			key: 'projeto',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Projetos', // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)
-			icon: 'form',
-			name: 'O PROJETISTA',
-			tips: [L_CLICK + 'projeto novo pela atração ou um projeto recente', R_CLICK + 'alterar os dados do projeto aberto'],
-			left: actions.project,
-			right: actions.alterProject
-		},
-		{
-			key: 'coletar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Coletar',
-			icon: 'coletar',
-			name: 'O CATADOR',
-			tips: [L_CLICK + 'coletar os arquivos do projeto na pasta dele', R_CLICK + 'ver os arquivos do projeto e resolver os que faltam'],
+	// o que cada clique faz (o nome, o ícone, o apelido e as dicas: o catálogo, PAD_UTIL.barTools)
+	var CLICKS = {
+		preencher: { left: actions.templates },
+		duplicar: { left: actions.openDuplicar },
+		'criar-template': { left: actions.createTemplate },
+		fontes: { left: actions.resolveFonts, right: actions.openFonts },
+		projeto: { left: actions.project, right: actions.alterProject }, // o nome não muda com o estado do projeto (a bolinha e a dica, sim: paintProjectDot)
+		coletar: {
 			left: function () {
 				return actions.coletar('');
 			},
 			right: actions.openColetar
 		},
-		{
-			key: 'render',
-			label: 'Render',
-			icon: 'render',
-			name: 'O FORNO',
-			tips: [L_CLICK + 'pôr o render final das comps na fila, na pasta de output', R_CLICK + 'pôr um preview das comps na fila, na pasta de previews'],
+		render: {
 			left: function () {
 				return actions.render(false);
 			},
@@ -637,83 +608,24 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				return actions.render(true);
 			}
 		},
-		{
-			key: 'importar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Importar AEP',
-			icon: 'import',
-			name: 'O VERSIONADOR',
-			tips: [L_CLICK + 'importar um projeto do After de qualquer versão', R_CLICK + 'salvar o projeto em versões mais velhas do After'],
+		importar: {
 			left: function () {
 				return actions.importAep();
 			},
 			right: actions.openVersioner
 		},
-		{
-			key: 'pastas',
-			label: 'Pastas',
-			icon: 'folders',
-			name: 'O ADAPTADOR',
-			// o conversor de caminhos (actions.convertPaths, janela do O ADAPTADOR) fica sem botão por enquanto
-			tips: [L_CLICK + 'abrir a pasta do output (a do último item da fila de render)', R_CLICK + 'abrir a pasta do projeto'],
-			left: actions.openLastOutput,
-			right: actions.openProjectFolder
-		},
-		{
-			key: 'copiar-output',
-			label: 'Copiar output',
-			icon: 'clipboard',
-			name: 'O CONTINUÍSTA',
-			tips: [L_CLICK + 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', R_CLICK + 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)'],
-			left: actions.copyOutputText,
-			right: actions.copyOutputImage
-		},
-		{
-			key: 'renomear',
-			label: 'Renomear',
-			icon: 'rename',
-			name: 'O ETIQUETADOR',
-			tips: [L_CLICK + 'renomear as comps selecionadas', R_CLICK + 'renomear todos os outputs da fila de render'],
-			left: actions.renameComps,
-			right: actions.renameOutputs
-		},
-		{
-			key: 'organizar',
-			win: 'right', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Organizar',
-			icon: 'organize',
-			name: 'O CONTRARREGRA',
-			tips: [L_CLICK + 'organizar o projeto (selecione antes as comps que vão para o render)', R_CLICK + 'aplicar etiquetas nos itens do projeto'],
+		pastas: { left: actions.openLastOutput, right: actions.openProjectFolder },
+		'copiar-output': { left: actions.copyOutputText, right: actions.copyOutputImage },
+		renomear: { left: actions.renameComps, right: actions.renameOutputs },
+		organizar: {
 			left: function () {
 				return actions.organizeProject();
 			},
 			right: actions.openLabels
 		},
-		{
-			key: 'arquivos',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Arquivos',
-			icon: 'files',
-			name: 'O ARQUIVISTA',
-			tips: [L_CLICK + 'renomear os arquivos e as pastas de uma pasta'],
-			left: actions.openFiles
-		},
-		{
-			key: 'buscar',
-			win: 'left', // a janela que o clique abre (o apelido vai na linha dele)
-			label: 'Buscar',
-			icon: 'search',
-			name: 'O ACESSORISTA',
-			tips: [L_CLICK + 'buscar caminhos de atrações, filmes, Teams e Trello', R_CLICK + 'buscar nos textos dos layers do projeto'],
-			left: actions.searchPaths,
-			right: actions.searchTexts
-		},
-		{
-			key: 'logo-globo',
-			label: 'Logo Globo',
-			icon: 'logo-globo',
-			name: 'LOGO GLOBO',
-			tips: [L_CLICK + 'logo animado', R_CLICK + 'logo parado'],
+		arquivos: { left: actions.openFiles },
+		buscar: { left: actions.searchPaths, right: actions.searchTexts },
+		'logo-globo': {
 			left: function () {
 				return actions.logoGlobo(true);
 			},
@@ -721,16 +633,30 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 				return actions.logoGlobo(false);
 			}
 		}
-	];
+	};
+
+	// as ferramentas da barra: o catálogo com as ações; a ordem e os grupos vêm da configuração (aba LAYOUT)
+	var TOOLS = PAD_UTIL.barTools.map(function (t) {
+		return {
+			key: t.key,
+			win: t.win,
+			label: t.label,
+			icon: t.icon,
+			name: t.name,
+			tips: [L_CLICK + t.leftTip].concat(t.rightTip ? [R_CLICK + t.rightTip] : []),
+			left: CLICKS[t.key].left,
+			right: CLICKS[t.key].right
+		};
+	});
 
 	// as gavetas: as ferramentas de cada uma ficam juntas, na ordem da configuração (aba LAYOUT: arrastar dentro da
 	// gaveta), com 2 ou mais à mostra; com uma só, ela fica solta; com nenhuma (ou 'gaveta:<chave>' escondida), a
 	// gaveta some. o clique abre a gaveta; o clique direito faz a primeira ferramenta dela
-	var GROUPS = [
-		{ key: 'templates', label: 'Templates', icon: 'templates', name: 'TEMPLATES', members: PAD_UTIL.barGroups.templates },
-		{ key: 'projeto', label: 'Projeto', icon: 'project', name: 'PROJETO', members: PAD_UTIL.barGroups.projeto },
-		{ key: 'organizar', label: 'Organização', icon: 'organization', name: 'ORGANIZAÇÃO', members: PAD_UTIL.barGroups.organizar }
-	];
+	var GROUPS = ['templates', 'projeto', 'organizar'].map(function (key) {
+		var g = PAD_UTIL.barGroupInfo[key];
+
+		return { key: key, label: g.label, icon: g.icon, name: g.name, members: PAD_UTIL.barGroups[key] };
+	});
 
 	var DEFAULT_ITEMS = PAD_UTIL.barDefault;
 
@@ -1457,23 +1383,6 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	// aberto: o .aep do último envio pedido; busy: um envio por vez (o .aep que mudou no meio vai em seguida)
 	var registro = { aberto: '', busy: false };
 
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: REGISTRO_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				res.resume();
-				res.on('end', resolve);
-				res.on('error', reject);
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
-		});
-	}
-
 	async function syncRegistro() {
 		if (registro.busy) return;
 
@@ -1488,7 +1397,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			}) : null;
 
 			// sem o Node (o navegador de teste) não há o n8n: o plano B do curl travaria o After, e o registro não vale isso
-			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && typeof require === 'function') await postJson(envio.url, envio.corpo);
+			if (envio && envio.url && !(doPromeiro && doPromeiro.resposta) && PAD_NODE.available()) await PAD_NODE.postJson(envio.url, envio.corpo, { timeout: REGISTRO_TIMEOUT });
 		} catch (err) { }
 
 		registro.busy = false;
@@ -1752,7 +1661,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	   com o script novo (ou o contrário) não se entendem nos argumentos
 	   ========================================================= */
 
-	var CODE_FILES = ['client/bar.html', 'client/js/bar.js', 'client/css/bar.css', 'client/js/bridge.js', 'client/js/util.js', 'client/js/tooltip.js', 'client/js/copiar-output.js', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1', 'regras/ultimo-render.js', 'host/index.jsx', 'host/api.jsx', 'host/project.jsx', 'host/coletar.jsx', 'host/productions.jsx'];
+	// os scripts e as folhas de estilo saem da própria página (os <script src> do bar.html): o que entrar nela já é
+	// conferido. à mão, só o que a página não carrega: ela mesma e os scripts do Copiar output. o host e as regras
+	// saem das pastas (hostFiles): arquivo novo lá já entra, sem lista escrita à mão
+	var CODE_EXTRA = ['client/bar.html', 'client/scripts/copiar-mac.js', 'client/scripts/copiar-win.ps1'];
+	var CODE_FILES = CODE_EXTRA.concat(PAD_UTIL.codeFilesOf(document, location.href).filter(function (f) {
+		return CODE_EXTRA.indexOf(f) < 0;
+	}));
+	var hostFiles = null; // os .jsx e .js das pastas host e regras, lidos na primeira conferência
 	var code = { stamp: null, at: 0, when: 0 };
 
 	// a pasta extension (a de cima da client desta página), como o cep.fs a entende
@@ -1765,16 +1681,43 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return path;
 	}
 
+	// os .jsx e .js de uma pasta da extension e das subpastas ([] se não deu para ler)
+	function listCode(root, dir) {
+		var res = window.cep.fs.readdir(root + '/' + dir);
+		var out = [];
+
+		if (!res || res.err !== 0 || !res.data) return out;
+		res.data.forEach(function (name) {
+			var rel = dir + '/' + name;
+			var st = window.cep.fs.stat(root + '/' + rel);
+
+			if (!st || st.err !== 0 || !st.data) return;
+			if (st.data.isDirectory()) out = out.concat(listCode(root, rel));
+			else if (/\.jsx?$/i.test(name)) out.push(rel);
+		});
+
+		return out;
+	}
+
 	// as datas dos arquivos do código, ou null se algum não pôde ser lido (a rede caiu: não é hora de recarregar)
 	function codeStamp() {
-		if (!window.cep || !window.cep.fs || window.PAD_MOCK_HOST) return null;
+		if (!window.cep || !window.cep.fs) return null;
 
 		var root = codeRoot();
 		var out = [];
 		var last = 0;
 
-		for (var i = 0; i < CODE_FILES.length; i++) {
-			var st = window.cep.fs.stat(root + '/' + CODE_FILES[i]);
+		if (!hostFiles) hostFiles = listCode(root, 'host').concat(listCode(root, 'regras'));
+		if (!hostFiles.length) {
+			hostFiles = null;
+
+			return null;
+		}
+
+		var files = CODE_FILES.concat(hostFiles);
+
+		for (var i = 0; i < files.length; i++) {
+			var st = window.cep.fs.stat(root + '/' + files[i]);
 
 			if (!st || st.err !== 0 || !st.data) return null;
 
@@ -1983,20 +1926,25 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			horizontal: true
 		});
 
+		var links = PAD_UTIL.vigiar(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
 		// a barra é montada na ordem da configuração; sem ela (rede fora), na ordem padrão
-		loadLinks().then(function () {
+		links().then(function () {
 			if (!toolsLayout) buildTools(DEFAULT_ITEMS, []);
 		});
-		setInterval(loadLinks, 4000); // a lista é da equipe: acompanha quem editar
-		watchProject();
-		setInterval(watchProject, 2000); // o projeto aberto (a bolinha de Projetos): abrir, salvar, criar pela atração
+		var project = PAD_UTIL.vigiar(watchProject, 2000); // o projeto aberto (a bolinha de Projetos): abrir, salvar, criar pela atração
+
+		project();
 		// as bolinhas ficam presas ao ícone (css); ao virar a barra, o lado redondo das gavetas é medido de novo
 		window.addEventListener('resize', roundDrawers);
-		window.addEventListener('focus', watchProject);
-		document.documentElement.addEventListener('mouseenter', function () {
-			watchProject(true);
+		window.addEventListener('focus', function () {
+			project();
 		});
-		window.addEventListener('focus', loadLinks);
+		document.documentElement.addEventListener('mouseenter', function () {
+			project(true);
+		});
+		window.addEventListener('focus', function () {
+			links();
+		});
 		watchCode();
 		setInterval(watchCode, 5 * 60000);
 		document.documentElement.addEventListener('mouseenter', watchCode);
@@ -2029,7 +1977,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		// o tour achou (ou criou) a configuração: a barra relê os links e as ferramentas
 		document.addEventListener('pad-tour-setup', function () {
 			linksStamp = null;
-			loadLinks();
+			links();
 		});
 
 		try {
@@ -2040,7 +1988,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			// sem a configuração da equipe (nem a cópia deste computador): a primeira vez, pelo tour
 			var setup = await call('setupStatus');
 
-			if (setup.needed) PAD_TOUR.start({ setup: true, user: setup.user });
+			if (setup.needed) PAD_TOUR.start({ setup: true, sigla: setup.sigla });
 
 			if (!info.network) {
 				toast('error', '#PAD_012 - sem acesso a rede... habilite "Allow Scripts to Write Files and Access Network" em Edit > Preferences > Scripting & Expressions.', 9000);

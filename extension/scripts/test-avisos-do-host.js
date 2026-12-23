@@ -183,12 +183,11 @@ function reset() {
 	ctx.app.project.numItems = 1;
 }
 
-// o texto que o painel recebe: os avisos (data.warnings), as mensagens (data.messages) e as notas da chamada
+// o texto que o painel recebe: os avisos (data.warnings) e as notas da chamada (o padAviso das libs)
 function allText(res) {
 	const d = res.data || {};
-	const inner = d.data || {};
 
-	return [].concat(inner.warnings || [], d.messages || [], res.notes || [], res.error || []).join('\n');
+	return [].concat(d.warnings || [], res.notes || [], res.error || []).join('\n');
 }
 
 // ---------------------------------------------------------------
@@ -205,7 +204,7 @@ test('o fim do coletar (a barra) com um arquivo ausente: nenhum alert, o aviso v
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
 	if (!res.ok) throw new Error('a chamada falhou: ' + res.error);
 
-	const warnings = (res.data.data || {}).warnings || [];
+	const warnings = (res.data || {}).warnings || [];
 
 	if (warnings.length !== 1) throw new Error('esperava 1 aviso em data.warnings, veio: ' + JSON.stringify(res.data));
 	if (!/^#PAD_093 - /.test(warnings[0])) throw new Error('o aviso não tem o código #PAD_093: ' + warnings[0]);
@@ -221,7 +220,7 @@ test('a lista longa de ausentes: os 5 primeiros nomes e "e mais N"', function ()
 	for (let i = 1; i <= 12; i++) names.push('arquivo ' + i + '.png');
 
 	const res = run('coletarEnd', { target: PROJ, files: 0, sequences: 0, frames: 0, skipped: [], missing: names });
-	const warnings = ((res.data || {}).data || {}).warnings || [];
+	const warnings = (res.data || {}).warnings || [];
 
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
 	if (warnings[0] !== '#PAD_093 - 12 arquivos ausentes (não coletados): arquivo 1.png, arquivo 2.png, arquivo 3.png, arquivo 4.png, arquivo 5.png e mais 7.') throw new Error('veio: ' + warnings[0]);
@@ -231,7 +230,7 @@ test('os itens que não puderam ser copiados: aviso na resposta, sem alert', fun
 	reset();
 
 	const res = run('coletarEnd', { target: PROJ, files: 2, sequences: 0, frames: 0, skipped: ['logo.ai (sem permissão)'], missing: [] });
-	const warnings = ((res.data || {}).data || {}).warnings || [];
+	const warnings = (res.data || {}).warnings || [];
 
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
 	if (warnings[0] !== '#PAD_093 - 1 item não pôde ser coletado: logo.ai (sem permissão).') throw new Error('veio: ' + JSON.stringify(warnings));
@@ -252,7 +251,7 @@ test('O CATADOR (coletarProject) com um arquivo ausente: nenhum alert, o aviso v
 	if (alerts.length) throw new Error('abriu a caixa do After: ' + alerts.join(' | '));
 	if (!res.ok) throw new Error('a chamada falhou: ' + res.error);
 
-	const warnings = (res.data.data || {}).warnings || [];
+	const warnings = (res.data || {}).warnings || [];
 
 	if (!warnings.length || warnings[0].indexOf('Screenshot 2026-11-23 at 15.39.02.png') < 0) throw new Error('sem o aviso: ' + JSON.stringify(res.data));
 });

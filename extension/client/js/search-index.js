@@ -66,8 +66,13 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 		}
 	}
 
-	// grava sempre a cópia com o nome de agora (a do nome antigo fica sem uso)
+	// grava sempre a cópia com o nome de agora (a do nome antigo fica sem uso). só o índice no formato da equipe troca a
+	// cópia: um JSON qualquer (a página de erro de um proxy, outra versão) lança, e a cópia de antes fica
 	function writeCopy(fs, info, text) {
+		var data = unwrap(JSON.parse(text));
+
+		if (!data || data.v !== 2) throw new Error('formato inesperado'); // o 'v' do JSON da equipe (n8n)
+
 		fs.writeFileSync(info.copia + '.part', text, 'utf8');
 		fs.renameSync(info.copia + '.part', info.copia);
 	}
@@ -110,76 +115,19 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 		return 'modo local · cópia do índice de ' + PAD_UTIL.when(generated || (modified ? new Date(modified).toISOString() : ''));
 	}
 
-	function hasNode() {
-		try {
-			return typeof require === 'function' && !!require('http');
-		} catch (err) {
-			return false;
-		}
-	}
+	// o GET do índice (comprimido, com até 3 redirecionamentos) pelo Node do painel, sem travar o After Effects → o
+	// texto. headers: os cabeçalhos a mais (a chave do Padeiro), que só seguem o redirecionamento para o mesmo endereço.
+	// sem o Node (o navegador de teste), pelo fetch
+	function download(url, headers) {
+		return PAD_NODE.request(url, { headers: headers, gzip: true, redirects: 3, timeout: TIMEOUT }).then(function (res) {
+			if (res.status !== 200) {
+				var err = new Error('HTTP ' + res.status);
 
-	// o erro do download, com o HTTP (0: sem resposta)
-	function httpError(status) {
-		var err = new Error('HTTP ' + status);
-
-		err.status = status;
-
-		return err;
-	}
-
-	// o GET do índice pelo Node do painel (comprimido, com redirecionamentos), sem travar o After Effects → o texto.
-	// headers: os cabeçalhos a mais (a chave do Padeiro), que só seguem o redirecionamento para o mesmo endereço
-	function download(url, hops, headers) {
-		return new Promise(function (resolve, reject) {
-			var mod = require(/^https:/i.test(url) ? 'https' : 'http');
-			var sent = Object.assign({}, headers || {}, { 'Accept-Encoding': 'gzip', 'User-Agent': 'O PADEIRO' });
-			var req = mod.get(url, { headers: sent, timeout: TIMEOUT }, function (res) {
-				if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && (hops || 0) < 3) {
-					var next = new URL(res.headers.location, url);
-
-					res.resume();
-					resolve(download(next.href, (hops || 0) + 1, next.origin === new URL(url).origin ? headers : null));
-					return;
-				}
-
-				if (res.statusCode !== 200) {
-					res.resume();
-					reject(httpError(res.statusCode));
-					return;
-				}
-
-				var stream = /gzip/i.test(res.headers['content-encoding'] || '') ? res.pipe(require('zlib').createGunzip()) : res;
-				var chunks = [];
-
-				stream.on('data', function (c) {
-					chunks.push(c);
-				});
-				stream.on('end', function () {
-					resolve(Buffer.concat(chunks).toString('utf8'));
-				});
-				stream.on('error', reject);
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-		});
-	}
-
-	// no navegador de teste (sem o Node do painel): o fetch, que já descomprime → o texto
-	function browserDownload(url, headers) {
-		var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-		var timer = ctrl ? setTimeout(function () {
-			ctrl.abort();
-		}, TIMEOUT) : null;
-
-		return fetch(url, { headers: headers || {}, signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
-			if (res.status !== 200) throw httpError(res.status);
+				err.status = res.status;
+				throw err;
+			}
 
 			return res.text();
-		}).finally(function () {
-			clearTimeout(timer);
 		});
 	}
 
@@ -205,7 +153,7 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 
 		if (src.promeiro) {
 			try {
-				var text = hasNode() ? await download(src.url, 0, src.headers) : await browserDownload(src.url, src.headers);
+				var text = await download(src.url, src.headers);
 				var data = unwrap(JSON.parse(text));
 
 				if (data && data.v === 2) return text; // o 'v' do JSON da equipe
@@ -215,7 +163,7 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 			}
 		}
 
-		if (!hasNode()) throw new Error('sem Node');
+		if (!PAD_NODE.available()) throw new Error('sem Node');
 
 		return download(info.url);
 	}

@@ -104,6 +104,33 @@
 		return m[2].replace(/[\s.]+$/, '') + ' · ' + m[1]; // sem o ponto final antes do código
 	}
 
+	// A linha de status do rodapé das janelas: PAD_UTIL.statusLine(node ou id, opts) → status(text, kind). o erro passa
+	// pelo errorText (o texto primeiro, o código no fim) e a classe fica a do node + ' is-' + kind. status() limpa.
+	// opts (opcional):
+	//   title: true repete o texto no title (a linha corta com reticências); false limpa o title; sem: não mexe
+	//   clearAfter: ms para o que não é erro nem aviso ('warn') sumir sozinho
+	//   onChange(text): depois de cada troca, com o texto mostrado
+	function statusLine(node, opts) {
+		var o = opts || {};
+		var base = null;
+		var timer = null;
+
+		function status(text, kind) {
+			var line = typeof node === 'string' ? document.getElementById(node) : node;
+
+			if (base === null) base = line.classList[0] || '';
+			clearTimeout(timer);
+			line.textContent = kind === 'error' ? errorText(text) : text || '';
+			if (o.title === true) line.title = line.textContent;
+			if (o.title === false) line.title = '';
+			line.className = base + (kind ? ' is-' + kind : '');
+			if (o.onChange) o.onChange(line.textContent);
+			if (o.clearAfter && text && kind !== 'error' && kind !== 'warn') timer = setTimeout(status, o.clearAfter);
+		}
+
+		return status;
+	}
+
 	// Aviso flutuante dos painéis (barra, acessorista, produções, criador): texto + botão de fechar.
 	// Some sozinho depois de 'ms' (erros ficam mais tempo).
 	function toast(box, baseClass, kind, text, ms) {
@@ -159,15 +186,13 @@
 	// Caminho só para ler (não editável): ícone estático de pasta + o caminho, cortado com "…" se não couber.
 	// O caminho inteiro fica na dica. label (opcional): o nome do glossário antes do caminho ("output", "saída"), que a
 	// dica também diz.
-	var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
-
 	function pathLine(path, tag, label) {
 		var node = document.createElement(tag || 'span');
 		var text = document.createElement('span');
 
 		node.className = 'path-line';
 		node.title = label ? label + ': ' + path : path;
-		node.innerHTML = FOLDER;
+		node.innerHTML = iconMarkup('pasta');
 		if (label) {
 			var name = document.createElement('em');
 
@@ -228,7 +253,7 @@
 	}
 
 	function readIconFolder() {
-		var fs = require('fs');
+		var fs = PAD_NODE.fs;
 		var dir = iconDir();
 		var manifest = [];
 
@@ -274,7 +299,7 @@
 		if (iconCache) return iconCache;
 
 		try {
-			if (typeof require !== 'function') throw new Error('sem Node');
+			if (!PAD_NODE.fs) throw new Error('sem Node');
 			iconCache = readIconFolder();
 		} catch (err) {
 			iconCache = window.PAD_ICON_SNAPSHOT || [];
@@ -298,21 +323,34 @@
 
 	// o desenho do ícone: o svg do arquivo (sem tamanho fixo: quem o mostra decide) ou, num Lottie, o lugar onde a
 	// animação entra (montada sozinha quando aparece na página; toca ao passar o mouse)
+	// className (opcional): a classe do <svg>
 	var iconCopies = 0;
 
-	function iconMarkup(key) {
+	function iconMarkup(key, className) {
 		var it = findIcon(key);
+		var cls = className ? ' ' + className : '';
 
 		if (!it) return '';
 		// Lottie: um <svg> de verdade (as regras de tamanho dos ícones valem para ele), com a animação dentro
-		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
+		if (it.type === 'lottie') return '<svg viewBox="0 0 24 24" class="pad-lottie' + (it.tint ? ' is-tint' : '') + cls + '" data-lottie="' + it.key + '" aria-hidden="true"></svg>';
 
 		// só a tag do svg perde o tamanho fixo (os retângulos de dentro mantêm o deles); '{u}' (ids de máscaras e
 		// recortes) ganha um sufixo próprio de cada cópia
 		var copy = '-i' + ++iconCopies;
 
 		return it.svg.replace(/\{u\}/g, copy).replace(/<svg\b[^>]*>/, function (tag) {
-			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg aria-hidden="true"');
+			return tag.replace(/\s(width|height)="[^"]*"/g, '').replace(/<svg\b/, '<svg aria-hidden="true"' + (className ? ' class="' + className + '"' : ''));
+		});
+	}
+
+	// os <svg data-icon="nome"> do HTML ganham o desenho do ícone da biblioteca (o svg fica com as classes e o
+	// tamanho dele)
+	function fillIcons(root) {
+		Array.prototype.forEach.call(root.querySelectorAll('svg[data-icon]'), function (node) {
+			var box = document.createElement('div');
+
+			box.innerHTML = iconMarkup(node.getAttribute('data-icon'));
+			if (box.firstElementChild) node.innerHTML = box.firstElementChild.innerHTML;
 		});
 	}
 
@@ -406,13 +444,26 @@
 	}
 
 	// Excluir uma linha: ela esmaece, 'done' monta a lista de novo (já sem ela) e o que estava embaixo (as linhas
-	// seguintes, o '+ novo' e o resto da seção) desliza da posição antiga para a nova
-	function removeRow(row, done) {
+	// seguintes, o '+ novo' e o resto da seção) desliza da posição antiga para a nova. opts (opcional):
+	//   exclusive: enquanto uma linha esmaece, excluir outra não anima (só exclui)
+	//   skipEnter: as linhas da lista montada de novo entram já paradas (sem a animação de entrada)
+	var removing = false;
+
+	function removeRow(row, done, opts) {
 		var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		var exclusive = !!(opts && opts.exclusive);
+		var finish = function () {
+			done();
+			if (opts && opts.skipEnter && list) {
+				Array.prototype.forEach.call(list.children, function (c) {
+					c.style.animation = 'none';
+				});
+			}
+		};
+		var list = row && row.parentElement;
 
-		if (!row || !row.animate || reduce) return done();
+		if (!row || !row.animate || reduce || (exclusive && removing)) return finish();
 
-		var list = row.parentElement;
 		var index = Array.prototype.indexOf.call(list.children, row);
 		var tops = Array.prototype.slice.call(list.children, index + 1).map(function (c) {
 			return c.getBoundingClientRect().top;
@@ -431,10 +482,12 @@
 		};
 
 		row.style.pointerEvents = 'none';
+		if (exclusive) removing = true;
 		var fade = row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards' });
 
 		fade.onfinish = function () {
-			done();
+			if (exclusive) removing = false;
+			finish();
 			// a linha que só se esconde (não sai da página) volta ao normal para quando aparecer de novo (só o
 			// esmaecimento daqui: as outras animações da linha seguem)
 			fade.cancel();
@@ -487,6 +540,56 @@
 	   items: a ordem, plana; as ferramentas de uma gaveta ficam juntas (a ordem delas é a de dentro da gaveta).
 	   hidden: as ferramentas escondidas, 'gaveta:<chave>' (a gaveta inteira) e 'links'
 	   --------------------------------------------------------------- */
+	// o catálogo das ferramentas da barra, lido pela barra (bar.js: as ações), pelo tour (tour.js) e pela configuração
+	// (configuracao/ferramentas.js, aba LAYOUT). key: o id (btn-<key>); label: o nome na barra; icon: o desenho (js/icons.js); name: o
+	// apelido; win: a janela que o clique abre ('left', 'right' ou nenhuma); leftTip / rightTip: o que o clique esquerdo e o
+	// direito fazem, na dica da barra. O tour e a configuração usam o mesmo nome e os mesmos textos da barra (barToolClicks).
+	// nameBoth: o apelido vai nos dois cliques, como a dica da barra do botão do projeto
+	// tour: false, o tour pula a ferramenta; tourExtra { l, r } e configExtra: a explicação que só o tour ou a configuração dá
+	var BAR_TOOLS = [
+		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', win: 'left', leftTip: 'preencher um template e criar a fila de render' },
+		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp aberta e preencher os layers de texto selecionados' },
+		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', win: 'left', leftTip: 'criar um template a partir da comp aberta' },
+		{ key: 'fontes', label: 'Fontes', icon: 'fonts', name: 'O TIPÓGRAFO', win: 'right', leftTip: 'instalar as fontes que faltam no projeto', rightTip: 'ver as fontes do projeto: trocar e copiar para uma pasta' },
+		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto', nameBoth: true, configExtra: 'salvar o projeto' },
+		{ key: 'coletar', label: 'Coletar', icon: 'coletar', name: 'O CATADOR', win: 'right', leftTip: 'coletar os arquivos do projeto na pasta dele', rightTip: 'ver os arquivos do projeto e resolver os que faltam' },
+		{ key: 'render', label: 'Render', icon: 'render', name: 'O FORNO', leftTip: 'pôr o render final das comps na fila, na pasta de output', rightTip: 'pôr um preview das comps na fila, na pasta de previews' },
+		{ key: 'importar', label: 'Importar AEP', icon: 'import', name: 'O VERSIONADOR', win: 'right', leftTip: 'importar um projeto do After de qualquer versão', rightTip: 'salvar o projeto em versões mais velhas do After',
+			tourExtra: { l: ' (o mais novo é convertido)' } },
+		// o conversor de caminhos (a janela d'O ADAPTADOR) fica sem botão por enquanto
+		{ key: 'pastas', label: 'Pastas', icon: 'folders', name: 'O ADAPTADOR', leftTip: 'abrir a pasta do output (a do último item da fila de render)', rightTip: 'abrir a pasta do projeto' },
+		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', rightTip: 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)',
+			tourExtra: { r: ', para colar no Teams' } },
+		{ key: 'renomear', label: 'Renomear', icon: 'rename', name: 'O ETIQUETADOR', leftTip: 'renomear as comps selecionadas', rightTip: 'renomear todos os outputs da fila de render' },
+		{ key: 'organizar', label: 'Organizar', icon: 'organize', name: 'O CONTRARREGRA', win: 'right', leftTip: 'organizar o projeto (selecione antes as comps que vão para o render)', rightTip: 'aplicar etiquetas nos itens do projeto' },
+		// o tour pula O ARQUIVISTA e o Logo Globo
+		{ key: 'arquivos', label: 'Arquivos', icon: 'files', name: 'O ARQUIVISTA', win: 'left', leftTip: 'renomear os arquivos e as pastas de uma pasta', tour: false },
+		{ key: 'buscar', label: 'Buscar', icon: 'search', name: 'O ACESSORISTA', win: 'left', leftTip: 'buscar caminhos de atrações, filmes, Teams e Trello', rightTip: 'buscar nos textos dos layers do projeto' },
+		{ key: 'logo-globo', label: 'Logo Globo', icon: 'logo-globo', name: 'LOGO GLOBO', leftTip: 'logo animado', rightTip: 'logo parado', tour: false }
+	];
+
+	// as gavetas: o nome na barra, o ícone e o apelido (as ferramentas de dentro: BAR_GROUPS)
+	var BAR_GROUP_INFO = {
+		templates: { label: 'Templates', icon: 'templates', name: 'TEMPLATES' },
+		projeto: { label: 'Projeto', icon: 'project', name: 'PROJETO' },
+		organizar: { label: 'Organização', icon: 'organization', name: 'ORGANIZAÇÃO' }
+	};
+
+	// os dois cliques de uma ferramenta como a dica da barra os escreve: [apelido, texto]; o apelido vai só no clique
+	// que abre a janela (win), ou nos dois (nameBoth). r: null, sem clique direito
+	function barToolClicks(t) {
+		return {
+			l: [t.win === 'left' || t.nameBoth ? t.name : '', t.leftTip],
+			r: t.rightTip ? [t.win === 'right' || t.nameBoth ? t.name : '', t.rightTip] : null
+		};
+	}
+
+	function barTool(key) {
+		return BAR_TOOLS.filter(function (t) {
+			return t.key === key;
+		})[0] || null;
+	}
+
 	var BAR_GROUPS = { templates: ['preencher', 'duplicar', 'criar-template'], projeto: ['projeto', 'fontes', 'coletar', 'render'], organizar: ['renomear', 'organizar', 'arquivos'] };
 	var BAR_LOOSE = ['importar', 'pastas', 'copiar-output', 'buscar', 'logo-globo'];
 	var BAR_DEFAULT = ['preencher', 'duplicar', 'criar-template', 'divider', 'projeto', 'fontes', 'coletar', 'render', 'divider', 'renomear', 'organizar', 'arquivos', 'divider', 'pastas', 'copiar-output', 'buscar', 'importar', 'logo-globo'];
@@ -574,8 +677,9 @@
 	}
 
 	// A barra de tokens das pastas de output de template: um clique põe o token no último campo de output usado (no
-	// cursor), ou no primeiro. list: o elemento com os campos. onInput(input): avisa a mudança (o input dispara)
-	var OUT_TOKENS = [['ano', 'o ano atual (2026)'], ['mes', 'o mês atual (01 a 12)'], ['mes_extenso', 'o mês atual por extenso (NOVEMBRO)'], ['proximo_mes', 'o próximo mês por extenso (DEZEMBRO)'], ['proximo_mes_num', 'o número do próximo mês (12)'], ['ano_proximo_mes', 'o ano do próximo mês (em dezembro, o que vem)'], ['atracao', 'a atração do template']];
+	// cursor), ou no primeiro. list: o elemento com os campos. onInput(input): avisa a mudança (o input dispara). Os
+	// tokens são os que o host troca no output (regras/tokens-do-caminho.js: DO_OUTPUT); aqui, só a dica de cada um
+	var OUT_TOKEN_HINTS = { ano: 'o ano atual (2026)', mes: 'o mês atual (01 a 12)', mes_extenso: 'o mês atual por extenso (NOVEMBRO)', proximo_mes: 'o próximo mês por extenso (DEZEMBRO)', proximo_mes_num: 'o número do próximo mês (12)', ano_proximo_mes: 'o ano do próximo mês (em dezembro, o que vem)', atracao: 'a atração do template' };
 
 	function outputTokens(list) {
 		var bar = document.createElement('div');
@@ -586,13 +690,13 @@
 			if (e.target.tagName === 'INPUT') last = e.target;
 		});
 		bar.appendChild(Object.assign(document.createElement('span'), { className: 'out-tokens-label', textContent: 'tokens (o caminho vale todo ano):' }));
-		OUT_TOKENS.forEach(function (t) {
+		window.PAD_TOKENS_DO_CAMINHO.DO_OUTPUT.forEach(function (name) {
 			var b = document.createElement('button');
 
 			b.type = 'button';
 			b.className = 'out-token';
-			b.textContent = '{' + t[0] + '}';
-			b.title = t[1];
+			b.textContent = '{' + name + '}';
+			b.title = OUT_TOKEN_HINTS[name];
 			b.addEventListener('mousedown', function (e) {
 				e.preventDefault(); // o campo continua com o foco (e o cursor)
 			});
@@ -603,7 +707,7 @@
 
 				var at = typeof input.selectionStart === 'number' && document.activeElement === input ? input.selectionStart : input.value.length;
 				var end = typeof input.selectionEnd === 'number' && document.activeElement === input ? input.selectionEnd : at;
-				var tok = '{' + t[0] + '}';
+				var tok = '{' + name + '}';
 
 				input.value = input.value.slice(0, at) + tok + input.value.slice(end);
 				input.focus();
@@ -629,5 +733,90 @@
 		line.className = 'fw-status is-error';
 	});
 
-	window.PAD_UTIL = { barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+	fillIcons(document);
+
+	window.PAD_UTIL = { barTools: BAR_TOOLS, barTool: barTool, barToolClicks: barToolClicks, barGroupInfo: BAR_GROUP_INFO, barGroups: BAR_GROUPS, barDefault: BAR_DEFAULT, barGroupOf: barGroupOf, barLayout: barLayout, undoKey: UNDO_KEY, iconEntry: findIcon, trashButton: trashButton, removeRow: removeRow, decodeIcon: decodeIcon, ovenLoader: ovenLoader, fileUrl: fileUrl, toast: toast, statusLine: statusLine, errorText: errorText, bindMenu: bindMenu, pathLine: pathLine, when: when, tipoIcon: tipoIcon, iconMarkup: iconMarkup, fillIcons: fillIcons, iconLibrary: iconLibrary, syncFonts: syncFonts, outputTokens: outputTokens };
+
+	// o vigia periódico (a janela aberta o dia todo conferindo o host ou a rede): a próxima volta só é marcada depois
+	// da resposta da anterior, e nunca roda duas ao mesmo tempo. Com a rede lenta, o setInterval empilhava as voltas.
+	// → a função para chamar fora do relógio (o foco, o mouse): com uma volta em curso, ela roda uma vez quando
+	// a de agora terminar (com os argumentos da última chamada que tiver algum: o "força" não se perde)
+	function vigiar(fn, ms) {
+		var running = false;
+		var queued = null;
+
+		function settle() {
+			running = false;
+			if (!queued) return;
+
+			var q = queued;
+
+			queued = null;
+			start(q.args).then(q.resolve, q.reject);
+		}
+
+		function start(args) {
+			var p;
+
+			running = true;
+			try {
+				p = Promise.resolve(fn.apply(null, args));
+			} catch (err) {
+				p = Promise.reject(err);
+			}
+			p.then(settle, settle);
+
+			return p;
+		}
+
+		function run() {
+			var args = Array.prototype.slice.call(arguments);
+
+			if (!running) return start(args);
+			if (!queued) {
+				queued = { args: args };
+				queued.promise = new Promise(function (resolve, reject) {
+					queued.resolve = resolve;
+					queued.reject = reject;
+				});
+			} else if (args.length) {
+				queued.args = args;
+			}
+
+			return queued.promise;
+		}
+
+		function tick() {
+			var p = running ? Promise.resolve() : start([]);
+
+			p.then(schedule, schedule);
+		}
+
+		function schedule() {
+			setTimeout(tick, ms);
+		}
+
+		schedule();
+
+		return run;
+	}
+
+	// os arquivos de código que a página carrega (os <script src> e as folhas de estilo dela), relativos à pasta
+	// extension, para a barra saber quando o código mudou na rede. doc: o documento; href: o endereço da página
+	function codeFilesOf(doc, href) {
+		var base = new URL('..', href).href; // a pasta extension (a de cima da client)
+		var out = [];
+
+		Array.prototype.forEach.call(doc.querySelectorAll('script[src], link[rel="stylesheet"][href]'), function (node) {
+			var url = new URL(node.getAttribute('src') || node.getAttribute('href'), href).href.split(/[?#]/)[0];
+			var file = url.indexOf(base) === 0 ? decodeURIComponent(url.slice(base.length)) : '';
+
+			if (file && out.indexOf(file) < 0) out.push(file);
+		});
+
+		return out;
+	}
+
+	window.PAD_UTIL.vigiar = vigiar;
+	window.PAD_UTIL.codeFilesOf = codeFilesOf;
 })();

@@ -1,23 +1,16 @@
 ﻿// O ACESSORISTA: os endereços da busca de caminhos (o índice da equipe e os filmes recentes), os caminhos fixos,
 // a abertura de pastas (montagem SMB no macOS) e a conversão de caminhos Windows / macOS.
 
-// O índice da busca (workflow PROMO - BUSCAR): pronto, num GET. O painel do acessorista baixa sozinho (sem travar o
-// After Effects); o curl daqui é só o plano B.
-var PS_INDEX_DEFAULT_URL = PAD_CONFIGURACAO.padrao('buscaDeCaminhos').url; // o padrão da tabela de seções (regras/configuracao.js)
-var PS_INDEX_URL = PS_INDEX_DEFAULT_URL; // o da configuração > buscar (padApplyConfig)
-
 // Os filmes criados na base nos últimos dias (O PROJETISTA mostra com o campo vazio e marca os que ainda não têm
 // pasta). O workflow (PROMO: FILMES PARA O PADEIRO) responde { filmes: [{ titulo, ano, exibicao, sessao, poster, … }] }.
-var PS_FILMS_URL = 'https://workflows.jmbillard.com/webhook/filmes-recentes';
+// O endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.filmes; PADX.searchInfo).
 
 // Os projetos recentes (O PROJETISTA mostra ao clicar no campo vazio), para quem não tem a chave do Padeiro: o endereço
 // da leitura fica na configuração da equipe, aba TELEMETRIA (regras/configuracao.js: projetosRecentes; PADX.searchInfo)
 
 // O .aep que sumiu do disco (o Padeiro confere a pasta e o arquivo), também para quem não tem a chave: o workflow PADEIRO -
-// PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md)
-var PS_SUMIU_URL = 'https://workflows.jmbillard.com/webhook/projetos-recentes-sumiu';
-
-var PS_CAMINHOS_FIXOS = null; // os caminhos fixos: [{ name, path }] (configuração > buscar); null = os padrão (a tabela de seções)
+// PROJETO SUMIU apaga os registros dele da tabela projetos. POST { aep } → { apagados } (docs/webhook-projeto.md). O
+// endereço fica na configuração da equipe (regras/configuracao.js: webhooksDoProjetista.sumiu; PADX.searchInfo).
 
 var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice antes de a janela de projeto baixar de novo
 
@@ -26,35 +19,8 @@ var PS_COPY_MAX_AGE = 30 * 1000; // idade máxima (ms) da cópia do índice ante
 // seções (regras/configuracao.js: COPIA_DA_BUSCA).
 var PS_COPY = PAD_CONFIGURACAO.COPIA_DA_BUSCA;
 
-var PS_SMB = {
-	sp: 'vfx-ml-sp.servicos.corp.tvglobo.com.br',
-	hp: 'vfx-ml-hp.servicos.corp.tvglobo.com.br',
-	cppHp: 'cpp-ml-hp.servicos.corp.tvglobo.com.br',
-	cppSp: 'cpp-ml-sp.servicos.corp.tvglobo.com.br'
-};
-
 function psSlashes(path) {
 	return String(path || '').replace(/\\/g, '/');
-}
-
-function psToMac(path) {
-	var p = psSlashes(path);
-
-	if (p.indexOf('//') != 0) return p;
-
-	var parts = p.replace(/^\/+/, '').split('/');
-
-	if (parts.length < 2) return p;
-
-	return '/Volumes/' + parts.slice(1).join('/');
-}
-
-function psToPlatform(path) {
-	return appOs == 'Mac' ? psToMac(path) : psSlashes(path).replace(/\//g, '\\');
-}
-
-function psShellQuote(text) {
-	return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
 
 // A cópia do índice com o nome de agora (onde o download grava).
@@ -121,8 +87,8 @@ function psMountedSharePath(server, share) {
 	return '';
 }
 
-// Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. o de SP
-// (10.193.48.13, promo_ber) só abre na rede da Globo: fora dela (em casa, pela VPN), montar abre o diálogo do macOS
+// Os servidores que responderam ou não ao teste de alcance: { servidor em minúsculas: { ok, at } }. alguns só abrem
+// na rede da Globo: fora dela (em casa, pela VPN), montar abre o diálogo do macOS
 // "There was a problem connecting to the server…" e o After fica travado até o OK. o que não respondeu fica lembrado
 // por uns minutos (sem testar de novo a cada clique); o que respondeu, por um minuto
 var PS_SERVIDORES = {};
@@ -176,7 +142,7 @@ function psAvisoServidorFora(server, share) {
 }
 
 // O servidor e o compartilhamento de um caminho do Mac (/Volumes/SHARE/…), sem montar nem testar nada:
-// { server, share } ou null (fora de /Volumes, ou sem servidor no mapa de drives)
+// { server, share } ou null (fora de /Volumes, ou sem servidor no servidor pela pasta nem no mapa de drives)
 function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	var match = String(path || '').match(/^\/Volumes\/([^\/]+)(\/.*)?$/);
 
@@ -189,9 +155,14 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 	if (!server) {
 		var lowerVolume = volume.toLowerCase();
 
-		if (/(^|\/)edit_output(\/|$)/i.test(path)) server = PS_SMB.cppHp; // edit_output fica no cpp-ml-hp
-		else if (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') server = PS_SMB.sp; // -sp é o padrão
-		else if (typeof findServerForShare == 'function') server = findServerForShare(volume) || ''; // os outros: o servidor do mapa de drives (configuração > rede)
+		// o servidor pela pasta (uma pasta que fica noutro servidor que o resto do compartilhamento) e, sem ela, o do
+		// mapa de drives (configuração > rede), as letras primeiro e depois os volumes sem letra: os dois só na
+		// configuração da equipe
+		server = PAD_CONFIGURACAO.servidorPelaPasta(padLerSecao('servidorPorPasta'), path);
+		if (!server) server = PAD_CAMINHOS.servidorDoVolume(volume, padMapaDeDrives());
+
+		// o VFX e o EDIT_IN_PLACE fora do mapa: o servidor padrão do mapa (o mesmo armazenamento das letras)
+		if (!server && (lowerVolume == 'vfx' || lowerVolume == 'edit_in_place') && typeof PAD_DEFAULT_SERVER != 'undefined') server = PAD_DEFAULT_SERVER || '';
 	}
 
 	return server ? { server: server, share: share, rest: match[2] || '' } : null;
@@ -201,6 +172,12 @@ function psServidorDoCaminho(path, fixedServer, fixedShare) {
 // nunca monta; antes de montar, o teste rápido: o servidor que não responde não é montado (o diálogo do macOS travaria
 // o After) e o painel recebe o aviso
 function psMountShare(server, share) {
+	// o share e o servidor vão para o AppleScript e para o shell: um nome com outros caracteres não é montado
+	if (!psNomeMontavel(server, share)) {
+		if (typeof padAviso == 'function') padAviso('#PAD_142 - o volume "' + share + '" (servidor ' + server + ') tem caracteres que o padeiro não monta: use só letras, números e _ . $ - no nome do volume e no servidor (configuração > rede).');
+		return '';
+	}
+
 	var mounted = psMountedSharePath(server, share);
 
 	if (mounted) return mounted;
@@ -213,7 +190,7 @@ function psMountShare(server, share) {
 	var user = '';
 
 	try {
-		user = String(system.callSystem('id -un')).replace(/^\s+|\s+$/g, '');
+		user = PAD_TEXTO.trim(system.callSystem('id -un'));
 	} catch (err) {}
 
 	var address = user
@@ -221,10 +198,21 @@ function psMountShare(server, share) {
 		: 'smb://' + server + '/' + share;
 
 	try {
-		system.callSystem('osascript -e ' + psShellQuote('mount volume "' + address + '"'));
+		system.callSystem('osascript -e ' + psShellQuote('mount volume "' + psAppleScriptText(address) + '"'));
 	} catch (err) {}
 
 	return psMountedSharePath(server, share);
+}
+
+// O share e o servidor que dá para montar: o share só com letras, números e _ . $ - (VFX, EDIT_IN_PLACE, promo_ber,
+// edit_output); o servidor, um nome de rede ou um IP.
+function psNomeMontavel(server, share) {
+	return /^[A-Za-z0-9_.$-]+$/.test(String(share || '')) && /^[A-Za-z0-9.-]+$/.test(String(server || ''));
+}
+
+// Um texto dentro das aspas de uma string do AppleScript: a barra invertida e as aspas escapadas.
+function psAppleScriptText(text) {
+	return String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
 function psExistingVolumeVariant(path) {
@@ -252,10 +240,8 @@ function psResolveOnMac(path, fixedServer, fixedShare) {
 function psOpenFolder(path, fixedServer, fixedShare) {
 	if (!path) return;
 
-	var folderPath = psToPlatform(path);
-
 	// no Windows, um caminho do Mac (/Volumes/SHARE/...) vira o de rede pelo mapa de drives (configuração > rede)
-	if (appOs != 'Mac' && /^\/Volumes\//i.test(psSlashes(path))) folderPath = toWinPath(path);
+	var folderPath = appOs == 'Mac' ? PAD_CAMINHOS.paraMac(path, padMapaDeDrives()) : PAD_CAMINHOS.paraWin(path, padMapaDeDrives()).replace(/\//g, '\\');
 
 	// A montagem só é tentada depois do clique do designer.
 	if (appOs == 'Mac') folderPath = psResolveOnMac(folderPath, fixedServer, fixedShare);
@@ -272,32 +258,39 @@ function psOpenFolder(path, fixedServer, fixedShare) {
 	}
 }
 
-function cleanPathInput(str) {
-	return String(str || '')
-		.replace(/^\s+|\s+$/g, '')
-		.replace(/^["']+|["']+$/g, '')
-		.replace(/^smb:\/\/([^@\/]+@)?/i, '//');
-}
+// Onde fica cada coisa: a raiz da estrutura, a pasta dos .aep e o nome do arquivo.
+// a: { atracao, path, what } → { root, projects, fileBase }
+// No macOS, o caminho no volume certo: o mesmo share montado de novo vira VFX-1 … VFX-5 (e a pasta /Volumes/VFX
+// pode sobrar vazia), então vale o volume onde existe o maior trecho do caminho (resolveMacVolumePath). se nenhum
+// volume tem nem a primeira pasta, monta o share como o acessorista faz ao abrir uma pasta (lib/acessorista.js).
+// Montar só depois de um clique: o que roda sozinho (as bolinhas da barra, a janela de fontes) usa
+// padResolvedPath, que nunca monta. sem a rede (VPN fora), cada tentativa de montar abre um aviso do macOS: depois
+// de uma que falhou, o mesmo share só é tentado de novo passado PAD_MOUNT_RETRY.
+var PAD_MOUNT_RETRY = 60000;
 
-function toMacPath(str) {
-	var path = cleanPathInput(str);
+var PAD_MOUNT_FAILED = {};
 
-	if (path == '') return '';
+function padMountedPath(path) {
+	if (appOs != 'Mac' || !path) return path;
 
-	// caminho do disco do Windows (C:\Users\...) → /Users/...
-	if (/^[a-z]:[\\\/]/i.test(path) && !DRIVE_MAP[path.charAt(0).toUpperCase()]) {
-		return path.substring(2).replace(/\\/g, '/');
-	}
+	var match = String(path).match(/^\/Volumes\/([^\/]+?)(?:-[1-5])?\/([^\/]+)/);
 
-	return normalizeNetworkPath(path, { forceMac: true, silent: true });
-}
+	if (!match) return path;
 
-function toWinPath(str) {
-	var path = cleanPathInput(str);
+	var resolved = resolveMacVolumePath(path);
 
-	if (path == '') return '';
+	if (padVolumeHas(resolved, match[2])) return resolved;
 
-	return normalizeNetworkPath(path, { forceWin: true, silent: true })
-		.replace(/^\/Users\//, 'C:/Users/') // pasta do usuário no macOS → pasta do usuário no Windows
-		.replace(/\//g, '\\');
+	var share = match[1].toLowerCase();
+	var now = new Date().getTime();
+
+	if (PAD_MOUNT_FAILED[share] && now - PAD_MOUNT_FAILED[share] < PAD_MOUNT_RETRY) return resolved;
+
+	psResolveOnMac(path, '', '');
+	resolved = resolveMacVolumePath(path);
+
+	if (padVolumeHas(resolved, match[2])) delete PAD_MOUNT_FAILED[share];
+	else PAD_MOUNT_FAILED[share] = now;
+
+	return resolved;
 }

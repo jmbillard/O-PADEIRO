@@ -9,7 +9,7 @@ projeto novo, a atração nova), ele abre na mais próxima que existe subindo pe
 
 A conta vai de cima para baixo (a raiz, depois cada pasta do caminho) e para na primeira que não existe: assim só se
 pergunta por uma pasta cuja mãe existe. No compartilhamento de rede do macOS, perguntar por uma pasta que não existe
-faz o sistema lembrar que "não existe" por uns segundos (host/project.jsx: padListedFolder).
+faz o sistema lembrar que "não existe" por uns segundos (host/lib/disco.js: padListedFolder).
 
 Não vai ao disco: quem chama passa existe(caminho) → true/false (o host: padListedFolder).
 

@@ -3,25 +3,25 @@
 		{
 			"atracao": "INS - INSTITUCIONAL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\institucional"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\institucional"
 			}
 		},
 		{
 			"atracao": "DIG - DIGITAL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\digital"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\digital"
 			}
 		},
 		{
 			"atracao": "PIL - PILULA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\pilula"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\pilula"
 			}
 		},
 		{
 			"atracao": "MKT - MARKETING",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\marketing"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\CANAL\\marketing"
 			}
 		}
 	],
@@ -29,19 +29,19 @@
 		{
 			"atracao": "NDL - NUNCA DESLIGA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\nunca desliga"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\nunca desliga"
 			}
 		},
 		{
 			"atracao": "BIP - BIP",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\bip"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\bip"
 			}
 		},
 		{
 			"atracao": "ASE - A SEGUIR",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\a seguir"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\VINHETAS\\a seguir"
 			}
 		}
 	],
@@ -49,55 +49,55 @@
 		{
 			"atracao": "EMN - EDICAO DA MEIA NOITE",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\edicao da meia noite"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\edicao da meia noite"
 			}
 		},
 		{
 			"atracao": "EMP - EM PONTO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\em ponto"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\em ponto"
 			}
 		},
 		{
 			"atracao": "CON - CONEXAO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\conexao"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\conexao"
 			}
 		},
 		{
 			"atracao": "EST - ESTUDIO I",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\estudio i"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\estudio i"
 			}
 		},
 		{
 			"atracao": "GMN - GLOBONEWS MAIS",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\globonews mais"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\globonews mais"
 			}
 		},
 		{
 			"atracao": "EDE - EDICAO DAS 18H",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\edicao das 18h"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\edicao das 18h"
 			}
 		},
 		{
 			"atracao": "EPA - EM PAUTA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\em pauta"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\em pauta"
 			}
 		},
 		{
 			"atracao": "JDE - JORNAL DAS DEZ",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\jornal das dez"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\jornal das dez"
 			}
 		},
 		{
 			"atracao": "EDO - ESPECIAL DE DOMINGO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\especial de domingo"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\JORNAIS\\especial de domingo"
 			}
 		}
 	],
@@ -105,31 +105,31 @@
 		{
 			"atracao": "ELE - ELEICOES BRASIL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\eleicoes brasil"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\eleicoes brasil"
 			}
 		},
 		{
 			"atracao": "EUA - EUA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\eua"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\eua"
 			}
 		},
 		{
 			"atracao": "MUN - MUNDO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\mundo"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\mundo"
 			}
 		},
 		{
 			"atracao": "RET - RETROSPECTIVA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\retrospectiva"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\retrospectiva"
 			}
 		},
 		{
 			"atracao": "COB - COBERTURAS",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\coberturas"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FACTUAIS\\coberturas"
 			}
 		}
 	],
@@ -137,67 +137,67 @@
 		{
 			"atracao": "INT - INTERNACIONAL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\internacional"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\internacional"
 			}
 		},
 		{
 			"atracao": "CID - CIDADES E SOLUCOES",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\cidades e solucoes"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\cidades e solucoes"
 			}
 		},
 		{
 			"atracao": "GAB - FERNANDO GABEIRA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\fernando gabeira"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\fernando gabeira"
 			}
 		},
 		{
 			"atracao": "DOC - DOCUMENTARIO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\documentario"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\documentario"
 			}
 		},
 		{
 			"atracao": "MIR - MIRIAM LEITAO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\miriam leitao"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\miriam leitao"
 			}
 		},
 		{
 			"atracao": "DAV - ROBERTO DAVILA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\roberto davila"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\roberto davila"
 			}
 		},
 		{
 			"atracao": "PAP - PAPO DE POLITICA",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\papo de politica"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\papo de politica"
 			}
 		},
 		{
 			"atracao": "MSC - DIALOGOS",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\dialogos"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\dialogos"
 			}
 		},
 		{
 			"atracao": "CEN - CENTRAL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\central"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\central"
 			}
 		},
 		{
 			"atracao": "DEB - DEBATE",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\debate"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\debate"
 			}
 		},
 		{
 			"atracao": "ESP - ESPECIAL",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\especial"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\PROGRAMAS\\especial"
 			}
 		}
 	],
@@ -205,7 +205,7 @@
 		{
 			"atracao": "MAC - MARCA E COMUNICACAO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\MARCA E COMUNICACAO"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\MARCA E COMUNICACAO"
 			}
 		}
 	],
@@ -213,55 +213,55 @@
 		{
 			"atracao": "PROMO - ARQUIVO",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO"
 			}
 		},
 		{
 			"atracao": "PROMO - TEMPLATES",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\TEMPLATES"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\TEMPLATES"
 			}
 		},
 		{
 			"atracao": "PROMO - FONTS",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FONTS"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\PROMO\\FONTS"
 			}
 		},
 		{
 			"atracao": "BASES DOS JORNAIS",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\JORNAIS\\_PECAS_GRAFICAS"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\JORNAIS\\_PECAS_GRAFICAS"
 			}
 		},
 		{
 			"atracao": "UTILIDADES",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\UTILIDADES"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\UTILIDADES"
 			}
 		},
 		{
 			"atracao": "DIARIOS RJ",
 			"win": {
-				"caminho": "\\\\egcdesign01.servicos.corp.tvglobo.com.br\\cdesign\\JORNALISMO\\GLOBONEWS\\DIARIOS\\RJ"
+				"caminho": "\\\\srv-design.exemplo.local\\cdesign\\JORNALISMO\\GLOBONEWS\\DIARIOS\\RJ"
 			}
 		},
 		{
 			"atracao": "MAM - HARD NEWS (ENTRADA)",
 			"win": {
-				"caminho": "\\\\pamjb.servicos.corp.tvglobo.com.br\\Arte_Ilha\\UPLOAD_PAM_HARDNEWS\\01_ENTRADA"
+				"caminho": "\\\\srv-ilha.exemplo.local\\Arte_Ilha\\UPLOAD_PAM_HARDNEWS\\01_ENTRADA"
 			}
 		},
 		{
 			"atracao": "MAM - PARA ARTE",
 			"win": {
-				"caminho": "\\\\pamjb.servicos.corp.tvglobo.com.br\\Arte_Ilha\\PARA_ARTE\\PROMO GNEWS\\MXF ARTE Novo"
+				"caminho": "\\\\srv-ilha.exemplo.local\\Arte_Ilha\\PARA_ARTE\\PROMO GNEWS\\MXF ARTE Novo"
 			}
 		},
 		{
 			"atracao": "MAM - MAGAZINE",
 			"win": {
-				"caminho": "\\\\pamjb.servicos.corp.tvglobo.com.br\\Arte_Ilha\\UPLOAD_PAM_MAGAZINE"
+				"caminho": "\\\\srv-ilha.exemplo.local\\Arte_Ilha\\UPLOAD_PAM_MAGAZINE"
 			}
 		}
 	]

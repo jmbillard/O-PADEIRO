@@ -36,11 +36,6 @@ function padFilesUndoFile() {
 	return new File(scriptPreferencesPath + '/arquivista_desfazer.json');
 }
 
-// caminho com barras normais, sem barra no fim (para comparar e para montar os de dentro)
-function padFilesKey(path) {
-	return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
-}
-
 // o nome de um arquivo: { base, ext } (ext sem o ponto; pasta: ext vazio)
 function padFilesSplit(name, isFolder) {
 	var at = isFolder ? -1 : name.lastIndexOf('.');
@@ -65,7 +60,7 @@ function padFilesUsed() {
 		var item = app.project.item(i);
 
 		try {
-			if (item instanceof FootageItem && item.file) used[padFilesKey(item.file.fsName).toLowerCase()] = true;
+			if (item instanceof FootageItem && item.file) used[PAD_CAMINHOS.barras(item.file.fsName).toLowerCase()] = true;
 		} catch (err) { }
 	}
 
@@ -74,7 +69,7 @@ function padFilesUsed() {
 
 // a pasta tem algum arquivo usado no projeto aberto (em qualquer nível dentro dela)? renomeá-la também religa
 function padFilesUsedInside(used, path) {
-	var head = padFilesKey(path).toLowerCase() + '/';
+	var head = PAD_CAMINHOS.barras(path).toLowerCase() + '/';
 
 	for (var k in used) {
 		if (used.hasOwnProperty(k) && k.indexOf(head) == 0) return true;
@@ -92,7 +87,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var files = [];
 	var names = [];
 	var listed = {};
-	var base = padFilesKey(folder.fsName);
+	var base = PAD_CAMINHOS.barras(folder.fsName);
 	var i;
 
 	var finish = function () {
@@ -248,7 +243,7 @@ function padFilesUndoInfo() {
 
 		if (!file.exists) return null;
 
-		var data = JSON.parse(readFileContent(file));
+		var data = padLerJson(file);
 
 		if (!data || !(data.ops instanceof Array) || !data.ops.length) return null;
 
@@ -291,7 +286,7 @@ function padFilesMove(ref, parentPath, newName, isFolder) {
 
 // um caminho de antes → onde ele está agora, passando pelas renomeações na ordem em que foram feitas
 function padFilesMap(path, ops) {
-	var p = padFilesKey(path);
+	var p = PAD_CAMINHOS.barras(path);
 
 	for (var i = 0; i < ops.length; i++) {
 		if (p == ops[i].from) p = ops[i].to;
@@ -312,29 +307,19 @@ function padFilesReligarGroup(ops, label) {
 }
 
 function padFilesReligar(ops) {
-	var count = 0;
-
-	for (var i = 1; i <= app.project.numItems; i++) {
-		var item = app.project.item(i);
-
+	return padReligar(function (item) {
 		try {
-			if (!(item instanceof FootageItem) || !item.file) continue;
+			if (!item.file) return null;
 
-			var was = padFilesKey(item.file.fsName);
+			var was = PAD_CAMINHOS.barras(item.file.fsName);
 			var now = padFilesMap(was, ops);
-
-			if (now == was) continue;
-
 			var file = new File(now);
 
-			if (!file.exists) continue;
-			if (padIsSequence(item)) padReplaceSequence(item, file);
-			else item.replace(file);
-			count++;
-		} catch (err) { }
-	}
-
-	return count;
+			return now != was && file.exists ? file : null;
+		} catch (err) {
+			return null;
+		}
+	}).religados;
 }
 
 // a: { path, items: [{ dir, name, ext, kind, sep, pad, to }], append, religar }
@@ -345,7 +330,7 @@ PADX.filesRename = function (a) {
 
 	if (!a.path || !root.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
-	var base = padFilesKey(root.fsName);
+	var base = PAD_CAMINHOS.barras(root.fsName);
 	var list = a.items instanceof Array ? a.items.slice(0) : [];
 	var ops = [];
 	var errors = [];
@@ -369,7 +354,7 @@ PADX.filesRename = function (a) {
 
 	for (i = 0; i < list.length; i++) {
 		var it = list[i];
-		var to = sanitizeFileName(String(it.to == null ? '' : it.to));
+		var to = PAD_REGRA_DO_RENOMEAR.fileName(String(it.to == null ? '' : it.to));
 		var parent = base + (it.dir ? '/' + it.dir : '');
 		var why = '';
 
@@ -438,16 +423,16 @@ PADX.filesRename = function (a) {
 
 			if (a.append === true && padFilesUndoFile().exists) {
 				try {
-					var prev = JSON.parse(readFileContent(padFilesUndoFile()));
+					var prev = padLerJson(padFilesUndoFile());
 
-					if (prev && prev.ops instanceof Array && padFilesKey(prev.folder) == base) {
+					if (prev && prev.ops instanceof Array && PAD_CAMINHOS.barras(prev.folder) == base) {
 						all = prev.ops.concat(ops);
 						total = (prev.count || 0) + count;
 					}
 				} catch (errPrev) { }
 			}
 
-			saveTextFile(JSON.stringify({ folder: base, count: total, when: new Date().getTime(), ops: all }), padFilesUndoFile().fsName);
+			padGravarJson(padFilesUndoFile(), { folder: base, count: total, when: new Date().getTime(), ops: all });
 		} catch (err) { }
 	}
 
@@ -466,11 +451,7 @@ PADX.filesReligar = function (a) {
 // registro só é apagado quando tudo voltou
 PADX.filesUndo = function () {
 	var file = padFilesUndoFile();
-	var data = null;
-
-	try {
-		data = file.exists ? JSON.parse(readFileContent(file)) : null;
-	} catch (err) { }
+	var data = padLerJson(file, null);
 
 	if (!data || !(data.ops instanceof Array) || !data.ops.length) throw new Error('#PAD_114 - não há renomeação para desfazer.');
 
@@ -504,7 +485,7 @@ PADX.filesUndo = function () {
 	var religados = padFilesReligarGroup(back, PAD_FILES_RELIGAR_LABEL + ' (desfazer)');
 
 	try {
-		if (left.length) saveTextFile(JSON.stringify({ folder: data.folder, count: left.length, when: data.when || new Date().getTime(), ops: left }), file.fsName);
+		if (left.length) padGravarJson(file, { folder: data.folder, count: left.length, when: data.when || new Date().getTime(), ops: left });
 		else file.remove();
 	} catch (err2) { }
 

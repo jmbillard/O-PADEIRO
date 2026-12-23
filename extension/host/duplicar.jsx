@@ -1,7 +1,7 @@
 /*
 
 ---------------------------------------------------------------
-> A FORMINHA — o preenchimento leve
+> duplicar a comp aberta (A FORMINHA)
 ---------------------------------------------------------------
 
 Duplica a comp aberta e preenche os layers de texto selecionados, uma versão por bloco do input (uma linha por
@@ -23,7 +23,7 @@ A janela pede uma comp por vez (para mostrar o andamento): cada comp é um passo
 */
 
 // a comp aberta (a ativa), ou null
-function padLightComp() {
+function padDuplicarComp() {
 	var item = app.project.activeItem;
 
 	if (item instanceof CompItem) return item;
@@ -32,7 +32,7 @@ function padLightComp() {
 }
 
 // os layers de texto selecionados, na ordem da comp (de cima para baixo), sem o layer de nome
-function padLightLayers(comp) {
+function padDuplicarLayers(comp) {
 	var picked = comp.selectedLayers;
 	var nameLayer = getTemplateNameLayer(comp);
 	var out = [];
@@ -52,14 +52,14 @@ function padLightLayers(comp) {
 }
 
 // o texto de um layer numa linha só (as quebras viram espaço)
-function padLightText(layer) {
-	return getTextLayerContent(layer).replace(/[\r\n\u0003]+/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+function padDuplicarText(layer) {
+	return PAD_TEXTO.trim(getTextLayerContent(layer).replace(/[\r\n\u0003]+/g, ' ').replace(/\s+/g, ' '));
 }
 
 // O nome da comp em partes: [{ text }] fixas e [{ text, layer }] as que são o texto de um layer selecionado (layer:
 // a posição dele na seleção). a comparação ignora a caixa e os acentos
-function padLightParts(name, texts) {
-	var norm = renameNormalize(name);
+function padDuplicarParts(name, texts) {
+	var norm = PAD_REGRA_DO_RENOMEAR.normalize(name);
 	var found = [];
 	var i, j;
 
@@ -67,7 +67,7 @@ function padLightParts(name, texts) {
 	if (norm.length != name.length) return [{ text: name }];
 
 	for (i = 0; i < texts.length; i++) {
-		var key = renameNormalize(texts[i]);
+		var key = PAD_REGRA_DO_RENOMEAR.normalize(texts[i]);
 
 		if (key.length != texts[i].length || key == '') continue;
 
@@ -115,7 +115,7 @@ function padLightParts(name, texts) {
 }
 
 // O nome de uma versão, pelas partes do nome da comp e as linhas da versão
-function padLightName(parts, compName, lines) {
+function padDuplicarName(parts, compName, lines) {
 	var vars = 0;
 	var out = '';
 	var i;
@@ -141,25 +141,8 @@ function padLightName(parts, compName, lines) {
 	return out.replace(/\s+/g, ' ').replace(/^[\s\-_]+|[\s\-_]+$/g, '');
 }
 
-// os nomes de comp que o projeto já tem, em maiúsculas → quantas vezes
-function padLightTaken() {
-	var taken = {};
-
-	for (var i = 1; i <= app.project.numItems; i++) {
-		var item = app.project.item(i);
-
-		if (!(item instanceof CompItem)) continue;
-
-		var key = String(item.name).toUpperCase();
-
-		taken[key] = (taken[key] || 0) + 1;
-	}
-
-	return taken;
-}
-
 // as versões do input, conferidas: [[linha, linha], …] (só texto, sem linhas vazias)
-function padLightVersions(list) {
+function padDuplicarVersions(list) {
 	var out = [];
 
 	if (!(list instanceof Array)) return out;
@@ -173,7 +156,7 @@ function padLightVersions(list) {
 		for (var l = 0; l < src.length; l++) {
 			// o texto de um layer pode ter várias linhas: as quebras ficam (no After, \r). um texto vazio fica no lugar
 			// dele (o layer é escondido): os seguintes não sobem para o layer de cima
-			var text = String(src[l] == null ? '' : src[l]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '');
+			var text = PAD_TEXTO.trim(String(src[l] == null ? '' : src[l]).replace(/\r\n?/g, '\n'));
 
 			lines.push(text);
 			if (text != '') filled = true;
@@ -189,17 +172,17 @@ function padLightVersions(list) {
 // A comp aberta e a seleção.
 // → { comp, id, layers: [{ index, name, text }], parts: [{ text, layer }], nameLayer, separator }
 // comp: '' sem comp aberta
-PADX.lightRead = function () {
-	var comp = padLightComp();
+PADX.duplicarRead = function () {
+	var comp = padDuplicarComp();
 
 	if (!comp) return { comp: '', id: 0, layers: [], parts: [], nameLayer: false, separator: PAD_RENAME_SEPARATOR };
 
-	var layers = padLightLayers(comp);
+	var layers = padDuplicarLayers(comp);
 	var list = [];
 	var texts = [];
 
 	for (var i = 0; i < layers.length; i++) {
-		var text = padLightText(layers[i]);
+		var text = padDuplicarText(layers[i]);
 
 		list.push({ index: layers[i].index, name: layers[i].name, text: text });
 		texts.push(text);
@@ -209,7 +192,7 @@ PADX.lightRead = function () {
 		comp: comp.name,
 		id: comp.id,
 		layers: list,
-		parts: padLightParts(comp.name, texts),
+		parts: padDuplicarParts(comp.name, texts),
 		nameLayer: !!getTemplateNameLayer(comp),
 		separator: PAD_RENAME_SEPARATOR
 	};
@@ -218,12 +201,12 @@ PADX.lightRead = function () {
 // Os nomes que as versões vão ter. a: { versions } → { names: [{ name, taken }], existing }
 // name: '' quando o layer de nome decide (só dá para saber depois de preencher); taken: o nome já existia e
 // ganhou o sufixo; existing: os nomes de comp do projeto (maiúsculas), para conferir os digitados na janela
-PADX.lightPlan = function (a) {
-	var comp = padLightComp();
-	var versions = padLightVersions(a && a.versions);
+PADX.duplicarPlan = function (a) {
+	var comp = padDuplicarComp();
+	var versions = padDuplicarVersions(a && a.versions);
 	var names = [];
 	var existing = [];
-	var taken = padLightTaken();
+	var taken = padFillTaken([]);
 	var key;
 
 	for (key in taken) {
@@ -232,13 +215,13 @@ PADX.lightPlan = function (a) {
 
 	if (!comp) return { names: names, existing: existing };
 
-	var layers = padLightLayers(comp);
+	var layers = padDuplicarLayers(comp);
 	var texts = [];
 	var i;
 
-	for (i = 0; i < layers.length; i++) texts.push(padLightText(layers[i]));
+	for (i = 0; i < layers.length; i++) texts.push(padDuplicarText(layers[i]));
 
-	var parts = padLightParts(comp.name, texts);
+	var parts = padDuplicarParts(comp.name, texts);
 	var byLayer = !!getTemplateNameLayer(comp);
 
 	for (i = 0; i < versions.length; i++) {
@@ -247,18 +230,10 @@ PADX.lightPlan = function (a) {
 			continue;
 		}
 
-		var name = padLightName(parts, comp.name, versions[i]);
-		var upper = name.toUpperCase();
-		var was = !!taken[upper];
+		var name = padDuplicarName(parts, comp.name, versions[i]);
+		var was = !!taken[name.toUpperCase()];
 
-		if (was) {
-			taken[upper]++;
-			name += '_' + taken[upper];
-		} else {
-			taken[upper] = 1;
-		}
-
-		names.push({ name: name, taken: was });
+		names.push({ name: padUniqueName(name, taken), taken: was });
 	}
 
 	return { names: names, existing: existing };
@@ -266,16 +241,17 @@ PADX.lightPlan = function (a) {
 
 // Duplica e preenche. a: { id, layers: [índices], versions, names: [o nome digitado ou ''] }
 // → { count, names, ids, errors: [{ name, error }] } (a janela manda uma versão por vez, para mostrar o andamento)
-PADX.lightFill = function (a) {
-	var comp = padLightComp();
+PADX.duplicar = function (a) {
+	var comp = padDuplicarComp();
 
 	if (!comp) throw new Error('#PAD_115 - a forminha: abra a comp que vai ser duplicada.');
 	if (a.id && comp.id != a.id) throw new Error('#PAD_116 - a forminha: a comp aberta mudou. leia de novo a seleção.');
 
-	var versions = padLightVersions(a.versions);
+	var versions = padDuplicarVersions(a.versions);
 	var wanted = a.layers instanceof Array ? a.layers : [];
 	var custom = a.names instanceof Array ? a.names : [];
 	var texts = [];
+	var editaveis = []; // os layers escolhidos, no formato do preencher ({ layerIndex, method })
 	var i;
 
 	if (!wanted.length) throw new Error('#PAD_115 - a forminha: selecione os layers de texto que mudam.');
@@ -286,11 +262,12 @@ PADX.lightFill = function (a) {
 
 		if (!(src instanceof TextLayer)) throw new Error('#PAD_116 - a forminha: os layers da comp mudaram. leia de novo a seleção.');
 
-		texts.push(padLightText(src));
+		texts.push(padDuplicarText(src));
+		editaveis.push({ layerIndex: wanted[i], method: 'textContent' });
 	}
 
-	var parts = padLightParts(comp.name, texts);
-	var taken = padLightTaken();
+	var parts = padDuplicarParts(comp.name, texts);
+	var taken = padFillTaken([]);
 	var created = [];
 	var ids = [];
 	var errors = [];
@@ -299,56 +276,20 @@ PADX.lightFill = function (a) {
 		for (var v = 0; v < versions.length; v++) {
 			var lines = versions[v];
 			var copy = comp.duplicate();
+			var linhas = [];
 
-			for (var l = 0; l < wanted.length; l++) {
-				var layer = copy.layer(wanted[l]);
+			// o texto de várias linhas entra com a quebra do After (\r)
+			for (var l = 0; l < lines.length; l++) linhas.push(lines[l].replace(/\n/g, '\r'));
 
-				// menos linhas que layers (ou o texto vazio): o layer sem texto fica escondido
-				if (l >= lines.length || lines[l] == '') {
-					layer.enabled = false;
-					continue;
-				}
-
-				try {
-					var prop = layer.property('ADBE Text Properties').property('ADBE Text Document');
-					var doc = prop.value;
-
-					var text = lines[l].replace(/\n/g, '\r');
-
-					// com keyframes no texto, todos eles: senão a versão volta ao texto antigo no key seguinte
-					if (prop.numKeys > 0) {
-						for (var k = 1; k <= prop.numKeys; k++) {
-							var keyDoc = prop.keyValue(k);
-
-							keyDoc.text = text;
-							prop.setValueAtKey(k, keyDoc);
-						}
-					} else {
-						doc.text = text;
-						prop.setValue(doc);
-					}
-				} catch (err) {
-					errors.push({ name: layer.name, error: err.message });
-				}
-			}
+			padEscreverVersao(copy, editaveis, linhas, errors);
 
 			// o nome: o digitado na janela (absoluto), o do layer de nome ou o da regra
-			var typed = String(custom[v] == null ? '' : custom[v]).replace(/^\s+|\s+$/g, '');
+			var typed = PAD_TEXTO.trim(custom[v]);
 
 			if (typed != '') {
 				copy.name = typed;
 			} else if (!overwriteCompName(copy)) {
-				var name = padLightName(parts, comp.name, lines);
-				var upper = name.toUpperCase();
-
-				if (taken[upper]) {
-					taken[upper]++;
-					name += '_' + taken[upper];
-				} else {
-					taken[upper] = 1;
-				}
-
-				copy.name = name;
+				copy.name = padUniqueName(padDuplicarName(parts, comp.name, lines), taken);
 			}
 
 			created.push(copy.name);
@@ -360,7 +301,7 @@ PADX.lightFill = function (a) {
 };
 
 // Abre uma das comps criadas no visualizador. a: { id }
-PADX.lightOpen = function (a) {
+PADX.duplicarOpen = function (a) {
 	var item = app.project.itemByID(Number(a.id));
 
 	if (!(item instanceof CompItem)) throw new Error('#PAD_116 - a forminha: a comp não está mais no projeto.');

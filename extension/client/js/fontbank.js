@@ -39,21 +39,10 @@ Estado de cada fonte (check):
 (function () {
 	'use strict';
 
-	var fs = null;
-	var nodePath = null;
-	var os = null;
-	var crypto = null;
-
-	try {
-		if (typeof require === 'function') {
-			fs = require('fs');
-			nodePath = require('path');
-			os = require('os');
-			crypto = require('crypto');
-		}
-	} catch (err) {
-		fs = null;
-	}
+	var fs = PAD_NODE.fs;
+	var nodePath = PAD_NODE.path;
+	var os = PAD_NODE.os;
+	var crypto = PAD_NODE.crypto;
 
 	var FONT_EXT = ['otf', 'ttf', 'ttc', 'otc', 'dfont'];
 	var md5Cache = {}; // caminho → { key: mtime|tamanho, md5 }
@@ -124,6 +113,53 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// copia para o primeiro dos nomes que ainda não existe na pasta (nunca grava por cima: outra pessoa pode ter
+	// mandado outra versão com o mesmo nome agora mesmo). o link não troca o arquivo que existe; a rede que não aceita
+	// link confere antes de renomear. → o nome usado
+	function copyNew(src, dir, names) {
+		var part = nodePath.join(dir, names[0] + '.' + process.pid + '.part');
+		var place = function (i) {
+			if (i >= names.length) {
+				var err = new Error('já existe: ' + names[names.length - 1]);
+
+				err.code = 'EEXIST';
+				throw err;
+			}
+
+			var dest = nodePath.join(dir, names[i]);
+
+			if (fs.existsSync(dest)) return place(i + 1);
+
+			return p(function (cb) {
+				fs.link(part, dest, cb);
+			}).then(function () {
+				fs.unlink(part, function () { });
+
+				return names[i];
+			}, function (err) {
+				if (err.code === 'EEXIST') return place(i + 1);
+
+				return p(function (cb) {
+					if (fs.existsSync(dest)) return cb(null, false);
+					fs.rename(part, dest, function (e) {
+						cb(e, true);
+					});
+				}).then(function (moved) {
+					return moved ? names[i] : place(i + 1);
+				});
+			});
+		};
+
+		return p(function (cb) {
+			fs.copyFile(src, part, cb);
+		}).then(function () {
+			return place(0);
+		}).catch(function (err) {
+			fs.unlink(part, function () { });
+			throw err;
+		});
+	}
+
 	function mkdirs(dir) {
 		return p(function (cb) {
 			fs.mkdir(dir, { recursive: true }, function (err) {
@@ -138,11 +174,10 @@ Estado de cada fonte (check):
 	}
 
 	// cria na pasta temporária as pastas que faltam e leva a primeira delas (com as de dentro) para a pasta de cima
-	// que já existe: move; se não der, copia. → true se a pasta passou a existir
+	// que já existe: move; se não der, copia. → true se a pasta passou a existir. os programas recebem o caminho como
+	// argumento (execFile), nunca numa linha de comando montada em texto: o nome da pasta não vira comando
 	function stageDir(dir) {
-		var path = require('path');
-		var os = require('os');
-		var exec = require('child_process').exec;
+		var path = nodePath;
 		var parts = [];
 		var above = path.resolve(dir);
 
@@ -156,27 +191,24 @@ Estado de cada fonte (check):
 		var stage = path.join(os.tmpdir(), 'pad_pastas_' + Date.now());
 		var from = path.join(stage, parts[0]);
 		var to = path.join(above, parts[0]);
-		var q = function (s) {
-			return '"' + String(s).replace(/"/g, '') + '"';
-		};
-		var run = function (cmd) {
-			return new Promise(function (resolve) {
-				exec(cmd, function () {
-					resolve();
-				});
-			});
+		var win = process.platform === 'win32';
+		var run = function (program, args) {
+			return PAD_NODE.exec(program, args).catch(function () { });
 		};
 
 		return p(function (cb) {
 			fs.mkdir(path.join.apply(path, [stage].concat(parts)), { recursive: true }, cb);
 		}).then(function () {
-			return run(process.platform === 'win32' ? 'move ' + q(from) + ' ' + q(to) : 'mv -n ' + q(from) + ' ' + q(to));
+			// no Windows, o robocopy move (e, se não der, copia) a pasta com as de dentro; no Mac, o mv e, se não der, o cp
+			return win ? run('robocopy', [from, to, '/E', '/MOVE']) : run('/bin/mv', ['-n', from, to]);
 		}).then(function () {
-			if (fs.existsSync(to)) return null;
+			if (win || fs.existsSync(to)) return null;
 
-			return run(process.platform === 'win32' ? 'xcopy ' + q(from) + ' ' + q(to) + ' /E /I /Y' : 'cp -R ' + q(from) + ' ' + q(above + path.sep));
+			return run('/bin/cp', ['-R', from, above + path.sep]);
 		}).then(function () {
-			return run(process.platform === 'win32' ? 'rmdir /S /Q ' + q(stage) : 'rm -rf ' + q(stage));
+			return win ? p(function (cb) {
+				fs.rmdir(stage, { recursive: true }, cb);
+			}).catch(function () { }) : run('/bin/rm', ['-rf', stage]);
 		}).then(function () {
 			return fs.existsSync(dir);
 		}).catch(function () {
@@ -548,9 +580,13 @@ Estado de cada fonte (check):
 
 			if (has(entry)) return; // outra janela (ou outra pessoa) já mandou esta
 			var now = new Date();
-			var name = keyOf(font.name) + (entry.versions.length ? '@' + stamp(now) : '') + '.' + font.ext;
+			var dated = keyOf(font.name) + '@' + stamp(now);
+			var names = [dated + '.' + font.ext];
 
-			await copy(font.location, nodePath.join(bank, name));
+			for (var n = 2; n <= 9; n++) names.push(dated + '-' + n + '.' + font.ext);
+			if (!entry.versions.length) names.unshift(keyOf(font.name) + '.' + font.ext);
+
+			var name = await copyNew(font.location, bank, names);
 
 			// relê antes de gravar (outra pessoa pode ter enviado outra versão no meio)
 			entry = (await readEntry(bank, font.name)) || entry;
@@ -560,7 +596,7 @@ Estado de cada fonte (check):
 			}
 			entry.family = font.family || entry.family;
 			entry.style = font.style || entry.style;
-			entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.user, machine: info.machine, project: info.project }]);
+			entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.sigla, machine: info.machine, project: info.project }]);
 			await mkdirs(nodePath.join(bank, REGISTRY));
 			await writeJson(file, entry);
 			// o registro de antes, ao lado da fonte, sai (agora ele está na subpasta)

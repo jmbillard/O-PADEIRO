@@ -15,18 +15,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	var call = PAD_BRIDGE.call;
 
-	// nome de arquivo: sem acentos e símbolos, em maiúsculas (o mesmo do host)
-	function aepName(text) {
-		return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-	}
-
-	// o nome do .aep: o mesmo, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022) CHAMADA),
-	// como no host (padAepFileName)
-	function aepFileName(text) {
-		return String(text || '').split(/\((\d{4})\)/).map(function (piece, i) {
-			return i % 2 ? '(' + piece + ')' : aepName(piece);
-		}).filter(Boolean).join(' ');
-	}
+	// os tokens do caminho e o nome do .aep: a regra do host (regras/tokens-do-caminho.js)
+	var TOK = window.PAD_TOKENS_DO_CAMINHO;
+	// nome de arquivo: sem acentos e símbolos, em maiúsculas
+	var aepName = TOK.nomeDoAep;
+	// o nome do .aep: o mesmo, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022) CHAMADA)
+	var aepFileName = TOK.nomeDoAepComAno;
 
 	/* ---------------------------------------------------------------
 	   a claquete → a atração, procurada aqui mesmo, na memória (rápido a cada tecla): as atrações do índice da
@@ -43,13 +37,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	var CARD_DAYS = 7; // os cards do Trello que viram sugestão n'O PROJETISTA: os que entraram nos últimos 7 dias
 	var INDEX_MAX_AGE = 10 * 60 * 1000; // a cópia do índice do webhook: baixada de novo se tiver mais de 10 min
 
-	function nodeFs() {
-		try {
-			return typeof require === 'function' ? require('fs') : null;
-		} catch (err) {
-			return null;
-		}
-	}
 
 	// baixa o índice pelo Node do painel (sem travar o After Effects) e troca a cópia: do PROMeiro, com a chave ligada
 	// (#143), ou do webhook (js/search-index.js decide). um download por vez.
@@ -59,8 +46,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		var info = source.info;
 
 		source.refreshing = SEARCH_INDEX.downloadTeam(info).then(function (text) {
-			SEARCH_INDEX.unwrap(JSON.parse(text)); // confere antes de trocar a cópia
-			SEARCH_INDEX.writeCopy(fs, info, text);
+			SEARCH_INDEX.writeCopy(fs, info, text); // confere o formato antes de trocar a cópia
 		}).finally(function () {
 			source.refreshing = null;
 		});
@@ -68,18 +54,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return source.refreshing;
 	}
 
-	// a pasta da atração no caminho do projeto, como mais um nome de busca: …/PROGRAMAS/BBB/BBB 2026/01 PROJETOS →
-	// BBB 2026 (sem a pasta de projetos; só ano, a de cima). BBB acha o BIG BROTHER BRASIL
-	function folderKeys(path) {
-		var parts = String(path || '').replace(/\\/g, '/').split('/').filter(Boolean);
-
-		while (parts.length && /^\d*[\s_-]*PROJETOS?$/i.test(aepName(parts[parts.length - 1]).replace(/^(\d+)\s*/, '$1'))) parts.pop();
-		while (parts.length && /^[\d\s_-]+$/.test(parts[parts.length - 1])) parts.pop();
-
-		var last = parts[parts.length - 1] || '';
-
-		return last && !/^(FILESERVER|PROGRAMAS|NOVELAS|SHOWS|ESPORTES|JORNALISMO|INSTITUCIONAL|FILMES|TITULOS)/i.test(aepName(last)) ? [wordKey(last)] : [];
-	}
+	// a busca da atração pela claquete: a chave de cada nome e os pontos (regras/busca-da-atracao.js)
+	var BUSCA = window.PAD_BUSCA_DA_ATRACAO;
+	var wordKey = BUSCA.chave;
+	var scoreKey = BUSCA.pontos;
+	var scoreAny = BUSCA.pontosNoMeio;
+	var folderKeys = BUSCA.chavesDaPasta;
 
 	function keyOf(text) {
 		return aepName(text).replace(/\s+/g, '');
@@ -93,76 +73,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		if (source.info && source.info.platform !== 'Mac') return p.replace(/\//g, '\\');
 
 		return p;
-	}
-
-	// o texto em palavras (sem acentos, maiúsculas): 'f' tudo junto e 's' marcando onde começa cada palavra
-	function wordKey(text) {
-		var f = '';
-		var st = '';
-
-		aepName(text).split(' ').filter(Boolean).forEach(function (w) {
-			f += w;
-			st += '1' + new Array(w.length).join('0');
-		});
-
-		return { f: f, s: st };
-	}
-
-	// A claquete (palavras) começa com este nome? → pontos (0: não)
-	//   completa (o nome inteiro abre a claquete): 1000 + tamanho ('MAIS VOCE 30 10' → MAIS VOCE)
-	//   parcial (o começo do nome), palavra a palavra: cada palavra digitada é uma palavra do nome, na ordem;
-	//   só a última pode estar pela metade (ainda digitando) ou a que vem antes de um número ('GREP 6 11' →
-	//   G REPORTER). 'a nobre dama' não acha 'A NOBREZA DO AMOR'. uma letra sozinha no nome (o G de G REPORTER)
-	//   pode emendar com a palavra seguinte.
-	function scoreKey(key, words) {
-		var isNum = function (w) {
-			return /^[0-9]/.test(w || '');
-		};
-
-		for (var kk = words.length; kk >= 1; kk--) {
-			var seg = words.slice(0, kk);
-			var q = seg.join('');
-
-			if (key.f.indexOf(q) !== 0) continue;
-
-			var bounds = {};
-			var off = 0;
-			var ok = true;
-
-			for (var j = 0; j < kk - 1; j++) {
-				off += seg[j].length;
-				bounds[off] = true;
-				if (key.s.charAt(off) !== '1') ok = false;
-			}
-
-			for (var p = 1; ok && p < q.length; p++) {
-				if (key.s.charAt(p) === '1' && !bounds[p] && key.s.charAt(p - 1) !== '1') ok = false;
-			}
-
-			if (!ok) continue;
-			if (q.length === key.f.length) return 1000 + q.length;
-			if (q.length >= 3 && (kk === words.length || isNum(words[kk]))) return q.length;
-		}
-
-		return 0;
-	}
-
-	// Pelo começo do nome (scoreKey) ou, sem ele, a partir de uma palavra do meio ('brasileiro' acha CAMPEONATO
-	// BRASILEIRO MASCULINO): esses vêm depois dos que começam com o digitado e nunca contam como a claquete inteira
-	function scoreAny(key, words) {
-		var score = scoreKey(key, words);
-
-		if (score || !words.length || words.join('').length < 3) return score;
-
-		for (var i = 1; i < key.s.length; i++) {
-			if (key.s.charAt(i) !== '1') continue;
-
-			var mid = scoreKey({ f: key.f.slice(i), s: key.s.slice(i) }, words);
-
-			if (mid) return 1 + (mid % 1000) / 100;
-		}
-
-		return 0;
 	}
 
 	// as pastas do índice local
@@ -287,10 +197,59 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	}
 
 	/* ---------------------------------------------------------------
+	   a camada de dados da equipe: os filmes recentes, os projetos recentes e o aviso do .aep que sumiu. com a chave do
+	   Padeiro, do PROMeiro (js/promeiro.js); sem ela, com o PROMeiro fora do ar ou sem itens, do n8n (os endereços do
+	   searchInfo), pelo Node do painel (PAD_NODE). um tratamento de falha só, para os três:
+	     - o PROMeiro que falha ou não tem itens passa a vez ao n8n (a resposta dele, sem itens, fica de reserva);
+	     - a falha do n8n (fora do ar, HTTP fora do 200, JSON inválido) volta como erro, nunca como lista vazia;
+	     - sem o endereço do n8n, ninguém foi perguntado: sem resposta e sem erro.
+	   --------------------------------------------------------------- */
+
+	var daEquipe = {
+		// a lista 'chave' ('filmes', 'projetos'). doPromeiro: a leitura do PROMeiro (→ o corpo ou null), quando tem;
+		// endereco: o webhook do n8n. → { data: a resposta (null: nenhuma), erro: a falha do n8n (null: sem falha) }
+		ler: async function (chave, doPromeiro, endereco) {
+			var data = null;
+			var erro = null;
+
+			if (doPromeiro) {
+				data = await doPromeiro().catch(function () {
+					return null;
+				});
+			}
+
+			if (!temItens(data, chave) && endereco) {
+				var doN8n = await PAD_NODE.fetchJson(endereco).catch(function (err) {
+					erro = err;
+
+					return null;
+				});
+
+				if (doN8n) data = doN8n;
+			}
+
+			return { data: data, erro: erro };
+		},
+
+		// o aviso (o .aep que sumiu): ao PROMeiro (doPromeiro → true quando ele aceitou) e, sem ele, ao n8n. → true (alguém
+		// recebeu) ou false (sem para onde mandar); rejeita com a falha do n8n
+		avisar: async function (doPromeiro, endereco, corpo) {
+			if (doPromeiro && await doPromeiro().catch(function () {
+				return false;
+			})) return true;
+			if (!endereco) return false;
+
+			await PAD_NODE.postJson(endereco, corpo);
+
+			return true;
+		}
+	};
+
+	/* ---------------------------------------------------------------
 	   os filmes recentes: os criados na base nos últimos dias. com a chave do Padeiro, do PROMeiro (js/promeiro.js,
 	   jmbillard/TEXTAO#142, no mesmo formato); sem ela, do webhook dos filmes (searchInfo.films). O PROJETISTA mostra
-	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (sem travar o
-	   After); sem o Node (navegador de teste), o host responde.
+	   com o campo vazio, a produzir primeiro. baixados uma vez por janela aberta, pelo Node do painel (PAD_NODE, sem
+	   travar o After).
 	   → [{ name, year, exib, sessao, poster }]
 	   --------------------------------------------------------------- */
 
@@ -298,12 +257,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	// a resposta do webhook: { filmes: [...] }, a lista direto ou embrulhada pelo n8n ([{ filmes: [...] }] ou um item
 	// por filme: [{ json: {...} }]). os campos em português (titulo, ano, exibicao) ou em inglês (name, year)
+	// sem resposta (null): nenhum filme; a resposta sem a lista (o texto que não é JSON, um objeto de outro formato) é erro
 	function parseFilms(data) {
+		if (data == null) return [];
 		if (typeof data === 'string') data = JSON.parse(data);
 
 		var list = data && data.filmes ? data.filmes : data instanceof Array && data.length === 1 && data[0] && data[0].filmes ? data[0].filmes : data;
 
-		if (!(list instanceof Array)) return [];
+		if (!(list instanceof Array)) throw new Error('filmes recentes: a resposta não tem a lista dos filmes');
 
 		return list.map(function (f) {
 			f = f && f.json ? f.json : f;
@@ -327,39 +288,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		});
 	}
 
-	function fetchJson(url) {
-		return new Promise(function (resolve, reject) {
-			var https = require(/^https:/i.test(url) ? 'https' : 'http');
-			var req = https.get(url, { headers: { 'User-Agent': 'O PADEIRO', Accept: 'application/json' }, timeout: 15000 }, function (res) {
-				if (res.statusCode !== 200) {
-					res.resume();
-					reject(new Error('HTTP ' + res.statusCode));
-					return;
-				}
-
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					try {
-						resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-					} catch (err) {
-						reject(err);
-					}
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-		});
-	}
-
-	// o pôster de um filme como data: (o <img> mostra). o servidor dos pôsteres (o Teable, em db.promo-globo.com)
+	// o pôster de um filme como data: (o <img> mostra). o servidor dos pôsteres (o Teable)
 	// responde com Cross-Origin-Resource-Policy: same-origin, e o Chromium do CEP (o painel é file://) recusa a
 	// imagem num <img src="https://…">: o Node do painel baixa (ele não confere esse cabeçalho). segue até 3
 	// redirecionamentos; o que não é imagem (o JSON de erro do Teable, a página de login do Cloudflare) é falha.
@@ -369,41 +298,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function posterData(url) {
 		if (posters[url]) return posters[url];
 
-		posters[url] = new Promise(function (resolve, reject) {
-			function get(u, hops) {
-				var https = require(/^https:/i.test(u) ? 'https' : 'http');
-				var req = https.get(u, { headers: { 'User-Agent': 'O PADEIRO', Accept: 'image/*' }, timeout: 15000 }, function (res) {
-					var type = String(res.headers['content-type'] || '').split(';')[0].trim();
+		posters[url] = PAD_NODE.request(url, { headers: { Accept: 'image/*' }, redirects: 3 }).then(function (res) {
+			var type = String(res.headers['content-type'] || '').split(';')[0].trim();
 
-					if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) {
-						res.resume();
-						get(require('url').resolve(u, res.headers.location), hops + 1);
-						return;
-					}
-					if (res.statusCode !== 200 || !/^image\//i.test(type)) {
-						res.resume();
-						reject(new Error('HTTP ' + res.statusCode + ' ' + type));
-						return;
-					}
+			if (res.status !== 200 || !/^image\//i.test(type)) throw new Error('HTTP ' + res.status + ' ' + type);
 
-					var chunks = [];
-
-					res.on('data', function (c) {
-						chunks.push(c);
-					});
-					res.on('error', reject);
-					res.on('end', function () {
-						resolve('data:' + type + ';base64,' + Buffer.concat(chunks).toString('base64'));
-					});
-				});
-
-				req.on('timeout', function () {
-					req.destroy(new Error('tempo esgotado'));
-				});
-				req.on('error', reject);
-			}
-
-			get(url, 0);
+			return 'data:' + type + ';base64,' + res.base64();
 		});
 		// a falha não fica guardada: na próxima vez que a linha aparecer, tenta de novo
 		posters[url].catch(function () {
@@ -416,13 +316,13 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// o endereço para o <img> do pôster: com o Node, o data: baixado; sem ele (o navegador de teste), o próprio endereço
 	function posterSrc(url) {
 		if (!url) return Promise.reject(new Error('sem pôster'));
-		if (!nodeFs() || /^data:/i.test(url)) return Promise.resolve(url);
+		if (!PAD_NODE.fs || /^data:/i.test(url)) return Promise.resolve(url);
 
 		return posterData(url);
 	}
 
-	// os filmes recentes (uma vez por janela; uma falha não trava a claquete: a lista fica vazia e tenta de novo
-	// na próxima vez que a janela pedir)
+	// os filmes recentes (uma vez por janela). a falha (o PROMeiro e o n8n sem resposta, o JSON inválido do n8n) rejeita
+	// com o erro e não fica guardada: quem pede decide o que mostrar, e a próxima vez tenta de novo
 	function recentFilms() {
 		// a lista vale 10 min (o painel fica aberto o dia todo: os filmes novos e os pôsteres, com link que expira)
 		if (films.list && Date.now() - films.at < 600000) return Promise.resolve(films.list);
@@ -431,26 +331,15 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		films.loading = (async function () {
 			if (!source.info) source.info = await call('searchInfo');
 
-			// com a chave do Padeiro, os do PROMeiro (jmbillard/TEXTAO#142); sem ela, ou com o PROMeiro fora do ar, o webhook
-			var data = null;
+			var lido = await daEquipe.ler('filmes', window.PAD_PROMEIRO && PAD_PROMEIRO.films, source.info.films);
 
-			if (window.PAD_PROMEIRO) {
-				data = await PAD_PROMEIRO.films().catch(function () {
-					return null;
-				});
-			}
+			if (lido.erro && !temItens(lido.data, 'filmes')) throw lido.erro;
 
-			if (!data && nodeFs() && source.info.films) data = await fetchJson(source.info.films);
-			// sem o Node ou sem o endereço: só o modo de teste tem filmes (o host não tem projectFilmsRecent)
-			else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectFilmsRecent', {})).data;
-
-			films.list = parseFilms(data);
+			films.list = parseFilms(lido.data);
 			films.at = Date.now();
 
 			return films.list;
-		})().catch(function () {
-			return [];
-		}).finally(function () {
+		})().finally(function () {
 			films.loading = null;
 		});
 
@@ -469,7 +358,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   → [{ nome, aep, designer, sigla, login, quando, momento }], null (ninguém respondeu) ou false (modo local)
 	   --------------------------------------------------------------- */
 
-	var recentes = { list: undefined, at: 0, loading: null, nomes: {} }; // nomes: login ou sigla (sem caixa) → o nome do designer
+	var recentes = { list: undefined, at: 0, loading: null, nomes: {}, semEndereco: false }; // nomes: login ou sigla (sem caixa) → o nome do designer
+	// semEndereco: a última leitura não teve resposta, e o arquivo da equipe não tem a seção PROJETOS_RECENTES nem o
+	// SEARCH de onde ela sai (o endereço do n8n só existe nele): a lista diz que falta o endereço, não "não deu para ler"
+
+	// a resposta (do PROMeiro ou do n8n) tem algum item na lista 'chave'?
+	function temItens(data, chave) {
+		return !!(data && data[chave] instanceof Array && data[chave].length);
+	}
 	var AEP_LEITURA_MS = 5000; // a rede lenta: passou disso, os .aep sem resposta ficam (não dá para saber; o abrir confere de novo)
 
 	var aepsAvisados = {}; // os .aep que o servidor já foi avisado que sumiram (uma vez por .aep, nesta janela)
@@ -485,10 +381,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		if (!aeps.length) return out;
 
-		var fs = nodeFs();
+		var fs = PAD_NODE.fs;
 
 		if (fs && fs.promises) {
-			var path = require('path');
+			var path = PAD_NODE.path;
 			var conv = await call('projectAepsExistem', { paths: aeps, list: false });
 			var late = {};
 			var reads = aeps.map(function (aep, i) {
@@ -552,37 +448,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepsAvisados[aep] = true;
 
 		(async function () {
-			if (window.PAD_PROMEIRO && await PAD_PROMEIRO.projectGone(aep).catch(function () {
-				return false;
-			})) return;
-
 			if (!source.info) source.info = await call('searchInfo');
-			if (source.info.local) return;
 
-			if (nodeFs() && source.info.sumiu) await postJson(source.info.sumiu, { aep: aep });
-			else if (!nodeFs() && window.PAD_MOCK_HOST) await window.PAD_MOCK_HOST.call('projectRecentesSumiu', { aep: aep });
+			// no modo local, só o PROMeiro (o n8n fica de fora)
+			await daEquipe.avisar(window.PAD_PROMEIRO && function () {
+				return PAD_PROMEIRO.projectGone(aep);
+			}, source.info.local ? '' : source.info.sumiu, { aep: aep });
 		})().catch(function () {
 			aepsAvisados[aep] = false;
-		});
-	}
-
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: 15000, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				res.resume();
-				res.on('error', reject);
-				res.on('end', function () {
-					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
-					resolve();
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
 		});
 	}
 
@@ -628,19 +501,11 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			// o modo local e os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre nada
 			if (source.info.local || source.info.recentesLigado === false) return false;
 
-			var data = null;
+			// o PROMeiro que responde sem nenhum projeto não esconde o n8n (daEquipe.ler); a falha do n8n, sem projetos de
+			// ninguém, fica sem resposta (null: a nota "não deu para ler")
+			var data = (await daEquipe.ler('projetos', window.PAD_PROMEIRO && PAD_PROMEIRO.recentProjects, source.info.recentes)).data;
 
-			if (window.PAD_PROMEIRO) {
-				data = await PAD_PROMEIRO.recentProjects().catch(function () {
-					return null;
-				});
-			}
-
-			if (!data && nodeFs() && source.info.recentes) {
-				data = await fetchJson(source.info.recentes).catch(function () {
-					return null;
-				});
-			} else if (!data && window.PAD_MOCK_HOST) data = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data;
+			recentes.semEndereco = !data && (source.info.naoConfiguradas || []).indexOf('projetosRecentes') >= 0;
 
 			// os nomes dos designers vêm da mesma leitura (só para mostrar); sem resposta, ficam os da última
 			if (data) recentes.nomes = PAD_PROJETOS_RECENTES.nomes(data);
@@ -673,6 +538,17 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return recentes.list ? PAD_PROJETOS_RECENTES.semOsQueSumiram(recentes.list, conferidos) : recentes.list;
 	}
 
+	// quantos projetos a última leitura trouxe, antes da conferência (0 antes dela ou sem resposta): com algum lido e
+	// nenhum à vista, todos estão fora deste computador (o volume não está montado)
+	function recentProjectsLidos() {
+		return recentes.list ? recentes.list.length : 0;
+	}
+
+	// a última leitura ficou sem resposta porque o arquivo da equipe não tem o endereço (a seção PROJETOS_RECENTES)
+	function recentProjectsSemEndereco() {
+		return recentes.semEndereco;
+	}
+
 	// o nome de cada designer (login ou sigla, sem caixa → nome) da última leitura dos recentes, sem esperar; {} antes dela
 	function designerNamesNow() {
 		return recentes.nomes;
@@ -690,8 +566,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   os cards do Trello: o grupo NO TRELLO d'O PROJETISTA (um card por linha, com o designer e o status) e a
 	   referência para abrir o projeto da atração. só os cards que entraram nos últimos 7 dias ('at', a data) e não
 	   estão finalizados ('fim'). o índice de antes (sem 'at') não sugere nada. os de filme ('fil') vêm marcados: O
-	   PROJETISTA liga cada um ao filme pelo link do card (o 'trello' do webhook dos filmes).
-	   → [{ claq, red, ed, des (o designer), st (o status: PRODUZINDO, EM APROVAÇÃO…), card, at, time, atr, fil, words }]
+	   PROJETISTA liga cada um ao filme recente (cardFilm, abaixo).
+	   → [{ claq, red, ed, des (o designer), st (o status: PRODUZINDO, EM APROVAÇÃO…), card, link, at, time, atr, fil, words }]
 	   --------------------------------------------------------------- */
 
 	// open: a lista das Produções do PROMeiro (só as em Entrada e Produzindo): todas valem, sem o limite dos 7 dias e
@@ -709,10 +585,74 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			var time = c.at ? Date.parse(String(c.at)) : NaN;
 
 			// producao: a Produção do PROMeiro (o aviso do Padeiro volta com ela); '' no card do webhook
-			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
+			// link: o link curto do card (shortLink ou shortUrl), quando a lista traz (o 'trello' do filme recente é ele)
+			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), link: String(c.shortUrl || c.shortLink || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
 		}).sort(function (a, b) {
 			return b.time - a.time; // o mais novo primeiro
 		});
+	}
+
+	// o filme do card de filme (O PROJETISTA), entre os filmes recentes, por ordem de certeza:
+	//   1. o link do card: o 'trello' do filme é o link do mesmo card. ele traz o id longo (24 caracteres, o 'card' do
+	//      buscar) ou só o link curto (https://trello.com/c/XXXXXXXX, o que o n8n manda hoje), que casa com o link
+	//      curto do card quando a lista dos cards traz (c.link);
+	//   2. o nome do filme que o pedido da janela PROMeiro manda (c.filme);
+	//   3. no card de filme (c.fil) sem link que case: o título do filme escrito na claquete (S.VESP 23/12 A CASA DO
+	//      LAGO), o mais longo que couber; ou a sessão do card (c.atr, a atração) com o dia da claquete igual ao da
+	//      exibição (S.TARDE 17/12 → o filme da Sessão da Tarde de 17/12), quando só um filme bate
+	function cardFilm(c, films) {
+		films = films || [];
+
+		if (!c || !films.length) return null;
+
+		var id = String(c.card || '');
+		var curto = /(?:\/c\/|^)([A-Za-z0-9]{8})(?:[\/?#]|$)/.exec(String(c.link || ''));
+		var byLink = films.filter(function (f) {
+			return f.trello && ((id.length >= 6 && f.trello.indexOf(id) >= 0) || (curto && f.trello.indexOf('/c/' + curto[1]) >= 0));
+		})[0];
+
+		if (byLink) return byLink;
+		if (c.filme) {
+			return films.filter(function (f) {
+				return filmKey(f.name) === filmKey(c.filme);
+			})[0] || null;
+		}
+		if (!c.fil) return null;
+
+		return filmInClaq(c, films) || filmBySessionDay(c, films);
+	}
+
+	// o título do filme sem o ano entre parênteses (O FAROL (2019) → O FAROL), para comparar
+	function filmKey(text) {
+		return aepName(String(text || '').replace(/\(\d{4}\)/g, ' '));
+	}
+
+	// o filme recente cujo título inteiro está na claquete (as palavras em seguida); o título mais longo ganha
+	function filmInClaq(c, films) {
+		var claq = ' ' + aepName(c.claq) + ' ';
+
+		return films.filter(function (f) {
+			var t = aepName(f.name);
+
+			return t.length >= 3 && claq.indexOf(' ' + t + ' ') >= 0;
+		}).sort(function (a, b) {
+			return aepName(b.name).length - aepName(a.name).length;
+		})[0] || null;
+	}
+
+	// o filme recente da sessão do card (a atração dele) exibido no dia escrito na claquete (17/12, 29-11): só quando
+	// um filme só bate
+	function filmBySessionDay(c, films) {
+		var dia = /(?:^|\D)(\d{1,2})[\/-](\d{1,2})(?!\d)/.exec(String(c.claq || ''));
+
+		if (!dia || !c.atr) return null;
+
+		var dm = ('0' + dia[2]).slice(-2) + '-' + ('0' + dia[1]).slice(-2);
+		var hits = films.filter(function (f) {
+			return f.sessao && aepName(f.sessao) === aepName(c.atr) && String(f.exibIso || '').slice(5) === dm;
+		});
+
+		return hits.length === 1 ? hits[0] : null;
 	}
 
 	/* ---------------------------------------------------------------
@@ -830,7 +770,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	async function candidates() {
 		if (!source.info) source.info = await call('searchInfo');
 
-		var fs = nodeFs();
+		var fs = PAD_NODE.fs;
 		var local = SEARCH_INDEX.choice(source.info) === 'indiceLocal';
 		var canLocal = local && window.PAD_LOCAL_INDEX && PAD_LOCAL_INDEX.available();
 
@@ -967,10 +907,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		return { label: c.name, icon: c.icon, pattern: pattern, outPattern: c.reachable ? c.output || '' : '', filePattern: c.file || '', path: fixed, display: displayPath(fixed), offline: !c.reachable };
 	}
 
-	// O caminho do tipo com os tokens trocados: {atracao} {ano} {mes} {mes_extenso} {proximo_mes} {proximo_mes_num}
-	// {ano_proximo_mes} (o ano do próximo mês, ou o escolhido n'O PROJETISTA) {tipo} (e o nome antigo dele)
-	// {letra}. os meses por extenso como os nomes de pasta: em maiúsculas, sem acento (MARCO)
-	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+	// O caminho do tipo com os tokens trocados (regras/tokens-do-caminho.js): {atracao} {ano} {mes} {mes_extenso}
+	// {proximo_mes} {proximo_mes_num} {ano_proximo_mes} (o ano do próximo mês, ou o escolhido n'O PROJETISTA) {tipo} (e o
+	// nome antigo dele) {letra} {ano_producao} {designer}
 
 	// o ano do projeto: o de agora, ou o escolhido n'O PROJETISTA (o BBB do ano que vem começa antes)
 	var yearOverride = 0;
@@ -1022,28 +961,15 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	// month: o mês do card do Trello ({ index: 0-11, year }), que vale mais que a data de hoje (monthOf): JANEIRO NA
 	// GLOBO → os tokens de mês e de ano são os de janeiro (o próximo)
 	function fillPattern(pattern, name, tipo, year, month) {
-		var d = new Date();
-
-		year = /^\d{4}$/.test(String(year || '')) ? String(year) : '';
-		if (!year) pattern = String(pattern || '').replace(/\s*[\(\[]\s*\{ano_producao\}\s*[\)\]]/g, '').replace(/\s*\{ano_producao\}/g, '');
-
-		var values = { atracao: aepName(name), ano: String(projectYear()), mes: ('0' + (d.getMonth() + 1)).slice(-2), mes_extenso: MONTHS[d.getMonth()], proximo_mes: MONTHS[(d.getMonth() + 1) % 12], proximo_mes_num: ('0' + ((d.getMonth() + 1) % 12 + 1)).slice(-2), ano_proximo_mes: String(yearOverride || d.getFullYear() + (d.getMonth() === 11 ? 1 : 0)), tipo: aepName(tipo), letra: letterOf(name), ano_producao: year, designer: designerSigla };
-		// os tokens com o nome antigo, lidos por compatibilidade nos caminhos já salvos (antigo → novo)
-		var TOKENS_ANTIGOS = { categoria: 'tipo', usuario: 'designer' };
-
-		for (var antigo in TOKENS_ANTIGOS) values[antigo] = values[TOKENS_ANTIGOS[antigo]];
-
-		if (month && month.index >= 0) {
-			var num = ('0' + (month.index + 1)).slice(-2);
-
-			values.ano = values.ano_proximo_mes = String(month.year);
-			values.mes = values.proximo_mes_num = num;
-			values.mes_extenso = values.proximo_mes = MONTHS[month.index];
-		}
-
-		return pattern.replace(/\{(\w+)\}/g, function (all, key) {
-			return values[key] != null ? values[key] : all;
-		});
+		return TOK.preencher(pattern, TOK.valores(new Date(), {
+			ano: yearOverride,
+			mes: month,
+			atracao: aepName(name),
+			tipo: aepName(tipo),
+			letra: TOK.letra(name),
+			ano_producao: /^\d{4}$/.test(String(year || '')) ? String(year) : '',
+			designer: designerSigla
+		}));
 	}
 
 	// os tipos de projeto da equipe (configuração > TIPOS DE PROJETO); sem nenhum, a pasta é livre (escolher a pasta…)
@@ -1066,7 +992,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		var index = -1;
 
 		words.some(function (w) {
-			index = MONTHS.indexOf(w);
+			index = TOK.MESES.indexOf(w);
 			return index >= 0;
 		});
 		if (index < 0) return null;
@@ -1077,18 +1003,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		return { index: index, year: typed ? Number(typed[1]) : year };
 	}
-
-	// a mesma regra do host: a primeira letra do título sem o artigo, ou # para números
-	function letterOf(title) {
-		var words = aepName(title).split(' ');
-
-		if (words.length > 1 && ['O', 'A', 'OS', 'AS', 'UM', 'UMA', 'UNS', 'UMAS', 'THE', 'AN'].indexOf(words[0]) >= 0) words.shift();
-
-		var c = (words[0] || '').charAt(0);
-
-		return /[A-Z]/.test(c) ? c : '#';
-	}
-
 
 	/* ---------------------------------------------------------------
 	   a atração nova: o caminho do tipo com os tokens trocados (sem tipo: dentro da pasta escolhida)
@@ -1126,7 +1040,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 	var ICONS = {
 		tv: '<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 3.5 3.5 4 3.5-4" /><rect x="3" y="7.5" width="18" height="13" rx="2.5" /><rect x="5.5" y="10" width="10.5" height="8" rx="2" /><path d="M18.5 11.5h.01M18.5 15h.01" /></svg>',
-		folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>',
+		folder: PAD_UTIL.iconMarkup('pasta'),
 		plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>',
 		search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>',
 		file: '<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>'
@@ -1425,28 +1339,36 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		input.addEventListener('focus', function () {
 			if (aepName(input.value) && !st.picked && st.matches.length) render();
 		});
-		input.addEventListener('keydown', function (e) {
-			// Enter escolhe a primeira atração da lista
-			var count = Math.min(st.matches.length, LIST_MAX);
-			var at = /^m\d+$/.test(st.hover || '') ? +st.hover.slice(1) : -1;
+		// setas: andam pela lista (a nova atração é a última); Enter escolhe a marcada (ou a primeira)
+		var count = function () {
+			return Math.min(st.matches.length, LIST_MAX);
+		};
 
-			if (list.hidden) return;
+		PAD_COMBO.keys(input, {
+			isOpen: function () {
+				return !list.hidden;
+			},
+			first: 0,
+			count: function () {
+				return count() + 1;
+			},
+			current: function () {
+				if (st.hover === 'new') return count();
 
-			// setas: andam pela lista (a nova atração é a última); Enter escolhe a marcada (ou a primeira)
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				e.preventDefault();
-				at = st.hover === 'new' ? count : at;
-				at = Math.max(0, Math.min(count, at + (e.key === 'ArrowDown' ? 1 : -1)));
-				st.hover = at === count ? 'new' : 'm' + at;
+				return /^m\d+$/.test(st.hover || '') ? +st.hover.slice(1) : -1;
+			},
+			mark: function (at) {
+				st.hover = at === count() ? 'new' : 'm' + at;
 				Array.prototype.forEach.call(list.querySelectorAll('.combo-item'), function (it, i) {
 					it.classList.toggle('is-hover', i === at);
 				});
-			}
-			if (e.key === 'Enter' && st.choice !== 'new') {
+			},
+			enter: function (at, e) {
+				if (st.choice === 'new') return;
 				e.preventDefault();
-				choose(st.hover || (count ? 'm0' : 'new'));
-			}
-			if (e.key === 'Escape') {
+				choose(st.hover || (count() ? 'm0' : 'new'));
+			},
+			escape: function () {
 				list.hidden = true;
 				root.classList.remove('is-open');
 			}
@@ -1504,8 +1426,11 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepName: aepName,
 		aepFileName: aepFileName,
 		recentFilms: recentFilms,
+		cardFilm: cardFilm,
 		recentProjects: recentProjects,
 		recentProjectsNow: recentProjectsNow,
+		recentProjectsLidos: recentProjectsLidos,
+		recentProjectsSemEndereco: recentProjectsSemEndereco,
 		designerNamesNow: designerNamesNow,
 		recentProjectsDrop: recentProjectsDrop,
 		conferirRecentes: conferirRecentes,
@@ -1513,7 +1438,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		aepsEstado: aepsEstado,
 		filmProduction: filmProduction,
 		posterSrc: posterSrc,
-		nodeFs: nodeFs,
 		displayPath: displayPath,
 		find: findAttractions,
 		candidates: candidates,
@@ -1524,7 +1448,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		setYear: setYear,
 		setDesigner: setDesigner,
 		shiftYear: shiftYear,
-		letterOf: letterOf,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,

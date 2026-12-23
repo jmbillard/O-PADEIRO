@@ -1,15 +1,15 @@
 /* =========================================================
-   LISTA DE PRODUÇÕES — editor
-   Degradê no topo e folha branca com as produções.
+   A CONFIGURAÇÃO (O PRODUTOR)
+   Degradê no topo e folha branca com as abas.
    ========================================================= */
 
 html,
-body.prods-page {
+body.cfg-page {
   height: 100%;
   min-width: 0;
 }
 
-body.prods-page {
+body.cfg-page {
   display: block;
   min-height: 0;
   padding: 0;
@@ -23,7 +23,7 @@ body.prods-page {
 }
 
 /* a coluna azul, como a busca do painel de templates: as abas direto no degradê */
-.prods-side {
+.cfg-side {
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -44,7 +44,7 @@ body.prods-page {
   flex: 1;
 }
 
-.prods-nav {
+.cfg-nav {
   width: 200px;
   flex: 0 0 auto;
   min-height: 0;
@@ -53,11 +53,11 @@ body.prods-page {
   scrollbar-width: none;
 }
 
-.prods-nav::-webkit-scrollbar {
+.cfg-nav::-webkit-scrollbar {
   display: none;
 }
 
-.prods-nav .tabs {
+.cfg-nav .tabs {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -66,7 +66,7 @@ body.prods-page {
 }
 
 /* abas como as linhas da lista de templates: a escolhida vira a pílula branca */
-.prods-nav .tab {
+.cfg-nav .tab {
   justify-content: flex-start;
   gap: 10px;
   padding: 9px 12px;
@@ -82,23 +82,23 @@ body.prods-page {
     box-shadow 180ms ease;
 }
 
-.prods-nav .tab:hover {
+.cfg-nav .tab:hover {
   background: rgb(var(--on-brand) / 10%);
   color: rgb(var(--on-brand));
 }
 
-.prods-nav .tab[aria-selected="true"] {
+.cfg-nav .tab[aria-selected="true"] {
   border-color: rgb(var(--on-brand) / 85%);
   background: rgb(var(--on-brand) / 12%);
   color: rgb(var(--on-brand)); /* contorno fino e fundo translúcido, como o template escolhido */
 }
 
 /* o ícone no lugar da bolinha */
-.prods-nav .tab::before {
+.cfg-nav .tab::before {
   display: none;
 }
 
-.prods-nav .tab svg {
+.cfg-nav .tab svg {
   width: 19px;
   height: 19px;
   flex: 0 0 auto;
@@ -110,7 +110,7 @@ body.prods-page {
   stroke-width: 1.7;
 }
 
-.prods-nav .tab svg * {
+.cfg-nav .tab svg * {
   transform-box: fill-box;
 }
 
@@ -137,22 +137,6 @@ body.prods-page {
 
 .tab:hover .ti-link .ti-link-b {
   transform: translate(-1.2px, 1.2px);
-}
-
-.ti-log .ti-line {
-  transform-origin: 0 50%;
-}
-
-.tab:hover .ti-log .ti-line {
-  animation: ti-write 160ms ease-out backwards;
-}
-
-.tab:hover .ti-log .ti-line:nth-of-type(2) {
-  animation-delay: 100ms;
-}
-
-.tab:hover .ti-log .ti-line:nth-of-type(3) {
-  animation-delay: 200ms;
 }
 
 .tab:hover .ti-theme {
@@ -189,7 +173,7 @@ body.prods-page {
 }
 
 /* rede: as gavetas do servidor saem uma depois da outra e as luzinhas piscam (como na barra) */
-.prods-nav .tab svg .ti-rack {
+.cfg-nav .tab svg .ti-rack {
   transform-box: view-box;
 }
 
@@ -262,18 +246,6 @@ body.prods-page {
   }
 }
 
-@keyframes ti-write {
-  from {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-
-  to {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-
 @keyframes ti-clap {
   0%,
   100% {
@@ -290,18 +262,18 @@ body.prods-page {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .prods-nav .tab svg * {
+  .cfg-nav .tab svg * {
     animation: none !important;
     transition: none !important;
   }
 }
 
 /* o rodapé do cartão: recarregar e salvar à esquerda, "⋯" à direita; o menu abre para cima */
-.prods-top .actions-menu {
+.cfg-top .actions-menu {
   margin-left: auto;
 }
 
-.prods-top .menu-popover {
+.cfg-top .menu-popover {
   top: auto;
   right: auto;
   bottom: calc(100% + 8px);
@@ -309,11 +281,11 @@ body.prods-page {
 }
 
 /* salvar (disquete): ponto com alterações não salvas; pulsa enquanto grava */
-.prods-save {
+.cfg-save {
   position: relative;
 }
 
-.prods-save::after {
+.cfg-save::after {
   position: absolute;
   top: 3px;
   right: 3px;
@@ -330,20 +302,20 @@ body.prods-page {
     transform 260ms var(--ease-soft);
 }
 
-.prods-save.is-dirty::after {
+.cfg-save.is-dirty::after {
   opacity: 1;
   transform: scale(1);
 }
 
-.prods-save .save-tab {
+.cfg-save .save-tab {
   transition: transform 260ms var(--ease-soft);
 }
 
-.prods-save:hover:not(:disabled) .save-tab {
+.cfg-save:hover:not(:disabled) .save-tab {
   transform: translateY(1.2px);
 }
 
-.prods-save.is-busy svg {
+.cfg-save.is-busy svg {
   animation: save-pulse 700ms ease-in-out infinite;
 }
 
@@ -353,14 +325,14 @@ body.prods-page {
   }
 }
 
-.prods-sheet {
+.cfg-sheet {
   display: flex;
   min-height: 0;
   flex-direction: column;
   background: var(--surface);
 }
 
-.prods-section-title {
+.cfg-section-title {
   padding: 12px 16px 4px;
 }
 
@@ -473,11 +445,11 @@ body.prods-page {
 }
 
 .prod-dot.is-ok {
-  background: #27a874;
+  background: var(--success-dot);
 }
 
 .prod-dot.is-missing {
-  background: #dd5656;
+  background: var(--danger-dot);
 }
 
 .prod-path-actions {
@@ -514,7 +486,7 @@ body.prods-page {
   text-align: center;
 }
 
-.prods-dirty {
+.cfg-dirty {
   margin-left: auto;
   white-space: nowrap;
   color: var(--waiting);
@@ -522,43 +494,10 @@ body.prods-page {
   font-weight: 700;
 }
 
-.finder-toast {
-  position: fixed;
-  z-index: 20;
-  right: 12px;
-  bottom: 20px;
-  left: 12px;
-  max-width: 520px;
-  margin-inline: auto;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 18px 45px rgb(30 42 80 / 22%),
-    0 4px 12px rgb(30 42 80 / 10%);
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 620;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  animation: menu-enter 220ms var(--ease-soft) both;
-}
-
-.finder-toast.is-error {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-
-.finder-toast.is-success {
-  border-color: #bde5d2;
-  background: var(--success-bg);
-  color: var(--success);
-}
-
-.finder-toast[hidden] {
-  display: none;
+/* o aviso flutuante (.toast, componentes.css) nesta janela: a configuração */
+:root {
+  --toast-bottom: 20px;
+  --toast-max-width: 520px;
 }
 
 /* título da lista com o filtro ao lado (versão clara e compacta da busca do painel de templates) */
@@ -593,7 +532,7 @@ body.prods-page {
 }
 
 /* carregar a lista de um arquivo (a seta desce) · salvar uma cópia (a seta sobe), como o importar e o exportar dos
-   outros painéis (panel.css) */
+   outros painéis (componentes.css) */
 #btn-carregar:hover .io-arrow {
   transform: translateY(2.5px);
 }
@@ -665,7 +604,6 @@ body.prods-page {
   margin-top: 10px;
 }
 
-/* logs: divisor e escolha de onde gravar o uso */
 /* abas da configuração: cada uma ocupa a folha branca e rola sozinha */
 .cfg-pane {
   display: flex;
@@ -678,7 +616,7 @@ body.prods-page {
   display: none;
 }
 
-.prods-log,
+.cfg-column,
 .drives-pane {
   display: flex;
   flex-direction: column;
@@ -695,13 +633,13 @@ body.prods-page {
   scrollbar-gutter: stable;
 }
 
-.drives-pane .prods-section-title {
+.drives-pane .cfg-section-title {
   margin-top: 10px;
   padding: 16px 0 0;
 }
 
-.drives-pane .prods-section-title:first-child,
-.prods-log .prods-section-title {
+.drives-pane .cfg-section-title:first-child,
+.cfg-column .cfg-section-title {
   margin-top: 0;
   padding: 16px 0 0;
 }
@@ -740,14 +678,14 @@ body.prods-page {
   border-color: var(--danger);
 }
 
-.log-modes {
+.radio-options {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 20px;
   padding: 2px 0 4px;
 }
 
-.log-radio {
+.radio-option {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -758,8 +696,8 @@ body.prods-page {
   user-select: none;
 }
 
-/* o círculo nativo fica escondido: o desenho é o do .log-radio-dot */
-.log-radio input {
+/* o círculo nativo fica escondido: o desenho é o do .radio-option-dot */
+.radio-option input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -768,7 +706,7 @@ body.prods-page {
   pointer-events: none;
 }
 
-.log-radio-dot {
+.radio-option-dot {
   display: grid;
   width: 16px;
   height: 16px;
@@ -782,7 +720,7 @@ body.prods-page {
     box-shadow 160ms ease;
 }
 
-.log-radio-dot::after {
+.radio-option-dot::after {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -792,37 +730,37 @@ body.prods-page {
   transition: transform 180ms var(--ease-soft);
 }
 
-.log-radio:hover .log-radio-dot {
+.radio-option:hover .radio-option-dot {
   border-color: var(--blue-500);
 }
 
-.log-radio input:checked+.log-radio-dot {
+.radio-option input:checked+.radio-option-dot {
   border-color: var(--blue-500);
 }
 
-.log-radio input:checked+.log-radio-dot::after {
+.radio-option input:checked+.radio-option-dot::after {
   transform: scale(1);
 }
 
-.log-radio input:checked~.log-radio-text {
+.radio-option input:checked~.radio-option-text {
   color: var(--text-primary);
 }
 
-.log-radio input:focus-visible+.log-radio-dot {}
+.radio-option input:focus-visible+.radio-option-dot {}
 
-.log-radio input:disabled~* {
+.radio-option input:disabled~* {
   opacity: 0.45;
 }
 
-.log-webhook-field {
+.webhook-field {
   position: relative;
 }
 
-.log-webhook-field[hidden] {
+.webhook-field[hidden] {
   display: none;
 }
 
-.log-webhook-field>svg {
+.webhook-field>svg {
   position: absolute;
   top: 50%;
   left: 12px;
@@ -835,21 +773,21 @@ body.prods-page {
   pointer-events: none;
 }
 
-.log-webhook-field:focus-within>svg {
+.webhook-field:focus-within>svg {
   stroke: var(--blue-500);
 }
 
-.log-webhook {
+.webhook-input {
   min-height: 36px;
   padding: 6px 12px 6px 36px;
   font-size: 0.78rem;
 }
 
-.log-webhook[hidden] {
+.webhook-input[hidden] {
   display: none;
 }
 
-.log-webhook.has-error {
+.webhook-input.has-error {
   border-color: var(--danger);
 }
 
@@ -1182,12 +1120,12 @@ body.prods-page {
   scrollbar-gutter: stable;
 }
 
-.org-side .prods-section-title {
+.org-side .cfg-section-title {
   margin-top: 8px;
   padding: 0;
 }
 
-.org-side .prods-section-title:first-child {
+.org-side .cfg-section-title:first-child {
   margin-top: 0;
 }
 
@@ -1989,7 +1927,7 @@ body.is-org-dragging * {
   gap: 8px;
 }
 
-.app-field .prods-section-title {
+.app-field .cfg-section-title {
   margin-top: 0;
 }
 
@@ -2355,7 +2293,7 @@ body.is-org-dragging * {
   padding: 0 16px 14px;
 }
 
-.prods-computador .prods-section-title {
+.prods-computador .cfg-section-title {
   margin-top: 10px;
   padding: 16px 0 0;
 }
@@ -2594,7 +2532,7 @@ body.is-org-dragging * {
 
 .tipo-del:hover,
 .tipo-del:focus-visible {
-  color: #d64545;
+  color: var(--danger-vivid);
 }
 
 .tipo-icon svg,
@@ -2645,7 +2583,7 @@ body.is-org-dragging * {
 }
 
 .tipo-preview i {
-  color: #d64545;
+  color: var(--danger-vivid);
   font-style: normal;
 }
 

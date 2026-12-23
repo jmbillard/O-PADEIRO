@@ -39,11 +39,11 @@ o painel de templates mostra os templates da produção escolhida no rodapé del
 - **lista na hora** → a janela guarda a última lista lida de cada produção (na pasta temp do computador). ao abrir, a lista aparece na hora e a pasta é relida em segundo plano (o ícone de atualizar gira): se algo mudou, a lista se atualiza sozinha.
 - **volume desmontado** → no macOS, se a pasta de templates está num volume da rede que não está montado (ex: depois da VPN cair), o loader avisa '*o volume VFX não está montado: tentando montar…*' e o padeiro monta o share, como ao abrir uma pasta pelo acessorista. recém-montado, o volume pode levar uns segundos para aparecer: o loader avisa '*esperando a pasta aparecer…*' e a lista carrega sozinha assim que ela aparece (até uns 45 segundos, o tempo de digitar a senha da rede). não montando (sem rede, sem VPN), a lista avisa. uma tentativa que falhou só se repete depois de 1 minuto.
 - **abrir pasta** → abre a pasta do template selecionado (sem seleção, a pasta de templates da produção).
-- **produção** (no rodapé, à esquerda do **⋯**) → escolhe a produção: a pasta de templates mostrada. a escolha vale para os outros painéis (e para o log). no meio de um preenchimento a troca espera.
-- **⋯** (canto direito, embaixo) → configuração (produções, logs e drives), ajuda (esta página) e recarregar o painel.
+- **produção** (no rodapé, à esquerda do **⋯**) → escolhe a produção: a pasta de templates mostrada. a escolha vale para os outros painéis (e para o registro de uso). no meio de um preenchimento a troca espera.
+- **⋯** (canto direito, embaixo) → configuração (produções, registro de uso e drives), ajuda (esta página) e recarregar o painel.
 - **total** (acima da busca) → quantos templates a produção tem (com uma busca, quantos foram encontrados).
 - `◖ clique` no template selecionado (ou no fundo da lista, ou `Esc`) → desmarca o template.
-- `◖ clique DUPLO` no template → importa o template para o projeto, sem preencher.
+- `◖ clique DUPLO` no template → importa o template para o projeto, sem preencher. só os itens que entraram vão para as pastas de [configuração > organizar](producoes.md#-organizar); as pastas e os itens que já estavam no projeto ficam como estavam.
 
 > <img src="images/templates-busca.webp" alt="busca" width="380"> <img src="images/templates-loader.webp" alt="lendo a pasta de templates" width="380">
 
@@ -116,7 +116,7 @@ para criar um novo preset de output, acesse:\
 
 o padeiro executa as seguintes tarefas, em ordem:
 
-1. importar o projeto do template. a comp principal é procurada **só entre os itens que esta importação trouxe**: uma comp com a etiqueta TEMPLATE e o mesmo nome que já estava no projeto (de outra rodada, de outro template) fica como está.
+1. importar o projeto do template. num **projeto novo** (vazio), as configurações dele passam às da PROMO (8 bits, *linear blending*, a engine de expressão JavaScript e o tempo em timecode); num projeto que já tem coisa, elas ficam como estão. a comp principal é procurada **só entre os itens que esta importação trouxe**: uma comp com a etiqueta TEMPLATE e o mesmo nome que já estava no projeto (de outra rodada, de outro template) fica como está.
    - **precomp de nome repetido** → uma comp do template com o nome de uma comp que já estava no projeto (a `BG` de outro template, a `BG` da rodada anterior do mesmo template) ganha `_2`, `_3`… e as expressões do template que a citam em `comp("BG")` (na transformação, nos efeitos, nas máscaras, no texto, em qualquer propriedade) passam a citar o nome novo. sem isso, o After leria a comp antiga: ele acha a primeira comp do projeto com o nome. só muda o nome inteiro, entre aspas, dentro de `comp(…)`: `comp("BG FUNDO")`, `thisComp.layer("BG")` e um nome calculado (`comp(nome)`) ficam como estão.
 2. duplicar a comp principal para cada bloco do input (e cada variação de layout).
    - **precomp que lê a comp principal pelo nome** → uma precomp (em qualquer nível dentro da principal) com uma expressão como `comp("RODAPE").layer("TITULO")` é duplicada com cada versão, com o nome `PRECOMP (NOME DA VERSÃO)`, e a expressão passa a ler a versão. as precomps acima dela, no caminho até a principal, também (para a versão usar a dela). as expressões da própria versão que citam a principal também passam a citar a versão. as precomps sem essas expressões continuam as mesmas para todas as versões. no fim, a principal sai e as precomps de antes, sem uso, saem junto.

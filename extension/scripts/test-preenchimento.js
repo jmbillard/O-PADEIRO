@@ -16,6 +16,13 @@ Os cenários:
   - a precomp que lê a comp principal pelo nome: cada versão ganha a sua, lendo a própria versão;
   - a comp principal procurada só entre os itens desta importação (uma comp TEMPLATE antiga de mesmo nome fica);
   - a organização só dos itens desta rodada: as pastas e os itens do designer ficam como estavam.
+  - o voltar e desfazer: sai só o que o preenchimento criou (a mídia importada na espera fica), e com outro projeto
+    aberto ele recusa sem mexer em nada;
+  - o template sem a comp TEMPLATE: o que a importação trouxe sai;
+  - o _script.js que abre um grupo de desfazer e não fecha: fechado no fim; o alert dele vira aviso só na chamada;
+  - a fila de render sem o template "Best Settings" (After em outro idioma): o item entra, com um aviso;
+  - importar o template (duplo clique) organiza só o que entrou;
+  - as configurações do projeto (8 bits, linear blending, engine) só num projeto novo.
   - fora do preenchimento: a atração do template, lida do _config.json para a lista de templates (#65).
 
 O modelo é o mínimo que o preenchimento usa: não é o After. Roda em Node, sem dependências, sem navegador e sem
@@ -90,6 +97,18 @@ File.prototype.read = function () { return disk.files[this.fsName] || ''; };
 File.prototype.write = function (t) { disk.files[this.fsName] = (disk.files[this.fsName] || '') + t; return true; };
 File.prototype.close = function () { return true; };
 File.prototype.remove = function () { delete disk.files[this.fsName]; return true; };
+// como no ExtendScript: o File renomeado passa a apontar para o nome novo (na mesma pasta)
+File.prototype.rename = function (nome) {
+	const novo = this.path + '/' + nome;
+
+	if (!this.exists || disk.files.hasOwnProperty(novo)) return false;
+	disk.files[novo] = disk.files[this.fsName];
+	delete disk.files[this.fsName];
+	this.fsName = novo;
+	this.name = nome;
+
+	return true;
+};
 File.decode = function (s) { return decodeURI(s); };
 
 function Folder(p) {
@@ -125,7 +144,9 @@ function Prop(matchName, value, canSetExpression) {
 }
 Prop.prototype.setValue = function (v) { this.value = v; };
 Prop.prototype.clone = function () {
-	const p = new Prop(this.matchName, JSON.parse(JSON.stringify(this.value)), this.canSetExpression);
+	const copia = JSON.parse(JSON.stringify(this.value));
+	// o documento de texto guarda o protótipo (o toString dele é o texto, como no After)
+	const p = new Prop(this.matchName, this.value instanceof TextDoc ? Object.assign(new TextDoc(), copia) : copia, this.canSetExpression);
 
 	p.expression = this.expression;
 
@@ -203,9 +224,15 @@ AVLayer.prototype.replaceSource = function (src, fixExpressions) {
 	this.fixedExpressions = fixExpressions;
 };
 
+// o TextDocument do After: o texto, e o toString dele devolve o texto
+function TextDoc(text) {
+	this.text = text || '';
+}
+TextDoc.prototype.toString = function () { return this.text; };
+
 function TextLayer(name, text) {
 	AVLayer.call(this, name, null);
-	this.at('ADBE Text Properties/ADBE Text Document').value = { text: text || '' };
+	this.at('ADBE Text Properties/ADBE Text Document').value = new TextDoc(text);
 }
 TextLayer.prototype = Object.create(AVLayer.prototype);
 TextLayer.prototype.constructor = TextLayer;
@@ -354,6 +381,7 @@ function newProject() {
 		selection: [],
 		activeItem: null,
 		xmpPacket: '',
+		file: null,
 		bitsPerChannel: 8, expressionEngine: 'javascript-1.0', linearBlending: true, timeDisplayType: 0
 	};
 	ctx.app.project = project;
@@ -364,6 +392,8 @@ function newProject() {
 // ---------------------------------------------------------------
 // a cadeia do host
 // ---------------------------------------------------------------
+
+const alertDoAfter = function () {}; // o alert do After, o de todos os scripts
 
 const ctx = vm.createContext({
 	File, Folder, TextLayer, AVLayer, CompItem, FolderItem, FootageItem, LightLayer, CameraLayer, FileSource, SolidSource,
@@ -382,9 +412,12 @@ const ctx = vm.createContext({
 		beginSuppressDialogs: function () {}, endSuppressDialogs: function () {}
 	},
 	system: { userName: 'x', machineName: 'mac', callSystem: function () { return ''; } },
-	alert: function () {},
+	alert: alertDoAfter,
 	console
 });
+ctx.$.global = ctx; // como no After, o $.global é o próprio contexto (o alert, o templateData do _script.js)
+// o _script.js do template, do disco de mentira
+ctx.$.evalFile = function (file) { vm.runInContext(disk.files[file.fsName], ctx, { filename: file.fsName }); };
 ctx.Folder.userData = new Folder('/userdata');
 ctx.Folder.temp = new Folder('/tmp');
 ctx.Folder.desktop = new Folder('/desk');
@@ -411,7 +444,7 @@ index.split('\n').forEach(function (line) {
 });
 
 // a produção escolhida (o preenchimento anota a do template)
-ctx.PADX.selectedProduction = function () { return { name: 'PRODUCAO' }; };
+ctx.padProducaoEscolhida = function () { return { name: 'PRODUCAO' }; };
 
 // ---------------------------------------------------------------
 // os templates
@@ -696,6 +729,215 @@ test('as pastas do designer ficam intactas: só os itens desta rodada vão para 
 	eq(vaziasNovas.map(function (f) { return f.name; }), [], 'pastas vazias criadas pelo preenchimento');
 });
 
+// ---------------------------------------------------------------
+// voltar e desfazer, template sem comp, script do template, fila de render
+// ---------------------------------------------------------------
+
+// uma chamada do painel pelo caminho de verdade (PADX_call: os avisos em notes) → { ok, data, error, notes }
+function call(method, args) {
+	return JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {})));
+}
+
+function names() {
+	return project._items.map(function (it) { return it.name; }).sort();
+}
+
+test('voltar e desfazer: sai só o que o preenchimento criou; a mídia importada na espera da fila fica', function () {
+	newProject();
+	project.file = new File('/projetos/A.aep');
+
+	const minhas = new FolderItem('MINHAS COISAS');
+	const minha = comp('MINHA COMP', '', [], minhas);
+	const antes = names();
+
+	preencher(RODAPE, 'ANA\n\nBIA');
+
+	// na espera (a tela da fila de render), a pessoa importa uma mídia, solta na raiz e dentro de uma pasta dela
+	const midia = new FootageItem('trilha.wav');
+	const outra = new FootageItem('foto_da_pessoa.png', true);
+
+	outra.parentFolder = minhas;
+
+	const res = call('fillUndo');
+
+	ok(res.ok, 'desfazer: ' + res.error);
+	eq(names(), antes.concat(['foto_da_pessoa.png', 'trilha.wav']).sort(), 'o projeto depois do desfazer');
+	ok(project._items.indexOf(midia) >= 0 && midia.parentFolder === project.rootFolder, 'a mídia da raiz ficou no lugar');
+	ok(outra.parentFolder === minhas && minha.parentFolder === minhas, 'as da pasta da pessoa ficaram');
+	eq(ctx.PADX_run, null, 'o preenchimento acabou');
+});
+
+test('voltar e desfazer com outro projeto salvo aberto: recusa (#PAD_140) e não tira nada', function () {
+	newProject();
+	project.file = new File('/projetos/A.aep');
+	preencher(RODAPE, 'ANA');
+
+	project.file = new File('/projetos/B.aep'); // a pessoa abriu outro .aep na espera
+	const antes = names();
+	const res = call('fillUndo');
+
+	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
+	eq(names(), antes, 'o projeto aberto não mudou');
+	ok(ctx.PADX_run, 'o preenchimento continua (dá para voltar ao projeto e desfazer)');
+	ctx.PADX_run = null;
+});
+
+test('voltar e desfazer com outro projeto não salvo aberto: recusa e não tira nada', function () {
+	newProject();
+	preencher(RODAPE, 'ANA');
+
+	newProject(); // Arquivo > Novo projeto na espera
+	comp('DO OUTRO PROJETO', '');
+	new FolderItem('PASTA DO OUTRO');
+
+	const antes = names();
+	const res = call('fillUndo');
+
+	ok(!res.ok && /^#PAD_140/.test(res.error), 'devia recusar: ' + JSON.stringify(res));
+	eq(names(), antes, 'o outro projeto não mudou');
+	ctx.PADX_run = null;
+});
+
+test('o template sem a comp TEMPLATE: o erro (#PAD_145) e o que a importação trouxe sai do projeto', function () {
+	newProject();
+
+	const SEM = template('SEM PRINCIPAL', {}, function () {
+		const pasta = new FolderItem('COMPS');
+
+		return [pasta, comp('OUTRA', 'TEMPLATE', [], pasta), new FootageItem('fundo.png', true)];
+	});
+
+	comp('MINHA COMP', '');
+
+	const antes = names();
+	const res = call('fillBegin', { uri: SEM, text: 'ANA', quiet: true });
+
+	ok(!res.ok && /^#PAD_145/.test(res.error), 'erro: ' + JSON.stringify(res));
+	eq(names(), antes, 'o projeto depois do erro');
+});
+
+// o _script.js de um template (na rede): roda no runEnd, depois da fila de render
+const COM_SCRIPT = template('COM SCRIPT', {}, function () {
+	return [comp('COM SCRIPT', 'TEMPLATE', [layer('TITULO', null, {}, 'EXEMPLO')])];
+});
+
+function rodarScript(code) {
+	const undo = { open: 0, begins: 0 };
+	const begin = ctx.app.beginUndoGroup;
+	const end = ctx.app.endUndoGroup;
+
+	ctx.app.beginUndoGroup = function () { undo.open++; undo.begins++; };
+	ctx.app.endUndoGroup = function () { undo.open--; };
+	disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'] = code;
+
+	try {
+		newProject();
+		preencher(COM_SCRIPT, 'ANA');
+		undo.res = call('runEnd', {});
+		undo.restored = ctx.app.beginUndoGroup !== begin && ctx.app.endUndoGroup !== end;
+	} finally {
+		ctx.app.beginUndoGroup = begin;
+		ctx.app.endUndoGroup = end;
+		delete disk.files[PASTA + '/COM SCRIPT/COM SCRIPT_script.js'];
+	}
+
+	return undo;
+}
+
+test('o _script.js que abre grupos de desfazer e não fecha: fechados no fim do runEnd', function () {
+	const undo = rodarScript('app.beginUndoGroup("a"); app.beginUndoGroup("b"); app.endUndoGroup(); app.beginUndoGroup("c");');
+
+	ok(undo.res.ok, 'runEnd: ' + undo.res.error);
+	eq(undo.open, 0, 'grupos abertos depois do script');
+	ok(undo.restored, 'o beginUndoGroup e o endUndoGroup do app voltaram a ser os de antes');
+});
+
+test('o _script.js que abre um grupo e quebra no meio: o erro (#PAD_021) e o grupo fechado', function () {
+	const undo = rodarScript('app.beginUndoGroup("a"); naoExiste();');
+
+	ok(!undo.res.ok && /^#PAD_021/.test(undo.res.error), 'erro: ' + JSON.stringify(undo.res));
+	eq(undo.open, 0, 'grupos abertos depois do script');
+});
+
+test('o alert do _script.js vira aviso ao painel só durante a chamada; fora dela, o alert volta a ser o de antes', function () {
+	ok(vm.runInContext('alert', ctx) === alertDoAfter, 'carregar o padeiro trocou o alert de todos os scripts do After');
+
+	const undo = rodarScript('alert("o script do template avisou");');
+
+	ok(undo.res.ok, 'runEnd: ' + undo.res.error);
+	eq(undo.res.notes, ['o script do template avisou'], 'os avisos da chamada');
+	ok(vm.runInContext('alert', ctx) === alertDoAfter, 'depois da chamada, o alert volta a ser o do After');
+});
+
+test('a fila de render sem o template "Best Settings" (After em outro idioma): o item entra e o painel recebe um aviso, uma vez', function () {
+	newProject();
+	disk.folders['/saida'] = true;
+
+	const added = [];
+
+	project.renderQueue.items.add = function (c) {
+		const item = {
+			comp: c,
+			applyTemplate() { throw new Error('Can\'t apply template "Best Settings": not found'); },
+			outputModule() { return { templates: [], applyTemplate() {}, file: null }; },
+			outputModules: { add() {} },
+			remove() {}
+		};
+
+		added.push(item);
+
+		return item;
+	};
+
+	const r = preencher(RODAPE, 'ANA\n\nBIA');
+	const begin = call('queueBegin', { outputTemplate: 'H.264' });
+	const s1 = call('queueStep', { index: 0 });
+	const s2 = call('queueStep', { index: 1 });
+
+	ok(begin.ok && s1.ok && s2.ok, 'a fila: ' + [begin.error, s1.error, s2.error].join(' | '));
+	eq(added.filter(function (i) { return r.versions.indexOf(i.comp) >= 0; }).length, 2, 'as duas versões na fila');
+	ok((s1.notes || []).length === 1 && /^#PAD_141/.test(s1.notes[0]), 'o aviso no 1º item: ' + JSON.stringify(s1.notes));
+	ok(!s2.notes, 'sem repetir o aviso no 2º: ' + JSON.stringify(s2.notes));
+	ctx.PADX_run = null;
+});
+
+test('importar o template (duplo clique): só o que entrou vai para as pastas; as do designer ficam intactas', function () {
+	newProject();
+
+	const minhas = new FolderItem('MINHAS COISAS');
+	const minha = comp('MINHA COMP', '', [], minhas);
+	const solta = comp('SOLTA', 'EXPORTAR');
+	const vazia = new FolderItem('VAZIA');
+	const res = call('importTemplate', { uri: RODAPE, quiet: true });
+
+	ok(res.ok, 'importar: ' + res.error);
+	ok(minha.parentFolder === minhas && solta.parentFolder === project.rootFolder, 'os itens do designer no lugar');
+	ok(project._items.indexOf(vazia) >= 0 && project._items.indexOf(minhas) >= 0, 'as pastas do designer ficaram');
+	eq(pathOf(one('BG')), '/02 PRECOMPS', 'a precomp do template');
+	eq(project._items.filter(function (it) { return it instanceof FolderItem && /\.aep$/.test(it.name); }).length, 0, 'a pasta do .aep saiu');
+});
+
+test('as configurações do projeto (8 bits, linear blending, engine): só no projeto novo; num projeto com coisa, nada muda', function () {
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	comp('MINHA COMP', '');
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o projeto com coisa');
+	ctx.PADX_run = null;
+
+	newProject();
+	project.bitsPerChannel = 16;
+	project.linearBlending = false;
+	project.expressionEngine = 'extendscript';
+	preencher(RODAPE, 'ANA');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [8, true, 'javascript-1.0'], 'o projeto novo');
+
+	ok(call('fillUndo').ok, 'desfazer');
+	eq([project.bitsPerChannel, project.linearBlending, project.expressionEngine], [16, false, 'extendscript'], 'o desfazer devolve as de antes');
+});
+
 // fora do preenchimento, no mesmo disco de mentira: a lista de templates lê a atração do config (#65)
 test('a atração do template vem do _config.json; sem config ou sem atração, vazia', function () {
 	disk.files['/lista/COM.aep'] = '';
@@ -710,6 +952,171 @@ test('a atração do template vem do _config.json; sem config ou sem atração, 
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM ATRACAO.aep')), '', 'config sem atração');
 	eq(ctx.padTemplateAtracao(new File('/lista/QUEBRADO.aep')), '', 'config quebrado');
 	eq(ctx.padTemplateAtracao(new File('/lista/SEM CONFIG.aep')), '', 'sem config');
+});
+
+// duplicar (PADX.duplicar): a comp aberta, os layers de texto escolhidos e um bloco por versão
+function duplicavel(nome, textos, outrasComps) {
+	newProject();
+	(outrasComps || []).forEach(function (n) { comp(n, ''); });
+
+	const c = comp(nome, 'EDIT', textos.map(function (t, i) { return layer('TXT' + (i + 1), null, {}, t); }));
+
+	c.selectedLayers = vm.runInContext('[]', ctx);
+	c._layers.forEach(function (l, i) { l.index = i + 1; c.selectedLayers.push(l); });
+	project.activeItem = c;
+
+	return c;
+}
+
+// como o painel chama: os argumentos em JSON, pelo PADX_call (os arrays nascem no contexto do host)
+function chamar(method, args) {
+	const res = JSON.parse(ctx.PADX_call(method, JSON.stringify(args)));
+
+	if (!res.ok) throw new Error(res.error);
+
+	return res.data;
+}
+
+function textoDe(c, i) {
+	return c.layer(i).property('ADBE Text Properties').property('ADBE Text Document').value.text;
+}
+
+test('duplicar: cada versão escreve os layers, esconde o que ficou sem texto e troca o trecho do nome', function () {
+	const c = duplicavel('RDP - ANA MARIA', ['ANA MARIA', 'APRESENTADORA']);
+	const res = chamar('duplicar', { id: c.id, layers: [1, 2], versions: [['JOAO GOMES', 'DIRETOR'], ['PEDRO', '']], names: [] });
+	const feitas = res.ids.map(function (id) { return project.itemByID(id); });
+
+	eq(res.names.join(' | '), 'RDP - JOAO GOMES | RDP - PEDRO', 'os nomes');
+	eq(textoDe(feitas[0], 1) + ' / ' + textoDe(feitas[0], 2), 'JOAO GOMES / DIRETOR', 'os textos da primeira');
+	eq(feitas[1].layer(2).enabled, false, 'o layer sem texto fica escondido');
+	eq(res.errors.length, 0, 'sem erros');
+});
+
+test('duplicar: o nome repetido ganha o primeiro _N livre, como no preencher, e o plano diz o mesmo nome', function () {
+	const c = duplicavel('RDP - ANA', ['ANA'], ['RDP - JOAO', 'RDP - JOAO_2']);
+	const plano = chamar('duplicarPlan', { versions: [['JOAO'], ['JOAO']] });
+	const res = chamar('duplicar', { id: c.id, layers: [1], versions: [['JOAO'], ['JOAO']], names: [] });
+
+	eq(res.names.join(' | '), 'RDP - JOAO_3 | RDP - JOAO_4', 'os nomes');
+	eq(plano.names.map(function (n) { return n.name + (n.taken ? ' (já existia)' : ''); }).join(' | '), 'RDP - JOAO_3 (já existia) | RDP - JOAO_4 (já existia)', 'o plano');
+});
+
+test('duplicar: o nome digitado vale como está e o texto de várias linhas entra com a quebra do After', function () {
+	const c = duplicavel('CARTELA', ['X']);
+	const res = chamar('duplicar', { id: c.id, layers: [1], versions: [['LINHA 1\nLINHA 2']], names: ['MEU NOME'] });
+
+	eq(res.names[0], 'MEU NOME', 'o nome digitado');
+	eq(textoDe(project.itemByID(res.ids[0]), 1), 'LINHA 1\rLINHA 2', 'a quebra do After (\\r)');
+});
+
+// fora do preenchimento: o religar único (padReligar) do migrar, d'O ARQUIVISTA e d'O CATADOR
+test('religar: o item mapeado troca de arquivo, a sequência entra pelo primeiro quadro e o recusado volta nas falhas', function () {
+	newProject();
+	disk.files['/novo/foto.png'] = '';
+	disk.files['/novo/seq/quadro_0001.png'] = '';
+	disk.files['/novo/video.mov'] = '';
+
+	const foto = new FootageItem('foto.png', true);
+	const seq = new FootageItem('quadro_0001.png', false);
+	const video = new FootageItem('video.mov', false);
+	const fica = new FootageItem('fica.png', true);
+	const feito = [];
+
+	foto.file = new File('/velho/foto.png');
+	seq.file = new File('/velho/seq/quadro_0001.png');
+	video.file = new File('/velho/video.mov');
+	fica.file = new File('/velho/fica.png');
+	foto.replace = function (f) { feito.push('foto ' + f.fsName); };
+	seq.replaceWithSequence = function (f) { feito.push('seq ' + f.fsName); };
+	video.replace = function () { throw new Error('o After recusou'); };
+	fica.replace = function () { feito.push('fica'); };
+
+	const novos = { 'foto.png': '/novo/foto.png', 'quadro_0001.png': '/novo/seq/quadro_0001.png', 'video.mov': '/novo/video.mov' };
+
+	ctx.padReligarTeste = function (item) { return novos[item.name] ? new File(novos[item.name]) : null; };
+
+	const res = vm.runInContext('padReligar(padReligarTeste)', ctx);
+
+	eq(res.religados, 2, 'religados');
+	eq(res.falhas.join(','), 'video.mov', 'a falha');
+	eq(feito.join(' | '), 'foto /novo/foto.png | seq /novo/seq/quadro_0001.png', 'o que trocou');
+});
+
+// o registro de uso em CSV: as linhas que esperavam no arquivo antigo (log_pendente.json) entram junto e o antigo sai
+test('registro de uso: as linhas pendentes do nome antigo são gravadas; sem a pasta, ficam no arquivo novo', function () {
+	const antes = {};
+
+	['padLerSecao', 'padLocalMode', 'padProductionFolder'].forEach(function (nome) { antes[nome] = ctx[nome]; });
+	ctx.padLerSecao = function (nome) { return nome == 'registroDeUso' ? { mode: 'csv', webhook: '' } : true; };
+	ctx.padLocalMode = function () { return false; };
+	ctx.padProductionFolder = function () { return new Folder('/T'); };
+
+	const prefs = vm.runInContext('scriptPreferencesPath', ctx);
+	const antigo = prefs + '/log_pendente.json';
+	const novo = prefs + '/registro-de-uso-pendente.json';
+
+	try {
+		disk.folders['/T'] = true;
+		disk.files[antigo] = JSON.stringify([{ folder: '/T', line: '"velha"' }]);
+		vm.runInContext('padWriteRegistroDeUso({ data: "nova" })', ctx);
+
+		const linhas = disk.files['/T/O_PADEIRO_log.csv'].split('\n');
+
+		eq(linhas[1] + ' ' + linhas[2], '"velha" "nova";"";"";"";"";"";""', 'as linhas do CSV');
+		eq([antigo in disk.files, novo in disk.files].join(), 'false,false', 'os arquivos de pendentes');
+
+		delete disk.folders['/T'];
+		disk.files[antigo] = JSON.stringify([{ folder: '/T', line: '"velha"' }]);
+		vm.runInContext('padWriteRegistroDeUso({ data: "outra" })', ctx);
+
+		eq(JSON.parse(disk.files[novo]).length, 2, 'as pendentes no arquivo novo');
+		eq(antigo in disk.files, false, 'o antigo saiu');
+	} finally {
+		Object.keys(antes).forEach(function (nome) { ctx[nome] = antes[nome]; });
+		delete disk.files[novo];
+		delete disk.files['/T/O_PADEIRO_log.csv'];
+	}
+});
+
+// as pendentes que não se leem não se perdem: o arquivo fica de lado, com aviso; a lista que é objeto não lança
+test('registro de uso: o arquivo de pendentes ilegível (ou que não é lista) fica de lado, e a linha nova é gravada', function () {
+	const antes = {};
+
+	['padLerSecao', 'padLocalMode', 'padProductionFolder', 'padAviso'].forEach(function (nome) { antes[nome] = ctx[nome]; });
+	ctx.padLerSecao = function (nome) { return nome == 'registroDeUso' ? { mode: 'csv', webhook: '' } : true; };
+	ctx.padLocalMode = function () { return false; };
+	ctx.padProductionFolder = function () { return new Folder('/T'); };
+
+	const avisos = [];
+
+	ctx.padAviso = function (t) { avisos.push(t); };
+
+	const prefs = vm.runInContext('scriptPreferencesPath', ctx);
+	const novo = prefs + '/registro-de-uso-pendente.json';
+	const deLado = function () {
+		return Object.keys(disk.files).filter(function (f) { return /registro-de-uso-pendente-ilegivel-\d+\.json$/.test(f); });
+	};
+
+	try {
+		disk.folders['/T'] = true;
+		['{ quebrado', JSON.stringify({ folder: '/T', line: '"objeto"' })].forEach(function (conteudo, n) {
+			disk.files[novo] = conteudo;
+			vm.runInContext('padWriteRegistroDeUso({ data: "nova' + n + '" })', ctx);
+
+			const guardados = deLado();
+
+			eq(guardados.length, 1, 'o arquivo de lado (' + n + ')');
+			eq(disk.files[guardados[0]], conteudo, 'o conteúdo de lado, intacto (' + n + ')');
+			eq(/"nova/.test(disk.files['/T/O_PADEIRO_log.csv']), true, 'a linha nova no CSV (' + n + ')');
+			eq(/^#PAD_153 - registro de uso/.test(avisos[avisos.length - 1]), true, 'o aviso (' + n + ')');
+			delete disk.files[guardados[0]];
+			delete disk.files['/T/O_PADEIRO_log.csv'];
+		});
+	} finally {
+		Object.keys(antes).forEach(function (nome) { ctx[nome] = antes[nome]; });
+		delete disk.files[novo];
+		delete disk.folders['/T'];
+	}
 });
 
 console.log('');

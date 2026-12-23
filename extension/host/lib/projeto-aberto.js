@@ -1,0 +1,308 @@
+/* eslint-disable no-undef */
+/*
+
+---------------------------------------------------------------
+> o projeto aberto: as comps, os arquivos, as expressões e o desfazer
+---------------------------------------------------------------
+
+O que as libs antigas e os módulos do host perguntam ao projeto aberto no After: a lista de comps, o arquivo de cada
+item (o caminho, se falta, se é uma sequência de imagens e os quadros dela), as expressões das layers, o retrato do
+projeto (o que entrou depois), o output do último item da fila de render e os grupos de desfazer (Ctrl+Z) do padeiro.
+
+*/
+
+// Lista de comps do projeto.
+function getComps() {
+	var compArray = [];
+
+	for (var i = 1; i <= app.project.numItems; i++) {
+		var comp = app.project.item(i);
+
+		if (comp instanceof CompItem) compArray.push(comp);
+	}
+
+	return compArray;
+}
+
+// Os grupos de desfazer (Ctrl+Z) do padeiro: um só por vez. um grupo dentro de outro entra no de fora (o After
+// Effects reclama de grupos aninhados ou deixados abertos: "Undo group mismatch, will attempt to fix") e, no fim de
+// cada chamada do painel, o que tiver ficado aberto é fechado (PADX_call).
+var PAD_UNDO_DEPTH = 0;
+
+function padUndoBegin(name) {
+	if (PAD_UNDO_DEPTH++ == 0) app.beginUndoGroup(name);
+}
+
+function padUndoEnd() {
+	if (PAD_UNDO_DEPTH <= 0) return;
+	if (--PAD_UNDO_DEPTH == 0) app.endUndoGroup();
+}
+
+function padUndoClose() {
+	if (PAD_UNDO_DEPTH > 0) {
+		PAD_UNDO_DEPTH = 0;
+
+		try {
+			app.endUndoGroup();
+		} catch (err) { }
+	}
+}
+
+function padGroup(name, fn) {
+	padUndoBegin(name);
+
+	try {
+		return fn();
+	} finally {
+		padUndoEnd();
+	}
+}
+
+// Cada propriedade com expressão dentro de 'group' (uma layer: a transformação, os efeitos, as máscaras, o texto…),
+// em qualquer profundidade: fn(propriedade, expressão)
+function padEachExpressionIn(group, fn) {
+	for (var i = 1; i <= group.numProperties; i++) {
+		var prop = null;
+
+		try {
+			prop = group.property(i);
+		} catch (err) { }
+
+		if (!prop) continue;
+
+		if (prop.propertyType != PropertyType.PROPERTY) {
+			padEachExpressionIn(prop, fn);
+			continue;
+		}
+
+		var text = '';
+
+		try {
+			if (prop.canSetExpression) text = prop.expression;
+		} catch (err) { }
+
+		if (text) fn(prop, text);
+	}
+}
+
+// Cada propriedade com expressão das layers de 'comp': fn(propriedade, expressão)
+function padEachExpression(comp, fn) {
+	for (var l = 1; l <= comp.numLayers; l++) padEachExpressionIn(comp.layer(l), fn);
+}
+
+// Reescreve as expressões de 'comp' que citam comp("ANTIGO") para o nome novo, pelo mapa { ANTIGO: 'NOVO' }
+// (regras/referencias-de-comp.js)
+function padRewriteCompRefs(comp, map) {
+	padEachExpression(comp, function (prop, text) {
+		var out = PAD_REFERENCIAS_DE_COMP.rewrite(text, map);
+
+		if (out === text) return;
+
+		try {
+			prop.expression = out;
+		} catch (err) { }
+	});
+}
+
+// Alguma expressão de 'comp' cita, em comp("…"), um dos nomes de 'names'?
+function padCitesComps(comp, names) {
+	var found = false;
+
+	padEachExpression(comp, function (prop, text) {
+		for (var n = 0; n < names.length && !found; n++) {
+			if (PAD_REFERENCIAS_DE_COMP.cites(text, names[n])) found = true;
+		}
+	});
+
+	return found;
+}
+
+// A fonte da layer, se for uma comp (a precomp); senão null
+function padLayerComp(layer) {
+	var source = null;
+
+	try {
+		source = layer.source;
+	} catch (err) { }
+
+	return source instanceof CompItem ? source : null;
+}
+
+var PAD_IMAGE_EXT = /\.(png|jpe?g|tiff?|exr|dpx|tga|bmp|psd|cin|hdr|sgi|webp|gif|heic|ai|eps|pdf|svg|cr2|dng|arw|nef)$/i;
+
+function padItemExt(item) {
+	return getFileExt(decodeURI(item.file.name));
+}
+
+// Sequência de imagens: não é still, com extensão de imagem e um número no fim do nome.
+function padIsSequence(item) {
+	try {
+		return !item.mainSource.isStill && PAD_IMAGE_EXT.test(item.file.name) && /\d+\.[^.]+$/.test(decodeURI(item.file.name));
+	} catch (err) {
+		return false;
+	}
+}
+
+function padRegExpEscape(text) {
+	return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Os quadros da sequência na pasta dela: { base, files: [File], first: File }.
+// Só o trecho usado (do primeiro quadro, pela duração do item), quando a duração é conhecida.
+function padSequenceFrames(item) {
+	var name = decodeURI(item.file.name);
+	var m = /^(.*?)(\d+)(\.[^.]+)$/.exec(name);
+	var re = new RegExp('^' + padRegExpEscape(m[1]) + '(\\d+)' + padRegExpEscape(m[3]) + '$', 'i');
+	var start = parseInt(m[2], 10);
+	var count = 0;
+
+	try {
+		count = Math.round(item.duration * item.frameRate);
+	} catch (err) { }
+
+	var all = item.file.parent.getFiles();
+	var frames = [];
+
+	for (var i = 0; i < all.length; i++) {
+		if (!(all[i] instanceof File)) continue;
+
+		var fm = re.exec(decodeURI(all[i].name));
+
+		if (!fm) continue;
+
+		var n = parseInt(fm[1], 10);
+
+		if (n < start || (count > 0 && n >= start + count)) continue;
+
+		frames.push(all[i]);
+	}
+
+	// nome da subpasta: o começo do nome, sem separadores no fim (render_0001.png → render)
+	var base = m[1].replace(/[\s._\-]+$/, '') || decodeURI(item.file.parent.name);
+
+	return { base: PAD_REGRA_DO_RENOMEAR.fileName(base), files: frames, first: item.file };
+}
+
+// Troca pela sequência no lugar novo; a nova importação volta com a interpretação padrão: guarda e devolve a do item.
+function padReplaceSequence(item, first) {
+	var keep = {};
+	var props = ['conformFrameRate', 'alphaMode', 'premulColor', 'invertAlpha', 'fieldSeparationType', 'removePulldown', 'loop'];
+	var p;
+
+	for (p = 0; p < props.length; p++) {
+		try {
+			keep[props[p]] = item.mainSource[props[p]];
+		} catch (err) { }
+	}
+
+	item.replaceWithSequence(first, false);
+
+	for (p = 0; p < props.length; p++) {
+		try {
+			if (keep[props[p]] !== undefined && item.mainSource[props[p]] != keep[props[p]]) item.mainSource[props[p]] = keep[props[p]];
+		} catch (err) { }
+	}
+}
+
+// O caminho do arquivo do item, também quando ele está faltando (o After Effects 2022+ guarda o caminho
+// antigo em missingFootagePath; item.file pode vir vazio). '' sem arquivo (sólido, placeholder).
+function padFootagePath(item) {
+	try {
+		if (item.file) return String(item.file.fsName);
+	} catch (err) { }
+
+	try {
+		if (item.footageMissing && item.mainSource.missingFootagePath) return String(item.mainSource.missingFootagePath);
+	} catch (err) { }
+
+	return '';
+}
+
+// O item está faltando e o After não guarda o caminho dele (um placeholder, ou um footage que veio assim de outro
+// projeto)? aparece na lista como faltando, sem o 'era…', e a busca procura pelo nome do item.
+function padFootageLost(item) {
+	try {
+		return !!item.footageMissing && !(item.mainSource instanceof SolidSource) && padFootagePath(item) == '';
+	} catch (err) {
+		return false;
+	}
+}
+
+function padFootageMissing(item) {
+	try {
+		if (item.footageMissing) return true;
+	} catch (err) { }
+
+	try {
+		return !!item.file && !item.file.exists;
+	} catch (err) {
+		return true;
+	}
+}
+
+// Como o projeto estava antes de preencher: cada item (o id, o nome, se é pasta e a pasta onde estava), as
+// configurações que o preenchimento muda e os metadados. → para o padFillUndo
+function padProjectSnapshot() {
+	var p = app.project;
+	var items = [];
+	var ids = {};
+
+	for (var i = 1; i <= p.numItems; i++) {
+		var it = p.item(i);
+		var parent = it.parentFolder;
+
+		items.push({ id: it.id, name: it.name, folder: it instanceof FolderItem, parent: parent && parent !== p.rootFolder ? parent.id : 0 });
+		ids[it.id] = true;
+	}
+
+	var xmp = null;
+
+	try {
+		xmp = p.xmpPacket;
+	} catch (err) { }
+
+	return {
+		project: padProjectFilePath(),
+		items: items,
+		ids: ids,
+		settings: { bitsPerChannel: p.bitsPerChannel, expressionEngine: p.expressionEngine, linearBlending: p.linearBlending, timeDisplayType: p.timeDisplayType },
+		xmp: xmp
+	};
+}
+
+// O caminho do .aep aberto ('' no projeto ainda não salvo).
+function padProjectFilePath() {
+	try {
+		return app.project.file ? app.project.file.fsName : '';
+	} catch (err) {
+		return '';
+	}
+}
+
+// Os itens que entraram no projeto depois do retrato 'snapshot' (padProjectSnapshot) → [item]
+function padNewItems(snapshot) {
+	var out = [];
+
+	for (var i = 1; i <= app.project.numItems; i++) {
+		var item = app.project.item(i);
+
+		if (!snapshot.ids[item.id]) out.push(item);
+	}
+
+	return out;
+}
+
+// O output do último item da fila de render que tem um (ou null).
+function getLastOutputFile() {
+	var rq = app.project.renderQueue;
+
+	for (var i = rq.numItems; i >= 1; i--) {
+		try {
+			var outputFile = rq.item(i).outputModule(1).file;
+
+			if (outputFile != null) return outputFile;
+		} catch (err) { }
+	}
+
+	return null;
+}

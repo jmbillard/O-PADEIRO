@@ -6,21 +6,20 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>O ARQUIVISTA</title>
 	<link rel="stylesheet" href="css/styles.css">
-	<link rel="stylesheet" href="css/panel.css">
+	<link rel="stylesheet" href="css/componentes.css">
 	<link rel="stylesheet" href="css/icons.css">
-	<link rel="stylesheet" href="css/fonts.css">
 	<link rel="stylesheet" href="css/files.css">
 	<link rel="stylesheet" href="css/theme.css">
 </head>
 
-<body class="fonts-page files-page">
+<body class="fw-page files-page">
 	<!-- O ARQUIVISTA: renomear os arquivos e as pastas de um diretório com a regra do renomear das comps. a pasta em
 	     cima, as chaves, os filtros pela situação e a tabela (nome atual → novo nome, editável); o rodapé renomeia -->
-	<main class="fonts files" id="files">
+	<main class="fw-main files" id="files">
 		<p class="cfg-title">PASTA</p>
 		<div class="cfg-path fl-path">
 			<input type="text" class="cfg-input" id="fl-path" placeholder="escolha a pasta ou arraste uma para cá" spellcheck="false" autocomplete="off" aria-label="Pasta">
-			<button type="button" class="mini-button" id="fl-pick" title="escolher a pasta" aria-label="escolher a pasta"><svg viewBox="0 0 24 24"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg></button>
+			<button type="button" class="mini-button" id="fl-pick" title="escolher a pasta" aria-label="escolher a pasta"><svg data-icon="pasta" viewBox="0 0 24 24"></svg></button>
 		</div>
 
 		<div class="fl-opts">
@@ -72,11 +71,13 @@
 	<script src="js/motion.js"></script>
 	<script src="js/tooltip.js"></script>
 	<script src="js/bridge.js"></script>
-	<script src="js/mock-host.js"></script>
+	<script src="js/modo-de-teste.js"></script>
 	<script src="js/theme.js"></script>
 	<script src="icons/_snapshot.js"></script>
 	<script src="js/util.js"></script>
 	<script src="js/keys.js"></script>
+	<!-- o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar -->
+	<script src="../regras/texto.js"></script>
 	<!-- a regra do renomear: a sugestão do arquivista do host de teste (mock-host.js) -->
 	<script src="../regras/regra-do-renomear.js"></script>
 	<script src="../regras/nomes-repetidos.js"></script>

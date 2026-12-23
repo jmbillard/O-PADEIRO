@@ -11,6 +11,7 @@ Os casos da revisão do #79, no navegador com o mock-host.js (não é o After de
   - R9: com o campo perto do fim da janela, a lista abre acima dele e nunca sai do painel (o CEP corta).
   - R11: sem a cópia do índice no primeiro foco, a lista vem no foco seguinte, quando a cópia chegou (a leitura vazia
     não fica guardada).
+  - R13: o nome do tipo entra na prévia do caminho ({tipo}) como texto, nunca como HTML.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-categoria.js
 
@@ -36,7 +37,7 @@ async function open(browser, init) {
 
 	const page = await context.newPage();
 
-	await page.goto(CLIENT + 'productions.html');
+	await page.goto(CLIENT + 'productions.html?mock');
 	await page.waitForTimeout(1500);
 	await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
 	await page.waitForTimeout(500);
@@ -138,6 +139,22 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 			await campo.click();
 			await page.waitForTimeout(800);
 			assert.strictEqual(await page.locator('.tipo-categorias').count(), 1, 'a cópia que chegou depois não apareceu');
+			await page.context().close();
+		});
+
+		await check('R13: o nome do tipo entra na prévia do caminho ({tipo}) como texto, nunca como HTML', async () => {
+			const page = await open(browser);
+			const card = page.locator('.tipo-card').first();
+			const caminho = card.locator('input[aria-label^="pasta da atração nova em"]');
+
+			await caminho.fill('/Volumes/VFX/{tipo}/{atracao}');
+			await card.locator('input[aria-label^="nome do tipo de projeto"]').fill('<img src=x>');
+			await page.waitForTimeout(300);
+
+			const previa = await card.locator('.tipo-preview').first().evaluate((e) => ({ img: e.querySelectorAll('img').length, text: e.textContent }));
+
+			assert.strictEqual(previa.img, 0, 'o nome do tipo virou HTML na prévia');
+			assert.ok(previa.text.indexOf('<IMG SRC=X>') >= 0, 'o nome não aparece como texto: ' + previa.text);
 			await page.context().close();
 		});
 	} finally {

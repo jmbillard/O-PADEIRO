@@ -1,5 +1,5 @@
 /* =========================================================
-   A FORMINHA: o preenchimento leve (duplicar a comp aberta e preencher os layers de texto selecionados)
+   A FORMINHA: duplicar a comp aberta e preencher os layers de texto selecionados
    a janela é uma coluna: a comp, os layers, o input (ocupa o que sobra), a tabela das comps novas e o rodapé.
    a tabela, o campo do nome, a situação e o rodapé são os do ARQUIVISTA (files.css)
    ========================================================= */
@@ -246,22 +246,22 @@
 }
 
 /* a tabela das comps novas: cresce com as versões, até um pouco menos da metade da janela */
-.light .lt-table {
+.duplicar .lt-table {
   max-height: 44%;
   min-height: 0;
   flex: 0 1 auto;
 }
 
-.light .fl-head,
-.light .fl-row {
+.duplicar .fl-head,
+.duplicar .fl-row {
   grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 22px 24px;
 }
 
-.light .fl-scroll {
+.duplicar .fl-scroll {
   flex: 0 1 auto;
 }
 
-.light .fl-row:first-child {
+.duplicar .fl-row:first-child {
   border-top: 0; /* a linha do título das colunas já separa */
 }
 
@@ -274,7 +274,7 @@
   padding-block: 2px;
 }
 
-/* os chips são os da configuração (.tag-chip, panel.css), sem o × */
+/* os chips são os da configuração (.tag-chip, componentes.css), sem o × */
 .lt-chips .tag-chip {
   min-width: 0;
   padding: 3px 9px;
@@ -287,22 +287,22 @@
 }
 
 /* o nome que o layer de nome decide: o campo vazio diz isso, mais apagado */
-.light .fl-new::placeholder {
+.duplicar .fl-new::placeholder {
   color: var(--text-tertiary);
   font-weight: 500;
 }
 
 /* atenção: o contorno do nome e a situação em laranja (a dica do ícone diz o motivo) */
-.light .fl-row.is-warn .fl-new {
+.duplicar .fl-row.is-warn .fl-new {
   border-color: var(--waiting-border, rgb(184 107 0 / 45%));
 }
 
-.light .fl-st.is-ok {
+.duplicar .fl-st.is-ok {
   background: var(--success-bg);
   color: var(--success);
 }
 
-.light .fl-st.is-warn {
+.duplicar .fl-st.is-warn {
   background: var(--waiting-bg);
   color: var(--waiting);
 }
@@ -314,13 +314,13 @@
 }
 
 .lt-progress[hidden],
-.light .lt-head[hidden],
-.light .lt-input-box[hidden] {
+.duplicar .lt-head[hidden],
+.duplicar .lt-input-box[hidden] {
   display: none;
 }
 
-.light.is-running .lt-table,
-.light.is-done .lt-table {
+.duplicar.is-running .lt-table,
+.duplicar.is-done .lt-table {
   max-height: none;
   flex: 1 1 auto;
 }
@@ -340,16 +340,16 @@
   opacity: 0.45;
 }
 
-.light .fl-st.is-wait {
+.duplicar .fl-st.is-wait {
   color: var(--text-tertiary);
 }
 
-.light .fl-st.is-go {
+.duplicar .fl-st.is-go {
   background: rgb(var(--accent-rgb) / 12%);
   color: var(--blue-500);
 }
 
-.light .fl-st.is-err {
+.duplicar .fl-st.is-err {
   background: var(--danger-bg);
   color: var(--danger);
 }

@@ -27,7 +27,7 @@ projetos com o nome certo).
 	// pausa); a busca é na memória e volta logo
 	var LOOKUP_MS = 250;
 	var SERVIDOR_FORA = /não responde: ele só abre na rede da Globo/; // o aviso do host (lib/acessorista.js) quando não monta
-	var FOLDER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>';
+	var FOLDER_SVG = PAD_UTIL.iconMarkup('pasta');
 	// a pastinha do campo de caminho do guia, à direita do caminho: o sinal de que o clique troca a pasta
 	var SIGN_SVG = '<svg class="wz-path-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg>';
 	var OPEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6 7 17" /></svg>';
@@ -65,6 +65,8 @@ projetos com o nome certo).
 		return node;
 	}
 
+	var statusLine = PAD_UTIL.statusLine('proj-status', { title: true, clearAfter: 4200 });
+
 	function status(text, kind) {
 		var node = $('proj-status');
 
@@ -75,17 +77,12 @@ projetos com o nome certo).
 				return SERVIDOR_FORA.test(line);
 			}).join(' · ');
 		}
-		clearTimeout(state.statusTimer);
 		// no rodapé da tela aberta, em cima dos botões: o aviso ocupa o lugar dele e não cobre o fim da tela
 		var foot = document.querySelector('.wz-screen:not([hidden]) > .wz-foot');
 
 		if (foot && node.parentNode !== foot) foot.insertBefore(node, foot.firstChild);
-		node.textContent = kind === 'error' ? PAD_UTIL.errorText(text) : text || '';
-		node.title = node.textContent;
-		node.className = 'proj-status' + (kind ? ' is-' + kind : '');
-
 		// o verde some sozinho; o erro e o amarelo (o que não foi feito) ficam
-		if (text && kind !== 'error' && kind !== 'warn') state.statusTimer = setTimeout(status, 4200);
+		statusLine(text, kind);
 	}
 
 	// o aviso que o host mandou junto de uma resposta (o servidor fora da rede, que não foi montado): amarelo, no rodapé
@@ -99,10 +96,8 @@ projetos com o nome certo).
 		status(notes.join(' · '), 'warn');
 	});
 
-	// nome de arquivo: sem acentos e símbolos, em maiúsculas (o mesmo do host)
-	function aepName(text) {
-		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-	}
+	// nome de arquivo: sem acentos e símbolos, em maiúsculas (regras/tokens-do-caminho.js, a regra do host)
+	var aepName = window.PAD_TOKENS_DO_CAMINHO.nomeDoAep;
 
 	/* ---------------------------------------------------------------
 	   telas
@@ -194,9 +189,25 @@ projetos com o nome certo).
 		}, out) : '';
 	}
 
-	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica como está)
+	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica
+	// como está), sem os caracteres que o Windows recusa e nunca . ou .. ('' : o nível não entra no caminho).
+	// regras/nome-de-pasta.js
 	function folderName(text) {
-		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+		return PAD_NOME_DE_PASTA.limpar(text).nome;
+	}
+
+	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem pode ser só . ou ..: o que não vale ficou de fora';
+
+	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: . e ..); sem nenhum, o aviso sai
+	function folderNameNote(texts) {
+		var bad = texts.some(function (t) {
+			var r = PAD_NOME_DE_PASTA.limpar(t);
+
+			return t && (r.tirados || r.recusado);
+		});
+
+		if (bad) status(NOME_DE_PASTA_AVISO, 'warn');
+		else if ($('proj-status').textContent === NOME_DE_PASTA_AVISO) status('');
 	}
 
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
@@ -204,7 +215,7 @@ projetos com o nome certo).
 	var NODE_READ_MS = 5000; // a rede lenta: passou disso, a pasta fica sem as de dentro (o After nunca espera)
 
 	function nodeFsOk() {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		return fs && fs.promises ? fs : null;
 	}
@@ -328,6 +339,7 @@ projetos com o nome certo).
 				segs.push({ name: hit.name, isNew: false });
 				info = await listFolders(here, plain);
 			} else {
+				if (!folderName(name)) continue; // . ou .., ou só caracteres que não valem: o nível não entra
 				here = joinPath(here, folderName(name));
 				segs.push({ name: folderName(name), isNew: true });
 				info = null;
@@ -336,6 +348,10 @@ projetos com o nome certo).
 		}
 
 		var lastHit = last && info ? exactFolder(info.folders, last) : null;
+
+		folderNameNote(parts.concat([last || '']));
+		if (!lastHit && !folderName(last)) last = '';
+
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, folderName(last));
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit }]);
 
@@ -376,8 +392,8 @@ projetos com o nome certo).
 				});
 			}
 			list.appendChild(ATR.sep());
-			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
-				if (last) onNew(folderName(last));
+			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
+				if (folderName(last)) onNew(folderName(last));
 			}));
 
 			var rest = walk.shown.length + examples.length - (LEVEL_MAX + 2);
@@ -393,8 +409,8 @@ projetos com o nome certo).
 			}, f.path));
 		});
 		if (walk.shown.length) list.appendChild(ATR.sep());
-		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', last ? folderName(last) : 'digite depois da /', false, function () {
-			if (last) onNew(folderName(last));
+		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
+			if (folderName(last)) onNew(folderName(last));
 		}));
 
 		var more = walk.shown.length - LEVEL_MAX;
@@ -471,7 +487,7 @@ projetos com o nome certo).
 	// o newTail do caminho, guardado: na primeira vez, 0 e a conta em segundo plano, e redraw() quando ela chega
 	function newTailNow(path, redraw) {
 		var cache = state.newTails || (state.newTails = {});
-		var key = pathKey(path);
+		var key = PAD_CAMINHOS.chave(path);
 
 		if (!path) return 0;
 		if (cache[key] == null) {
@@ -699,20 +715,10 @@ projetos com o nome certo).
 		});
 	}
 
-	// o filme do card: o 'trello' do filme no webhook dos filmes é o link do mesmo card (o id do card está nele). o
-	// pedido da janela PROMeiro manda o nome do filme (c.filme): sem o link, vale o filme dos recentes com esse nome
+	// o filme do card, entre os filmes recentes (ATR.cardFilm: o link do card, o filme do pedido, o título ou a sessão e o
+	// dia na claquete)
 	function cardFilm(c) {
-		var id = String(c && c.card || '');
-		var films = state.films || [];
-		var byLink = id.length < 6 ? null : films.filter(function (f) {
-			return f.trello && f.trello.indexOf(id) >= 0;
-		})[0];
-
-		if (byLink || !(c && c.filme)) return byLink || null;
-
-		return films.filter(function (f) {
-			return filmKey(f.name) === filmKey(c.filme);
-		})[0] || null;
+		return ATR.cardFilm(c, state.films || []);
 	}
 
 	// O card é do designer desta máquina? o login (o usuário do padeiro, ex. JMBILLARD) comparado com o designer do
@@ -722,10 +728,10 @@ projetos com o nome certo).
 	// JBILLARD), o primeiro nome + um sobrenome (CLARICEVALADARES) ou o primeiro nome + a inicial de um sobrenome
 	// (CLARICEV). só o primeiro nome não basta (nomes repetem). sem casar: sem "seu"
 	function loginMatches(login, name) {
-		var user = aepName(login).replace(/ /g, '');
+		var sigla = aepName(login).replace(/ /g, '');
 		var words = aepName(name).split(' ').filter(Boolean);
 
-		if (user.length < 3 || !words.length) return false;
+		if (sigla.length < 3 || !words.length) return false;
 
 		var first = words[0];
 		var rest = words.slice(1);
@@ -737,11 +743,11 @@ projetos com o nome certo).
 			ways.push(first.charAt(0) + w, first + w, first + w.charAt(0));
 		});
 
-		return ways.indexOf(user) >= 0;
+		return ways.indexOf(sigla) >= 0;
 	}
 
 	function isMine(c) {
-		return !!(c && c.des && state.current && loginMatches(state.current.user || state.current.defaultUser, c.des));
+		return !!(c && c.des && state.current && loginMatches(state.current.sigla || state.current.siglaDoLogin, c.des));
 	}
 
 	// o nome sugerido do card sem atração: o começo da claquete, sem a data, a versão e o ano (RIO SUMMER BEATS 5-12
@@ -765,7 +771,7 @@ projetos com o nome certo).
 		return m ? Number(m[1]) : 0;
 	}
 
-	// o que o card aponta: o filme (pelo link do card), a atração (ligada no banco, 'atr'; o tipo fixo com o mês da
+	// o que o card aponta: o filme (cardFilm), a atração (ligada no banco, 'atr'; o tipo fixo com o mês da
 	// claquete) ou nada (o card sem atração: vira atração nova, com o nome tirado da claquete). 'skip': o card de filme
 	// sem o filme na lista dos recentes (fica de fora)
 	function cardTarget(c, matches) {
@@ -1005,7 +1011,11 @@ projetos com o nome certo).
 				return (a.done ? 1 : 0) - (b.done ? 1 : 0); // a produzir primeiro (na ordem do webhook)
 			});
 		} catch (err) {
+			// a leitura que falhou (o n8n fora do ar, o JSON inválido) não vale como "nenhum filme" por 10 min: fica a
+			// lista de antes, o erro no console, e a próxima abertura tenta de novo
 			if (!state.films) state.films = [];
+			state.filmsAt = 0;
+			console.warn('O PROJETISTA: os filmes recentes não foram lidos (' + (err && err.message ? err.message : err) + ')');
 		} finally {
 			state.filmsLoading = false;
 			redraw();
@@ -1031,7 +1041,7 @@ projetos com o nome certo).
 
 	// quais filmes já têm pasta: { done: [bool], paths: [a pasta ou ''] }, ou null se não deu para conferir
 	async function filmsDone(list, parents) {
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (fs && fs.promises) {
 			try {
@@ -1040,7 +1050,7 @@ projetos com o nome certo).
 					return p && parents.indexOf(p) === i;
 				});
 				var mounted = (await call('projectFilmsParents', { parents: unique })).paths || [];
-				var pathMod = require('path');
+				var pathMod = PAD_NODE.path;
 				var names = {};
 
 				await Promise.all(unique.map(async function (p, i) {
@@ -1179,10 +1189,10 @@ projetos com o nome certo).
 		var login = '';
 
 		try {
-			login = typeof require === 'function' ? require('os').userInfo().username : '';
+			login = PAD_NODE.os ? PAD_NODE.os.userInfo().username : '';
 		} catch (err) { }
 
-		return { login: login, sigla: state.current ? state.current.user || state.current.defaultUser || '' : '' };
+		return { login: login, sigla: state.current ? state.current.sigla || state.current.siglaDoLogin || '' : '' };
 	}
 
 	// uma linha: o .aep (o ícone do JÁ NA PASTA), o nome, e embaixo o designer e quando. o caminho aparece na linha do
@@ -1229,7 +1239,9 @@ projetos com o nome certo).
 		var recentes = lidos ? RECENTES.dosUltimosDias(lidos, Date.now(), RECENTES.DIAS_DO_CAMPO_VAZIO) : [];
 
 		if (lidos === undefined) nota('lendo os projetos da equipe…');
+		else if (lidos === null && ATR.recentProjectsSemEndereco()) nota('os projetos recentes estão sem o endereço da leitura: falta a seção PROJETOS_RECENTES no arquivo da equipe');
 		else if (lidos === null) nota('não deu para ler os projetos recentes agora: digite para buscar a atração');
+		else if (!lidos.length && ATR.recentProjectsLidos()) nota('nenhum projeto recente da equipe está acessível neste computador: confira se os volumes da rede estão montados');
 		else if (!lidos.length) nota('nenhum projeto criado ou aberto pela equipe nos últimos 7 dias');
 		else if (!recentes.length) nota('nenhum projeto aberto nos últimos 4 dias: digite para buscar nos últimos 7 dias');
 		else {
@@ -1555,7 +1567,7 @@ projetos com o nome certo).
 	// delas (menos a do ano de agora), as que têm a pasta de projetos da estrutura. no máximo 120 leituras e
 	// NODE_READ_MS no total: os exemplos são um atalho, não uma lista completa
 	async function nodeQuadros(fs, conv) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var until = Date.now() + NODE_READ_MS;
 		var reads = 0;
 		var key = function (p) {
@@ -1782,7 +1794,7 @@ projetos com o nome certo).
 	//               depois os mais novos. o card de filme mostra o pôster e leva ao filme
 	//   FILMES    → os recentes A PRODUZIR (exibição mais próxima em cima), depois os que JÁ TÊM PROJETO, depois os
 	//               do índice; fora os que já estão num card
-	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo; fora as que já estão num card
+	//   ATRAÇÕES  → as do índice (e os tipos fixos), com o ícone do tipo, também as que têm card seu
 	//   NOVA      → só os chips dos tipos
 	// e, no fim, o que a janela acrescenta (h.tail: projeto sem tipo…). cada grupo mostra até LIST_MAX linhas e, se há
 	// mais, "+N outros: continue digitando". h: { attr(match), card(card, target), nova(nova, base), tail() }
@@ -1823,11 +1835,13 @@ projetos com o nome certo).
 		}).sort(function (a, b) {
 			return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.c.time - a.c.time;
 		});
-		var carded = {}; // as atrações e os filmes que já estão num card seu não aparecem de novo
+		// o filme que já está num card seu não aparece de novo em FILMES; a atração fica em ATRAÇÕES (o card é uma peça
+		// dela, e a atração é o caminho para as outras), menos a do mês do card no tipo fixo, que o card já leva
+		var carded = {};
 		var cardedFilm = {};
 
-		// o card de outra pessoa não esconde a atração (nem o filme): o Tab completa com ela, nunca com o card (escolher
-		// o card põe você nele ao criar ou salvar: só com o clique)
+		// o card de outra pessoa não esconde o filme, e o Tab nunca completa com ele (escolher o card põe você nele ao
+		// criar ou salvar: só com o clique)
 		cards.forEach(function (x) {
 			if (!x.mine) return;
 			if (x.target.kind === 'film') cardedFilm[filmKey(x.target.film.name)] = true;
@@ -1875,9 +1889,9 @@ projetos com o nome certo).
 			more(films.length - LIST_MAX);
 		}
 
-		// ATRAÇÕES (no tipo fixo, a do mês do card sai; a regra de sempre, o próximo mês, fica)
+		// ATRAÇÕES, também a que tem card seu (no tipo fixo, a do mês do card sai; a regra de sempre, o próximo mês, fica)
 		var attrs = matches.filter(function (m) {
-			return !m.isFilm && !(carded[aepName(m.name)] && (!m.isFixed || m.month));
+			return !m.isFilm && !(carded[aepName(m.name)] && m.isFixed && m.month);
 		});
 
 		if (attrs.length) {
@@ -2736,10 +2750,6 @@ projetos com o nome certo).
 		openBtn.title = 'abrir a pasta: ' + displayPath(open);
 	}
 
-	function pathKey(path) {
-		return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-	}
-
 	// a pasta onde o navegador de pastas abre: a do caminho ou, se ela ainda não existe, a mais perto que existe
 	// subindo pelo caminho (o host confere: regras/pasta-mais-proxima.js)
 	async function nearestFolder(path) {
@@ -2760,7 +2770,7 @@ projetos com o nome certo).
 		var picked = PAD_BRIDGE.pickFolder('Pasta do projeto', await nearestFolder(state.plan ? state.plan.root : pick.path));
 
 		if (!picked || pick !== flow.pick) return;
-		state.pathCustom = pathKey(picked) === pathKey(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
+		state.pathCustom = PAD_CAMINHOS.chave(picked) === PAD_CAMINHOS.chave(pick.standardPath) ? null : { from: pick.standardKey, path: picked };
 		updatePick();
 	}
 
@@ -2796,15 +2806,15 @@ projetos com o nome certo).
 	// os .aep e .aet da pasta de projetos e das subpastas logo dentro dela (um nível só), pelo Node do painel: a leitura
 	// é assíncrona e não trava o After, nem com a rede lenta (o host faria o mesmo de uma vez, parado). ficam de fora as
 	// escondidas e as pastas de autosave, logs (e a "X.aep Logs" do After), OLD, NÃO VALE e as sem nome (como no host,
-	// padIsJunkFolder). o nome é testado sem acento (junkName)
-	var JUNK_FOLDER = /^(old|olds|nao ?vale|nao ?usar|logs?|thumbs\.db|desktop\.ini)$|\.ae[pt] logs?$|auto[\s._-]*save|^(new folder|untitled( folder)?|nova pasta|(pasta )?sem titulo)([\s._-]*\(?\d+\)?)?$/i;
+	// regras/pasta-lixo.js). o nome é testado sem acento (junkName)
+	var JUNK_FOLDER = { test: window.PAD_PASTA_LIXO.ehLixo };
 
 	function junkName(name) {
 		return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[_-]+/g, ' ').trim();
 	}
 
 	async function listAeps(fs, dir) {
-		var pathMod = require('path');
+		var pathMod = PAD_NODE.path;
 		var out = [];
 		var read = async function (folder, sub, depth) {
 			var items;
@@ -2862,7 +2872,7 @@ projetos com o nome certo).
 			if (stale()) return;
 			try {
 				// com o Node do painel, os .aep da pasta são lidos aqui (sem travar o After: ADR 0003); sem ele, pelo host
-				var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+				var fs = PAD_NODE.fs;
 				var node = !!(fs && fs.promises);
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
@@ -2891,7 +2901,7 @@ projetos com o nome certo).
 
 	function renderPlan(plan) {
 		var meta = $('criar-meta');
-		var user = el('span');
+		var designer = el('span');
 
 		// o nome do .aep novo já existe na pasta: ele fica marcado no JÁ NA PASTA (Abrir projeto), a não ser que a
 		// pessoa tenha desmarcado esse nome; outro nome (o o que é mudou) tira a marca que veio sozinha
@@ -2905,9 +2915,9 @@ projetos com o nome certo).
 		}
 
 		meta.textContent = '';
-		user.innerHTML = USER_SVG;
-		user.appendChild(document.createTextNode(plan.user));
-		meta.appendChild(user);
+		designer.innerHTML = USER_SVG;
+		designer.appendChild(document.createTextNode(plan.sigla));
+		meta.appendChild(designer);
 
 		renderDest();
 		renderFile();
@@ -2923,7 +2933,7 @@ projetos com o nome certo).
 	// MENSAL, ADR 0002), o mês. cada um diz de onde veio (pelo card, este ano, produção, próximo mês, trocado); o clique
 	// troca sem perder a escolha
 	var CAL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M8 3.5v4M16 3.5v4M4 10h16" /></svg>';
-	var MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+	var MONTHS = window.PAD_TOKENS_DO_CAMINHO.MESES;
 	var MONTH_TOKENS = /\{(mes|mes_extenso|proximo_mes|proximo_mes_num|ano_proximo_mes)\}/;
 
 	function ruleChip(icon, label, note, tip, on, click) {
@@ -3245,6 +3255,7 @@ projetos com o nome certo).
 	// logo depois não age de novo nele (#61)
 	var PEDIDO_TTL = 60000; // o pedido mais velho que isso não vale ao abrir a janela
 	var pedidoVisto = 0;
+	var pedidoSeq = 0; // o pedido em curso: o que começou depois vence, e o de antes sai respondendo o cancelado
 
 	async function watchPedido(initial) {
 		if (document.hidden && !initial) return;
@@ -3288,17 +3299,28 @@ projetos com o nome certo).
 	async function fromPromeiro(stamp, d) {
 		var pedido = { stamp: stamp, producao: String(d.producao || '') };
 		var claq = String(d.claq || '');
+		var seq = ++pedidoSeq;
+		// outro pedido começou durante a espera: este sai, e a janela PROMeiro recebe o cancelado (nunca fica sem resposta)
+		var passed = function () {
+			if (seq === pedidoSeq) return false;
+			answerPedido(pedido, { cancelado: true });
+
+			return true;
+		};
 
 		cancelPedido(); // o pedido de antes, que ainda esperava aqui
 		if (state.busy) return answerPedido(pedido, { erro: 'O PROJETISTA está ocupado: tente de novo.' });
 		// o projeto aberto ainda não foi lido (a janela acabou de abrir): lê antes, para a leitura não recomeçar a tela
 		if (!state.current) await refresh(true);
+		if (passed()) return;
 
 		startManualNew('');
 
 		var res = null;
 		var filmRes = null;
 		var pasta = await pastaDoPedido(d.pasta);
+
+		if (passed()) return;
 
 		try {
 			res = await searchAll(claq);
@@ -3308,6 +3330,8 @@ projetos com o nome certo).
 				filmRes = await searchAll(String(d.filme));
 			}
 		} catch (err) { }
+
+		if (passed()) return;
 
 		var matches = ((res && res.matches) || []).concat((filmRes && filmRes.matches) || []);
 		// o card da Produção na lista (o mesmo do NO TRELLO) ou, fora dela, um card com o que a janela mandou
@@ -3323,6 +3347,7 @@ projetos com o nome certo).
 		if (target.kind !== 'skip') {
 			state.lookupSeq++; // a busca de antes (do campo vazio) não vale mais
 			await pickCard(c, target);
+			if (passed()) return;
 		}
 
 		if (target.kind === 'skip' || state.cardNova || !flow.attr) {
@@ -3648,31 +3673,6 @@ projetos com o nome certo).
 	var WEBHOOK_TIMEOUT = 8000; // ms: o n8n que não responde nisso vira o aviso amarelo
 	var WEBHOOK_READ = { success: 2200, warn: 6000 }; // ms: o aviso à vista antes de a janela fechar
 
-	// o POST do envio pelo Node do painel → o texto da resposta (rejeita no HTTP de erro, sem rede ou no tempo esgotado)
-	function postJson(url, corpo) {
-		return new Promise(function (resolve, reject) {
-			var body = Buffer.from(JSON.stringify(corpo), 'utf8');
-			var req = require(/^https:/i.test(url) ? 'https' : 'http').request(url, { method: 'POST', timeout: WEBHOOK_TIMEOUT, headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, Accept: 'application/json', 'User-Agent': 'O PADEIRO' } }, function (res) {
-				var chunks = [];
-
-				res.on('data', function (c) {
-					chunks.push(c);
-				});
-				res.on('error', reject);
-				res.on('end', function () {
-					if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error('HTTP ' + res.statusCode));
-					resolve(Buffer.concat(chunks).toString('utf8'));
-				});
-			});
-
-			req.on('timeout', function () {
-				req.destroy(new Error('tempo esgotado'));
-			});
-			req.on('error', reject);
-			req.end(body);
-		});
-	}
-
 	// o envio sem para onde ir: sem a chave ligada e sem a URL do n8n (nenhum aviso)
 	var NADA_ENVIADO = {};
 
@@ -3696,7 +3696,7 @@ projetos com o nome certo).
 		if (!envio.url) return doPromeiro ? null : NADA_ENVIADO;
 
 		try {
-			if (ATR.nodeFs && ATR.nodeFs()) return await postJson(envio.url, envio.corpo);
+			if (PAD_NODE.available()) return await PAD_NODE.postJson(envio.url, envio.corpo, { timeout: WEBHOOK_TIMEOUT });
 
 			var res = await call('projectWebhook', { envio: envio });
 
@@ -3714,7 +3714,7 @@ projetos com o nome certo).
 		if (resposta === NADA_ENVIADO) return { avisos: [], copiaVelha: false };
 
 		var lido = WEBHOOK.avisos(resposta, envio);
-		var fs = ATR.nodeFs ? ATR.nodeFs() : null;
+		var fs = PAD_NODE.fs;
 
 		if (lido.copiaVelha && fs) {
 			try {
@@ -3840,7 +3840,7 @@ projetos com o nome certo).
 		else if (cur.unsaved) hint = 'projeto convertido de uma versão antiga do After, ainda não salvo: estes são os dados que ele já tinha. Salvar grava o .aep na pasta abaixo.';
 		else if (cur.outside) hint = 'o projeto está salvo fora da pasta dele: Salvar leva o .aep para a pasta abaixo.';
 		$('ed-hint').textContent = hint;
-		$('ed-user').placeholder = cur.defaultUser || 'designer';
+		$('ed-designer').placeholder = cur.siglaDoLogin || 'designer';
 		edEditors(cur);
 
 		// os campos só são preenchidos quando o projeto muda: a atualização a cada 1,5 s não apaga o que está
@@ -3859,8 +3859,9 @@ projetos com o nome certo).
 			state.edOutput = cur.output || '';
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
-			state.edSaved = { atracao: aepName(cur.atracao || ''), output: cur.output || '' }; // o gravado no projeto
-			$('ed-user').value = cur.designer;
+			// o gravado no projeto (quadro: o último nível, o começo do nome do .aep)
+			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '' };
+			$('ed-designer').value = cur.designer;
 			$('ed-atr-list').hidden = true;
 			$('ed-combo').parentNode.classList.remove('is-listing');
 
@@ -3899,7 +3900,7 @@ projetos com o nome certo).
 	// a edição sem salvar: o que está nos campos do editor difere do que foi lido do projeto (ou da atração que a
 	// busca sozinha marcou, no projeto salvo sem os dados)
 	function edEstado() {
-		return [$('ed-atracao').value, $('ed-what').value, $('ed-user').value, state.edRoot || '', state.edOutput || ''].join('\u0001');
+		return [$('ed-atracao').value, $('ed-what').value, $('ed-designer').value, state.edRoot || '', state.edOutput || ''].join('\u0001');
 	}
 
 	function edMarcar() {
@@ -3919,7 +3920,14 @@ projetos com o nome certo).
 		}).filter(Boolean) };
 	}
 
-	// o nome do .aep: o último nível (ou a atração) + o que é (e o de hoje, quando muda)
+	// o começo do nome do .aep, quando é o último nível do quadro gravado: enquanto a atração do campo for a gravada.
+	// as pastas escolhidas no editor não entram no nome (só mudam onde o .aep fica)
+	function edNameLevel() {
+		var saved = state.edSaved;
+
+		return saved.quadro && aepName(edParts().first) === saved.atracao ? saved.quadro : '';
+	}
+
 	/* ---------- os dados do projeto (só para ver): o que o padeiro gravou no .aep ---------- */
 
 	var PD_FILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
@@ -3971,21 +3979,21 @@ projetos com o nome certo).
 
 	// o designer de um login (ou sigla) do metadado do projeto: o nome do cadastro, na mesma caixa alta do login; sem cadastro
 	// (ou sem a leitura dos recentes), o login. Só a exibição: o metadado do .aep não muda
-	function pdQuem(user) {
-		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), user);
+	function pdQuem(sigla) {
+		var nome = RECENTES.nomeNaTela(ATR.designerNamesNow(), sigla);
 
-		return nome.toLowerCase() === String(user).toLowerCase() ? user : nome.toUpperCase();
+		return nome.toLowerCase() === String(sigla).toLowerCase() ? sigla : nome.toUpperCase();
 	}
 
 	// quem salvou, o mais recente primeiro: quem salvou por último (padeiro:salvo) em cima; depois pelo dia e, no
 	// mesmo dia, pela ordem das linhas (a de baixo salvou depois)
 	function pdEditors(cur) {
-		var last = cur.salvo && cur.salvo.user;
+		var last = cur.salvo && cur.salvo.sigla;
 
 		return (cur.editores || []).map(function (e, i) {
-			return { user: e.user, day: e.day, time: e.time || '', at: i };
+			return { sigla: e.sigla, day: e.day, time: e.time || '', at: i };
 		}).sort(function (a, b) {
-			if ((a.user === last) !== (b.user === last)) return a.user === last ? -1 : 1;
+			if ((a.sigla === last) !== (b.sigla === last)) return a.sigla === last ? -1 : 1;
 			if (a.day !== b.day) return a.day < b.day ? 1 : -1;
 
 			return b.at - a.at;
@@ -4090,7 +4098,7 @@ projetos com o nome certo).
 				var line = el('div', 'pd-person' + (i ? '' : ' is-last'));
 
 				line.appendChild(el('i'));
-				line.appendChild(document.createTextNode(pdQuem(e.user)));
+				line.appendChild(document.createTextNode(pdQuem(e.sigla)));
 				if (!i) line.appendChild(el('em', null, 'ÚLTIMO'));
 				var friendly = pdFriendlyDay(e.day);
 				var when2 = el('small');
@@ -4129,7 +4137,7 @@ projetos com o nome certo).
 		if (cur.designer) lines.push('criado por: ' + pdQuem(cur.designer) + (cur.criado ? ' em ' + pdDay(cur.criado) : ''));
 
 		var editors = pdEditors(cur).map(function (e) {
-			return pdQuem(e.user) + ' ' + pdDay(e.day);
+			return pdQuem(e.sigla) + ' ' + pdDay(e.day);
 		});
 
 		if (editors.length) lines.push('salvo por: ' + editors.join(' · '));
@@ -4191,7 +4199,7 @@ projetos com o nome certo).
 		var text = list.map(function (e) {
 			var day = pdFriendlyDay(e.day);
 
-			return e.user + (day ? ' ' + day.toLowerCase() : '');
+			return e.sigla + (day ? ' ' + day.toLowerCase() : '');
 		}).join(' · ');
 
 		$('ed-editors').hidden = !text;
@@ -4208,20 +4216,20 @@ projetos com o nome certo).
 	function edYearBase() {
 		var p = edParts();
 
-		if (!state.edYear || p.rest.length || aepName(p.first) !== state.edYearFor) return '';
+		if (!state.edYear || edNameLevel() || aepName(p.first) !== state.edYearFor) return '';
 
 		return ATR.aepFileName(p.first + ' (' + state.edYear + ') ' + $('ed-what').value);
 	}
 
 	// o nome do .aep pelo tipo (aba TIPOS DE PROJETO > ARQUIVO), como no projeto novo: a atração escolhida que é de um tipo com
 	// ARQUIVO próprio (a nova dos chips, o tipo fixo) ou o projeto aberto de um tipo fixo (MOOD MENSAL: o mês vem do
-	// nome de hoje do .aep, JANEIRO NA GLOBO, não da data de hoje). sem pastas abaixo; '' quando não vale
+	// nome de hoje do .aep, JANEIRO NA GLOBO, não da data de hoje). sem o quadro gravado no nome; '' quando não vale
 	function edTypeName() {
 		var p = edParts();
 		var what = $('ed-what').value;
 		var custom = '';
 
-		if (p.rest.length) return '';
+		if (edNameLevel()) return '';
 		if (state.edAttr && aepName(state.edAttr.name) === aepName(p.first)) custom = attrFileName(state.edAttr);
 		else if (!state.edAttr) {
 			var cur = state.current || {};
@@ -4237,9 +4245,14 @@ projetos com o nome certo).
 		return custom.indexOf(WHAT_TOKEN) >= 0 ? ATR.aepFileName(custom.split(WHAT_TOKEN).join(' ' + what + ' ')) : ATR.aepFileName(custom + ' ' + what);
 	}
 
+	// o nome do .aep: o de hoje fora do padrão, o filme com o ano, o do tipo ou o começo (o quadro gravado, ou a
+	// atração) + o que é
+	function edName() {
+		return state.edKeep || edYearBase() || edTypeName() || aepName((edNameLevel() || edParts().first) + ' ' + $('ed-what').value);
+	}
+
 	function edFile() {
-		var p = edParts();
-		var name = state.edKeep || edYearBase() || edTypeName() || aepName((p.rest.length ? p.rest[p.rest.length - 1] : p.first) + ' ' + $('ed-what').value);
+		var name = edName();
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
@@ -4344,7 +4357,10 @@ projetos com o nome certo).
 					return;
 				}
 
-				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () { }, state.edAttr.display));
+				// clicar na atração escolhida fica só com ela (sem pasta abaixo), como no projeto novo
+				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () {
+					edPick(state.edAttr);
+				}, state.edAttr.display));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
 				levelRows(list, state.edWalk, p.last, edEnterLevel, edEnterLevel);
@@ -4354,9 +4370,7 @@ projetos com o nome certo).
 			// a mesma lista do projeto novo; no fim, o projeto novo com o que foi digitado (nova atração, tipo e
 			// pasta, como num projeto do zero)
 			state.edFirst = pickGroups(list, p.first, res, {
-				attr: function (match) {
-					edPick(match);
-				},
+				attr: edEnterAttraction,
 				card: edPickCard,
 				nova: function (nova, base) {
 					edEnterType(entradaNoTipo(base, nova.name, res.matches));
@@ -4412,7 +4426,7 @@ projetos com o nome certo).
 		attr = atYear(attr);
 		ATR.setYear(keep === new Date().getFullYear() ? 0 : keep);
 		picked.name = attr.name;
-		edPick(attr);
+		edEnterAttraction(attr);
 	}
 
 	// o card do envio do Alterar: o escolhido na lista, se a atração do campo ainda é a dele; senão, null
@@ -4439,6 +4453,19 @@ projetos com o nome certo).
 		edFile();
 	}
 
+	// a atração da lista (clique ou Tab), como no projeto novo (enterAttraction): o campo ganha a barra e a lista mostra
+	// as pastas dela; sem pastas dentro, a barra sai e fica só a atração. Tab (keepOpen): fica aberta
+	function edEnterAttraction(match, keepOpen) {
+		edPick(match);
+		if (!match.path) return;
+		$('ed-atracao').value = match.name.toUpperCase() + '/';
+		$('ed-atracao').focus();
+		state.edPicked = '';
+		state.edLevelsDone = false;
+		state.edAutoSettle = !keepOpen;
+		edLookup($('ed-atracao').value, false);
+	}
+
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, a
 	// barra sai e a lista recolhe. Tab (keepOpen): completa com a barra e fica aberto
 	function edEnterLevel(name, keepOpen) {
@@ -4453,7 +4480,7 @@ projetos com o nome certo).
 	}
 
 	// fica o caminho digitado (o que existe é usado, o resto é novo): o .aep vai para a estrutura dentro do último
-	// nível ao salvar
+	// nível ao salvar, com o mesmo nome
 	function edAcceptLevels() {
 		var attr = state.edAttr;
 		var walk = state.edWalk;
@@ -4463,14 +4490,13 @@ projetos com o nome certo).
 		var segs = walk.segs;
 
 		state.edLevelsDone = true;
-		state.edKeep = '';
 		state.edRoot = segs.length ? walk.path : attr.path;
 		pathValue($('ed-root'), displayPath(state.edRoot));
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name));
+		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name), segs.length > 0);
 		edRenderList();
 		edFile();
 
@@ -4487,7 +4513,7 @@ projetos com o nome certo).
 
 		state.edPicked = match.path || match.name;
 		state.edAttr = match; // digitando a barra depois, as pastas são desta
-		state.edKeep = '';
+		if (atr !== state.edSaved.atracao) state.edKeep = ''; // a mesma atração não troca o nome
 		edSetYear(match.isFilm ? match.year : '', match.name);
 		$('ed-atracao').value = match.name.toUpperCase();
 		if (typed && !$('ed-what').value && rest.indexOf(atr + ' ') === 0) $('ed-what').value = rest.slice(atr.length + 1);
@@ -4500,14 +4526,15 @@ projetos com o nome certo).
 		edFile();
 	}
 
-	// a atração trocada no editor: o output vira o dela (o gravado no projeto também), a não ser que tenha sido escolhido
-	// à mão aqui. de volta à atração gravada, volta o output gravado. sem output na atração, fica sem output
-	function edOutputOf(out, atr) {
+	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, como no projeto novo),
+	// a não ser que tenha sido escolhido à mão aqui. de volta à atração gravada sem pasta abaixo (ou sem output nela),
+	// volta o output gravado. sem output na atração, fica sem output
+	function edOutputOf(out, atr, deeper) {
 		if (state.edOutputHand) return;
 
 		var saved = state.edSaved || { atracao: '', output: '' };
 
-		if (saved.atracao && atr === saved.atracao && saved.output) {
+		if (saved.atracao && atr === saved.atracao && saved.output && !(deeper && out)) {
 			state.edOutput = saved.output;
 			state.edOutputAuto = false;
 		} else {
@@ -4576,12 +4603,13 @@ projetos com o nome certo).
 
 		try {
 			// o nome do .aep: o de hoje fora do padrão (edKeep), o filme com o ano ou o do tipo (MOOD MENSAL: o tipo fixo
-			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz o último nível + o que é.
+			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz a atração + o que é. com pastas
+			// abaixo, o nome vai pronto (edName): o host faria o último nível + o que é, e no editor a pasta não troca o nome.
 			// tipo e card: só para o envio ao webhook do projeto (o card escolhido na lista: o designer no card); o host
 			// não grava o card no projeto (ADR 0001)
 			await PAD_BRIDGE.prepararMontagem([state.edRoot || pathOfInput($('ed-root')), state.edOutput]);
 
-			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-user').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
+			var cur = await call('projectSave', { atracao: atracao, quadro: quadro, what: $('ed-what').value.trim(), designer: $('ed-designer').value, root: state.edRoot || pathOfInput($('ed-root')), output: state.edOutput, outputCreate: !!state.edOutputAuto, fileBase: quadro || edNameLevel() ? edName() : state.edKeep || edYearBase() || edTypeName(), tipo: state.edAttr ? state.edAttr.tipo || '' : '', card: edCardDoEnvio(atracao) });
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
@@ -4615,7 +4643,7 @@ projetos com o nome certo).
 		$('ed-atr-list').hidden = true;
 		$('ed-combo').classList.remove('is-open');
 		$('ed-combo').parentNode.classList.remove('is-listing');
-		startWizard(typed);
+		startProjetoNovo(typed);
 		state.manualNew = state.currentKey;
 		// sem projeto aberto, não há para onde voltar (o nunca salvo aberto no editor pelo clique direito, sim)
 		$('claq-back').hidden = !(cur && (cur.file || cur.unsaved || cur.created || state.editorSemArquivo === state.currentKey));
@@ -4641,7 +4669,7 @@ projetos com o nome certo).
 		if (state.screen === 'claquete' && (!ativo || ativo === document.body)) $('claq').focus();
 	}
 
-	function startWizard(typed) {
+	function startProjetoNovo(typed) {
 		state.avisoPedido = null;
 		cancelPedido();
 		flow.matches = [];
@@ -4704,7 +4732,7 @@ projetos com o nome certo).
 
 		state.current = cur;
 		state.currentKey = key;
-		ATR.setDesigner(cur.user || cur.defaultUser); // o {designer} dos caminhos dos tipos de projeto
+		ATR.setDesigner(cur.sigla || cur.siglaDoLogin); // o {designer} dos caminhos dos tipos de projeto
 
 		// começou o projeto novo à mão (do editor): fica no fluxo enquanto o projeto aberto for o mesmo
 		if (state.manualNew) {
@@ -4726,7 +4754,7 @@ projetos com o nome certo).
 			if (state.screen !== 'editor') show('editor');
 			renderEditor(cur, true);
 		} else if (changed || !state.screen || state.screen === 'editor') {
-			startWizard();
+			startProjetoNovo();
 		}
 	}
 
@@ -4781,39 +4809,51 @@ projetos com o nome certo).
 	// campo: com uma marcada, o Enter do campo não roda
 	// pending() → true enquanto a busca do campo ainda não respondeu (a lista nem abriu): o Tab espera por ela
 	function comboKeys(id, listId, complete, pending) {
-		$(id).addEventListener('keydown', function (e) {
-			var list = $(listId);
-
-			if (list.hidden && !(e.key === 'Tab' && !e.shiftKey && pending && pending())) return;
-
-			// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
-			// dos tipos da atração nova também)
-			var items = Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
+		var list = $(listId);
+		// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
+		// dos tipos da atração nova também)
+		var items = function () {
+			return Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
 				return it.offsetParent !== null && !(it.classList.contains('combo-item') && it.classList.contains('is-on'));
 			});
-			var at = items.findIndex(function (it) {
-				return it.classList.contains('is-hover');
-			});
+		};
 
-			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-				if (!items.length) return;
-				e.preventDefault();
-				at = e.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(-1, at - 1);
-				items.forEach(function (it, i) {
+		PAD_COMBO.keys($(id), {
+			isOpen: function () {
+				return !list.hidden;
+			},
+			closedKey: function (e) {
+				return e.key === 'Tab' && !e.shiftKey && !!pending && pending();
+			},
+			count: function () {
+				return items().length;
+			},
+			current: function () {
+				return items().findIndex(function (it) {
+					return it.classList.contains('is-hover');
+				});
+			},
+			mark: function (at) {
+				var all = items();
+
+				all.forEach(function (it, i) {
 					it.classList.toggle('is-hover', i === at);
 				});
 				if (at >= 0) {
-					items[at].scrollIntoView({ block: 'nearest' });
-					clearFooter(items[at]);
+					all[at].scrollIntoView({ block: 'nearest' });
+					clearFooter(all[at]);
 				}
-			} else if (e.key === 'Enter' && at >= 0) {
+			},
+			enter: function (at, e) {
+				if (at < 0) return;
 				e.preventDefault();
 				e.stopImmediatePropagation();
-				items[at].click();
-			} else if (e.key === 'Tab' && !e.shiftKey) {
+				items()[at].click();
+			},
+			tab: function (at, e) {
 				if (at >= 0) {
 					e.preventDefault();
-					items[at].click();
+					items()[at].click();
 				} else if (complete && complete()) e.preventDefault();
 			}
 		});
@@ -4843,14 +4883,8 @@ projetos com o nome certo).
 		});
 	}
 
-	function init() {
-		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
-		window.addEventListener('pagehide', cancelPedido);
-		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
-		if (window.PAD_PROMEIRO) setTimeout(function () {
-			PAD_PROMEIRO.flush();
-		}, 2000);
-
+	// as setas e o Tab nas listas de sugestões (antes dos Enter dos campos)
+	function bindListas() {
 		// setas e Tab nas listas (antes dos Enter dos campos)
 		var claqComplete = function () {
 			var p = claqParts();
@@ -4894,7 +4928,10 @@ projetos com o nome certo).
 
 			return true;
 		});
+	}
 
+	// o campo da claquete: a lista das atrações e dos recentes, o × e o voltar
+	function bindClaquete() {
 		// o caminho de cada linha da lista (a atração, a pasta) aparece na linha do destino, embaixo, enquanto o
 		// mouse está nela: sem balão por cima das outras linhas. roda antes do tooltip.js (que escuta no document)
 		$('atr-list').addEventListener('mouseover', function (e) {
@@ -4963,12 +5000,6 @@ projetos com o nome certo).
 			input.focus();
 		});
 		$('claq-back').addEventListener('click', leaveManualNew);
-		$('ed-info').addEventListener('click', openDados);
-		$('pd-back').addEventListener('click', closeDados);
-		$('pd-copy').addEventListener('click', copyDados);
-		document.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
-		});
 		onEnter('claq', claqEnter);
 		// Esc com a lista aberta: recolhe, como o clique fora (o resto da tela volta)
 		$('claq').addEventListener('keydown', function (e) {
@@ -4993,7 +5024,20 @@ projetos com o nome certo).
 			state.claqClosed = false;
 			renderAttractions();
 		});
+	}
 
+	// os dados do projeto (o ⓘ do editor)
+	function bindDados() {
+		$('ed-info').addEventListener('click', openDados);
+		$('pd-back').addEventListener('click', closeDados);
+		$('pd-copy').addEventListener('click', copyDados);
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && state.screen === 'dados') closeDados();
+		});
+	}
+
+	// o arquivo: o que é, o JÁ NA PASTA, a pasta do projeto e o botão do rodapé
+	function bindArquivo() {
 		// o que é (o nome do .aep muda enquanto digita; o de nome repetido fica marcado no JÁ NA PASTA); Enter faz o
 		// que o botão do rodapé faz (criar ou abrir)
 		$('arq-what').addEventListener('input', function () {
@@ -5011,6 +5055,32 @@ projetos com o nome certo).
 			else create();
 		});
 
+		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
+		$('arq-files-list').addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+
+			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
+			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+
+			if (!next) return;
+			e.preventDefault();
+			next.focus();
+		});
+		$('claq-path').addEventListener('click', choosePath);
+		$('claq-path-open').addEventListener('click', function () {
+			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
+				status(err.message, 'error');
+			});
+		});
+
+		$('criar-go').addEventListener('click', function () {
+			if (state.openFile) openPicked();
+			else create();
+		});
+	}
+
+	// o output: o campo, a lista das pastas e os botões
+	function bindOutput() {
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
 			outLookup(true);
@@ -5068,29 +5138,10 @@ projetos com o nome certo).
 			state.outWalk = null;
 			renderOut();
 		});
+	}
 
-		$('criar-go').addEventListener('click', function () {
-			if (state.openFile) openPicked();
-			else create();
-		});
-		// JÁ NA PASTA: as setas andam pelas linhas (o Enter abre, pelo clique do botão)
-		$('arq-files-list').addEventListener('keydown', function (e) {
-			if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-
-			var rows = Array.prototype.slice.call(this.querySelectorAll('.wz-file'));
-			var next = rows[rows.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
-
-			if (!next) return;
-			e.preventDefault();
-			next.focus();
-		});
-		$('claq-path').addEventListener('click', choosePath);
-		$('claq-path-open').addEventListener('click', function () {
-			if (this.dataset.open) call('openFolder', { path: this.dataset.open }).catch(function (err) {
-				status(err.message, 'error');
-			});
-		});
-
+	// o editor do projeto aberto
+	function bindEditor() {
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);
@@ -5111,7 +5162,7 @@ projetos com o nome certo).
 		$('ed-output-open').addEventListener('click', function () {
 			openOutput(state.edOutput);
 		});
-		['ed-what', 'ed-user'].forEach(function (id) {
+		['ed-what', 'ed-designer'].forEach(function (id) {
 			onEnter(id, editorSave);
 		});
 		// a atração: digitar busca (a escolhida sai)
@@ -5119,7 +5170,7 @@ projetos com o nome certo).
 			state.edTyped = false;
 			state.edLevelsDone = false;
 			state.edPicked = '';
-			state.edKeep = '';
+			if (aepName(edParts().first) !== state.edSaved.atracao) state.edKeep = ''; // as pastas não trocam o nome
 			edLookup(this.value, false);
 			edFile();
 		});
@@ -5180,10 +5231,13 @@ projetos com o nome certo).
 			state.edKeep = '';
 			edFile();
 		});
-		$('ed-user').addEventListener('input', function () {
+		$('ed-designer').addEventListener('input', function () {
 			this.value = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9._-]/g, '');
 		});
+	}
 
+	// o menu "⋯" do editor
+	function bindMenu() {
 		// menu "⋯" do editor
 		var menu = $('app-menu');
 
@@ -5217,17 +5271,21 @@ projetos com o nome certo).
 				menu.removeAttribute('open');
 			}
 		});
+	}
 
+	// os vigias: o modo pedido pela barra, os projetos recentes e o pedido da janela PROMeiro
+	function startWatchers() {
 		// o modo pedido pela barra antes do primeiro desenho; sem ele, pelos dados do projeto aberto
-		watchModo(true).then(function (acted) {
+		var modo = PAD_UTIL.vigiar(watchModo, 1000);
+
+		modo(true).then(function (acted) {
 			if (!acted) refresh();
 		});
 		setInterval(function () {
 			if (!document.hidden) refresh();
 		}, 1500);
-		setInterval(watchModo, 1000);
 		window.addEventListener('focus', function () {
-			watchModo();
+			modo();
 		});
 		window.addEventListener('focus', function () {
 			refresh();
@@ -5245,13 +5303,32 @@ projetos com o nome certo).
 		});
 
 		// o pedido da janela PROMeiro · produções (Abrir projeto): ao abrir, de tempos em tempos e ao voltar à frente
+		var pedido = PAD_UTIL.vigiar(watchPedido, 1000);
+
 		setTimeout(function () {
-			watchPedido(true);
+			pedido(true);
 		}, 300);
-		setInterval(watchPedido, 1000);
 		window.addEventListener('focus', function () {
-			watchPedido();
+			pedido();
 		});
+	}
+
+	function init() {
+		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
+		window.addEventListener('pagehide', cancelPedido);
+		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
+		if (window.PAD_PROMEIRO) setTimeout(function () {
+			PAD_PROMEIRO.flush();
+		}, 2000);
+
+		bindListas();
+		bindClaquete();
+		bindDados();
+		bindArquivo();
+		bindOutput();
+		bindEditor();
+		bindMenu();
+		startWatchers();
 	}
 
 	init();

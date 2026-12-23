@@ -10,17 +10,30 @@ Abre as janelas no navegador (modo de teste, mock-host.js), passa pelas telas de
 
   NODE_PATH=$(npm root -g) node extension/scripts/check-overlap.js [filtro do nome da tela]
 
-Sem filtro, confere as telas d'O PROJETISTA ("projeto: …"). As outras janelas ainda acusam casos a conferir (o
-criador e o arquivista, com "." no filtro): quando forem resolvidos, o padrão passa a ser todas as telas.
+Sem filtro, confere todas as telas de ui-states.js; o filtro (uma RegExp do nome) roda só as que batem, ex.
+"^projeto" para O PROJETISTA. As sobreposições que já existiam quando a checagem passou a olhar todas as telas ficam
+em EXCECOES, abaixo, com a tela e o trecho: aparecem na saída como "(conhecido)" e não falham. Ao consertar uma, tire
+a linha dela.
 
 Fica de fora o que flutua por cima de propósito: o rodapé grudado no fim da tela que rola (o que passa atrás dele
 some no degradê), menus, dicas e listas abertas por cima (position fixed ou absolute com z-index). Sai com código 1
-quando acha alguma sobreposição.
+quando acha alguma sobreposição fora das exceções ou quando uma tela não deu para medir (veja o rodarTelas, em
+ui-states.js).
 
 */
 
-const { chromium } = require('playwright');
-const { CLIENT, CHECKS, windowSize, prepareContext } = require('./ui-states');
+const { rodarTelas } = require('./ui-states');
+
+// as sobreposições conhecidas (veja o começo): a tela → os trechos do problema. Achadas quando a checagem passou a
+// olhar todas as telas, sem filtro:
+// - O CONFEITEIRO: um li (a lista dos passos) por cima do título, da dica e das linhas do formulário;
+// - O ARQUIVISTA: o rodapé (o #fw-status e o botão #fl-go) por cima da última linha da lista (#fl-new-10).
+const EXCECOES = {
+	criador: ['li por cima de '],
+	'criador: caixa de texto aberta': ['li por cima de '],
+	arquivista: ['por cima de #fl-new-10'],
+	'arquivista: confirmar': ['por cima de #fl-new-10']
+};
 
 // roda na página
 function findOverlaps() {
@@ -116,40 +129,13 @@ function findOverlaps() {
 	return Array.from(new Set(out));
 }
 
-(async () => {
-	const browser = await chromium.launch();
-	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-	const filter = new RegExp(process.argv[2] || '^projeto');
-	let found = 0;
+rodarTelas(async (page) => {
+	await page.waitForTimeout(300);
 
-	await prepareContext(context);
-
-	for (const [name, url, prepare] of CHECKS.filter((c) => filter.test(c[0]))) {
-		const page = await context.newPage();
-		const errors = [];
-
-		page.on('pageerror', (err) => errors.push(err.message));
-		await page.setViewportSize(windowSize(url)); // o tamanho padrão da janela (manifest)
-		await page.goto(CLIENT + url);
-		await page.waitForTimeout(1500);
-		await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-
-		try {
-			if (prepare) await prepare(page);
-		} catch (err) {
-			errors.push('passo: ' + err.message.split('\n')[0]);
-		}
-		await page.waitForTimeout(300);
-
-		const overlaps = await page.evaluate(findOverlaps);
-
-		found += overlaps.length;
-		console.log((overlaps.length ? '✗ ' : '✓ ') + name + (overlaps.length ? '\n  ' + overlaps.join('\n  ') : ''));
-		if (errors.length) console.log('  ! ' + errors.join('\n  ! '));
-		await page.close();
-	}
-
-	await browser.close();
-	console.log(found ? '\n' + found + ' sobreposição(ões).' : '\nnada sobreposto.');
-	process.exit(found ? 1 : 0);
-})();
+	return page.evaluate(findOverlaps);
+}, {
+	css: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+	filtro: process.argv[2] ? new RegExp(process.argv[2]) : null,
+	excecoes: EXCECOES,
+	resumo: { achou: (n) => n + ' sobreposição(ões).', nada: 'nada sobreposto.' }
+});

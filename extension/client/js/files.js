@@ -31,7 +31,7 @@ renomeia.
 	var NAMES = window.PAD_NOMES_REPETIDOS;
 
 	var ICON = {
-		folder: '<svg class="fl-kind is-folder" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg>',
+		folder: PAD_UTIL.iconMarkup('pasta', 'fl-kind is-folder'),
 		file: '<svg class="fl-kind" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>',
 		seq: '<svg class="fl-kind" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10" /></svg>'
 	};
@@ -73,13 +73,7 @@ renomeia.
 		return null;
 	}
 
-	function status(text, kind) {
-		var node = $('fw-status');
-
-		node.textContent = text || '';
-		node.title = text || '';
-		node.className = 'fw-status' + (kind === 'error' ? ' is-error' : '');
-	}
+	var status = PAD_UTIL.statusLine('fw-status', { title: true });
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);
@@ -562,11 +556,7 @@ renomeia.
 			return '"' + String(text).replace(/"/g, '""') + '"';
 		};
 		var rows = ['nome;caminho;criado em'];
-		var fs = null;
-
-		try {
-			fs = typeof require === 'function' ? require('fs') : null;
-		} catch (err) { }
+		var fs = PAD_NODE.fs;
 
 		state.items.forEach(function (it) {
 			var name = it.name + tail(it);
@@ -741,7 +731,7 @@ renomeia.
 				if (btn.dataset.action === 'folder' && state.path) await call('openFolder', { path: state.path });
 				if (btn.dataset.action === 'csv') exportCsv();
 				if (btn.dataset.action === 'config') {
-					await call('requestConfigTab', { tab: 'rename' });
+					await call('promeiroPedir', { para: 'configuracao', dados: { aba: 'rename' } });
 					PAD_BRIDGE.openPanel('com.jmbillard.opadeiro.productions');
 				}
 				if (btn.dataset.action === 'docs') PAD_BRIDGE.openUrl(DOCS_URL);

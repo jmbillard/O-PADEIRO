@@ -13,6 +13,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md';
 
@@ -129,7 +130,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	var OPEN_HEIGHT = 1160; // alta de cara: a lista e a folha inteiras sem rolar (nunca maior que a tela)
 
 	// A janela abre larga e não muda mais de tamanho (mudar de tamanho estica a imagem da tela e pisca): só a
-	// interface anima (panel.css): a busca desliza do meio para a esquerda e a folha entra pela direita
+	// interface anima (forma.css): a busca desliza do meio para a esquerda e a folha entra pela direita
 	function setExpanded(on) {
 		if (on === app.classList.contains('is-expanded')) return;
 
@@ -193,10 +194,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	   Produções
 	   ========================================================= */
 
-	var CONFIG_PANEL_ID = 'com.jmbillard.opadeiro.productions'; // janela de configuração (produções, logs, drives)
+	var CONFIG_PANEL_ID = 'com.jmbillard.opadeiro.productions'; // janela de configuração (produções, registro de uso, drives)
 
 	// A produção é escolhida no rodapé deste painel: a escolha fica num arquivo compartilhado
-	// (host: PADX.setProduction / selectedProduction), que o log e os outros painéis também leem.
+	// (host: PADX.setProducao / selectedProducao), que o registro de uso e os outros painéis também leem.
 	// A lista do painel: as da equipe (menos as com caminho deste computador; no modo local, nenhuma) e as
 	// produções deste computador de cada um (configuração > templates, neste computador), com o bonequinho.
 	function productionList(res) {
@@ -272,7 +273,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		}
 
 		try {
-			await call('setProduction', { name: select.value });
+			await call('setProducao', { name: select.value });
 		} catch (err) {
 			pickerMessage('error', err.message);
 		}
@@ -281,7 +282,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	}
 	async function loadProductions() {
 		try {
-			var res = await call('productions', {});
+			var res = await call('configuracaoDaEquipe', {});
 
 			setListLimits(res);
 
@@ -298,7 +299,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name = null;
 
 		try {
-			name = (await call('selectedProduction')).name;
+			name = (await call('selectedProducao')).name;
 		} catch (err) { }
 
 		var found = state.productions.findIndex(function (prod) {
@@ -328,7 +329,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var current = state.productions[state.production];
 
 		try {
-			var res = await call('productions', {});
+			var res = await call('configuracaoDaEquipe', {});
 
 			setListLimits(res);
 
@@ -361,7 +362,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var name;
 
 		try {
-			var selected = await call('selectedProduction');
+			var selected = await call('selectedProducao');
 
 			name = selected.name;
 
@@ -1080,14 +1081,14 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 	// a miniatura da lista cresce (hover / escolhido) até o tamanho das dos cartões em destaque (fixados, recentes,
 	// novos): a largura vem de um cartão na tela ou, sem nenhum, da mesma conta das três colunas
-	var CARD_THUMB = 114; // a miniatura do cartão de 130 px (panel.css): 130 menos o respiro e a borda
+	var CARD_THUMB = 114; // a miniatura do cartão de 130 px (forma.css): 130 menos o respiro e a borda
 
 	function syncCardThumb() {
 		var list = $('tree');
 		var card = list.querySelector('.tree-item:not([data-section=""]) .tree-thumb');
 		var w = card ? card.getBoundingClientRect().width : 0;
 
-		// janela larga: os cartões têm tamanho fixo (panel.css), a miniatura também, com ou sem cartão na tela
+		// janela larga: os cartões têm tamanho fixo (forma.css), a miniatura também, com ou sem cartão na tela
 		if (!w && window.innerWidth > 900) w = CARD_THUMB;
 
 		if (!w) {
@@ -1716,7 +1717,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		renderFontsWarning();
 
 		try {
-			var res = await call('installTemplateFonts', { uri: uri });
+			var res = await callComAvisos('fontsInstall', { from: 'template', uri: uri });
 			var missing = res.data.missing;
 
 			// o After Effects pode levar uns segundos para enxergar as novas: confere de novo até aparecerem (até ~15 s)
@@ -1769,8 +1770,11 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 	// Antes de importar o template selecionado: confere de novo (alguém pode ter instalado as fontes).
 	// true = faltam fontes: importa sem a janela "Resolve Fonts" (as fontes faltando viram a padrão).
-	async function fontsMissingNow() {
-		var res = await checkFonts(state.selected.uri);
+	async function fontsMissingNow(uri) {
+		uri = uri || (state.selected && state.selected.uri);
+		if (!uri) return false;
+
+		var res = await checkFonts(uri);
 
 		return !!(res && res.missing.length);
 	}
@@ -1793,7 +1797,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			pushRecent(target);
 			if (!state.query) renderTree();
 
-			notify('success', 'Template importado e projeto organizado: ' + res.name);
+			notify('success', 'Template importado e organizado: ' + res.name);
 			pickerMessage('success', 'importado: ' + res.name);
 		} catch (err) {
 			notify('error', err.message);
@@ -1913,9 +1917,13 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		state.fontsChecking = true;
 
-		var quiet = await fontsMissingNow();
+		var quiet;
 
-		state.fontsChecking = false;
+		try {
+			quiet = await fontsMissingNow(state.info.uri);
+		} finally {
+			state.fontsChecking = false;
+		}
 
 		clearNotices();
 		setBusy(true);
@@ -2427,9 +2435,8 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		});
 	}
 
-	function bindEvents() {
-		bindPreviewScrub();
-
+	// a busca: o campo, as setas pela lista e os atalhos
+	function bindSearch() {
 		var search = $('search');
 
 		search.addEventListener('input', function () {
@@ -2518,8 +2525,12 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			search.dispatchEvent(new Event('input'));
 			search.focus();
 		});
+	}
 
-		// clicar fora de um template (fundo da lista ou da coluna) ou apertar Esc também desmarca
+	// clicar fora de um template (fundo da lista ou da coluna) ou apertar Esc desmarca
+	function bindDeselect() {
+		var search = $('search');
+
 		function deselectFromUi() {
 			if (!state.selected || runIsOpen() || state.busy || !leaveEditor()) return;
 
@@ -2544,7 +2555,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 			deselectFromUi();
 		});
+	}
 
+	// os botões da lista de templates: ler de novo, abrir a pasta e importar
+	function bindTemplatesButtons() {
 		$('btn-refresh').addEventListener('click', refreshTree);
 		$('btn-open-templates').addEventListener('click', openTemplatesFolder);
 
@@ -2554,7 +2568,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		$('btn-import-readonly').addEventListener('click', function () {
 			importTemplate();
 		});
+	}
 
+	// o texto das versões
+	function bindInput() {
 		var input = $('input');
 
 		bindInputHistory(input);
@@ -2581,7 +2598,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 				}
 			}
 		});
+	}
 
+	// preencher, o output e a fila de render
+	function bindPreencher() {
 		$('btn-edit-config').addEventListener('click', openEditor);
 		$('btn-fill').addEventListener('click', function () {
 			startFill();
@@ -2611,8 +2631,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			if (await finishRun(null)) setTimeout(PAD_BRIDGE.closePanel, 900);
 		});
 		$('btn-again').addEventListener('click', newRun);
+	}
 
-		// menu ⋯
+	// o menu ⋯
+	function bindMenu() {
 		var menu = $('app-menu');
 
 		paintReviewItem();
@@ -2632,6 +2654,16 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		document.addEventListener('keydown', function (e) {
 			if (e.key === 'Escape') menu.removeAttribute('open');
 		});
+	}
+
+	function bindEvents() {
+		bindPreviewScrub();
+		bindSearch();
+		bindDeselect();
+		bindTemplatesButtons();
+		bindInput();
+		bindPreencher();
+		bindMenu();
 	}
 
 	/* =========================================================
@@ -2715,14 +2747,18 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		if (state.treeStatus !== 'error') await loadProductions();
 
-		setInterval(watchProduction, 2000);
-		window.addEventListener('focus', watchProduction);
+		var production = PAD_UTIL.vigiar(watchProduction, 2000);
+
+		window.addEventListener('focus', function () {
+			production();
+		});
 
 		// o pedido da janela PROMeiro · produções (Preencher templates): ao abrir, de tempos em tempos e ao voltar à frente
-		watchPedido(true);
-		setInterval(watchPedido, 1000);
+		var pedido = PAD_UTIL.vigiar(watchPedido, 1000);
+
+		pedido(true);
 		window.addEventListener('focus', function () {
-			watchPedido();
+			pedido();
 		});
 		window.addEventListener('resize', syncCardThumb); // a miniatura da lista acompanha a largura dos cartões
 	}

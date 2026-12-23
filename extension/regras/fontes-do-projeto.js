@@ -17,7 +17,7 @@ ondeProcurar(raizes, sub, listar) → { fontes, arquivos }
   sub: o caminho da pasta de fontes na estrutura ('02_ARQUIVOS/FONTS'); listar(pasta) → os nomes das subpastas
   (null ou [] se não existe). Cada parte do caminho vale com a grafia que existir lá (02ARQUIVOS, 02 ARQUIVOS; FONT):
   o mesmo nome sem espaços, símbolos, acentos e caixa e, sem ele, o mesmo de longe (sem o número da frente e sem o
-  plural), como o coletar (host/coletar.jsx: padFolderAlike). A primeira raiz que tem a primeira parte vale.
+  plural), como o coletar (host/estrutura.jsx: padFolderAlike). A primeira raiz que tem a primeira parte vale.
   fontes: a pasta de fontes (a parte que não existe fica com o nome da estrutura; sem nada, raizes[0] + sub);
   arquivos: a primeira parte do caminho, a que existe (02ARQUIVOS; a própria de fontes, se ela fica na raiz), onde se
   procura com subpastas; '' se não existe.
@@ -27,27 +27,19 @@ chaveDoArquivo(nome) → a chave do nome do arquivo, sem a extensão.
 ehArquivoDeFonte(nome) → .otf, .ttf, .ttc, .otc ou .dfont, e não oculto ('._x.ttf' do macOS na rede).
 
 Regra compartilhada (ADR 0005): ES3, sem After e sem DOM. O painel carrega por <script> (window.PAD_FONTES_DO_PROJETO,
-usada por js/fontbank.js), o host por #include (padProjectFontsFolder, host/fontbank.jsx) e o teste em Node por require:
+usada por js/fontbank.js), o host por #include (padProjectFontsFolder, host/fontes.jsx) e o teste em Node por require:
 node extension/scripts/test-regras.js.
 
 */
 
 (function (root) {
-	var ACENTOS = [
-		[/[\u00C0-\u00C5]/g, 'A'], [/[\u00E0-\u00E5]/g, 'a'], [/[\u00C8-\u00CB]/g, 'E'], [/[\u00E8-\u00EB]/g, 'e'],
-		[/[\u00CC-\u00CF]/g, 'I'], [/[\u00EC-\u00EF]/g, 'i'], [/[\u00D2-\u00D6]/g, 'O'], [/[\u00F2-\u00F6]/g, 'o'],
-		[/[\u00D9-\u00DC]/g, 'U'], [/[\u00F9-\u00FC]/g, 'u'], [/\u00C7/g, 'C'], [/\u00E7/g, 'c'], [/\u00D1/g, 'N'], [/\u00F1/g, 'n'],
-		[/[\u0300-\u036F]/g, ''] // o acento separado (NFD, como o macOS grava o nome)
-	];
+	var TEXTO = root.PAD_TEXTO || (typeof module === 'object' && module && module.require ? module.require('./texto.js') : null);
+
+	if (!TEXTO) throw new Error('#PAD_099 - erro inesperado: falta a regra do texto (regras/texto.js).');
+
 	var EXTENSOES = /\.(otf|ttf|ttc|otc|dfont)$/i;
 
-	function semAcento(texto) {
-		var s = String(texto == null ? '' : texto);
-
-		for (var i = 0; i < ACENTOS.length; i++) s = s.replace(ACENTOS[i][0], ACENTOS[i][1]);
-
-		return s;
-	}
+	var semAcento = TEXTO.semAcento;
 
 	function chaveDaFonte(nome) {
 		return semAcento(nome).toLowerCase().replace(/[^a-z0-9]/g, '');

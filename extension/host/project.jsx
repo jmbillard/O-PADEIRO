@@ -22,17 +22,6 @@ atrações do índice.
 
 */
 
-// Um caminho de output sem espaços a mais (regras/configuracao.js: semEspacosAMais). vale em todo caminho de output:
-// os tipos de projeto, a janela de projeto, os dados do projeto e as pastas de output dos templates.
-function padCleanSpaces(path) {
-	return PAD_CONFIGURACAO.semEspacosAMais(path);
-}
-
-// Caminho guardado na configuração: barras normais, sem barra no fim (regras/configuracao.js: caminho).
-function padProjectPath(path) {
-	return PAD_CONFIGURACAO.caminho(path);
-}
-
 // Os tipos de projeto da atração nova, cada um dizendo se a pasta dela está acessível (o começo fixo do caminho,
 // antes do primeiro token), e a pasta dos projetos deste computador, para quando não estiver (rede fora ou
 // modo local; sem ela, a Área de Trabalho). → { tipos: [{ name, path, icon, reachable }], fallback }
@@ -54,277 +43,11 @@ PADX.projectTypes = function () {
 };
 
 /*
-
----------------------------------------------------------------
-> dados do projeto aberto (metadados XMP)
----------------------------------------------------------------
-
-Os dados do padeiro ficam num grupo próprio do XMP do projeto (padeiro:), todos texto:
-  atracao    → a atração (LÁ NA MINHA TERRA)                       janela de projeto
-  quadro     → as pastas abaixo da atração (DANÇA DOS FAMOSOS/FINAL), opcional: o .aep é o último nível + o que é
-  oQueE      → o que é (SERVIÇO): o .aep é a atração (ou o último nível) + o que é    janela de projeto
-  designer   → quem fez (JBILLARD)                                   projeto; o template grava se faltar
-  pasta      → a raiz da estrutura (01 PROJETOS, 02 ARQUIVOS…)      janela de projeto
-  output     → a pasta de output                                     projeto; o template grava se faltar
-  producao   → (não é mais gravado: só nos arquivos de antes) a produção do último template preenchido
-  templates  → (não é mais gravado: só nos arquivos de antes) os templates usados, um por linha: nome <tab> pasta
-  criado     → a data em que os dados foram gravados a primeira vez  o primeiro que gravar
-  editores   → quem salvou o projeto, um por linha: sigla <tab> o último dia (AAAA-MM-DD)   a cada salvamento
-  salvo      → quem salvou por último: sigla <tab> o dia                                  a cada salvamento
-  versao     → a versão destes campos (para migrar no futuro)        todos
-Também ficam dc:title (o nome do .aep), dc:creator (o designer) e dc:date (criado), que aparecem nas
-informações do arquivo. Projeto de antes (sem padeiro:versao): os campos antigos (dc:coverage, dc:relation,
-dc:publisher, dc:source, dc:identifier) são lidos aqui e, na próxima gravação, passam para os novos.
-
-*/
-
-var PAD_NS = 'https://github.com/jmbillard/O-PADEIRO/ns/1.0/';
-var PAD_META_VERSION = '1';
-var PAD_META_FIELDS = ['atracao', 'quadro', 'oQueE', 'designer', 'pasta', 'output', 'producao', 'templates', 'criado', 'editores', 'salvo'];
-var PAD_META_LEGACY = ['identifier', 'coverage', 'relation', 'publisher', 'source'];
-var padNsReady = false;
-
-function padXmpMeta() {
-	if (!padNsReady) {
-		try {
-			XMPMeta.registerNamespace(PAD_NS, 'padeiro');
-		} catch (err) { }
-		padNsReady = true;
-	}
-
-	return new XMPMeta(app.project.xmpPacket);
-}
-
-function padXmpProp(meta, ns, field) {
-	try {
-		if (meta.doesPropertyExist(ns, field)) {
-			var prop = meta.getProperty(ns, field);
-
-			if (prop && prop.value != null && String(prop.value) != '') return String(prop.value);
-		}
-
-		// dc:title / dc:creator gravados como lista
-		if (meta.doesPropertyExist(ns, field + '[1]')) return String(meta.getProperty(ns, field + '[1]').value);
-	} catch (err) { }
-
-	return '';
-}
-
-// um campo do Dublin Core (dc:title…)
-function padXmpGet(field) {
-	try {
-		return padXmpProp(padXmpMeta(), XMPConst.NS_DC, field);
-	} catch (err) {
-		return '';
-	}
-}
-
-// Os dados do padeiro no projeto aberto → { atracao, oQueE, designer, pasta, output, producao, templates, criado, versao }
-function padMetaRead() {
-	var out = {};
-	var meta;
-
-	try {
-		meta = padXmpMeta();
-	} catch (err) {
-		return { atracao: '', quadro: '', oQueE: '', designer: '', pasta: '', output: '', producao: '', templates: '', criado: '', versao: '' };
-	}
-
-	for (var i = 0; i < PAD_META_FIELDS.length; i++) out[PAD_META_FIELDS[i]] = padXmpProp(meta, PAD_NS, PAD_META_FIELDS[i]);
-	out.versao = padXmpProp(meta, PAD_NS, 'versao');
-
-	if (!out.versao) {
-		var dc = function (f) {
-			return padXmpProp(meta, XMPConst.NS_DC, f);
-		};
-		var claq = padAepName(dc('identifier'));
-		var atr = padAepName(dc('coverage'));
-
-		out.atracao = dc('coverage');
-		out.designer = dc('creator');
-		out.pasta = dc('relation');
-		out.output = dc('publisher');
-		out.criado = dc('date');
-		out.oQueE = atr && claq.indexOf(atr + ' ') == 0 ? claq.slice(atr.length + 1) : '';
-		out.templates = dc('source') ? padTemplatesText([{ name: '', path: dc('source') }]) : '';
-	}
-
-	return out;
-}
-
-// Grava os campos passados ('' apaga), junto com os que já estavam (num projeto de antes, os antigos passam para os
-// novos e saem). title: o nome do .aep (dc:title), opcional.
-function padMetaWrite(fields, title) {
-	var cur = padMetaRead();
-	var meta = padXmpMeta();
-	var dc = XMPConst.NS_DC;
-	var i;
-
-	for (var k in fields) if (fields.hasOwnProperty(k) && fields[k] != null) cur[k] = String(fields[k]);
-	if (cur.output) cur.output = padCleanSpaces(cur.output);
-
-	// toda gravação é de quem está usando: entra nos editores e no salvo por último
-	var touch = padEditorsTouch(cur);
-
-	cur.editores = touch.editores;
-	cur.salvo = touch.salvo;
-
-	for (i = 0; i < PAD_META_FIELDS.length; i++) {
-		var f = PAD_META_FIELDS[i];
-
-		meta.deleteProperty(PAD_NS, f);
-		if (cur[f]) meta.setProperty(PAD_NS, f, cur[f]);
-	}
-	meta.deleteProperty(PAD_NS, 'versao');
-	meta.setProperty(PAD_NS, 'versao', PAD_META_VERSION);
-	for (i = 0; i < PAD_META_LEGACY.length; i++) meta.deleteProperty(dc, PAD_META_LEGACY[i]);
-
-	// as cópias que aparecem nas informações do arquivo
-	if (cur.designer) {
-		meta.deleteProperty(dc, 'creator');
-		meta.setProperty(dc, 'creator', cur.designer);
-	}
-	if (cur.criado) {
-		meta.deleteProperty(dc, 'date');
-		meta.setProperty(dc, 'date', cur.criado);
-	}
-	if (title) {
-		meta.deleteProperty(dc, 'title');
-		meta.setProperty(dc, 'title', String(title));
-	}
-
-	app.project.xmpPacket = meta.serialize();
-}
-
-/*
    quem editou e salvou: o padeiro não é avisado do salvar do After Effects (Ctrl+S, o salvar ao iniciar o render).
    a barra percebe em seguida que o arquivo foi salvo (projectStatus) e anota quem está usando, em memória; a
    anotação vai para o arquivo no salvamento seguinte. nos salvamentos do próprio padeiro, vai na hora.
    por dia: a anotação só muda (e o projeto só fica "modificado") no primeiro salvamento de cada pessoa no dia
 */
-
-// os editores de um projeto: [{ user, day, time }], do texto 'sigla <tab> dia <tab> hora' por linha (a hora é
-// opcional: HH:MM do último salvamento de quem já não é o último; a do último vem da data do arquivo)
-function padEditorsList(text) {
-	var out = [];
-	var lines = String(text || '').split('\n');
-
-	for (var i = 0; i < lines.length; i++) {
-		var parts = lines[i].split('\t');
-
-		if (parts[0]) out.push({ user: parts[0], day: parts[1] || '', time: parts[2] || '' });
-	}
-
-	return out;
-}
-
-// o dia (AAAA-MM-DD) e a hora (HH:MM) de uma data em ms
-function padDayTime(ms) {
-	var d = new Date(ms);
-	var two = function (n) {
-		return (n < 10 ? '0' : '') + n;
-	};
-
-	return { day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), time: two(d.getHours()) + ':' + two(d.getMinutes()) };
-}
-
-// os editores e o salvo por último com quem está usando, hoje → { editores, salvo, changed }
-function padEditorsTouch(cur) {
-	var user = padSigla();
-	var today = padToday();
-	var list = padEditorsList(cur.editores);
-	var before = padEditorsList(cur.salvo)[0] || null; // quem era o último, antes de agora
-	var lines = [];
-	var i;
-
-	if (!user) return { editores: cur.editores || '', salvo: cur.salvo || '', changed: false };
-
-	// outra pessoa era a última: a hora do último salvamento dela é a data que o arquivo tinha antes deste
-	// salvamento (a barra guarda em PAD_SAVE_SEEN). fica na linha dela, sem gravar nada a mais depois
-	var stamp = null;
-
-	try {
-		var file = app.project.file;
-
-		if (before && before.user != user && file && PAD_SAVE_SEEN.path == file.fsName && PAD_SAVE_SEEN.time) stamp = padDayTime(PAD_SAVE_SEEN.time);
-	} catch (err) { }
-
-	// quem salva vai para o fim da lista: a ordem das linhas é a ordem em que cada um salvou por último (duas
-	// pessoas no mesmo dia: a de baixo salvou depois)
-	for (i = 0; i < list.length; i++) {
-		if (list[i].user == user) continue;
-
-		var time = list[i].time;
-
-		if (stamp && list[i].user == before.user && list[i].day == stamp.day) time = stamp.time;
-		lines.push(list[i].user + '\t' + list[i].day + (time ? '\t' + time : ''));
-	}
-	lines.push(user + '\t' + today); // a hora de quem é o último vem da data do arquivo
-
-	var editores = lines.join('\n');
-	var salvo = user + '\t' + today;
-
-	return { editores: editores, salvo: salvo, changed: editores != (cur.editores || '') || salvo != (cur.salvo || '') };
-}
-
-// anota quem está usando nos dados do projeto (só num projeto com os dados do padeiro, e só se mudar)
-function padEditorsNote() {
-	try {
-		var cur = padMetaRead();
-
-		if (!cur.atracao || !padEditorsTouch(cur).changed) return false;
-
-		padMetaWrite({});
-
-		return true;
-	} catch (err) {
-		return false;
-	}
-}
-
-// o último salvamento visto pela barra: { path, time }
-var PAD_SAVE_SEEN = { path: '', time: 0 };
-
-// padeiro:templates: uma linha por template, nome <tab> pasta
-function padTemplatesList(text) {
-	var out = [];
-	var lines = String(text || '').split('\n');
-
-	for (var i = 0; i < lines.length; i++) {
-		var parts = lines[i].split('\t');
-		var path = parts.length > 1 ? parts[1] : parts[0];
-
-		if (path) out.push({ name: parts.length > 1 ? parts[0] : '', path: path });
-	}
-
-	return out;
-}
-
-function padTemplatesText(list) {
-	var lines = [];
-
-	for (var i = 0; i < list.length; i++) lines.push(String(list[i].name || '').replace(/[\t\n]/g, ' ') + '\t' + list[i].path);
-
-	return lines.join('\n');
-}
-
-// Preenchimento e importação de templates: info: { name, path, producao, output }
-function padRegisterTemplateUse(info) {
-	// o arquivo que sai de um preenchimento não é um projeto: o template e a produção não são mais gravados nele (vão
-	// para o registro de uso / webhook). fica só a pasta de output do template, se ainda não houver uma: é para ela
-	// que o Render e o Pastas da barra apontam
-	try {
-		if (info.output && !padMetaRead().output) padMetaWrite({ output: padDisplayPath(padPath(info.output)) });
-	} catch (err) { }
-}
-
-function padToday() {
-	var d = new Date();
-	var m = d.getMonth() + 1;
-	var day = d.getDate();
-
-	return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
-}
 
 // Abre a pasta do projeto aberto: a da estrutura (gravada ao criar) ou a de cima da de projetos.
 PADX.projectOpenFolder = function () {
@@ -355,70 +78,18 @@ o projeto: sem output, não grava).
 
 */
 
-// Para nomes de arquivo e pastas: sem acentos e símbolos, em maiúsculas (NÃO! NÃO OLHE! → NAO NAO OLHE).
 // Os tokens de data num caminho de output de template ({ano}, {mes}, {mes_extenso}, {proximo_mes},
 // {proximo_mes_num}, {ano_proximo_mes}) e o {atracao} (a atração do template): …/BBB/BBB {ano} vale todo ano. o
-// que não é token fica como está.
-var PAD_MONTHS = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
-
+// que não é token fica como está (regras/tokens-do-caminho.js)
 function padFillDateTokens(path, atracao) {
-	var d = new Date();
-	var m = d.getMonth();
-	var two = function (n) {
-		return (n < 10 ? '0' : '') + n;
-	};
-	var values = {
-		ano: String(d.getFullYear()),
-		mes: two(m + 1),
-		mes_extenso: PAD_MONTHS[m],
-		proximo_mes: PAD_MONTHS[(m + 1) % 12],
-		proximo_mes_num: two((m + 1) % 12 + 1),
-		ano_proximo_mes: String(d.getFullYear() + (m == 11 ? 1 : 0)),
-		atracao: atracao ? padAepName(atracao) : null
-	};
+	var TOK = PAD_TOKENS_DO_CAMINHO;
 
 	// depois dos tokens: um token vazio não deixa dois espaços (nem um espaço na ponta) no caminho de output
-	return padCleanSpaces(String(path || '').replace(/\{(\w+)\}/g, function (all, key) {
-		return values[key] != null ? values[key] : all;
-	}));
-}
-
-// O nome do .aep: como o padAepName, mas o ano de produção de um filme fica entre parênteses (NAO NAO OLHE (2022)
-// CHAMADA). só um ano de 4 algarismos sozinho nos parênteses; o resto dos parênteses sai como qualquer símbolo
-function padAepFileName(text) {
-	var rest = String(text == null ? '' : text);
-	var re = /\((\d{4})\)/;
-	var out = [];
-	var m;
-
-	// um ano por vez (o split com grupo não é confiável no ExtendScript)
-	while ((m = re.exec(rest)) != null) {
-		var before = padAepName(rest.substring(0, m.index));
-
-		if (before) out.push(before);
-		out.push('(' + m[1] + ')');
-		rest = rest.substring(m.index + m[0].length);
-	}
-
-	rest = padAepName(rest);
-	if (rest) out.push(rest);
-
-	return out.join(' ');
-}
-
-function padAepName(text) {
-	return String(text == null ? '' : text).replaceSpecialCharacters().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/^\s+|\s+$/g, '');
-}
-
-// Palavras da claquete, para comparar com os padrões (S.TARDE 3/11 → S TARDE 3 11).
-function padClaqueteWords(text) {
-	var key = padAepName(text);
-
-	return key ? key.split(' ') : [];
+	return PAD_CONFIGURACAO.semEspacosAMais(TOK.preencher(path, TOK.valores(new Date(), { atracao: atracao ? TOK.nomeDoAep(atracao) : null })));
 }
 
 function padCompact(text) {
-	return padAepName(text).replace(/\s+/g, '');
+	return PAD_TOKENS_DO_CAMINHO.nomeDoAep(text).replace(/\s+/g, '');
 }
 
 // O índice da busca (a cópia guardada; baixa de novo se estiver velha e houver rede).
@@ -431,7 +102,7 @@ function padIndexGroups() {
 
 	if (!(padLocalMode() && copy.exists) && !psCopyIsFresh(copy)) {
 		try {
-			text = PADX.searchDownload({}).text;
+			text = padSearchDownload().text;
 		} catch (err) { }
 	}
 
@@ -479,7 +150,6 @@ function padIndexGroups() {
 	return [{ tipo: { key: 'atracoes', label: 'ATRAÇÕES' }, groups: groups }];
 }
 
-
 // As pastas das letras dos filmes recentes no formato deste computador (o volume montado no Mac), sem ler nada
 // dentro delas: quem lê é o Node do painel, sem travar o After. a: { parents: [...] } → { paths: [a pasta ou ''] }
 PADX.projectFilmsParents = function (a) {
@@ -513,7 +183,7 @@ PADX.projectFilmsDone = function (a) {
 
 	for (var i = 0; i < items.length; i++) {
 		var parent = padResolvedPath(padPath(items[i].parent || '')); // sem montar: só confere
-		var key = padAepName(String(items[i].title || '').replace(/\(\d{4}\)/g, ' '));
+		var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(String(items[i].title || '').replace(/\(\d{4}\)/g, ' '));
 		var year = String(items[i].year || '');
 		var found = '';
 
@@ -527,7 +197,7 @@ PADX.projectFilmsDone = function (a) {
 					if (!(files[f] instanceof Folder)) continue;
 
 					var nm = decodeURI(files[f].name);
-					var k = padAepName(nm.replace(/\(\d{4}\)/g, ' '));
+					var k = PAD_TOKENS_DO_CAMINHO.nomeDoAep(nm.replace(/\(\d{4}\)/g, ' '));
 					var y = nm.match(/\((\d{4})\)\s*$/);
 
 					if (!names.hasOwnProperty(k)) names[k] = [];
@@ -558,17 +228,7 @@ PADX.projectFilmsDone = function (a) {
 // Atrações cuja claquete começa com um dos padrões (ou com o nome), a mais específica primeiro.
 // a: { claquete } → { claquete, matches: [{ name, tipo, path, display }] }
 PADX.projectLookup = function (a) {
-	var words = padClaqueteWords(a.claquete);
-	var prefixes = {};
-	var acc = '';
-	var i;
-
-	for (i = 0; i < words.length; i++) {
-		acc += words[i];
-		prefixes[acc] = true;
-	}
-
-	if (!words.length) return { claquete: '', matches: [] };
+	if (!padCompact(a.claquete)) return { claquete: '', matches: [] };
 
 	var index = padIndexGroups();
 	var found = [];
@@ -581,14 +241,7 @@ PADX.projectLookup = function (a) {
 
 			if (!path) continue;
 
-			var tries = group.patterns.concat([group.name]);
-			var score = 0;
-
-			for (var t = 0; t < tries.length; t++) {
-				var key = padCompact(tries[t]);
-
-				if (key && prefixes[key] && key.length > score) score = key.length;
-			}
+			var score = PAD_BUSCA_DA_ATRACAO.pelaClaquete(a.claquete, group.patterns.concat([group.name]));
 
 			if (!score || seen[padCompact(group.name)]) continue;
 
@@ -601,97 +254,18 @@ PADX.projectLookup = function (a) {
 		return y.score - x.score;
 	});
 
-	return { claquete: padAepName(a.claquete), matches: found.slice(0, 6) };
+	return { claquete: PAD_TOKENS_DO_CAMINHO.nomeDoAep(a.claquete), matches: found.slice(0, 6) };
 };
-
-// Onde fica cada coisa: a raiz da estrutura, a pasta dos .aep e o nome do arquivo.
-// a: { atracao, path, what } → { root, projects, fileBase }
-// No macOS, o caminho no volume certo: o mesmo share montado de novo vira VFX-1 … VFX-5 (e a pasta /Volumes/VFX
-// pode sobrar vazia), então vale o volume onde existe o maior trecho do caminho (resolveMacVolumePath). se nenhum
-// volume tem nem a primeira pasta, monta o share como o acessorista faz ao abrir uma pasta (lib/acessorista.js).
-// Montar só depois de um clique: o que roda sozinho (as bolinhas da barra, a janela de fontes) usa
-// padResolvedPath, que nunca monta. sem a rede (VPN fora), cada tentativa de montar abre um aviso do macOS: depois
-// de uma que falhou, o mesmo share só é tentado de novo passado PAD_MOUNT_RETRY.
-var PAD_MOUNT_RETRY = 60000;
-var PAD_MOUNT_FAILED = {};
-
-function padMountedPath(path) {
-	if (appOs != 'Mac' || !path) return path;
-
-	var match = String(path).match(/^\/Volumes\/([^\/]+?)(?:-[1-5])?\/([^\/]+)/);
-
-	if (!match) return path;
-
-	var resolved = resolveMacVolumePath(path);
-
-	if (padVolumeHas(resolved, match[2])) return resolved;
-
-	var share = match[1].toLowerCase();
-	var now = new Date().getTime();
-
-	if (PAD_MOUNT_FAILED[share] && now - PAD_MOUNT_FAILED[share] < PAD_MOUNT_RETRY) return resolved;
-
-	psResolveOnMac(path, '', '');
-	resolved = resolveMacVolumePath(path);
-
-	if (padVolumeHas(resolved, match[2])) delete PAD_MOUNT_FAILED[share];
-	else PAD_MOUNT_FAILED[share] = now;
-
-	return resolved;
-}
-
-// O caminho no volume certo (VFX, VFX-1 … VFX-5), sem nunca montar: para o que roda sozinho, de tempos em tempos.
-function padResolvedPath(path) {
-	if (appOs != 'Mac' || !path) return path;
-
-	return resolveMacVolumePath(path);
-}
-
-// O volume do caminho (/Volumes/X) tem a primeira pasta dele? (um volume desmontado não tem)
-function padVolumeHas(path, first) {
-	var volume = String(path).match(/^\/Volumes\/[^\/]+/);
-
-	return !!volume && new Folder(volume[0] + '/' + first).exists;
-}
-
-// A pasta existe? pela lista da pasta de cima, sem perguntar pelo nome dela: no compartilhamento de rede do macOS,
-// perguntar por uma pasta que ainda não existe faz o sistema lembrar que "não existe" por uns segundos, e a pasta
-// criada logo depois não aparece para o After Effects (o .aep não salva).
-function padListedFolder(path) {
-	var folder = new Folder(path);
-	var parent = folder.parent;
-
-	if (!parent || !parent.exists) return false;
-
-	var items = parent.getFiles() || [];
-	var name = decodeURI(folder.name).toLowerCase();
-
-	// a lista vazia (ou que não veio) não prova nada: pergunta direto
-	if (!items.length) return folder.exists;
-
-	for (var i = 0; i < items.length; i++) {
-		if (decodeURI(items[i].name).toLowerCase() == name) return items[i] instanceof Folder || new Folder(items[i].fsName).exists;
-	}
-
-	return false;
-}
 
 // mount: monta o share se preciso (criar, salvar); sem ele, só confere (o plano da janela: um caminho fora dos
 // volumes montados fica "não existe ainda", sem montar: o diálogo do macOS travaria o After)
 function padNewProjectPlan(a, mount) {
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'projeto') || '01_PROJETOS';
+	// o último nível do quadro + o que é, ou o nome do tipo, ou a atração (regras/tokens-do-caminho.js)
+	var fileBase = PAD_TOKENS_DO_CAMINHO.nomeDoProjeto(a);
 	var root;
-	var fileBase;
 
-	// com pastas abaixo da atração (quadro: DANÇA DOS FAMOSOS/FINAL): o último nível + o que é
-	var levels = padTrim(a.quadro).split('/');
-
-	// o nome do tipo (aba TIPOS DE PROJETO > ARQUIVO) com {o_que_e}: o o que é entra no lugar do token, não no fim
-	var custom = padTrim(a.fileName);
-
-	if (!padTrim(levels[levels.length - 1]) && custom.indexOf('{o_que_e}') >= 0) fileBase = padAepFileName(custom.split('{o_que_e}').join(' ' + (a.what || '') + ' '));
-	else fileBase = padAepFileName((padTrim(levels[levels.length - 1]) || custom.split('{o_que_e}').join(' ') || a.atracao) + ' ' + (a.what || ''));
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
 	root = mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path));
 
@@ -774,7 +348,7 @@ function padAepListInto(folder, sub, depth, out) {
 		// os .aep e os .aet (ext: a lista d'O PROJETISTA mostra os dois; só o .aep do topo conta como nome repetido)
 		if (items[i] instanceof File && /\.ae[pt]$/i.test(name)) {
 			out.push({ name: name.replace(/\.ae[pt]$/i, ''), ext: /\.aet$/i.test(name) ? 'aet' : 'aep', sub: sub, modified: items[i].modified ? items[i].modified.getTime() : 0 });
-		} else if (depth > 0 && items[i] instanceof Folder && !padIsJunkFolder(name)) {
+		} else if (depth > 0 && items[i] instanceof Folder && !PAD_PASTA_LIXO.ehLixo(name)) {
 			padAepListInto(items[i], name, depth - 1, out);
 		}
 	}
@@ -802,7 +376,7 @@ autosave, logs, sem nome (New Folder…) e as escondidas nunca aparecem.
 // as pastas que entram nas listas: sem as escondidas, as de autosave, logs, sem nome… e, fora do output (plain), sem
 // as da estrutura do coletar (skip) e a de projetos
 function padFolderUseful(name, plain, skip) {
-	if (/^\./.test(name) || padIsJunkFolder(name)) return false;
+	if (/^\./.test(name) || PAD_PASTA_LIXO.ehLixo(name)) return false;
 
 	return plain || !(skip[padFolderKey(name)] || padIsProjectsFolderName(name));
 }
@@ -882,6 +456,7 @@ PADX.projectFolders = function (a) {
 // → { names: [nome] }. list === false (com o Node do painel, ADR 0003): só os caminhos como o sistema os vê, sem ler
 // nada → { rootFs, hereFs, sub, depth, listed: false }: o Node anda pelas pastas. nunca monta
 PADX.projectQuadros = function (a) {
+	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'projeto') || '01_PROJETOS';
 	var level = [new Folder(padResolvedPath(padPath(a.root)))]; // listar nunca monta
@@ -889,7 +464,7 @@ PADX.projectQuadros = function (a) {
 
 	if (a.list === false) return { rootFs: level[0].fsName, hereFs: a.here ? new Folder(padResolvedPath(padPath(a.here))).fsName : '', sub: sub, depth: depth, listed: false };
 
-	var hereKey = a.here ? padPathKey(new Folder(padResolvedPath(padPath(a.here))).fsName) : '';
+	var hereKey = a.here ? PAD_CAMINHOS.chave(new Folder(padResolvedPath(padPath(a.here))).fsName, mapa) : '';
 	var names = [];
 	var seen = {};
 	var reads = 0;
@@ -909,7 +484,7 @@ PADX.projectQuadros = function (a) {
 		for (var k = 0; k < items.length; k++) {
 			var n = decodeURI(items[k].name);
 
-			if (items[k] instanceof Folder && !/^\./.test(n) && !padIsJunkFolder(n)) out.push(items[k]);
+			if (items[k] instanceof Folder && !/^\./.test(n) && !PAD_PASTA_LIXO.ehLixo(n)) out.push(items[k]);
 		}
 
 		return out;
@@ -923,13 +498,13 @@ PADX.projectQuadros = function (a) {
 	}
 
 	for (i = 0; i < level.length; i++) {
-		if (padPathKey(level[i].fsName) == hereKey) continue;
+		if (PAD_CAMINHOS.chave(level[i].fsName, mapa) == hereKey) continue;
 
 		var kids = folders(level[i]);
 
 		for (j = 0; j < kids.length; j++) {
 			var name = decodeURI(kids[j].name);
-			var key = padAepName(name);
+			var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(name);
 
 			if (!key || seen[key] || !new Folder(kids[j].fsName + '/' + sub).exists) continue;
 			seen[key] = true;
@@ -964,7 +539,7 @@ PADX.projectPlan = function (a) {
 	// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam)
 	for (var i = 0; i < existing.length; i++) if (String(existing[i].name).toUpperCase() == String(plan.fileBase).toUpperCase() && existing[i].ext != 'aet' && !existing[i].sub) exists = true;
 
-	var outputPath = a.output ? padResolvedPath(padPath(padCleanSpaces(a.output))) : '';
+	var outputPath = a.output ? padResolvedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))) : '';
 
 	return {
 		root: padDisplayPath(plan.root),
@@ -979,7 +554,7 @@ PADX.projectPlan = function (a) {
 		fileName: plan.fileBase + '.aep',
 		existing: existing,
 		exists: exists,
-		user: padSigla(),
+		sigla: padSigla(),
 		output: outputPath ? padDisplayPath(outputPath) : ''
 	};
 };
@@ -988,7 +563,7 @@ PADX.projectPlan = function (a) {
 // não existe, a mais próxima que existe subindo pelo caminho (regras/pasta-mais-proxima.js). nunca monta; cada pasta
 // é conferida pela lista da mãe (padListedFolder). a: { path } → { path } ('' se nada do caminho existe)
 PADX.pastaMaisProxima = function (a) {
-	var path = a.path ? padResolvedPath(padPath(padCleanSpaces(a.path))) : '';
+	var path = a.path ? padResolvedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.path))) : '';
 	var found = PAD_PASTA_MAIS_PROXIMA.achar(path, function (p) {
 		return /^(\/|[A-Za-z]:\/|\/\/[^\/]+\/[^\/]+)$/.test(p) ? new Folder(p).exists : padListedFolder(p);
 	});
@@ -1000,7 +575,7 @@ PADX.pastaMaisProxima = function (a) {
 // letra pelo mapa de drives e, no Mac, o volume montado. '' quando não dá para converter (no Mac, a letra fora do mapa
 // de drives): O PROJETISTA fica com a pasta do índice. não confere se a pasta existe. a: { path } → { path }
 PADX.localPath = function (a) {
-	var path = a.path ? padPath(padCleanSpaces(String(a.path))) : '';
+	var path = a.path ? padPath(PAD_CONFIGURACAO.semEspacosAMais(String(a.path))) : '';
 	var ok = appOs == 'Mac' ? /^\//.test(path) : /^([A-Za-z]:|\/\/|\\\\)/.test(path);
 
 	return { path: ok ? padDisplayPath(path) : '' };
@@ -1124,7 +699,7 @@ PADX.projectCreate = function (a) {
 	}
 
 	// a pasta de output: criada se pedido (outputCreate); vai para os metadados só a que existir (pular: não grava)
-	var output = a.output ? new Folder(padMountedPath(padPath(padCleanSpaces(a.output)))) : null;
+	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null;
 
 	if (output && !output.exists && a.outputCreate) padEnsureFolder(output.fsName);
 
@@ -1163,143 +738,10 @@ PADX.projectCreate = function (a) {
 	return { file: aep, root: root, envio: padEnvioDoProjeto('criado', a, root, output && output.exists ? padDisplayPath(output.fsName) : '', aep) };
 };
 
-// o envio ao webhook do projeto (regras/webhook-do-projeto.js; docs/webhook-projeto.md), ou null.
-// momento: 'criado' (projectCreate: todo projeto criado), 'aberto' (projectOpenFile: todo .aep aberto pelo JÁ NA
-// PASTA) ou 'alterado' (projectSave: o Alterar ligando o projeto a um card); a regra decide se envia (fora do
-// modo local e com a URL na configuração da equipe, aba TELEMETRIA; com os projetos recentes desligados, só o cadastro e o card). a: { atracao, quadro, tipo, atracaoNova,
-// card, filme } (a janela de projeto manda; filme: { ano }, só no filme); a categoria vem do tipo (aba TIPOS DE PROJETO). o card ({ id, claquete }) só vai no envio, nunca nos metadados do
-// projeto (ADR 0001). Com o endereço do PROMeiro na configuração (aba BUSCAR), o envio é montado mesmo sem a URL do
-// n8n: com a chave ligada, O PROJETISTA manda ao PROMeiro (jmbillard/TEXTAO#144). Um erro aqui não desfaz o que foi
-// feito: null
-function padEnvioDoProjeto(momento, a, pasta, output, aep) {
-	try {
-		// o registro é da equipe: o .aep deste computador (pasta do usuário, Área de Trabalho, Auto-Save) nem vai ao servidor. o
-		// 'alterado' leva o card, e esse vai sempre
-		if (momento != 'alterado' && !PAD_PROJETOS_RECENTES.daRede(aep, DRIVE_MAP)) return null;
-
-		var envio = PAD_WEBHOOK_DO_PROJETO.envio({
-			momento: momento,
-			url: padLerSecao('webhookDoProjeto').url,
-			promeiro: padPromeiroUrl() != '',
-			modoLocal: padLocalMode(),
-			versao: PADX_VERSION,
-			atracao: { nome: String(a.atracao || ''), tipo: String(a.tipo || ''), nova: a.atracaoNova === true, quadro: String(a.quadro || ''), pasta: pasta, output: output, aep: aep, filme: a.filme || null, categoria: PAD_CONFIGURACAO.categoriaDoTipo(padLerSecao('tiposDeProjeto'), a.tipo) },
-			card: a.card || null,
-			designer: { login: String(system.userName || ''), sigla: padSigla() },
-			registro: padLerSecao('projetosRecentes').ligado // desligados (aba TELEMETRIA): o só registro não vai
-		});
-
-		// o .aep já vai registrado por este envio: a barra não manda o registro dele de novo (projectRegistro)
-		if (envio) padRegistroMarcar(aep);
-
-		return envio;
-	} catch (err) {
-		return null;
-	}
-}
-
-/* ---------------------------------------------------------------
-   os projetos recentes: todo .aep aberto no After (por qualquer caminho) e todo projeto salvo pela primeira vez vai ao
-   registro do projeto, em segundo plano (regras/projetos-recentes.js). a barra percebe a troca do projeto aberto e
-   pede o envio; o mesmo .aep registrado há menos de 10 min (pela barra ou pel'O PROJETISTA) não vai de novo. as marcas
-   ficam em 'projetos-registrados.json', na pasta de dados deste computador
-   --------------------------------------------------------------- */
-
-function padRegistroFile() {
-	return new File(scriptPreferencesPath + '/projetos-registrados.json');
-}
-
-function padRegistroMarcas() {
-	var file = padRegistroFile();
-
-	if (!file.exists) return {};
-
-	try {
-		var data = JSON.parse(readFileContent(file));
-
-		return data && typeof data == 'object' && !(data instanceof Array) ? data : {};
-	} catch (err) {
-		return {};
-	}
-}
-
-// marca o .aep como registrado agora (se ainda não estava), e tira as marcas vencidas
-function padRegistroMarcar(aep) {
-	var r = PAD_PROJETOS_RECENTES.devoRegistrar(padRegistroMarcas(), aep, new Date().getTime());
-
-	if (!r.enviar) return;
-
-	var folder = new Folder(scriptPreferencesPath);
-
-	if (!folder.exists) folder.create();
-	saveTextFile(JSON.stringify(r.marcas), padRegistroFile().fsName);
-}
-
-// Barra (em segundo plano): o registro do .aep aberto agora → { envio } (o webhook do projeto, sem card e sem cadastro),
-// ou { envio: null } (sem arquivo, fora da rede, já registrado há pouco, no modo local ou sem para onde mandar). momento 'criado'
-// quando o arquivo nasceu há pouco (o projeto novo salvo pela primeira vez, o "salvar como"), senão 'aberto'. a
-// atração, a pasta e o output vêm dos dados do padeiro no projeto; sem eles, vai só o .aep
-PADX.projectRegistro = function () {
-	var file = app.project.file;
-
-	if (!file) return { envio: null };
-
-	var aep = padDisplayPath(file.fsName);
-	var agora = new Date().getTime();
-	var nasceu = 0;
-
-	try {
-		nasceu = file.created ? file.created.getTime() : 0;
-	} catch (err) { }
-
-	if (!PAD_PROJETOS_RECENTES.devoRegistrar(padRegistroMarcas(), aep, agora).enviar) return { envio: null };
-
-	var m = padMetaRead();
-	var momento = agora - nasceu < PAD_PROJETOS_RECENTES.ESPERA ? 'criado' : 'aberto';
-
-	return { envio: padEnvioDoProjeto(momento, { atracao: m.atracao, quadro: m.quadro }, padNoVolumeSuffix(m.pasta), padNoVolumeSuffix(m.output), aep) };
-};
-
-// Plano B do envio ao webhook do projeto, sem o Node do painel: o POST pelo curl (como o registro de uso), com o corpo
-// num arquivo temporário (sem aspas nem acentos na linha de comando) e a URL da configuração (a validada, nunca a que
-// vem do painel). Trava o After até a resposta (no máximo 8 s): por isso é só o plano B.
-// a: { envio: { corpo } } → { status (o HTTP; 0: sem resposta), texto (o corpo da resposta) }
-PADX.projectWebhook = function (a) {
-	var url = padLerSecao('webhookDoProjeto').url;
-
-	if (!url || padLocalMode() || !a || !a.envio || !a.envio.corpo) return { status: 0, texto: '' };
-
-	var body = new File(tempPath + '/webhook_do_projeto_' + new Date().getTime() + '.json');
-	var out = '';
-
-	padEnsureFolder(tempPath);
-	body.encoding = 'UTF-8';
-	writeFileContent(body, JSON.stringify(a.envio.corpo));
-
-	// -k e --tlsv1.2: os mesmos do registro de uso (a rede da empresa intercepta o TLS). -w: o HTTP na última linha
-	var cmd = appOs == 'Win'
-		? 'cmd.exe /c curl.exe -s -k --tlsv1.2 --connect-timeout 3 --max-time 8 -X POST -H "Content-Type: application/json" --data-binary @"' + body.fsName.replace(/"/g, '') + '" -w "\\n%{http_code}" "' + url + '"'
-		: 'curl -s -k --tlsv1.2 --connect-timeout 3 --max-time 8 -X POST -H "Content-Type: application/json" --data-binary @' + psShellQuote(body.fsName) + ' -w "\\n%{http_code}" ' + psShellQuote(url);
-
-	try {
-		out = String(system.callSystem(cmd) || '');
-	} catch (err) {
-		out = '';
-	}
-
-	try {
-		body.remove();
-	} catch (err2) { }
-
-	var lines = out.replace(/\s+$/, '').split(/\r?\n/);
-	var status = parseInt(lines.pop(), 10) || 0;
-
-	return { status: status, texto: lines.join('\n') };
-};
-
 // O .aep está dentro da pasta gravada no projeto (padeiro:pasta)? sem pasta gravada, vale. o volume com sufixo
 // (VFX-1) conta como o mesmo.
 function padInRoot(file) {
+	var mapa = padMapaDeDrives();
 	var root = padMetaRead().pasta;
 
 	if (!root) return true;
@@ -1312,9 +754,9 @@ function padInRoot(file) {
 
 	// o mesmo lugar escrito de outro jeito (\\servidor\… x /Volumes/…, a letra do drive): a chave da rede do coletar
 	try {
-		var here = padPathKey(file.fsName);
+		var here = PAD_CAMINHOS.chave(file.fsName, mapa);
 
-		return here.indexOf(padPathKey(root)) == 0 || here.indexOf(padPathKey(padPath(root) || root)) == 0;
+		return here.indexOf(PAD_CAMINHOS.chave(root, mapa)) == 0 || here.indexOf(PAD_CAMINHOS.chave(padPath(root) || root, mapa)) == 0;
 	} catch (err) {
 		return false;
 	}
@@ -1381,8 +823,8 @@ function padFileTime(file) {
 }
 
 // O projeto aberto: com os dados do padeiro (a atração) ou não.
-// editores: quem já salvou [{ user, day }]; salvo: o último { user, day } ou null
-// → { created, outside, atracao, quadro, oQueE, designer, defaultUser, output, root, file, fileName, hasItems, user }
+// editores: quem já salvou [{ sigla, day }]; salvo: o último { sigla, day } ou null
+// → { created, outside, atracao, quadro, oQueE, designer, siglaDoLogin, output, root, file, fileName, hasItems, sigla }
 PADX.projectCurrent = function () {
 	var file = app.project.file;
 	var m = padMetaRead();
@@ -1400,14 +842,14 @@ PADX.projectCurrent = function () {
 		criado: m.criado,
 		editores: padEditorsList(m.editores),
 		salvo: padEditorsList(m.salvo)[0] || null,
-		defaultUser: padSiglaDoLogin(),
+		siglaDoLogin: padSiglaDoLogin(),
 		output: padNoVolumeSuffix(m.output),
 		root: padNoVolumeSuffix(m.pasta) || (file ? padDisplayPath(padColetarRoot(file, settings)) : ''),
 		file: file ? padDisplayPath(file.fsName) : '',
 		fileName: file ? decodeURI(file.name) : '',
 		modified: padFileTime(file), // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
 		hasItems: app.project.numItems > 0,
-		user: padSigla()
+		sigla: padSigla()
 	};
 };
 
@@ -1444,7 +886,7 @@ PADX.projectSave = function (a) {
 		oQueE: String(a.what || ''),
 		designer: PAD_CONFIGURACAO.limpar('sigla', a.designer) || padSigla(),
 		pasta: padDisplayPath(plan.root),
-		output: a.output != null ? (a.output ? padDisplayPath(padPath(padCleanSpaces(a.output))) : '') : null,
+		output: a.output != null ? (a.output ? padDisplayPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))) : '') : null,
 		criado: padMetaRead().criado || padToday()
 	}, plan.fileBase);
 
@@ -1458,7 +900,7 @@ PADX.projectSave = function (a) {
 
 	// o output que veio da atração com a subpasta nova (outputCreate): criado depois de salvar, como no projeto novo
 	if (a.output && a.outputCreate) {
-		var output = new Folder(padMountedPath(padPath(padCleanSpaces(a.output))));
+		var output = new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))));
 
 		if (!output.exists) padEnsureFolder(output.fsName);
 	}

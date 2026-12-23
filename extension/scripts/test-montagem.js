@@ -5,7 +5,7 @@
 > O PADEIRO — o teste da montagem dos volumes (macOS)
 ---------------------------------------------------------------
 
-No Mac, montar um compartilhamento que não responde (o servidor de SP, 10.193.48.13 / promo_ber, que só abre na rede
+No Mac, montar um compartilhamento que não responde (um servidor que só abre na rede
 da Globo) abre o diálogo do macOS "There was a problem connecting to the server…" e trava o After Effects até o OK.
 Este teste carrega a cadeia do host/index.jsx num contexto à parte (vm), com stubs mínimos do ExtendScript (File,
 Folder, $, app, system) num Mac sem nenhum volume montado, e confere:
@@ -185,8 +185,13 @@ index.split('\n').forEach(function (line) {
 	}
 });
 
-// o mapa de drives padrão (o promo_ber no 10.193.48.13), como o host aplica da configuração
-vm.runInContext("DRIVE_MAP = { 'P:': '//10.193.48.13/promo_ber' };", ctx);
+// a configuração da equipe (o padrão do código é vazio: os servidores ficam só no arquivo da equipe, na rede), com o
+// mapa de drives de mentira: o share_exemplo no 192.0.2.13
+vm.runInContext("DRIVE_MAP = { 'P:': '//192.0.2.13/share_exemplo' }; PAD_MAPA_DE_DRIVES = { drives: [{ letter: 'P', path: '//192.0.2.13/share_exemplo' }], shares: [], defaultServer: PAD_DEFAULT_SERVER };", ctx);
+disk.files[vm.runInContext('padSharedConfigPath()', ctx)] = JSON.stringify({
+	PRODUCTIONS: [],
+	DRIVES: { drives: [{ letter: 'P', path: '//192.0.2.13/share_exemplo' }], shares: [{ share: 'share_exemplo', server: '192.0.2.13' }], defaultServer: '' }
+});
 
 const PADX = ctx.PADX;
 
@@ -195,7 +200,7 @@ const PADX = ctx.PADX;
 function run(method, args) {
 	return JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {})));
 }
-const SP = '/Volumes/promo_ber/PROJETOS/SUMMER BEATS/2026';
+const SP = '/Volumes/share_exemplo/PROJETOS/SUMMER BEATS/2026';
 
 function reset() {
 	calls.length = 0;
@@ -222,11 +227,11 @@ test('a cadeia do host/index.jsx carrega sem erro', function () {
 // nada disso monta nem testa a rede
 [
 	['projectFolders (as pastas de um nível)', function () { return run('projectFolders', { path: SP }); }],
-	['projectQuadros (os quadros de outros anos)', function () { return run('projectQuadros', { root: '/Volumes/promo_ber/PROJETOS/SUMMER BEATS', depth: 1, here: SP }); }],
-	['projectPlan (o plano do projeto novo, sem ler)', function () { return run('projectPlan', { atracao: 'SUMMER BEATS', path: SP, what: 'CHAMADA', list: false, output: '/Volumes/promo_ber/OUT/SUMMER BEATS' }); }],
+	['projectQuadros (os quadros de outros anos)', function () { return run('projectQuadros', { root: '/Volumes/share_exemplo/PROJETOS/SUMMER BEATS', depth: 1, here: SP }); }],
+	['projectPlan (o plano do projeto novo, sem ler)', function () { return run('projectPlan', { atracao: 'SUMMER BEATS', path: SP, what: 'CHAMADA', list: false, output: '/Volumes/share_exemplo/OUT/SUMMER BEATS' }); }],
 	['projectPlan (o plano, o host lendo: plano B)', function () { return run('projectPlan', { atracao: 'SUMMER BEATS', path: SP, what: 'CHAMADA' }); }],
-	['projectFilmsParents (as pastas das letras)', function () { return run('projectFilmsParents', { parents: ['/Volumes/promo_ber/FILMES/_S_'] }); }],
-	['projectFilmsDone (as pastas dos filmes, plano B)', function () { return run('projectFilmsDone', { items: [{ parent: '/Volumes/promo_ber/FILMES/_S_', title: 'SUMMER', year: 2026 }] }); }]
+	['projectFilmsParents (as pastas das letras)', function () { return run('projectFilmsParents', { parents: ['/Volumes/share_exemplo/FILMES/_S_'] }); }],
+	['projectFilmsDone (as pastas dos filmes, plano B)', function () { return run('projectFilmsDone', { items: [{ parent: '/Volumes/share_exemplo/FILMES/_S_', title: 'SUMMER', year: 2026 }] }); }]
 ].forEach(function (c) {
 	test('listar não monta nem testa a rede: ' + c[0], function () {
 		reset();
@@ -250,21 +255,21 @@ test('a bolinha do coletar (padColetarReady, de tempos em tempos) não monta a p
 // com o Node do painel (ADR 0003), o host só converte os caminhos: nenhuma pasta é lida por ele
 test('com o Node do painel, o host não lê pastas: as de um nível (list: false e names) e os quadros (list: false)', function () {
 	reset();
-	disk.folders['/Volumes/promo_ber'] = true;
-	disk.folders['/Volumes/promo_ber/PROJETOS'] = true;
-	disk.folders['/Volumes/promo_ber/PROJETOS/SUMMER BEATS'] = true;
+	disk.folders['/Volumes/share_exemplo'] = true;
+	disk.folders['/Volumes/share_exemplo/PROJETOS'] = true;
+	disk.folders['/Volumes/share_exemplo/PROJETOS/SUMMER BEATS'] = true;
 	disk.folders[SP] = true;
 	reads.length = 0;
 
 	const conv = run('projectFolders', { path: SP, list: false }).data;
 	const lista = run('projectFolders', { path: SP, names: ['ESTREIA', '01_PROJETOS', '.DS_Store', 'Adobe After Effects Auto-Save', 'FINAL'] }).data;
-	const quadros = run('projectQuadros', { root: '/Volumes/promo_ber/PROJETOS/SUMMER BEATS', depth: 1, here: SP, list: false }).data;
+	const quadros = run('projectQuadros', { root: '/Volumes/share_exemplo/PROJETOS/SUMMER BEATS', depth: 1, here: SP, list: false }).data;
 	const uteis = run('pastasUteis', { names: ['2025', 'OLD', '.x'], plain: true }).data;
 
 	if (reads.length) throw new Error('o host leu: ' + reads.join(' | '));
 	if (conv.listed !== false || conv.rootFs !== SP) throw new Error('conversão: ' + JSON.stringify(conv));
 	if (lista.folders.map(function (f) { return f.name; }).join() !== 'ESTREIA,FINAL') throw new Error('lista: ' + JSON.stringify(lista.folders));
-	if (quadros.listed !== false || quadros.rootFs !== '/Volumes/promo_ber/PROJETOS/SUMMER BEATS' || quadros.hereFs !== SP) throw new Error('quadros: ' + JSON.stringify(quadros));
+	if (quadros.listed !== false || quadros.rootFs !== '/Volumes/share_exemplo/PROJETOS/SUMMER BEATS' || quadros.hereFs !== SP) throw new Error('quadros: ' + JSON.stringify(quadros));
 	if (uteis.names.join() !== '2025') throw new Error('úteis: ' + JSON.stringify(uteis));
 });
 
@@ -276,7 +281,7 @@ test('abrir uma pasta com o servidor fora: testa uma vez, não monta e diz qual 
 
 	if (mounts().length) throw new Error('montou: ' + mounts().join(' | '));
 	if (probes().length !== 1) throw new Error('testes de alcance: ' + probes().length);
-	if (!/10\.193\.48\.13/.test(msg) || !/promo_ber/.test(msg) || !/rede da Globo/.test(msg)) throw new Error('mensagem: ' + msg);
+	if (!/192\.0\.2\.13/.test(msg) || !/share_exemplo/.test(msg) || !/rede da Globo/.test(msg)) throw new Error('mensagem: ' + msg);
 });
 
 test('o servidor fora fica lembrado: o segundo clique nem testa', function () {
@@ -295,7 +300,7 @@ test('abrir o .aep com o servidor fora: não monta', function () {
 
 test('o painel avisa que o servidor está fora (o Node testou): o host nem testa', function () {
 	reset();
-	run('servidorFora', { servidores: ['10.193.48.13'] });
+	run('servidorFora', { servidores: ['192.0.2.13'] });
 	run('openFolder', { path: SP });
 	if (probes().length || mounts().length) throw new Error('chamou o sistema: ' + calls.join(' | '));
 });
@@ -303,9 +308,9 @@ test('o painel avisa que o servidor está fora (o Node testou): o host nem testa
 test('o painel pergunta quais servidores uma ação vai montar (sem montar nem testar)', function () {
 	reset();
 
-	const res = run('servidoresParaMontar', { paths: [SP, '/Volumes/promo_ber/OUT', '/Users/designer/x'] }).data || {};
+	const res = run('servidoresParaMontar', { paths: [SP, '/Volumes/share_exemplo/OUT', '/Users/designer/x'] }).data || {};
 
-	if (JSON.stringify(res.servidores) !== JSON.stringify([{ servidor: '10.193.48.13', share: 'promo_ber' }])) throw new Error(JSON.stringify(res));
+	if (JSON.stringify(res.servidores) !== JSON.stringify([{ servidor: '192.0.2.13', share: 'share_exemplo' }])) throw new Error(JSON.stringify(res));
 	if (calls.some(function (c) { return /\bnc\b|mount volume/.test(c); })) throw new Error('chamou o sistema: ' + calls.join(' | '));
 });
 
@@ -331,11 +336,11 @@ test('no modo local (ligado à mão), nem testa nem monta', function () {
 // o plano do projeto novo com o caminho do tipo terminando numa pasta de projetos de outra grafia (pede …/01 PROJETOS
 // ou …/PROJETOS, existe …/01_PROJETOS): a de projetos é a que existe, e o .aep que já está nela aparece (JÁ NA PASTA,
 // Abrir projeto). antes, o plano dizia "não existe" e o Criar projeto parava no "já existe"
-const ATR_FIM = '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE';
+const ATR_FIM = '/Volumes/share_exemplo/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE';
 
 function fimDeAno() {
 	reset();
-	['/Volumes/promo_ber', '/Volumes/promo_ber/PROJETOS', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO', '/Volumes/promo_ber/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026', ATR_FIM, ATR_FIM + '/01_PROJETOS', ATR_FIM + '/01_PROJETOS/Adobe After Effects Auto-Save'].forEach(function (f) {
+	['/Volumes/share_exemplo', '/Volumes/share_exemplo/PROJETOS', '/Volumes/share_exemplo/PROJETOS/INSTITUCIONAL', '/Volumes/share_exemplo/PROJETOS/INSTITUCIONAL/FIM DE ANO', '/Volumes/share_exemplo/PROJETOS/INSTITUCIONAL/FIM DE ANO/2026', ATR_FIM, ATR_FIM + '/01_PROJETOS', ATR_FIM + '/01_PROJETOS/Adobe After Effects Auto-Save'].forEach(function (f) {
 		disk.folders[f] = true;
 	});
 	disk.files[ATR_FIM + '/01_PROJETOS/ATRACAO TESTE.aep'] = 'aep';
@@ -359,8 +364,8 @@ function fimDeAno() {
 });
 
 // as pastas que a leitura do JÁ NA PASTA pelo host deixa de fora: a "X.aep Logs" que o After cria ao lado do .aep
-test('padIsJunkFolder: a pasta "X.aep Logs" do After e NÃO VALE ficam de fora; as do projeto, não', function () {
-	const junk = function (n) { return vm.runInContext('padIsJunkFolder(' + JSON.stringify(n) + ')', ctx); };
+test('PAD_PASTA_LIXO.ehLixo: a pasta "X.aep Logs" do After e NÃO VALE ficam de fora; as do projeto, não', function () {
+	const junk = function (n) { return vm.runInContext('PAD_PASTA_LIXO.ehLixo(' + JSON.stringify(n) + ')', ctx); };
 	const out = ['ATRACAO TESTE.aep Logs', 'Logs', 'Adobe After Effects Auto-Save', 'NÃO VALE', 'nao_vale', 'OLD'];
 	const stay = ['CHAMADAS', 'VERSOES', 'BLOG', 'ATRACAO TESTE.aep'];
 
@@ -375,7 +380,7 @@ test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o
 
 	const antes = Object.keys(disk.folders).sort().join('|');
 	const nova = ATR_FIM + '/BASTIDORES/FINAL';
-	const out = '/Volumes/promo_ber/OUT/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE/BASTIDORES';
+	const out = '/Volumes/share_exemplo/OUT/INSTITUCIONAL/FIM DE ANO/2026/ATRACAO TESTE/BASTIDORES';
 
 	run('projectFolders', { path: nova });
 	run('projectFolders', { path: nova, names: ['X'] });
@@ -385,7 +390,7 @@ test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o
 	run('pastasUteis', { names: ['BASTIDORES', 'FINAL'], plain: true });
 	run('pastaMaisProxima', { path: nova });
 	run('pastaMaisProxima', { path: out });
-	run('projectFilmsDone', { items: [{ parent: '/Volumes/promo_ber/FILMES/_N_', title: 'NOVO', year: 2026 }] });
+	run('projectFilmsDone', { items: [{ parent: '/Volumes/share_exemplo/FILMES/_N_', title: 'NOVO', year: 2026 }] });
 
 	const depois = Object.keys(disk.folders).sort().join('|');
 	const mkdir = calls.filter(function (c) { return /mkdir/.test(c); });
@@ -396,7 +401,7 @@ test('montar o caminho com pastas novas não cria nada no disco (só o Criar e o
 
 // O TIPÓGRAFO: a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT no lugar de 02_ARQUIVOS/FONTS), como na
 // pasta de PABLO E LUISÃO. de tempos em tempos (fontsProject) o host não lê pastas: manda a raiz e o caminho, e o Node
-// do painel acha a grafia (test-fontes-do-projeto.js); no clique (fontsInstallProject) o host acha a pasta que existe
+// do painel acha a grafia (test-fontes-do-projeto.js); no clique (fontsInstall, from: 'projectFolder') o host acha a pasta que existe
 test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique acha; de tempos em tempos, nada é lido', function () {
 	reset();
 
@@ -436,6 +441,59 @@ test('a pasta de fontes do projeto com outra grafia (02ARQUIVOS/FONT): o clique 
 		ctx.app.project.file = null;
 		delete ctx.app.project.usedFonts;
 		delete ctx.app.fonts;
+	}
+});
+
+// o nome do volume vai para o AppleScript (mount volume "…") dentro do shell: um nome com aspas ou outros caracteres
+// fecharia a string e rodaria outro comando. só monta o nome com letras, números e _ . $ -
+test('o volume com aspas no nome não é montado (nem testado), e o painel recebe o aviso', function () {
+	reset();
+	net.reachable = true;
+
+	const ruim = 'x" & do shell script "touch /tmp/pwned';
+	const res = vm.runInContext('psMountShare("10.0.0.1", ' + JSON.stringify(ruim) + ')', ctx);
+
+	if (res !== '') throw new Error('devolveu: ' + res);
+	if (mounts().length || probes().length) throw new Error('chamou o sistema: ' + calls.join(' | '));
+});
+
+test('os volumes da configuração (VFX, EDIT_IN_PLACE, promo_ber, cdesign, edit_output) e o $ do share oculto montam', function () {
+	['VFX', 'EDIT_IN_PLACE', 'promo_ber', 'cdesign', 'edit_output', 'C$'].forEach(function (share) {
+		if (!vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('recusou: ' + share);
+	});
+	['a b', 'x"y', 'x\\y', "x'y", 'x;y', ''].forEach(function (share) {
+		if (vm.runInContext('psNomeMontavel("servidor.exemplo", ' + JSON.stringify(share) + ')', ctx)) throw new Error('aceitou: ' + share);
+	});
+	if (vm.runInContext('psNomeMontavel("srv\\" ; x", "VFX")', ctx)) throw new Error('aceitou o servidor com aspas');
+});
+
+test('o endereço no AppleScript: a barra invertida e as aspas escapadas', function () {
+	const out = vm.runInContext('psAppleScriptText(' + JSON.stringify('smb://corp\\a"b') + ')', ctx);
+
+	if (out !== 'smb://corp\\\\a\\"b') throw new Error('veio: ' + out);
+});
+
+// o EDIT_IN_PLACE é o mesmo armazenamento em qualquer servidor do mapa: o servidor vem do mapa de drives (a letra
+// primeiro), não de um nome fixo no código; fora do mapa, o servidor padrão dele
+test('o servidor do EDIT_IN_PLACE (e do -2) vem da letra do mapa de drives; fora do mapa, do servidor padrão', function () {
+	const servidor = function (p) {
+		const w = vm.runInContext('psServidorDoCaminho(' + JSON.stringify(p) + ', "", "")', ctx);
+
+		return w && w.server + ' ' + w.share;
+	};
+
+	vm.runInContext("var mapaAntes = DRIVE_MAP, sharesAntes = PAD_SHARE_SERVERS, padraoAntes = PAD_DEFAULT_SERVER, mapaDeDrivesAntes = PAD_MAPA_DE_DRIVES; DRIVE_MAP = { 'V:': '//servidor-a.exemplo/EDIT_IN_PLACE' }; PAD_SHARE_SERVERS = { EDIT_IN_PLACE: 'servidor-b.exemplo' }; PAD_DEFAULT_SERVER = 'servidor-padrao.exemplo'; PAD_MAPA_DE_DRIVES = { drives: [{ letter: 'V', path: '//servidor-a.exemplo/EDIT_IN_PLACE' }], shares: [{ share: 'EDIT_IN_PLACE', server: 'servidor-b.exemplo' }], defaultServer: 'servidor-padrao.exemplo' };", ctx);
+
+	try {
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/EDIT_IN_PLACE-2/PROMO') !== 'servidor-a.exemplo EDIT_IN_PLACE') throw new Error('EDIT_IN_PLACE-2: ' + servidor('/Volumes/EDIT_IN_PLACE-2/PROMO'));
+
+		vm.runInContext("DRIVE_MAP = {}; PAD_SHARE_SERVERS = {}; PAD_MAPA_DE_DRIVES = { drives: [], shares: [], defaultServer: 'servidor-padrao.exemplo' };", ctx);
+
+		if (servidor('/Volumes/EDIT_IN_PLACE/PROMO') !== 'servidor-padrao.exemplo EDIT_IN_PLACE') throw new Error('fora do mapa: ' + servidor('/Volumes/EDIT_IN_PLACE/PROMO'));
+		if (servidor('/Volumes/OUTRO/x') !== null) throw new Error('um volume fora do mapa não tem servidor: ' + servidor('/Volumes/OUTRO/x'));
+	} finally {
+		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes; PAD_MAPA_DE_DRIVES = mapaDeDrivesAntes;', ctx);
 	}
 });
 

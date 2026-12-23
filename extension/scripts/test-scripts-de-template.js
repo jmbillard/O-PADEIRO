@@ -6,9 +6,9 @@
 ---------------------------------------------------------------
 
 O script de um template (o _script.js ao lado do template, na rede) roda no host por $.evalFile, em PADX.runEnd
-(host/api.jsx), depois do template processado. Esses scripts foram escritos para o padeiro antigo (ScriptUI) e
+(host/preencher.jsx), depois do template processado. Esses scripts foram escritos para o padeiro antigo (ScriptUI) e
 chamam as funções globais das libs dele (openWebSite, createPath, rgb, nameInc…). Elas são a interface dos scripts
-que estão na rede e moram em host/lib/scripts-de-template.js.
+que estão na rede e moram em host/lib/scripts-de-template/ (a lista: docs/scripts-de-template.md).
 
 Este teste carrega a cadeia do host/index.jsx num contexto à parte (vm), com stubs mínimos do ExtendScript (File,
 Folder, $, app, system), e, para cada função, roda pelo PADX.runEnd um script de template que a chama. Confere
@@ -282,7 +282,9 @@ const SCRIPTS = [
 	// fonts lib.js e rename lib.js (antigos): os nomes antigos chamam os de hoje
 	['getFontNames', "if (getFontNames().length != 0) throw new Error('fontes');"],
 	['fontCollect', "if (fontCollect('/fontes') !== '') throw new Error(fontCollect('/fontes'));"],
-	['collectRenameComps', "if (collectRenameComps([], []).length != 0) throw new Error('comps');"]
+	['collectRenameComps', "if (collectRenameComps([], []).length != 0) throw new Error('comps');"],
+	['renameNormalize', "if (renameNormalize('Ação') != 'ACAO') throw new Error(renameNormalize('Ação'));"],
+	['sanitizeFileName', "if (sanitizeFileName('a/b') != 'a_b') throw new Error(sanitizeFileName('a/b'));"]
 ];
 
 test('a cadeia do host/index.jsx carrega sem erro', function () {
@@ -353,7 +355,7 @@ test('O TIPÓGRAFO copia as fontes do projeto (PADX.copyFonts → fontCopyTo)', 
 	withFontProject(function () {
 		const res = ctx.PADX.copyFonts({ path: encodeURI('/rede/PROJ') });
 
-		if (res.data.path != '/rede/PROJ/FONTS' || !disk.files['/rede/PROJ/FONTS/GloboTexto-Bold.otf']) throw new Error(JSON.stringify(res));
+		if (res.path != '/rede/PROJ/FONTS' || !disk.files['/rede/PROJ/FONTS/GloboTexto-Bold.otf']) throw new Error(JSON.stringify(res));
 	});
 });
 
@@ -364,7 +366,7 @@ test('o fim do coletar copia as fontes (PADX.coletarEnd → fontCopyTo)', functi
 		const res = ctx.PADX.coletarEnd({ target: '/rede/COLETA' });
 		const copied = Object.keys(disk.files).filter((f) => f.indexOf('/rede/COLETA/') === 0 && /GloboTexto-Bold\.otf$/.test(f));
 
-		if (!res.data || !res.data.fonts || copied.length != 1) throw new Error(JSON.stringify(res) + ' ' + copied.join());
+		if (!res || !res.fonts || copied.length != 1) throw new Error(JSON.stringify(res) + ' ' + copied.join());
 	});
 });
 

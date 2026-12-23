@@ -14,6 +14,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	'use strict';
 
 	var call = PAD_BRIDGE.call;
+	var callComAvisos = PAD_BRIDGE.callComAvisos;
 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/criador.md';
 	var DEFAULT_CONFIG_NAME = 'NOME DA CONFIGURAÇÃO';
@@ -88,30 +89,15 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function toast(kind, text) {
-		PAD_UTIL.toast($('toast'), 'finder-toast', kind, text);
+		PAD_UTIL.toast($('toast'), 'toast', kind, text);
 	}
 
 	function normalizeBreaks(str) {
 		return String(str).replace(/\r\n|\r/g, '\n');
 	}
 
-	// Mesma limpeza de nomes do host (String.replaceSpecialCharacters).
-	function cleanName(str) {
-		return str
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.replace(/[^\w\s-]/g, ' ')
-			.replace(/[\s_]+/g, ' ')
-			.trim();
-	}
-
-	function titleCase(str) {
-		return str.toLowerCase().replace(/\s(.)/g, function (m) {
-			return m.toUpperCase();
-		}).replace(/^(.)/, function (m) {
-			return m.toUpperCase();
-		});
-	}
+	// a limpeza do nome da comp: a mesma que o host grava (regras/config-do-template.js)
+	var cleanName = PAD_CONFIG_DO_TEMPLATE.limparNome;
 
 	// Tempo de referência em frames inteiros (o After Effects guarda em segundos).
 	function formatFrame(seconds, fps) {
@@ -133,13 +119,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function applyTextCase(str) {
-		var kind = $('f-case').value;
-
-		if (kind === 'upperCase') return str.toUpperCase();
-		if (kind === 'lowerCase') return str.toLowerCase();
-		if (kind === 'titleCase') return titleCase(str);
-
-		return str;
+		return PAD_CONFIG_DO_TEMPLATE.aplicarCaixa(str, $('f-case').value);
 	}
 
 	function firstExampleBlock() {
@@ -916,7 +896,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		var compId = state.comp.id;
 		var opened = false;
 
-		PAD_UTIL.toast(box, 'finder-toast', 'success', 'template salvo: ' + data.path, 600000);
+		PAD_UTIL.toast(box, 'toast', 'success', 'template salvo: ' + data.path, 600000);
 
 		// o fim: abre a pasta do template, limpa o formulário e fecha O CONFEITEIRO (o próximo template começa do zero)
 		function openTemplateFolder() {
@@ -1004,7 +984,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		$('btn-save').textContent = 'Salvando…';
 
 		try {
-			var res = await call('confeiteiroSave', {
+			var res = await callComAvisos('confeiteiroSave', {
 				compId: state.comp.id,
 				layers: state.layers.map(function (l) {
 					return { id: l.id, method: l.method };

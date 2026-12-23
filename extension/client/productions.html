@@ -6,20 +6,20 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>O PRODUTOR</title>
 	<link rel="stylesheet" href="css/styles.css">
-	<link rel="stylesheet" href="css/panel.css">
+	<link rel="stylesheet" href="css/componentes.css">
 	<link rel="stylesheet" href="css/loader.css">
-	<link rel="stylesheet" href="css/productions.css">
+	<link rel="stylesheet" href="css/janela-de-configuracao.css">
 	<link rel="stylesheet" href="css/icons.css">
 	<link rel="stylesheet" href="css/theme.css">
 </head>
 
-<body class="prods-page">
+<body class="cfg-page">
 	<main class="prods" id="prods">
 		<!-- como o painel de templates: um cartão de vidro com as abas e, no rodapé, recarregar, salvar e "⋯" -->
-		<aside class="prods-side">
+		<aside class="cfg-side">
 			<div class="picker prods-card" id="prods-card">
 				<div class="prods-card-body">
-					<nav class="prods-nav">
+					<nav class="cfg-nav">
 						<div class="tabs" id="tabs" role="tablist" aria-label="Configuração" aria-orientation="vertical">
 							<button type="button" class="tab" role="tab" data-tab="links" aria-selected="false">LINKS</button>
 							<p class="tab-sep" aria-hidden="true"></p>
@@ -39,11 +39,11 @@
 						</div>
 					</nav>
 				</div>
-				<div class="picker-footer prods-top">
+				<div class="picker-footer cfg-top">
 					<button type="button" class="icon-button" id="btn-reload" title="Recarregar a configuração do arquivo" aria-label="Recarregar a configuração do arquivo">
 						<svg viewBox="0 0 24 24" class="anim-refresh"><path d="M4.5 11.5a7.5 7.5 0 0 1 12.9-5.2l2.1 2.2" /><path d="M19.5 4v4.5H15" /><path d="M19.5 12.5a7.5 7.5 0 0 1-12.9 5.2l-2.1-2.2" /><path d="M4.5 20v-4.5H9" /></svg>
 					</button>
-					<button type="button" class="icon-button prods-save" id="btn-save" title="Salvar (Ctrl/Cmd+S)" aria-label="Salvar">
+					<button type="button" class="icon-button cfg-save" id="btn-save" title="Salvar (Ctrl/Cmd+S)" aria-label="Salvar">
 						<svg viewBox="0 0 24 24"><path d="M5.5 3.5h10.6l4.4 4.4v10.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z" /><path class="save-tab" d="M8 3.5V8h7V3.5" /><path d="M7.5 20.5v-6h9v6" /></svg>
 					</button>
 					<details class="actions-menu header-menu" id="app-menu">
@@ -58,7 +58,7 @@
 			</div>
 		</aside>
 
-		<section class="prods-sheet">
+		<section class="cfg-sheet">
 			<!-- onde a aba aberta é salva (da equipe, na rede · deste computador) -->
 			<div class="scope-note" id="scope-note" aria-live="polite"></div>
 
@@ -97,15 +97,15 @@
 			<div class="prods-computador" id="prods-computador">
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint deste-computador-split-hint">só suas: salvas aqui, não mudam nada para os outros.</p>
-				<p class="cfg-title prods-section-title">produções deste computador</p>
+				<p class="cfg-title cfg-section-title">produções deste computador</p>
 				<p class="cfg-hint">produções <b>só suas</b>, com pastas deste computador: independentes das da equipe (nada é copiado da rede). aparecem no seletor de produção do painel de templates, depois das da equipe, com o bonequinho. no modo local, só elas aparecem.</p>
 				<div class="drive-rows" id="deste-computador-templates"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-computador-prod">+ nova produção deste computador</button>
 
-				<p class="cfg-title prods-section-title">output local</p>
+				<p class="cfg-title cfg-section-title">output local</p>
 				<p class="cfg-hint">para onde vão os renders da fila quando a pasta do template não pode ser acessada. vazia: a Área de Trabalho.</p>
 				<div class="cfg-path"><input type="text" class="cfg-input" id="deste-computador-outputs" placeholder="~/Desktop" spellcheck="false" autocomplete="off" aria-label="Output local (pasta deste computador)"><button type="button" class="mini-button" id="deste-computador-outputs-pick" title="escolher a pasta" aria-label="escolher a pasta do output local"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
-				<p class="cfg-title prods-section-title">lista de templates</p>
+				<p class="cfg-title cfg-section-title">lista de templates</p>
 				<p class="cfg-hint">as seções do topo do painel de templates. <b>0</b> esconde a seção.</p>
 				<div class="render-presets">
 					<label class="cfg-field" for="deste-computador-recents"><span class="cfg-label">recentes · quantos templates</span><span class="cfg-number"><input type="number" class="cfg-input" id="deste-computador-recents" min="0" max="30" step="1" inputmode="numeric" aria-label="Quantos templates recentes aparecem"><span class="cfg-hint">os últimos usados (padrão: 5)</span></span></label>
@@ -116,7 +116,7 @@
 
 			<!-- aba LINKS (os da barra) -->
 			<div class="cfg-pane drives-pane" id="pane-links" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">links da equipe</p>
+				<p class="cfg-title cfg-section-title">links da equipe</p>
 				<p class="cfg-hint">aparecem no começo da barra de todo mundo, nesta ordem (arraste pelos pontinhos para reordenar). o ícone é o do próprio site (favicon); clique nele para escolher outra imagem.</p>
 				<div class="drive-rows" id="link-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-link">+ novo link da equipe</button>
@@ -124,7 +124,7 @@
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint deste-computador-split-hint">só suas: salvas aqui, não mudam nada para os outros.</p>
 				<div class="mylinks-section" id="mylinks-section">
-					<p class="cfg-title prods-section-title">meus links</p>
+					<p class="cfg-title cfg-section-title">meus links</p>
 					<p class="cfg-hint">aparecem na barra depois dos da equipe, com um bonequinho no canto do ícone.</p>
 					<div class="drive-rows" id="links-deste-computador-list"></div>
 					<button type="button" class="button button-secondary button-compact add-button" id="btn-new-link-deste-computador">+ novo link meu</button>
@@ -133,50 +133,50 @@
 
 			<!-- aba DESTE COMPUTADOR (designer e modo local; o resto de cada ferramenta fica na aba dela) -->
 			<div class="cfg-pane drives-pane" id="pane-deste-computador" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">designer</p>
+				<p class="cfg-title cfg-section-title">designer</p>
 				<p class="cfg-hint">o seu nome nos projetos (<b>{designer}</b>), ou uma sigla, se preferir. vazio: o login do computador.</p>
 				<div class="has-field-icon deste-computador-designer"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.2 7-5.2s6.2 1.8 7 5.2" /></svg><input type="text" class="cfg-input" id="deste-computador-designer" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Designer"></div>
 
 
-				<p class="cfg-title prods-section-title">modo local</p>
+				<p class="cfg-title cfg-section-title">modo local</p>
 				<label class="cfg-switch">
 					<input type="checkbox" id="deste-computador-local">
 					<span class="cfg-switch-track"></span>
 					<span class="cfg-switch-label">modo local: trabalhar sem a rede</span>
 				</label>
 				<p class="scope-note deste-computador-offline" id="deste-computador-offline" hidden>a rede não está respondendo agora: o modo local já está valendo sozinho.</p>
-				<p class="cfg-hint">é o mesmo que acontece quando a rede cai, só que sem nem tentar a rede (bom em casa ou na VPN lenta): a configuração da equipe vem da última cópia guardada neste computador (atualizada sempre que você abre com a rede) e fica só para ler, os templates vêm só das produções deste computador (aba templates), a busca do último índice baixado, os projetos vão para a pasta dos projetos e todos os renders para o output local (sem eles, a Área de Trabalho). os logs esperam a volta para a rede.</p>
+				<p class="cfg-hint">é o mesmo que acontece quando a rede cai, só que sem nem tentar a rede (bom em casa ou na VPN lenta): a configuração da equipe vem da última cópia guardada neste computador (atualizada sempre que você abre com a rede) e fica só para ler, os templates vêm só das produções deste computador (aba templates), a busca do último índice baixado, os projetos vão para a pasta dos projetos e todos os renders para o output local (sem eles, a Área de Trabalho). o registro de uso espera a volta para a rede.</p>
 			</div>
 
 			<!-- aba TELEMETRIA: o que sai do padeiro para fora: o registro de uso e o webhook do projeto (os projetos
 			     recentes e o cadastro da atração nova), da equipe; embaixo, se este computador envia o registro de uso dele -->
-			<div class="cfg-pane prods-log" id="pane-telemetry" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">registro de uso</p>
-				<div class="log-modes" id="log-modes" role="radiogroup" aria-label="Onde gravar o log de uso">
-					<label class="log-radio" title="cada preenchimento é enviado para o webhook abaixo"><input type="radio" name="log-mode" value="webhook"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">webhook</span></label>
-					<label class="log-radio" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na pasta de templates da produção"><input type="radio" name="log-mode" value="csv"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">CSV por produção</span></label>
-					<label class="log-radio" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na mesma pasta da lista de produções"><input type="radio" name="log-mode" value="csvEquipe"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">CSV da equipe</span></label>
-					<label class="log-radio" title="nada é registrado"><input type="radio" name="log-mode" value="off"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">desligado</span></label>
+			<div class="cfg-pane cfg-column" id="pane-telemetry" role="tabpanel" hidden>
+				<p class="cfg-title cfg-section-title">registro de uso</p>
+				<div class="radio-options" id="registro-de-uso-modos" role="radiogroup" aria-label="Onde gravar o registro de uso">
+					<label class="radio-option" title="cada preenchimento é enviado para o webhook abaixo"><input type="radio" name="registro-de-uso-modo" value="webhook"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">webhook</span></label>
+					<label class="radio-option" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na pasta de templates da produção"><input type="radio" name="registro-de-uso-modo" value="csv"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">CSV por produção</span></label>
+					<label class="radio-option" title="cada preenchimento vira uma nova linha no O_PADEIRO_log.csv, na mesma pasta da lista de produções"><input type="radio" name="registro-de-uso-modo" value="csvEquipe"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">CSV da equipe</span></label>
+					<label class="radio-option" title="nada é registrado"><input type="radio" name="registro-de-uso-modo" value="off"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">desligado</span></label>
 				</div>
-				<div class="log-webhook-field" id="log-webhook-field">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" /></svg>
-					<input type="text" class="cfg-input log-webhook" id="log-webhook" placeholder="https://servidor/webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
+				<div class="webhook-field" id="registro-de-uso-webhook-field">
+					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
+					<input type="text" class="cfg-input webhook-input" id="registro-de-uso-webhook" placeholder="não configurado: cole o endereço do webhook" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook" title="endereço do webhook (http:// ou https://)">
 				</div>
-				<p class="cfg-hint" id="log-hint"></p>
+				<p class="cfg-hint" id="registro-de-uso-hint"></p>
 
 				<!-- o webhook do projeto: o registro de cada .aep da rede (os projetos recentes d'O PROJETISTA) e o cadastro da
 				     atração nova; o switch desliga só o registro e a lista -->
-				<p class="cfg-title prods-section-title">webhook do projeto</p>
+				<p class="cfg-title cfg-section-title">webhook do projeto</p>
 				<p class="cfg-hint">faz duas coisas, em segundo plano: cada <b>.aep da rede</b> criado ou aberto no After vai ao <b>registro</b>, e é dele que O PROJETISTA lê os <b>projetos recentes</b> (os seus e os da equipe); e, ao criar pel'O PROJETISTA o projeto de uma <b>atração nova</b>, ela é <b>cadastrada</b> no banco das atrações (a busca passa a achá-la). com a chave do Padeiro, o PROMeiro faz tudo no lugar do n8n.</p>
 				<p class="cfg-hint"><b>registro</b>: o endereço do webhook do projeto (<b>vazio</b>: nada é enviado, nem o cadastro)</p>
-				<div class="log-webhook-field" id="projeto-webhook-field">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" /></svg>
-					<input type="text" class="cfg-input log-webhook" id="projeto-webhook" placeholder="https://workflows.jmbillard.com/webhook/projeto" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
+				<div class="webhook-field" id="projeto-webhook-field">
+					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
+					<input type="text" class="cfg-input webhook-input" id="projeto-webhook" placeholder="não configurado: nada é enviado" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook do projeto" title="endereço do webhook do projeto (http:// ou https://; vazio: nada é enviado)">
 				</div>
 				<p class="cfg-hint"><b>leitura</b>: a lista dos projetos recentes</p>
-				<div class="log-webhook-field" id="recentes-leitura-field">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" /></svg>
-					<input type="text" class="cfg-input log-webhook" id="recentes-leitura" placeholder="https://workflows.jmbillard.com/webhook/projetos-recentes" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
+				<div class="webhook-field" id="recentes-leitura-field">
+					<svg data-icon="globo" viewBox="0 0 24 24" aria-hidden="true"></svg>
+					<input type="text" class="cfg-input webhook-input" id="recentes-leitura" placeholder="não configurado: a lista não aparece" spellcheck="false" autocomplete="off" aria-label="Endereço da leitura dos projetos recentes" title="endereço da leitura dos projetos recentes (http:// ou https://; vazio: a lista não aparece)">
 				</div>
 				<label class="cfg-switch">
 					<input type="checkbox" id="recentes-ligado">
@@ -188,15 +188,15 @@
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint">a equipe registra cada template preenchido (produção, template, quantidade, usuário e computador), como definido acima. desligado, nada sai deste computador.</p>
 				<label class="cfg-switch">
-					<input type="checkbox" id="deste-computador-log">
+					<input type="checkbox" id="deste-computador-registro-de-uso">
 					<span class="cfg-switch-track"></span>
 					<span class="cfg-switch-label">enviar o meu registro de uso</span>
 				</label>
 			</div>
 
 			<!-- aba FONTES: o banco de fontes (a pasta na rede) -->
-			<div class="cfg-pane prods-log" id="pane-fonts" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">banco de fontes</p>
+			<div class="cfg-pane cfg-column" id="pane-fonts" role="tabpanel" hidden>
+				<p class="cfg-title cfg-section-title">banco de fontes</p>
 				<p class="cfg-hint">as fontes dos projetos abertos são copiadas sozinhas, em segundo plano, para esta pasta e para a pasta de fontes do projeto (cada destino tem o seu switch). o botão <b>fontes</b> da barra instala as que faltam a partir dela.</p>
 				<div class="cfg-path"><input type="text" class="cfg-input" id="fonts-bank" placeholder="pasta do banco na rede" spellcheck="false" autocomplete="off" aria-label="Pasta do banco de fontes"><button type="button" class="mini-button" id="fonts-bank-pick" title="escolher a pasta" aria-label="escolher a pasta do banco"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
 				<label class="cfg-switch fonts-switch">
@@ -227,19 +227,19 @@
 			</div>
 
 			<!-- aba REDE: os drives (configurados uma vez) -->
-			<div class="cfg-pane prods-log" id="pane-network" role="tabpanel" hidden>
+			<div class="cfg-pane cfg-column" id="pane-network" role="tabpanel" hidden>
 				<div class="network-section" id="drives-section">
-				<p class="cfg-title prods-section-title">drives da rede</p>
+				<p class="cfg-title cfg-section-title">drives da rede</p>
 				<p class="cfg-hint">a letra do Windows e o caminho de rede que ela representa. o padeiro usa este mapa para converter caminhos entre Windows e Mac (conversor, busca e caminhos dos templates).</p>
 				<div class="drive-rows" id="drive-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-drive">+ novo drive</button>
 
-				<p class="cfg-title prods-section-title">volumes sem letra</p>
+				<p class="cfg-title cfg-section-title">volumes sem letra</p>
 				<p class="cfg-hint">volumes montados no Mac (/Volumes/NOME) que não têm letra no Windows: o nome do volume e o servidor onde ele está.</p>
 				<div class="drive-rows" id="share-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-share">+ novo volume</button>
 
-				<p class="cfg-title prods-section-title">servidor padrão</p>
+				<p class="cfg-title cfg-section-title">servidor padrão</p>
 				<div class="has-field-icon">
 					<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="6" rx="1.5" /><rect x="4" y="13.5" width="16" height="6" rx="1.5" /><path d="M7.5 7.5h.01M7.5 16.5h.01" /></svg>
 					<input type="text" class="cfg-input" id="default-server" placeholder="servidor.empresa.com" spellcheck="false" autocomplete="off" aria-label="Servidor padrão">
@@ -250,7 +250,7 @@
 
 			<!-- aba RENOMEAR -->
 			<div class="cfg-pane drives-pane" id="pane-rename" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">formatos</p>
+				<p class="cfg-title cfg-section-title">formatos</p>
 				<p class="cfg-hint">ao renomear, o padeiro procura um destes termos no nome da comp (ou da pasta dela) e aplica o prefixo do formato e a etiqueta: <b>rodapé_joão silva</b> → <b>RDP - JOAO SILVA</b>. a ordem importa: vale o primeiro formato encontrado (arraste para reordenar). os termos são palavras separadas por vírgula; o plural com S também vale. a mesma regra vale para <b>O ARQUIVISTA</b> (os nomes dos arquivos e das pastas), que reconhece o formato só pelo nome do próprio arquivo ou pasta.</p>
 								<div class="has-field-icon">
 					<svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M7.5 5v14M16.5 5v14" /></svg>
@@ -275,7 +275,7 @@
 				<div class="drive-rows" id="format-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-format">+ novo formato</button>
 
-				<p class="cfg-title prods-section-title">nomes fixos</p>
+				<p class="cfg-title cfg-section-title">nomes fixos</p>
 				<p class="cfg-hint">a comp que tem o termo no nome (ou na etiqueta) passa a se chamar sempre o mesmo nome.</p>
 				<div class="drive-rows" id="fixed-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-fixed">+ novo nome fixo</button>
@@ -289,25 +289,25 @@
 				</div>
 
 				<div class="org-side">
-					<p class="cfg-title prods-section-title">tipos de item</p>
+					<p class="cfg-title cfg-section-title">tipos de item</p>
 					<p class="cfg-hint">arraste cada tipo para a pasta da árvore que deve recebê-lo. o que fica na raiz não entra em pasta nenhuma. as pastas também se arrastam: sobre outra pasta, ela entra; entre duas, fica no mesmo nível.</p>
 					<div class="org-types" id="org-types"></div>
 					<button type="button" class="button button-secondary button-compact add-button" id="btn-new-folder">+ nova pasta</button>
 
-					<p class="cfg-title prods-section-title">comps de render</p>
+					<p class="cfg-title cfg-section-title">comps de render</p>
 					<p class="cfg-hint">a comp vai para a pasta das comps de render quando a etiqueta dela contém um destes termos (ou a etiqueta de um formato da aba renomear).</p>
 					<div class="has-field-icon"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.6V5A1.5 1.5 0 0 1 5 3.5h7.6l8 8a1.5 1.5 0 0 1 0 2.1l-7 7a1.5 1.5 0 0 1-2.1 0z" /><path d="M8 8h.01" /></svg><input type="text" class="cfg-input" id="org-render" placeholder="EXPORT, TEMPLATE" spellcheck="false" autocomplete="off" aria-label="Etiquetas de render"></div>
 					<label class="cfg-label" for="org-auto">etiqueta automática</label>
 					<div class="has-field-icon"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.6V5A1.5 1.5 0 0 1 5 3.5h7.6l8 8a1.5 1.5 0 0 1 0 2.1l-7 7a1.5 1.5 0 0 1-2.1 0z" /><path d="M8 8h.01" /></svg><input type="text" class="cfg-input" id="org-auto" placeholder="EXPORTAR" spellcheck="false" autocomplete="off"></div>
 					<p class="cfg-hint">dada às comps selecionadas sem etiqueta (ao organizar) e às versões criadas ao preencher um template.</p>
 
-					<p class="cfg-title prods-section-title">comps editáveis</p>
+					<p class="cfg-title cfg-section-title">comps editáveis</p>
 					<p class="cfg-hint">com uma pasta para as <b>comps editáveis</b> na árvore, a comp vai para ela quando a etiqueta contém um destes termos (ex: EDIT, EDITAR). sem essa pasta, elas ficam com as outras comps.</p>
 					<div class="has-field-icon"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.6V5A1.5 1.5 0 0 1 5 3.5h7.6l8 8a1.5 1.5 0 0 1 0 2.1l-7 7a1.5 1.5 0 0 1-2.1 0z" /><path d="M8 8h.01" /></svg><input type="text" class="cfg-input" id="org-edit" placeholder="EDIT" spellcheck="false" autocomplete="off" aria-label="Etiquetas das comps editáveis"></div>
 
-					<p class="cfg-title prods-section-title">arquivos</p>
+					<p class="cfg-title cfg-section-title">arquivos</p>
 					<label class="cfg-label" for="org-data">extensões de dados</label>
-					<div class="has-field-icon"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg><input type="text" class="cfg-input" id="org-data" placeholder=".csv, .json, .txt" spellcheck="false" autocomplete="off"></div>
+					<div class="has-field-icon"><svg data-icon="pasta" class="field-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><input type="text" class="cfg-input" id="org-data" placeholder=".csv, .json, .txt" spellcheck="false" autocomplete="off"></div>
 					<label class="cfg-label" for="org-files">etiquetas dos arquivos</label>
 					<p class="cfg-hint">as etiquetas dos footages na janela de etiquetas (O CONTRARREGRA, <b>◗</b>): a etiqueta vira subpasta (ex: FUNDO, LOGO, FOTO).</p>
 					<div class="has-field-icon"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.6V5A1.5 1.5 0 0 1 5 3.5h7.6l8 8a1.5 1.5 0 0 1 0 2.1l-7 7a1.5 1.5 0 0 1-2.1 0z" /><path d="M8 8h.01" /></svg><input type="text" class="cfg-input" id="org-files" placeholder="FUNDO, LOGO, FOTO, TRILHA, LOC" spellcheck="false" autocomplete="off" aria-label="Etiquetas dos arquivos"></div>
@@ -322,7 +322,7 @@
 			<!-- aba COLETAR (botão COLETAR da barra): a árvore dentro da pasta do projeto -->
 			<!-- aba TIPOS DE PROJETO (janela de projeto: os tipos da atração nova; embaixo, a pasta dos projetos deste computador) -->
 			<div class="cfg-pane drives-pane" id="pane-tipos-de-projeto" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">tipos de projeto · atração nova</p>
+				<p class="cfg-title cfg-section-title">tipos de projeto · atração nova</p>
 				<p class="cfg-hint">os <b>chips</b> da janela de projeto, embaixo da busca: cada tipo dá a pasta do <b>projeto</b>, a de <b>output</b> e o nome do <b>arquivo</b> (opcionais) da atração nova, com tokens. o ícone troca no clique; a ordem, arrastando pelos pontinhos.</p>
 				<div class="tok-bar" id="tipo-tokens">
 					<span class="tok-label">tokens</span>
@@ -345,15 +345,15 @@
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-tipo">+ novo tipo de projeto</button>
 
 				<!-- o webhook do projeto mudou para a aba TELEMETRIA: aqui, só a linha que aponta para lá -->
-				<p class="cfg-title prods-section-title">webhook do projeto</p>
+				<p class="cfg-title cfg-section-title">webhook do projeto</p>
 				<p class="cfg-hint">o endereço fica na aba <b>TELEMETRIA</b>, com os projetos recentes: é por ele que a atração nova é cadastrada no banco das atrações.</p>
 
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint deste-computador-split-hint">só suas: salvas aqui, não mudam nada para os outros.</p>
-				<p class="cfg-title prods-section-title">pasta dos projetos</p>
+				<p class="cfg-title cfg-section-title">pasta dos projetos</p>
 				<p class="cfg-hint">para onde vai o projeto de uma atração nova quando a pasta do tipo não pode ser acessada (rede fora ou modo local), na estrutura <b>{tipo}/{atracao}</b>. vazia: a Área de Trabalho.</p>
 				<div class="cfg-path"><input type="text" class="cfg-input" id="deste-computador-projects" spellcheck="false" autocomplete="off" placeholder="~/Desktop" aria-label="Pasta dos projetos neste computador"><button type="button" class="mini-button" id="deste-computador-projects-pick" title="escolher a pasta" aria-label="escolher a pasta dos projetos"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z" /></svg></button></div>
-				<p class="cfg-title prods-section-title" id="render-presets">presets de render</p>
+				<p class="cfg-title cfg-section-title" id="render-presets">presets de render</p>
 				<p class="cfg-hint">os presets de render do <b>seu</b> After Effects, para o botão <b>Render</b> da barra.</p>
 				<div class="render-presets">
 					<label class="cfg-field" for="deste-computador-render-final"><span class="cfg-label">render final · clique</span><span class="select select-large"><select id="deste-computador-render-final" aria-label="Preset do render final"></select></span></label>
@@ -367,13 +367,13 @@
 				</div>
 
 				<div class="org-side">
-					<p class="cfg-title prods-section-title">tipos de arquivo</p>
+					<p class="cfg-title cfg-section-title">tipos de arquivo</p>
 					<p class="cfg-hint">a estrutura de cada projeto. o coletar copia os arquivos usados para ela e troca os caminhos no projeto; a janela de projeto cria as pastas ao salvar e põe o .aep na pasta do tipo <b>projeto</b> (a raiz da estrutura é a pasta de cima). arraste cada tipo para a sua pasta; o que fica na raiz (riscado) <b>não é coletado</b>. pastas sem tipo também são criadas. <b>saídas</b> e <b>arquivos externos</b> não são coletados: dizem para onde a migração do CATADOR leva os renders e o que o projeto não usa.</p>
 					<div class="org-types" id="col-types"></div>
 					<button type="button" class="button button-secondary button-compact add-button" id="btn-new-col-folder">+ nova pasta</button>
 					<button type="button" class="button button-secondary button-compact add-button" id="btn-col-default" title="01 PROJETOS (o .aep) · 02 ARQUIVOS (FONTS, IMAGENS, VÍDEOS, AUDIOS, DADOS) · 03 SAIDA">usar a estrutura padrão</button>
 
-					<p class="cfg-title prods-section-title">sequências de imagens</p>
+					<p class="cfg-title cfg-section-title">sequências de imagens</p>
 					<p class="cfg-hint">copiadas inteiras (os quadros do trecho usado), cada uma numa subpasta com o nome dela (render_0001.png → render). a interpretação do item (fps, alpha) é mantida.</p>
 
 				</div>
@@ -381,28 +381,28 @@
 
 			<!-- aba BUSCAR (busca de caminhos, O ACESSORISTA) -->
 			<div class="cfg-pane drives-pane" id="pane-search" role="tabpanel" hidden>
-				<p class="cfg-title prods-section-title">webhook</p>
+				<p class="cfg-title cfg-section-title">webhook</p>
 				<p class="cfg-hint">o endereço do workflow <b>PROMO - BUSCAR</b>: devolve o índice pronto da busca de caminhos (Teams, Trello, atrações e filmes) e as atrações da janela de projeto. vazio, vale o padrão.</p>
-				<div class="has-field-icon" id="search-webhook-field"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" /></svg><input type="text" class="cfg-input" id="search-webhook" placeholder="https://workflows.jmbillard.com/webhook/buscar" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook da busca"></div>
+				<div class="has-field-icon" id="search-webhook-field"><svg data-icon="globo" class="field-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><input type="text" class="cfg-input" id="search-webhook" placeholder="não configurado: sem a busca das atrações" spellcheck="false" autocomplete="off" aria-label="Endereço do webhook da busca"></div>
 
-				<p class="cfg-title prods-section-title">promeiro</p>
+				<p class="cfg-title cfg-section-title">promeiro</p>
 				<p class="cfg-hint">o endereço do <b>PROMeiro</b>. cada computador pede a sua chave sozinho; com ela aprovada por um administrador (cadastros › padeiros), o grupo <b>NO TRELLO</b> d'O PROJETISTA mostra as produções em entrada e produzindo. vazio, ou com a chave pendente, tudo continua pelo webhook.</p>
 				<div class="has-field-icon" id="search-promeiro-field"><svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M3.5 9h17M8 13.5h3M8 16h6" /></svg><input type="text" class="cfg-input" id="search-promeiro" placeholder="ex: https://promeiro.exemplo.com" spellcheck="false" autocomplete="off" aria-label="Endereço do PROMeiro"></div>
 
-				<p class="cfg-title prods-section-title">caminhos fixos</p>
+				<p class="cfg-title cfg-section-title">caminhos fixos</p>
 				<p class="cfg-hint">pastas que aparecem sempre na busca de caminhos (a origem CAMINHOS FIXOS, até 10 por busca), para todo mundo. o caminho pode ser do Mac (/Volumes/...) ou da rede do Windows (\\servidor\share\...): o padeiro converte e monta o volume ao abrir. arraste pelos pontinhos para reordenar.</p>
 				<div class="drive-rows" id="caminhos-fixos-list"></div>
 				<button type="button" class="button button-secondary button-compact add-button" id="btn-new-caminho-fixo">+ novo caminho fixo</button>
 
 				<div class="deste-computador-split"><span class="deste-computador-split-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" /></svg>deste computador</span></div>
 				<p class="cfg-hint deste-computador-split-hint">só suas: salvas aqui, não mudam nada para os outros.</p>
-				<p class="cfg-title prods-section-title">chave do promeiro</p>
+				<p class="cfg-title cfg-section-title">chave do promeiro</p>
 				<div class="deste-computador-index-status promeiro-status" id="deste-computador-promeiro" aria-live="polite"></div>
-				<p class="cfg-title prods-section-title">de onde vêm os caminhos</p>
+				<p class="cfg-title cfg-section-title">de onde vêm os caminhos</p>
 				<p class="cfg-hint">o acessorista e a janela de projeto usam o webhook da equipe (acima) ou um índice das pastas deste computador. no modo local, o webhook não é chamado: vale a cópia do índice salva aqui.</p>
-				<div class="log-modes" id="deste-computador-search-mode" role="radiogroup" aria-label="De onde vêm os caminhos">
-					<label class="log-radio" title="o índice pronto do webhook da equipe (configuração > buscar)"><input type="radio" name="deste-computador-search-mode" value="webhook"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">webhook da equipe</span></label>
-					<label class="log-radio" title="as pastas abaixo, lidas neste computador"><input type="radio" name="deste-computador-search-mode" value="local"><span class="log-radio-dot" aria-hidden="true"></span><span class="log-radio-text">índice local</span></label>
+				<div class="radio-options" id="deste-computador-search-mode" role="radiogroup" aria-label="De onde vêm os caminhos">
+					<label class="radio-option" title="o índice pronto do webhook da equipe (configuração > buscar)"><input type="radio" name="deste-computador-search-mode" value="webhook"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">webhook da equipe</span></label>
+					<label class="radio-option" title="as pastas abaixo, lidas neste computador"><input type="radio" name="deste-computador-search-mode" value="local"><span class="radio-option-dot" aria-hidden="true"></span><span class="radio-option-text">índice local</span></label>
 				</div>
 				<div class="deste-computador-index" id="deste-computador-index" hidden>
 					<p class="cfg-hint">o padeiro lê as pastas abaixo e todas as subpastas, e guarda o índice <b>neste computador</b>. a busca procura pelo nome de cada pasta; sem rede, continua funcionando. a janela de projeto procura a claquete pelo nome das pastas.</p>
@@ -432,7 +432,7 @@
 				<!-- modo e fundo: dois menus na mesma linha -->
 				<div class="app-pair">
 					<div class="app-field">
-						<p class="cfg-title prods-section-title">modo</p>
+						<p class="cfg-title cfg-section-title">modo</p>
 						<span class="select select-large"><select id="app-mode" aria-label="Modo">
 							<option value="light">claro</option>
 							<option value="dark">escuro</option>
@@ -440,7 +440,7 @@
 						</select></span>
 					</div>
 					<div class="app-field">
-						<p class="cfg-title prods-section-title">fundo</p>
+						<p class="cfg-title cfg-section-title">fundo</p>
 						<span class="select select-large"><select id="app-bg" aria-label="Fundo">
 							<option value="gradient">degradê</option>
 							<option value="solid">sólido</option>
@@ -448,7 +448,7 @@
 					</div>
 				</div>
 
-				<p class="cfg-title prods-section-title">cores</p>
+				<p class="cfg-title cfg-section-title">cores</p>
 				<!-- as cores: um quadradinho com o espectro (matiz em volta, saturação do centro para a borda) e as duas amostras dentro (degradê: início e
 				     fim; sólido: a primeira, com a segunda desabilitada). arraste uma amostra para mudar a cor;
 				     ao lado, cada uma com o hex e, ao clicar, o brilho -->
@@ -478,7 +478,7 @@
 				<div class="app-preview" id="app-preview" aria-hidden="true">
 					<div class="pv-glass">
 						<div class="pv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg><span>buscar</span></div>
-						<div class="pv-row"><svg viewBox="0 0 24 24"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg><span>PASTA</span></div>
+						<div class="pv-row"><svg data-icon="pasta" viewBox="0 0 24 24"></svg><span>PASTA</span></div>
 						<div class="pv-row is-on"><svg viewBox="0 0 24 24" class="pv-solid"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg><span>TEMPLATE</span></div>
 						<div class="pv-row"><svg viewBox="0 0 24 24" class="pv-solid"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg><span>OUTRO</span></div>
 						<div class="pv-foot"><span class="pv-round"><svg viewBox="0 0 24 24"><path d="M4.5 11.5a7.5 7.5 0 0 1 12.9-5.2l2.1 2.2" /><path d="M19.5 4v4.5H15" /><path d="M19.5 12.5a7.5 7.5 0 0 1-12.9 5.2l-2.1-2.2" /><path d="M4.5 20v-4.5H9" /></svg></span><span class="pv-round"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6" /></svg></span><span class="pv-dd"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="12" rx="2" /><path d="M8.5 20.5h7" /></svg>DIA-A-DIA<svg viewBox="0 0 24 24" class="pv-chev"><path d="m7 10 5 5 5-5" /></svg></span></div>
@@ -486,13 +486,13 @@
 					<div class="pv-surface">
 						<p class="pv-title">TÍTULO</p>
 						<div class="pv-field">campo com foco</div>
-						<div class="pv-dd-line"><span class="pv-sdd"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="12" rx="2" /><path d="M8.5 20.5h7" /></svg>PROGRAMAS<svg viewBox="0 0 24 24" class="pv-chev"><path d="m7 10 5 5 5-5" /></svg></span><span class="pv-mini"><svg viewBox="0 0 24 24"><path d="M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /></svg></span></div>
+						<div class="pv-dd-line"><span class="pv-sdd"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="12" rx="2" /><path d="M8.5 20.5h7" /></svg>PROGRAMAS<svg viewBox="0 0 24 24" class="pv-chev"><path d="m7 10 5 5 5-5" /></svg></span><span class="pv-mini"><svg data-icon="pasta" viewBox="0 0 24 24"></svg></span></div>
 						<div class="pv-radios"><span class="pv-radio is-on"><i></i>escolhido</span><span class="pv-radio"><i></i>outro</span><span class="pv-switch is-on"><i></i>ligado</span><span class="pv-switch"><i></i>desligado</span></div>
 						<div class="pv-line"><span class="pv-badge">processando</span><span class="pv-mini"><svg viewBox="0 0 24 24"><path d="M4.5 11.5a7.5 7.5 0 0 1 12.9-5.2l2.1 2.2" /><path d="M19.5 4v4.5H15" /><path d="M19.5 12.5a7.5 7.5 0 0 1-12.9 5.2l-2.1-2.2" /><path d="M4.5 20v-4.5H9" /></svg></span><span class="pv-button">botão</span></div>
 					</div>
 				</div>
 
-				<p class="cfg-title prods-section-title">fonte</p>
+				<p class="cfg-title cfg-section-title">fonte</p>
 				<span class="select select-large app-font"><select id="app-font" aria-label="Fonte">
 					<option value="inter">Inter (padrão)</option>
 					<option value="system">fonte do sistema</option>
@@ -504,7 +504,7 @@
 				</select></span>
 				<p class="cfg-hint">a fonte precisa estar instalada no computador; sem ela, vale a do sistema.</p>
 
-				<p class="cfg-title prods-section-title">logo da barra</p>
+				<p class="cfg-title cfg-section-title">logo da barra</p>
 				<div class="app-logo">
 					<div class="app-logo-box" id="app-logo-box"><svg class="appearance-loaf" viewBox="0 0 48 32" aria-hidden="true"><path d="M7 24C7 12.6 14.6 5 24 5s17 7.6 17 19v3a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="#f2b45f" /><path d="M7.6 23.2h32.8M18.2 10.8l1.4 4.2M23.4 9.4l1.3 4.6M28.6 10.8l1.4 4.2" fill="none" stroke="#9c5a1c" stroke-width="1.6" stroke-linecap="round" /></svg></div>
 					<button type="button" class="button button-secondary button-compact" id="app-logo-pick">escolher imagem</button>
@@ -522,7 +522,7 @@
 				</div>
 
 				<div class="org-side">
-					<p class="cfg-title prods-section-title">fora da barra</p>
+					<p class="cfg-title cfg-section-title">fora da barra</p>
 					<p class="cfg-hint">a barra de todo mundo, à esquerda, na ordem. arraste pelos pontinhos: as <b>gavetas</b> e as ferramentas soltas mudam de lugar na barra; as ferramentas de uma gaveta mudam de ordem dentro dela. o × esconde (uma ferramenta, a gaveta inteira ou os links); o que sai aparece aqui, e o + põe de volta no mesmo lugar. na barra, o clique direito numa gaveta faz a primeira ferramenta dela. os separadores dividem a barra em grupos; '+ separador' (abaixo) acrescenta um no fim.</p>
 					<div class="org-types tool-cards" id="tool-cards"></div>
 					<button type="button" class="button button-secondary button-compact add-button" id="btn-new-divider">+ separador</button>
@@ -533,21 +533,28 @@
 
 		</section>
 
-		<div class="finder-toast" id="toast" role="status" aria-live="polite" hidden></div>
+		<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 	</main>
 
 	<script src="js/motion.js"></script>
 	<script src="js/tooltip.js"></script>
 	<script src="js/bridge.js"></script>
-	<!-- a tabela de seções da configuração: a prévia do renomear (productions.js) -->
+	<!-- o texto (as pontas, os acentos e os símbolos): as outras regras pedem esta ao carregar -->
+	<script src="../regras/texto.js"></script>
+	<!-- os tokens do caminho e o nome do .aep: antes da tabela de seções, que confere os tokens dos tipos -->
+	<script src="../regras/tokens-do-caminho.js"></script>
+	<!-- a tabela de seções da configuração: a prévia do renomear (janela-de-configuracao.js) -->
 	<script src="../regras/configuracao.js"></script>
-	<script src="js/mock-host.js"></script>
+	<!-- caminhos e rede: a produção da equipe com caminho deste computador -->
+	<script src="../regras/caminhos.js"></script>
+	<script src="js/modo-de-teste.js"></script>
 	<script src="js/theme.js"></script>
 	<script src="icons/_snapshot.js"></script>
 	<script src="js/util.js"></script>
 	<script src="js/keys.js"></script>
 	<script src="js/sortable.js"></script>
 	<script src="js/dropdown.js"></script>
+	<script src="js/combo.js"></script>
 	<script src="js/icons.js"></script>
 	<script src="js/local-index.js"></script>
 	<script src="js/promeiro.js"></script>
@@ -555,7 +562,22 @@
 	<script src="../regras/acento-do-mac.js"></script>
 	<script src="js/search-index.js"></script>
 	<script src="../regras/regra-do-renomear.js"></script>
-	<script src="js/productions.js"></script>
+	<script src="js/janela-de-configuracao.js"></script>
+	<script src="js/configuracao/producoes.js"></script>
+	<script src="js/configuracao/telemetria.js"></script>
+	<script src="js/configuracao/rede.js"></script>
+	<script src="js/configuracao/renomear.js"></script>
+	<script src="js/configuracao/arvore.js"></script>
+	<script src="js/configuracao/organizar.js"></script>
+	<script src="js/configuracao/coletar.js"></script>
+	<script src="js/configuracao/ferramentas.js"></script>
+	<script src="js/configuracao/busca.js"></script>
+	<script src="js/configuracao/links.js"></script>
+	<script src="js/configuracao/deste-computador.js"></script>
+	<script src="js/configuracao/aparencia.js"></script>
+	<script src="js/configuracao/banco-de-fontes.js"></script>
+	<script src="js/configuracao/tipos-de-projeto.js"></script>
+	<script src="js/configuracao/abas.js"></script>
 </body>
 
 </html>

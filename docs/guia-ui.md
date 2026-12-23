@@ -69,7 +69,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 ## 📍 escolhas
 
 - **opções em cartões** (`wz-opt`) → ícone antes, título e caminho / explicação, **bolinha à direita**. o escolhido fica destacado. é o mesmo cartão em todas as etapas.
-- **menus radiais** (`log-radio`) para poucas opções curtas na mesma linha; **toggles** para ligar / desligar.
+- **menus radiais** (`radio-option`) para poucas opções curtas na mesma linha; **toggles** para ligar / desligar.
 - **o que depende de uma escolha aparece embaixo dela, animado** (ex: "outra pasta…" abre o campo com a pastinha) e some animado quando sai.
 - **o item escolhido ou em foco numa lista** → fundo suave (e a cor do texto), nunca uma faixa de cor num lado só (`border-left`, `box-shadow: inset 2px 0 0`): num item arredondado ela vira uma "unha".
 - **nada fica pela metade na tela**: uma opção que ainda não existe fica desabilitada com "em breve", não escondida pela metade.
@@ -180,7 +180,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
   }
   ```
 
-  veja `.org-side` (`productions.css`) e `.out-reveal` (`projetista.css`).
+  veja `.org-side` (`janela-de-configuracao.css`) e `.out-reveal` (`projetista.css`).
 - **checagem automática** → `extension/scripts/check-focus-crop.js` abre as janelas no navegador (com o `mock-host.js`), passa pelas telas de `ui-states.js`, foca cada campo e lista os que ficam sem a folga de 3 px em volta: o campo, o bloco que corta e de que lado.
 
   ```bash
@@ -197,9 +197,11 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - [ ] **mudanças animadas** (entrar, mover, sumir) e nada pulando no hover;
 - [ ] **cantos concêntricos**: `node extension/scripts/check-corners.js` sem nenhum canto fora da conta;
 - [ ] **rodapés na mesma linha**: `node extension/scripts/check-footers.js` sem nenhum botão fora;
+- [ ] **texto selecionado** aparece em todo campo, sobre o degradê também (o `::selection` mora na base do `styles.css`): `node extension/scripts/check-selecao.js` sem nenhum campo com a seleção que some;
 - [ ] **sem halos** (nenhuma sombra ou anel em volta dos componentes) e **o foco aparece inteiro** ([acima](#-foco-um-contorno-fino-nada-cortado)): `node extension/scripts/check-focus-crop.js` sem nenhum corte;
-- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `node extension/scripts/check-overlap.js`;
+- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `NODE_PATH=$(npm root -g) node extension/scripts/check-overlap.js` passa por todas as telas (com um filtro do nome, só as que batem: `check-overlap.js '^projeto'`); as sobreposições que já existiam ficam como exceção conhecida no começo do script;
 - [ ] **a barra nos dois sentidos**, com 86 px (horizontal e vertical): as telas `barra: horizontal 86 px` e `barra: vertical 86 px` das checagens;
 - [ ] **mensagens com código** `#PAD_`;
 - [ ] **o mesmo componente** que já existe em outra janela;
-- [ ] testado no navegador (`?mock=`) e, no host, código **ES3** (sem ternário encadeado: `node extension/scripts/check-ternary.js` acha os que escaparem).
+- [ ] testado no navegador (`?mock=`) e, no host, código **ES3** (sem ternário encadeado nem função do ES5 como `forEach` e `Object.keys`: `node extension/scripts/check-ternary.js` acha os que escaparem);
+- [ ] as checagens de interface rodam com `NODE_PATH=$(npm root -g)` e falham também quando uma tela não deu para medir (erro na página, passo que falhou ou botão do passo que não existe).

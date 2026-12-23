@@ -42,7 +42,7 @@ async function open(browser, existing) {
 
 	const page = await context.newPage();
 
-	await page.goto(CLIENT + 'projetista.html');
+	await page.goto(CLIENT + 'projetista.html?mock');
 	await page.waitForTimeout(1500);
 
 	return page;
@@ -71,9 +71,9 @@ function junkFolder() {
 	const src = fs.readFileSync(path.join(__dirname, '..', 'client', 'js', 'projetista.js'), 'utf8');
 	const start = src.indexOf('var JUNK_FOLDER');
 	const end = src.indexOf('async function listAeps');
-	const test = new Function(src.slice(start, end) + '; return function (n) { return JUNK_FOLDER.test(junkName(n)); };');
+	const test = new Function('window', src.slice(start, end) + '; return function (n) { return JUNK_FOLDER.test(junkName(n)); };');
 
-	return test();
+	return test({ PAD_PASTA_LIXO: require('../regras/pasta-lixo.js') });
 }
 
 (async () => {

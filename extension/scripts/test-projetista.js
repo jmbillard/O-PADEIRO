@@ -21,6 +21,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     pasta convertida pelo mapa de drives e cria nela; a letra fora do mapa não converte, e fica a pasta do índice;
   - P13: o pedido da janela PROMeiro sem projeto aberto não mostra o voltar ao projeto; sair do pedido (outra
     atração, ou o voltar com um projeto aberto) responde na hora à janela com o cancelado.
+  - P16: dois pedidos da janela PROMeiro em seguida (o primeiro ainda convertendo a pasta): os dois recebem resposta,
+    e o segundo é o atendido.
   - P14: o Enter com o nome pela metade e pastas na lista fica com a primeira (fin → FINAL), nunca cria a pasta FIN;
     sem nenhuma na lista, fica o digitado;
   - R7: a pasta nova vem em azul, com a etiqueta PASTA NOVA (ou N PASTAS NOVAS) no fim da linha do projeto e da do
@@ -32,6 +34,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - R3: o Enter logo depois de digitar no output usa a lista do texto de agora, nunca a da leitura anterior.
   - R5: no editor, trocar para uma atração sem output deixa sem output (nunca o da atração de antes); o escolhido à
     mão fica.
+  - PE1 a PE4: no editor, a pasta do projeto se escolhe no campo de cima, como no projeto novo: o clique na atração
+    mostra as pastas dela, entrar numa pasta mostra as de dentro, e a pasta escolhida muda a pasta do projeto e o
+    output (o escolhido à mão fica), mas não o nome do .aep;
   - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
@@ -47,10 +52,15 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - RC9: ao abrir a janela (e ao voltar à frente), a lista dos recentes abre sozinha quando a leitura termina, com o
     foco no campo vazio; não abre depois do Esc, do digitado ou com o foco fora do campo;
   - RC10: com os projetos recentes desligados pela equipe (aba TELEMETRIA), o clique no campo vazio não abre nada;
+  - RC11 a RC13: o arquivo da equipe de antes da revisão (os endereços saem do da busca e a lista aparece); sem
+    endereço nenhum do n8n (a nota diz que falta o endereço, não que a leitura falhou); os projetos lidos
+    e nenhum acessível aqui (a nota diz isso); o PROMeiro que responde as listas vazias não esconde o n8n;
   - N1 a N11 (2ª revisão): o registro da barra do mesmo .aep aberto de novo; o card trocado para uma atração que já
     existe; o nome igual ao tipo (A8); o campo com o acento da pasta do disco; o card sem nome e o Enter nas pastas; o
     Iniciar com edição sem salvar no Alterar; o pedido velho depois de uma leitura que falhou; os recentes no modo
     local, o clique no título do grupo, as notas e a falha fora do cache;
+  - BA1: a busca com o índice do webhook no formato real (nomes inventados): a atração com card seu aparece em NO
+    TRELLO e continua em ATRAÇÕES; o HORIZONTAL casa com "doming" pela key dele (DOMINGO NA TV);
   - RC2: o .aep que não existe (apagado, ou de um volume que não está montado aqui) não aparece na lista dos recentes,
     e o que some entre a leitura e o clique sai da lista
     sem abrir nada no After; o que provadamente sumiu (a pasta lê e o arquivo não está) é avisado ao servidor, uma vez,
@@ -106,7 +116,7 @@ async function open(browser, url, init) {
 // existing: a lista da pasta de projetos no mock (window.PAD_MOCK_EXISTING)
 async function festaAnual(browser, ano, existing) {
 	const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
-	const page = await open(browser, 'projetista.html', {
+	const page = await open(browser, 'projetista.html?mock', {
 		fn: (a) => {
 			localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 			if (a.existing) window.PAD_MOCK_EXISTING = a.existing;
@@ -159,7 +169,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P1: a atração do card fora da busca: o nome dela, só o tipo, sem cadastrar outra', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.waitForTimeout(800);
 			await page.evaluate(async () => {
@@ -191,7 +201,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P7: o Tab completa com a atração, não com o card de outra pessoa (projeto novo e editor)', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.type('#claq', 'domingao', { delay: 15 });
@@ -224,7 +234,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P5: o pedido de filme pelo nome: o filme dos recentes, parado no o que é', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recFilme', claq: 'TELA QUENTE ENCANTO 29-11', atr: '', card: '', filme: 'Encanto' } });
@@ -242,7 +252,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('P9: o chip do ano só no tipo com {ano} no caminho', async () => {
 			const tipos = { tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROGRAMAS/{atracao}/{ano}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }, { name: 'NOVELAS', path: '/Volumes/VFX/NOVELAS/{atracao}', output: '/Volumes/OUT/NOVELAS/{atracao}', icon: 'mascaras' }] };
 			const chip = async (tipo) => {
-				const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+				const page = await open(browser, 'projetista.html?mock', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
 
 				await page.click('#claq');
 				await page.type('#claq', 'atracao teste', { delay: 15 });
@@ -264,7 +274,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('P10: a atração do índice primeiro, na pasta do ano do projeto', async () => {
 			const ano = new Date().getFullYear();
 			const tipos = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
-			const page = await open(browser, 'projetista.html', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
+			const page = await open(browser, 'projetista.html?mock', { fn: (t) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(t)), arg: tipos });
 
 			await page.click('#claq');
 			await page.type('#claq', 'festa anual ' + ano, { delay: 15 });
@@ -277,6 +287,25 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.locator('#atr-list .combo-item').first().click();
 			await page.waitForTimeout(1500);
 			assert.ok(new RegExp('/FIM DE ANO/' + ano + '/FESTA ANUAL ' + ano + '/').test(await page.$eval('#claq-path', (e) => e.title)), 'a pasta não é a do ano do projeto: ' + await page.$eval('#claq-path', (e) => e.title));
+			await page.context().close();
+		});
+
+		// como no n8n real: o card de filme traz só o id longo e o filme recente só o link curto (sem nada em comum). o
+		// card liga ao filme pelo título na claquete, aparece em NO TRELLO e leva à pasta do filme
+		await check('P10b: o card de filme aparece em NO TRELLO com o link curto no filme (o formato real) e leva ao filme', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await page.waitForTimeout(1500);
+			await page.click('#claq');
+			await page.type('#claq', 'encanto', { delay: 15 });
+			await page.waitForTimeout(1600);
+
+			const texto = await page.$eval('#atr-list', (e) => e.innerText);
+
+			assert.ok(/NO TRELLO/i.test(texto) && /TELA QUENTE ENCANTO 29-11/.test(texto), 'o card de filme não está em NO TRELLO: ' + texto.replace(/\s+/g, ' ').slice(0, 300));
+			await page.locator('#atr-list .combo-item', { hasText: 'TELA QUENTE ENCANTO 29-11' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(/ENCANTO \(2021\)/.test(await page.$eval('#claq-path', (e) => e.title)), 'o card não levou à pasta do filme: ' + await page.$eval('#claq-path', (e) => e.title));
 			await page.context().close();
 		});
 
@@ -309,12 +338,117 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await hand.context().close();
 		});
 
+		// PE: o projeto salvo de DOMINGÃO COM HUCK (dados fictícios), aberto no editor
+		const domingao = () => open(browser, 'projetista.html?mock=created', {
+			fn: () => {
+				window.PAD_MOCK_CUR = { oQueE: 'CURIOSIDADE DO MILHAO', designer: 'JMBILLARD', criado: '2026-11-12', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }], atracao: 'Domingão com Huck', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026', file: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO.aep' };
+			},
+			arg: null
+		});
+		const ed = (p) => p.evaluate(() => ({
+			campo: document.getElementById('ed-atracao').value,
+			lista: !document.getElementById('ed-atr-list').hidden,
+			linhas: Array.from(document.querySelectorAll('#ed-atr-list .combo-item')).map((e) => e.textContent.trim()),
+			pasta: document.getElementById('ed-root').value.replace(/\u200E/g, ''),
+			output: document.getElementById('ed-output').value.replace(/\u200E/g, ''),
+			arquivo: document.querySelector('#ed-file b').textContent
+		}));
+		// a busca pela atração e o clique nela na lista
+		const clicarAtracao = async (p) => {
+			await p.fill('#ed-atracao', '');
+			await p.type('#ed-atracao', 'domingao com huck', { delay: 15 });
+			await p.waitForTimeout(1400);
+			await p.locator('#ed-atr-list .combo-item:not(.card-row)', { hasText: 'DOMINGÃO COM HUCK' }).first().click();
+			await p.waitForTimeout(1500);
+		};
+		const clicarPasta = async (p, nome) => {
+			await p.locator('#ed-atr-list .combo-item', { hasText: nome }).first().click();
+			await p.waitForTimeout(1500);
+		};
+		const PE_PASTA = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026';
+		const PE_OUTPUT = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026';
+
+		await check('PE1: editor: o clique na atração mostra as pastas dela no campo de cima', async () => {
+			const page = await domingao();
+
+			await clicarAtracao(page);
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/', 'o clique não pôs a barra');
+			assert.ok(t.lista && t.linhas.some((l) => /DANÇA DOS FAMOSOS/.test(l)), 'sem as pastas da atração: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('PE2: editor: entrar numa pasta mostra as subpastas', async () => {
+			const page = await domingao();
+
+			await clicarAtracao(page);
+			await clicarPasta(page, 'DANÇA DOS FAMOSOS');
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.campo, 'DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS/');
+			assert.ok(t.lista && t.linhas.some((l) => /SEMIFINAL/.test(l)), 'sem as subpastas: ' + t.linhas.join(' | '));
+			await page.context().close();
+		});
+
+		await check('PE3: editor: a pasta escolhida muda a pasta do projeto e o output, e o .aep fica com o nome', async () => {
+			const page = await domingao();
+
+			await page.click('#ed-atracao');
+			await page.press('#ed-atracao', 'End');
+			await page.type('#ed-atracao', '/dança dos famosos/semifinal', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.press('#ed-atracao', 'Enter');
+			await page.waitForTimeout(1200);
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.pasta, PE_PASTA + '/DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.strictEqual(t.output, PE_OUTPUT + '/DANÇA DOS FAMOSOS/SEMIFINAL', 'o output não acompanhou a pasta');
+			assert.strictEqual(t.arquivo, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'a pasta trocou o nome do .aep');
+			await page.evaluate(() => {
+				window.PAD_MOCK_SAVE = null;
+			});
+			await page.click('#ed-save');
+			await page.waitForTimeout(1200);
+
+			const saved = await page.evaluate(() => window.PAD_MOCK_SAVE);
+
+			assert.ok(saved, 'o editor não salvou');
+			assert.strictEqual(saved.fileBase, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'o Salvar trocou o nome do .aep');
+			assert.strictEqual(saved.quadro, 'DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.strictEqual(saved.output, PE_OUTPUT + '/DANÇA DOS FAMOSOS/SEMIFINAL');
+			assert.ok(/DANÇA DOS FAMOSOS\/SEMIFINAL\/01 PROJETOS\/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO\.aep$/.test(await page.evaluate(() => window.PAD_MOCK_CUR.file)), 'o .aep não foi para a pasta nova');
+			await page.context().close();
+		});
+
+		await check('PE4: editor: o output escolhido à mão não acompanha a pasta escolhida no clique', async () => {
+			const page = await domingao();
+
+			await page.evaluate(() => {
+				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
+			});
+			await page.click('#ed-output-pick');
+			await clicarAtracao(page);
+			await clicarPasta(page, 'DANÇA DOS FAMOSOS');
+			await clicarPasta(page, 'SEMIFINAL');
+
+			const t = await ed(page);
+
+			assert.strictEqual(t.pasta, PE_PASTA + '/DANÇA DOS FAMOSOS/SEMIFINAL', 'o clique na pasta não a escolheu');
+			assert.strictEqual(t.output, '/Volumes/OUT/OUTRA PASTA', 'o output escolhido à mão mudou');
+			assert.strictEqual(t.arquivo, 'DOMINGAO COM HUCK CURIOSIDADE DO MILHAO', 'a pasta trocou o nome do .aep');
+			await page.context().close();
+		});
+
 		await check('P12: a pasta do PROMeiro no pedido: convertida pelo mapa de drives (a letra L); fora do mapa, a do índice', async () => {
 			const pedir = (p, pasta) => p.evaluate(async (pasta) => {
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '', pasta: pasta } });
 			}, pasta);
 			const caminho = (p) => p.$eval('#claq-path', (e) => e.title);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await pedir(page, 'L:\\PREMIO\\PROJETOS');
 			await page.waitForTimeout(5000);
@@ -326,7 +460,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(/\/drive_l\/PREMIO\/PROJETOS\/[^/]+\.aep$/.test(await page.evaluate(() => (window.PAD_MOCK_CUR || {}).file || '')), 'não criou na pasta do PROMeiro');
 			await page.context().close();
 
-			const fora = await open(browser, 'projetista.html');
+			const fora = await open(browser, 'projetista.html?mock');
 
 			await pedir(fora, 'Q:\\PREMIO\\PROJETOS');
 			await fora.waitForTimeout(5000);
@@ -339,7 +473,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recP13', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
 			});
 			const resposta = (p) => p.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedido', { para: 'projeto-feito' }).then((r) => (r && r.dados) || {}));
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await pedir(page);
 			await page.waitForTimeout(5000);
@@ -365,6 +499,50 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await ed.context().close();
 		});
 
+		await check('P16: dois pedidos da janela PROMeiro em seguida: o de antes nunca fica sem resposta', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				// a pasta do pedido demora a converter (a rede lenta): o segundo pedido chega com o primeiro no meio
+				fn: () => {
+					let host;
+
+					window.padRespostas = [];
+					Object.defineProperty(window, 'PAD_MOCK_HOST', {
+						configurable: true,
+						get: () => host,
+						set: (v) => {
+							host = v;
+
+							const call = v.call;
+
+							v.call = function (name, args) {
+								if (name === 'promeiroPedir' && args && args.para === 'projeto-feito') window.padRespostas.push(args.dados);
+								if (name === 'localPath') return new Promise((resolve) => setTimeout(resolve, 2500)).then(() => call.apply(this, [name, args]));
+
+								return call.apply(this, arguments);
+							};
+						}
+					});
+				},
+				arg: null
+			});
+			const pedir = (p, producao) => p.evaluate((producao) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: producao, claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '', filme: '', pasta: 'L:\\PREMIO\\PROJETOS' } }).then((r) => r.stamp), producao);
+
+			const a = await pedir(page, 'recP16a');
+
+			await page.waitForTimeout(1500);
+
+			const b = await pedir(page, 'recP16b');
+
+			await page.waitForTimeout(12000);
+
+			const respostas = await page.evaluate(() => window.padRespostas);
+			const de = (stamp) => respostas.filter((r) => r.pedido === stamp);
+
+			assert.ok(de(a).length > 0, 'o primeiro pedido ficou sem resposta: ' + JSON.stringify(respostas));
+			assert.ok(de(b).length > 0 && !de(b)[de(b).length - 1].cancelado, 'o segundo pedido não foi atendido: ' + JSON.stringify(respostas));
+			await page.context().close();
+		});
+
 		await check('P14: Enter com o nome pela metade fica com a primeira pasta', async () => {
 			const enter = async (p, text) => {
 				await p.fill('#claq', '');
@@ -380,7 +558,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '' };
 			});
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await enter(page, 'domingao com huck/dança dos famosos/fin');
 
@@ -402,7 +580,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 				return { names: [...e.querySelectorAll('.dest-new')].map((b) => b.textContent), tag: tag ? tag.textContent : '', tags: box.querySelectorAll('.dest-new-tag').length };
 			});
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(() => {
 				window.PAD_MOCK_NOVAS = ['RETROSPECTIVA TESTE', 'BASTIDORES'];
@@ -434,7 +612,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('P15: outra pasta… no output: escolhida a pasta, a lista fecha', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(() => {
 				window.PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA PASTA';
@@ -486,7 +664,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('R3: o Enter logo depois de digitar no output espera a lista do texto de agora', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.type('#claq', 'domingao com huck/dança dos famosos/final', { delay: 15 });
 			await page.waitForTimeout(1600);
@@ -543,7 +721,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			{ name: 'MOOD MENSAL', path: RAIZ + '/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', output: '/Volumes/OUT/MOOD MENSAL/{ano_proximo_mes}/{proximo_mes_num} {proximo_mes}', file: '{proximo_mes} NA GLOBO', icon: 'calendario' }
 		] };
 		const ANO = String(new Date().getFullYear());
-		const abrirTipos = (url, tipos) => open(browser, url || 'projetista.html', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos || TIPOS_REAIS });
+		const abrirTipos = (url, tipos) => open(browser, url || 'projetista.html?mock', { fn: (a) => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a)), arg: tipos || TIPOS_REAIS });
 		const comChip = async (texto, chip, url, tipos) => {
 			const page = await abrirTipos(url, tipos);
 
@@ -764,7 +942,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('T10: JÁ NA PASTA: o clique na linha abre o projeto (nunca desmarca); as setas andam e o Enter abre', async () => {
 			const existing = [{ name: 'RETROSPECTIVA 2026' }, { name: 'RETROSPECTIVA 2026 (converted)' }];
 			const abrir = async () => {
-				const page = await open(browser, 'projetista.html', {
+				const page = await open(browser, 'projetista.html?mock', {
 					fn: (a) => {
 						localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 						window.PAD_MOCK_EXISTING = a.existing;
@@ -822,7 +1000,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				};
 			});
 			const cria = (p) => p.evaluate(() => window.PAD_CALLS.filter((m) => /^(projectCreate|projectSave)$/.test(m)));
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await gravar(page);
 			await page.evaluate(() => {
@@ -902,7 +1080,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			// antes, sem os dados do padeiro (bolinha laranja) ou nunca salvo (sem bolinha), o direito pedia o fluxo
 			for (const m of ['saved', 'items', '']) {
-				const semDados = await open(browser, 'bar.html' + (m ? '?mock=' + m : ''));
+				const semDados = await open(browser, 'bar.html?mock' + (m ? '?mock=' + m : ''));
 
 				await clique(semDados, 'contextmenu');
 				assert.strictEqual(await modo(semDados), 'alterar', 'mock=' + m + ': o clique direito não pediu o Alterar');
@@ -946,7 +1124,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			});
 
 			// nunca salvo, sem os dados: a janela abre no editor vazio, com o aviso, e fica nele (antes, o projeto novo)
-			const nunca = await open(browser, 'projetista.html', comPedido('alterar'));
+			const nunca = await open(browser, 'projetista.html?mock', comPedido('alterar'));
 
 			assert.strictEqual(await tela2(nunca), 'editor', 'nunca salvo: o Alterar não abriu o editor');
 			assert.ok(/ainda não foi salvo/.test(await nunca.$eval('#ed-hint', (e) => (e.hidden ? '' : e.textContent))), 'nunca salvo: sem o aviso');
@@ -981,7 +1159,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			// a janela já aberta no projeto novo (o clique esquerdo de antes): o direito leva ao editor, salvo ou não
 			for (const m of ['', 'saved', 'created', 'outside']) {
-				const page = await open(browser, 'projetista.html' + (m ? '?mock=' + m : ''), comPedido('fluxo'));
+				const page = await open(browser, 'projetista.html?mock' + (m ? '?mock=' + m : ''), comPedido('fluxo'));
 
 				assert.strictEqual(await tela2(page), 'claquete', 'mock=' + m + ': o fluxo ao abrir não abriu o projeto novo');
 				await pedir(page, 'alterar');
@@ -1037,7 +1215,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 		await check('RC: os projetos recentes abrem no clique do campo vazio (e sozinhos ao abrir, RC9); somem ao digitar e no Esc', async () => {
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.press('#claq', 'Escape'); // a lista que abriu sozinha ao abrir a janela (RC9)
 			await page.waitForTimeout(300);
@@ -1065,7 +1243,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}, arg: null };
 
 			// a resposta demora: o foco já está no campo e a lista fechada; quando a leitura termina, ela abre
-			let page = await open(browser, 'projetista.html', lenta);
+			let page = await open(browser, 'projetista.html?mock', lenta);
 
 			assert.strictEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'claq', 'o foco não está no campo');
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu antes da leitura terminar');
@@ -1082,14 +1260,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o Esc durante a leitura: a lista não abre sozinha depois
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.press('#claq', 'Escape');
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu depois do Esc');
 			await page.context().close();
 
 			// o digitado durante a leitura: a busca fica, sem a lista dos recentes por cima
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.type('#claq', 'zx', { delay: 15 });
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista dos recentes abriu com o campo digitado');
@@ -1099,7 +1277,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o foco fora do campo quando a leitura termina: nada abre
-			page = await open(browser, 'projetista.html', lenta);
+			page = await open(browser, 'projetista.html?mock', lenta);
 			await page.evaluate(() => document.activeElement.blur());
 			await page.waitForTimeout(1800);
 			assert.strictEqual(await linhas(page), 0, 'a lista abriu com o foco fora do campo');
@@ -1109,7 +1287,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		await check('RF: ao abrir, o foco já está no campo da busca (a lista abre quando os recentes chegam, RC9); o editor não ganha foco; o pedido da gaveta devolve o foco', async () => {
 			const foco = (p) => p.evaluate(() => document.activeElement && document.activeElement.id);
 			const linhas = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			assert.strictEqual(await foco(page), 'claq', 'sem projeto: o foco não está no campo da busca');
 			assert.ok((await linhas(page)) > 0, 'os recentes chegaram e a lista não abriu');
@@ -1329,14 +1507,22 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC10: os projetos recentes desligados pela equipe (aba TELEMETRIA): o clique no campo vazio não abre a lista nem a nota', async () => {
-			const page = await open(browser, 'projetista.html');
+			const antes = await open(browser, 'projetista.html?mock');
+			// o arquivo da equipe gravado pela aba TELEMETRIA vai para a janela nova pelo script de início: depois do
+			// reload, o localStorage gravado às vezes ainda não chegou à página (o RC10 falhava 1 vez em 3)
+			const equipe = await antes.evaluate(async () => {
+				const prods = await window.PAD_MOCK_HOST.call('configuracaoDaEquipe', {});
 
-			await page.evaluate(async () => {
-				const prods = await window.PAD_MOCK_HOST.call('productions', {});
+				await window.PAD_MOCK_HOST.call('saveConfiguracaoDaEquipe', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://n8n.exemplo.com/webhook/projetos-recentes' } });
 
-				await window.PAD_MOCK_HOST.call('saveProductions', { productions: prods.productions, projetosRecentes: { ligado: false, leitura: 'https://workflows.jmbillard.com/webhook/projetos-recentes' } });
+				return { arquivo: window.PAD_CONFIGURACAO.EQUIPE, texto: localStorage.getItem('pad.mock.arquivo.' + window.PAD_CONFIGURACAO.EQUIPE) };
 			});
-			await page.reload();
+
+			await antes.context().close();
+			assert.strictEqual(JSON.parse(equipe.texto).PROJETOS_RECENTES.ligado, false, 'a aba TELEMETRIA não gravou os recentes desligados');
+
+			const page = await open(browser, 'projetista.html?mock', { fn: (e) => localStorage.setItem('pad.mock.arquivo.' + e.arquivo, e.texto), arg: equipe });
+
 			// a leitura terminou (com a máquina lenta, o clique antes dela mostra o "lendo…"): desligados, ela volta false
 			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
 			assert.strictEqual(await page.evaluate(() => window.PAD_ATTRACTIONS.recentProjectsNow()), false);
@@ -1347,8 +1533,96 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		const notaDosRecentes = (p) => p.$$eval('#sc-claquete .recentes-nota', (ns) => ns.filter((n) => n.offsetParent !== null).map((n) => n.textContent).join('|'));
+		const linhasDosRecentes = (p) => p.$$eval('#sc-claquete .recente-row', (rs) => rs.filter((r) => r.offsetParent !== null).length);
+
+		// o arquivo da equipe como o da rede: sem as seções que a revisão tirou do código (os endereços só existem nele)
+		const abrirComEquipe = (equipe) => open(browser, 'projetista.html?mock', {
+			fn: (doc) => {
+				localStorage.setItem('pad.mock.arquivo.O_PADEIRO_GLOBAL_config.json', JSON.stringify(doc));
+			},
+			arg: equipe
+		});
+		const EQUIPE_ANTIGA = {
+			PRODUCTIONS: [{ name: 'DIA-A-DIA', templatesPath: '//srv-hp.exemplo.local/VFX/TEMPLATES', icon: 'tv' }],
+			SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar' },
+			LOG: { mode: 'webhook', webhook: 'https://n8n.exemplo.com/webhook/log_db_padeiro' }
+		};
+
+		await check('RC11: o arquivo da equipe de antes da revisão (só com SEARCH): a leitura dos recentes e os filmes saem do endereço da busca, e a lista aparece', async () => {
+			const page = await abrirComEquipe(EQUIPE_ANTIGA);
+
+			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado + '|' + i.films)), 'https://n8n.exemplo.com/webhook/projetos-recentes|true|https://n8n.exemplo.com/webhook/filmes-recentes');
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.ok((await linhasDosRecentes(page)) > 0, 'a lista dos recentes ficou vazia: ' + (await notaDosRecentes(page)));
+			await page.context().close();
+		});
+
+		await check('RC11b: o arquivo da equipe sem endereço nenhum do n8n (sem SEARCH nem PROJETOS_RECENTES): a nota diz que falta o endereço, nunca "nenhum projeto" nem "não deu para ler"', async () => {
+			const page = await abrirComEquipe({ PRODUCTIONS: EQUIPE_ANTIGA.PRODUCTIONS, LOG: EQUIPE_ANTIGA.LOG });
+
+			await page.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 15000 });
+			// o host de teste responde como o host: sem a seção, a leitura e os filmes ficam sem endereço
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_HOST.call('searchInfo', {}).then((i) => i.recentes + '|' + i.recentesLigado + '|' + i.films)), '|true|');
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(600);
+			assert.strictEqual(await linhasDosRecentes(page), 0, 'apareceram recentes sem o endereço da leitura');
+			const nota = await notaDosRecentes(page);
+
+			assert.ok(/sem o endereço/.test(nota) && !/não deu para ler/.test(nota), 'a nota não diz que falta o endereço: ' + nota);
+			await page.context().close();
+		});
+
+		await check('RC12: a leitura trouxe projetos, mas nenhum está acessível aqui (volume não montado): a nota diz isso, nunca "nenhum projeto"', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: () => {
+					window.PAD_MOCK_RECENTES_ITENS = [{ aep: '/Volumes/OUTRA MAQUINA/SHOWS/UM.aep', horas: 1 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/DOIS.aep', horas: 2 }];
+				},
+				arg: null
+			});
+
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			assert.strictEqual(await linhasDosRecentes(page), 0);
+			assert.ok(!/nenhum projeto criado/.test(await notaDosRecentes(page)), 'a nota diz que a equipe não abriu nada: ' + (await notaDosRecentes(page)));
+			assert.ok(/acessível/.test(await notaDosRecentes(page)), 'a nota não diz que os projetos não estão acessíveis: ' + (await notaDosRecentes(page)));
+			await page.context().close();
+		});
+
+		await check('RC13: o PROMeiro responde sem nenhum projeto (ou filme): o n8n também é lido, e a lista vem dele', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: () => {
+					// o PROMeiro com a chave, respondendo as listas vazias (a tabela dele sem os registros de hoje)
+					let promeiro;
+
+					Object.defineProperty(window, 'PAD_PROMEIRO', {
+						configurable: true,
+						get: () => promeiro,
+						set: (v) => {
+							v.recentProjects = async () => ({ atualizado_em: '', projetos: [] });
+							v.films = async () => ({ atualizado_em: '', filmes: [] });
+							promeiro = v;
+						}
+					});
+				},
+				arg: null
+			});
+
+			await page.press('#claq', 'Escape');
+			await page.click('#claq');
+			await page.waitForTimeout(700);
+			assert.ok((await linhasDosRecentes(page)) > 0, 'o PROMeiro vazio escondeu o n8n: ' + (await notaDosRecentes(page)));
+			assert.ok((await page.evaluate(() => window.PAD_ATTRACTIONS.recentFilms().then((l) => l.length))) > 0, 'o PROMeiro vazio escondeu os filmes do n8n');
+			await page.context().close();
+		});
+
 		await check('N10: o clique no título do grupo dos recentes não fecha a lista', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.waitForTimeout(800);
@@ -1364,7 +1638,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const nota = (p) => p.$$eval('#sc-claquete .recentes-nota', (ns) => ns.filter((n) => n.offsetParent !== null).map((n) => n.textContent).join('|'));
 
 			// lendo (a resposta demora)
-			let page = await open(browser, 'projetista.html', { fn: () => {
+			let page = await open(browser, 'projetista.html?mock', { fn: () => {
 				window.PAD_MOCK_RECENTES_ESPERA = 6000;
 			}, arg: null });
 
@@ -1381,7 +1655,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// a falha passageira: a rede volta e o clique seguinte lista (sem esperar 1 min)
-			page = await open(browser, 'projetista.html', { fn: () => {
+			page = await open(browser, 'projetista.html?mock', { fn: () => {
 				window.PAD_MOCK_RECENTES_FALHA = true;
 			}, arg: null });
 			await page.click('#claq');
@@ -1401,7 +1675,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const base = '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/X/01_PROJETOS/';
 			const itens = [{ aep: base + 'APAGADO.aep', horas: 0.05 }, { aep: '/Volumes/OUTRA MAQUINA/SHOWS/NAO MONTADO.aep', horas: 0.06 }]
 				.concat(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n, i) => ({ aep: base + 'MEU ' + n + '.aep', horas: 0.1 * (i + 1) })));
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: (a) => {
 					window.PAD_MOCK_RECENTES_ITENS = a.itens;
 					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'APAGADO.aep'];
@@ -1457,7 +1731,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const fechou = (p) => p.evaluate(() => !!window.PAD_MOCK_CLOSED);
 
 			// o clique no campo vazio: o .aep abre e a janela fecha
-			let page = await open(browser, 'projetista.html', preparo);
+			let page = await open(browser, 'projetista.html?mock', preparo);
 
 			await page.click('#claq');
 			await page.waitForTimeout(700);
@@ -1468,7 +1742,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o grupo "recentes" no topo da busca
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.click('#claq');
 			await page.type('#claq', 'meu b', { delay: 15 });
 			await page.waitForTimeout(1400);
@@ -1479,7 +1753,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// a abertura que falha (opened: false): a janela fica aberta
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.evaluate(() => {
 				const chamar = window.PAD_MOCK_HOST.call;
 
@@ -1493,7 +1767,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// o .aep que sumiu entre a leitura e o clique: nada abre e a janela fica aberta
-			page = await open(browser, 'projetista.html', preparo);
+			page = await open(browser, 'projetista.html?mock', preparo);
 			await page.click('#claq');
 			await page.waitForTimeout(700);
 			await page.evaluate((b) => {
@@ -1507,7 +1781,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC3: ao digitar, os recentes que batem (nome ou pasta) ficam no topo da lista, sem o apagado; sem batida, o grupo some', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 			const linhas = (p) => p.$$eval('#atr-list .recente-row .combo-title', (rs) => rs.map((r) => r.textContent));
 
 			await page.click('#claq');
@@ -1527,7 +1801,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC6: o campo vazio: todos os abertos hoje e nos 3 dias anteriores, os seus em cima, numa caixa que rola até o rodapé; os mais antigos na busca', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.waitForTimeout(900);
@@ -1535,7 +1809,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const lista = await page.evaluate(async () => {
 				const hoje = new Date();
 				const meiaNoite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 3).getTime();
-				const deHoje = (await window.PAD_MOCK_HOST.call('projectRecentes', {})).data.projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
+				const recentes = (await window.PAD_MOCK_HOST.call('searchInfo', {})).recentes; // o endereço que o mock atende
+				const deHoje = (await window.PAD_NODE.fetchJson(recentes)).projetos.filter((p) => Date.parse(p.quando) >= meiaNoite && p.nome !== 'RETROSPECTIVA 2');
 				const caixa = document.querySelector('#atr-list .recentes-rolagem');
 				const foot = document.querySelector('#sc-claquete > .wz-foot').getBoundingClientRect();
 
@@ -1562,7 +1837,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 
 			// só um projeto de 5 dias atrás (fora dos 4 dias): a nota manda buscar
-			const ontem = await open(browser, 'projetista.html', {
+			const ontem = await open(browser, 'projetista.html?mock', {
 				fn: () => {
 					const meiaNoite = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
@@ -1582,7 +1857,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC7: a busca: todos os recentes que batem, os seus antes, numa caixa que rola; as atrações logo abaixo, à vista', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.click('#claq');
 			await page.type('#claq', 'chef', { delay: 15 });
@@ -1624,7 +1899,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			for (let i = 0; i < 391; i++) itens.push({ aep: base + 'ARQUIVO ' + i + '.aep', horas: 100 + i * 0.3 });
 			['A', 'B', 'C'].forEach((n, i) => itens.push({ aep: base + 'ESPECIAL ' + n + '.aep', horas: 110 + i }));
 
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: (a) => {
 					window.PAD_MOCK_RECENTES_ITENS = a.itens;
 					window.PAD_MOCK_AEPS_SUMIDOS = [a.base + 'ESPECIAL B.aep'];
@@ -1654,7 +1929,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('RC4: com o Node do painel, só a pasta que lê e o arquivo que falta provam que sumiu; o resto só esconde', async () => {
-			const page = await open(browser, 'projetista.html', {
+			const page = await open(browser, 'projetista.html?mock', {
 				fn: () => {
 					const erro = (code) => Object.assign(new Error(code), { code: code });
 					const fs = { promises: {
@@ -1677,7 +1952,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		});
 
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
-			const page = await open(browser, 'projetista.html');
+			const page = await open(browser, 'projetista.html?mock');
 
 			await page.evaluate(async () => {
 				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recR12', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
@@ -1706,8 +1981,78 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		const projetoDosNomes = (extra) => {
 			if (extra && extra.itens) window.PAD_MOCK_RECENTES_ITENS = extra.itens;
 			if (extra && extra.espera) window.PAD_MOCK_RECENTES_ESPERA = extra.espera;
-			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ user: 'JMBILLARD', day: '2026-11-12' }, { user: 'TMOTA', day: '2026-11-15' }, { user: 'ZECA', day: '2026-11-16' }] };
+			window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '', atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/NAO/01 PROJETOS/NAO.aep', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }, { sigla: 'TMOTA', day: '2026-11-15' }, { sigla: 'ZECA', day: '2026-11-16' }] };
 		};
+
+		await check('BA1: a atração com card seu continua em ATRAÇÕES (o índice do webhook no formato real, nomes inventados)', async () => {
+			const hoje = new Date().toISOString().slice(0, 10);
+			// a mesma forma do JSON da equipe (v 2: atracoes, filmes, trello), com nomes e caminhos inventados
+			const indice = {
+				v: 2,
+				generated: new Date().toISOString(),
+				atracoes: [
+					{ cat: 'PROGRAMAS', name: 'Domingueira do Zeca', proj: '/Volumes/EXEMPLO/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/01 PROJETOS', out: '/Volumes/EXEMPLO_OUT/PROGRAMAS/DOMINGUEIRA DO ZECA/2026', pattern: ['DOMINGUEIRA', 'DOM'] },
+					{ cat: 'PROGRAMAS', name: 'Quadro da Domingueira', proj: '/Volumes/EXEMPLO/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/QUADRO/01 PROJETOS', out: '/Volumes/EXEMPLO_OUT/PROGRAMAS/DOMINGUEIRA DO ZECA/2026/QUADRO', pattern: ['QUADRO'] },
+					{ cat: 'ON-AIR', name: 'Horizontal', proj: '/Volumes/EXEMPLO/INSTITUCIONAL/ON AIR/01PROJETOS', out: '/Volumes/EXEMPLO_OUT/INSTITUCIONAL/HORIZONTAIS/2026', pattern: ['HORIZ', 'DOMINGO NA TV', 'SABADO NA TV'] }
+				],
+				filmes: [{ name: 'Efeito Dominante', year: '2019', out: '/Volumes/EXEMPLO_OUT/FILMES/TITULOS/E/EFEITO DOMINANTE' }],
+				trello: [
+					{ at: hoje, st: 'PRODUZINDO', atr: 'Domingueira do Zeca', des: 'Joana Moura Billard', red: 'Rita Exemplo', card: 'c0000000000000000000000a', claq: 'Domingueira(Quiz)3/1' },
+					{ at: hoje, st: 'PRODUZINDO', atr: 'Domingueira do Zeca', des: 'Joana Moura Billard', red: 'Rita Exemplo', card: 'c0000000000000000000000b', claq: 'QQZ - FILME UNICO' },
+					{ at: hoje, st: 'FINALIZADO', fim: true, atr: 'Domingueira do Zeca', des: 'Outra Pessoa', red: 'Rita Exemplo', card: 'c0000000000000000000000c', claq: 'DOMINGUEIRA 20/12' }
+				]
+			};
+			// o Node do painel de mentira: o fs só lê a cópia do índice (o caminho do webhook, como no After)
+			const comIndice = (texto) => {
+				const fs = {
+					existsSync: () => true,
+					statSync: () => ({ mtimeMs: Date.now(), isFile: () => true, size: texto.length }),
+					readFileSync: () => texto,
+					writeFileSync: () => {},
+					renameSync: () => {},
+					mkdirSync: () => {},
+					stat: (p, cb) => cb(new Error('sem disco')),
+					readdir: (p, cb) => cb(new Error('sem disco')),
+					promises: { stat: () => Promise.reject(new Error('sem disco')), access: () => Promise.reject(new Error('sem disco')) }
+				};
+
+				window.require = (nome) => {
+					if (nome === 'fs') return fs;
+					if (nome === 'path') return { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, ''), basename: (p) => p.split('/').pop(), sep: '/' };
+					if (nome === 'os') return { homedir: () => '/Users/teste', tmpdir: () => '/tmp', hostname: () => 'MAC-TESTE', platform: () => 'darwin' };
+					throw new Error('sem ' + nome);
+				};
+			};
+			// os grupos da lista: { 'no trello': [...], 'atrações': [...], ... } com o nome de cada linha
+			const grupos = (page) => page.evaluate(() => {
+				const out = {};
+				let atual = null;
+
+				[...document.getElementById('atr-list').children].forEach((e) => {
+					if (e.classList.contains('combo-group')) out[(atual = e.textContent.trim().toLowerCase())] = [];
+					else if (atual && e.classList.contains('combo-item')) out[atual].push(e.innerText.split('\n')[0].replace(/seu$/, '').trim());
+				});
+
+				return out;
+			});
+
+			for (const termo of ['domin', 'doming', 'Domingueira', 'DOMINGUEIRA', 'zeca']) {
+				const page = await open(browser, 'projetista.html?mock', { fn: comIndice, arg: JSON.stringify(indice) });
+
+				await page.click('#claq');
+				await page.type('#claq', termo, { delay: 15 });
+				await page.waitForTimeout(1600);
+
+				const g = await grupos(page);
+
+				assert.deepStrictEqual(g['no trello'], ['DOMINGUEIRA DO ZECA', 'DOMINGUEIRA DO ZECA'], termo + ': os dois cards seus em NO TRELLO');
+				assert.ok((g['atrações'] || []).includes('DOMINGUEIRA DO ZECA'), termo + ': a atração com card seu sumiu de ATRAÇÕES: ' + JSON.stringify(g));
+				// a key DOMINGO NA TV do HORIZONTAL casa com o começo de "domingo"
+				if (/^doming?$/.test(termo)) assert.ok(g['atrações'].includes('HORIZONTAL'), termo + ': o HORIZONTAL (pela key) sumiu');
+				else assert.ok(!(g['atrações'] || []).includes('HORIZONTAL'), termo + ': o HORIZONTAL não casa');
+				await page.context().close();
+			}
+		});
 
 		await check('ND1: os dados do projeto mostram o nome do designer (o do projeto e o do mapa), em caixa alta; sem cadastro, o login', async () => {
 			const page = await open(browser, 'projetista.html?mock=created', { fn: projetoDosNomes, arg: {} });
