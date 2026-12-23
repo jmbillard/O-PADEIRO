@@ -89,3 +89,5 @@ Os cinco papéis da triagem, com os rótulos em português (`precisa-triagem`, `
 
 Contexto único: um `GLOSSARY.md` (o glossário) e `docs/adr/` na raiz.
 Veja `docs/agents/domain.md`.
+Antes de explorar o código, ler `docs/agents/mapa-do-codigo.md` (janelas, fluxos, Mac e Windows, checagens); mudou a
+estrutura, atualizar o mapa no mesmo commit.
