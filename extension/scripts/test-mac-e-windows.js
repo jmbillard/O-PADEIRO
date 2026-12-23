@@ -197,10 +197,27 @@ function novoHost({ os: system, sys, rawName }) {
 
 	class FolderItem extends Item {
 		create() { add(this._path, true); return true; }
-		getFiles() {
-			const me = key(this._path);
+		// leva o que está dentro junto
+		rename(name) {
+			const from = key(this._path);
+			const target = parentOf(this._path).replace(/\/$/, '') + '/' + name;
 
-			return [...disk.values()].filter((d) => parentOf(d.path) && key(parentOf(d.path)) === me)
+			if (!this.exists || disk.has(key(target))) return false;
+			[...disk.values()].filter((d) => key(d.path) === from || key(d.path).indexOf(from + '/') === 0).forEach((d) => {
+				disk.delete(key(d.path));
+				d.path = target + d.path.slice(this._path.length);
+				disk.set(key(d.path), d);
+			});
+			this._path = target;
+
+			return true;
+		}
+		// mask: com o * e o ?, sobre o nome como está no disco
+		getFiles(mask) {
+			const me = key(this._path);
+			const shape = typeof mask === 'string' ? new RegExp('^' + mask.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i') : /^/;
+
+			return [...disk.values()].filter((d) => parentOf(d.path) && key(parentOf(d.path)) === me && shape.test(d.path.replace(/.*\//, '')))
 				.map((d) => new (d.folder ? Folder : File)({ fsName: d.path }));
 		}
 	}
@@ -797,8 +814,8 @@ SISTEMAS.forEach((sistema) => test(sistema + ': o coletar com uma pasta "A%20B" 
 	const root = coletar(host, top + '/A%20B').begin.data.target;
 	const used = host.files().filter((f) => f.indexOf(top + '/') === 0).map((f) => f.split(top + '/')[1].split('/')[0]);
 
-	assert.deepStrictEqual([...new Set(used)], ['A B']);
-	assert.strictEqual(root.replace(/\\/g, '/'), top + '/A B');
+	assert.deepStrictEqual([...new Set(used)], ['A%20B']); // a que existe
+	assert.strictEqual(root.replace(/\\/g, '/'), top + '/A%20B');
 }));
 
 SISTEMAS.forEach((sistema) => test(sistema + ': a rede que recusa criar pastas para o coletar e o salvar por 10 s, não por minutos', () => {
@@ -1566,6 +1583,235 @@ if (process.platform !== 'win32') {
 		assert.strictEqual(installMac([]), '');
 	});
 }
+
+// ---------------------------------------------------------------
+console.log('\ngravar trocando de lugar numa pasta com símbolos no nome (disco.js)');
+// ---------------------------------------------------------------
+
+// o disco que falha: falha(operação, o nome do arquivo, o nome novo) → false, a operação falha; 'mente', a escrita diz que
+// deu certo e corta o texto; 'caiu', o After fechou: nada mais acontece
+function disco(host, falha) {
+	const File = host.ctx.File.prototype;
+	const real = { open: File.open, write: File.write, rename: File.rename, remove: File.remove };
+	let caiu = false;
+	const vai = (op, file, to) => {
+		const r = caiu ? 'caiu' : falha(op, file.displayName, to);
+
+		if (r === 'caiu') {
+			caiu = true;
+			throw new Error('o After fechou');
+		}
+
+		return r;
+	};
+
+	File.open = function (mode) { return mode === 'w' && vai('open', this) === false ? false : real.open.call(this, mode); };
+	File.write = function (text) {
+		const r = vai('write', this);
+
+		return r === false ? false : real.write.call(this, r === 'mente' ? text.slice(0, 4) : text);
+	};
+	File.rename = function (name) { return vai('rename', this, name) === false ? false : real.rename.call(this, name); };
+	File.remove = function () { return vai('remove', this) === false ? false : real.remove.call(this); };
+
+	return () => Object.assign(File, real);
+}
+
+const FALHAS = {
+	'a pasta não deixa criar': (op, name) => !(op === 'open' && /\.novo-/.test(name)),
+	'a escrita falha': (op) => op !== 'write',
+	'a escrita mente': (op) => (op === 'write' ? 'mente' : true),
+	'o arquivo não sai do lugar': (op, name, to) => !(op === 'rename' && /\.troca-/.test(to)),
+	'o novo não entra, e o de antes volta': (op, name) => !(op === 'rename' && /\.novo-/.test(name)),
+	'o novo não entra, e o de antes não volta': (op, name, to) => !(op === 'rename' && !/\.troca-/.test(to)),
+	'o After fecha entre as duas trocas': (op, name) => (op === 'rename' && /\.novo-/.test(name) ? 'caiu' : true)
+};
+
+['A%20B', 'x%41', '100%25', '100% FLU', 'A & B', 'TAKE #1'].forEach((name) => SISTEMAS.forEach((sistema) => ['File', 'texto'].forEach((jeito) => {
+	test(sistema + ': gravar em "' + name + '" (' + jeito + '), com cada falha: o de antes fica, e nenhuma outra pasta nasce', () => {
+		const top = sistema === 'Win' ? '//srv/VFX/T' : '/Volumes/VFX/T';
+		const file = top + '/' + name + '/' + name + '_config.json';
+
+		Object.keys(FALHAS).forEach((qual) => {
+			const host = novoHost({ os: sistema });
+
+			host.addFile(file, '"ANTES"');
+			host.eval('var alvo = ' + JSON.stringify(file) + ';');
+			if (jeito === 'File') host.ctx.alvo = new host.ctx.File({ fsName: file });
+
+			const antes = [...host.disk.values()].map((d) => d.path).sort();
+			const grava = (text) => host.eval('(function () { try { return padGravarTrocando(alvo, ' + JSON.stringify(text) + ').fsName; } catch (err) { return err; } })()');
+			const ler = () => host.eval('readFileContent(padArquivoOuTroca(new File(padLiteralPath(' + JSON.stringify(file) + '))))');
+			const conserta = disco(host, FALHAS[qual]);
+			const res = grava('"NOVO"');
+
+			conserta();
+			assert.ok(res && res.message, qual + ': não lançou');
+			assert.strictEqual(ler(), '"ANTES"', qual);
+			if (!/não volta|After/.test(qual)) assert.deepStrictEqual([...host.disk.values()].map((d) => d.path).sort(), antes, qual);
+
+			// a próxima gravação conserta o que a queda deixou
+			const fsName = new host.ctx.File({ fsName: file }).fsName;
+
+			assert.strictEqual(grava('"DEPOIS"'), fsName, qual);
+			assert.strictEqual(ler(), '"DEPOIS"', qual);
+			assert.deepStrictEqual([...host.disk.values()].map((d) => d.path).sort(), antes, qual + ': no fim');
+		});
+	});
+})));
+
+test('o caminho em texto que era uma URI (só a pasta decodificada existe): grava nela, com o nome decodificado', () => {
+	const host = novoHost({ os: 'Mac' });
+
+	host.addFolder('/Volumes/VFX/MEU PROJETO');
+	host.eval("padGravarTrocando('/Volumes/VFX/MEU%20PROJETO/a%20b.json', '1')");
+	assert.ok(host.has('/Volumes/VFX/MEU PROJETO/a b.json'));
+	assert.ok(!host.has('/Volumes/VFX/MEU%20PROJETO'));
+});
+
+test('no nome comum, o caminho em texto não custa nenhuma ida a mais ao disco', () => {
+	const idas = (alvo) => {
+		const host = novoHost({ os: 'Mac' });
+		let n = 0;
+
+		host.addFile('/Volumes/VFX/T/A & B/a.json', '1');
+		[host.ctx.File.prototype, host.ctx.Folder.prototype].forEach((proto) => {
+			for (let p = proto; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+				const d = Object.getOwnPropertyDescriptor(p, 'exists');
+
+				if (!d || d.get.contada) continue;
+
+				const get = function () { n++; return d.get.call(this); };
+
+				get.contada = true;
+				Object.defineProperty(p, 'exists', { configurable: true, get });
+			}
+		});
+		host.eval(alvo);
+
+		return n;
+	};
+	const p = "'/Volumes/VFX/T/A & B/a.json'";
+
+	assert.strictEqual(idas('padFileFromText(' + p + ')'), 0);
+	assert.ok(idas('padGravarTrocando(new File(' + p + "), '2')") > 0);
+	assert.strictEqual(idas('padGravarTrocando(' + p + ", '2')"), idas('padGravarTrocando(new File(' + p + "), '2')"));
+});
+
+SISTEMAS.forEach((sistema) => test(sistema + ': a configuração da equipe numa pasta "A%20B" de verdade: abre e salva nela, com o .bak.json', () => {
+	const host = novoHost({ os: sistema });
+	const folder = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/A%20B';
+	const file = folder + '/O_PADEIRO_GLOBAL_config.json';
+
+	host.addFile(file, '{"PRODUCTIONS":[{"name":"UM","templatesPath":"//srv/VFX/UM"}]}');
+	host.addFile(new host.ctx.File(host.eval('scriptPreferencesPath') + '/shared_config.txt').fsName, new host.ctx.File({ fsName: file }).fsName);
+
+	const open = host.run('configuracaoDaEquipe');
+
+	assert.ok(open.ok && open.data.productions.length === 1, JSON.stringify(open).slice(0, 300));
+
+	const save = host.run('saveConfiguracaoDaEquipe', { productions: [{ name: 'DOIS', templatesPath: '//srv/VFX/DOIS' }], stamp: open.data.stamp });
+
+	assert.ok(save.ok, save.error);
+	assert.strictEqual(JSON.parse(host.text(file)).PRODUCTIONS[0].name, 'DOIS');
+	assert.strictEqual(JSON.parse(host.text(file.replace('.json', '.bak.json'))).PRODUCTIONS[0].name, 'UM');
+	assert.ok(!host.has(folder.replace('%20', ' ')), 'a pasta "A B" nasceu');
+}));
+
+test('Mac: a troca de um arquivo com o acento separado (NFD) é achada pela lista da pasta', () => {
+	const host = novoHost({ os: 'Mac' });
+
+	host.addFile('/Volumes/VFX/T/PROMOC\u0327A\u0303O_config.troca-1700000000000-1.json', '1');
+	assert.ok(host.eval("padArquivoOuTroca(new File('/Volumes/VFX/T/PROMO\u00c7\u00c3O_config.json')).exists"));
+});
+
+test('EM MASSA: o arquivo com o acento separado (NFD), usado no projeto, aparece em uso', () => {
+	const host = novoHost({ os: 'Mac' });
+	const folder = '/Volumes/VFX/ARTE/PROMOC\u0327A\u0303O';
+	const file = folder + '/abertura\u0301 1.png';
+
+	host.addFile(file);
+	host.ctx.FootageItem = function () {};
+	host.project.item = () => Object.assign(new host.ctx.FootageItem(), { file: new host.ctx.File({ fsName: file.normalize('NFC') }) });
+	host.project.numItems = 1;
+
+	const res = host.run('filesList', { path: folder });
+
+	assert.ok(res.ok, res.error);
+	assert.deepStrictEqual(res.data.items.map((x) => x.use), [true]);
+});
+
+test('EM MASSA: a sequência com o acento separado (NFD), usada no projeto, aparece em uso', () => {
+	const host = novoHost({ os: 'Mac' });
+	const folder = '/Volumes/VFX/ARTE/PROMOC\u0327A\u0303O';
+	const frames = ['0001', '0002', '0003', '0004'].map((n) => folder + '/abertura\u0301_' + n + '.png');
+
+	frames.forEach((f) => host.addFile(f));
+	host.ctx.FootageItem = function () {};
+	host.project.item = () => Object.assign(new host.ctx.FootageItem(), { file: new host.ctx.File({ fsName: frames[0].normalize('NFC') }) });
+	host.project.numItems = 1;
+
+	const res = host.run('filesList', { path: folder });
+
+	assert.ok(res.ok, res.error);
+	assert.deepStrictEqual(res.data.items.map((x) => [x.kind, x.use]), [['seq', true]]);
+});
+
+SISTEMAS.forEach((sistema) => ['A%20B', 'A%2520B'].forEach((name) => test(sistema + ': EM MASSA na pasta "' + name + '" de verdade: lista, renomeia, religa e desfaz nela, sem tocar na do lado', () => {
+	const host = novoHost({ os: sistema });
+	const top = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/M/';
+	const folder = top + name;
+	const beside = top + decodeURIComponent(name);
+	const own = ['x%41.png', 'xA.png', 's_0001.png', 's_0002.png', 's_0003.png', 'd%20d/a%20a.png'];
+
+	[folder, beside].forEach((f) => own.forEach((n) => host.addFile(f + '/' + n, (f === folder ? 'minha ' : 'vizinha ') + n)));
+
+	host.addFile(beside + '/só a vizinha tem.png');
+
+	const before = host.files().filter((f) => f.indexOf(top) === 0).sort();
+	const FootageItem = host.ctx.FootageItem = function () {};
+	const item = Object.assign(new FootageItem(), { name: 'a', mainSource: { isStill: true }, file: new host.ctx.File({ fsName: folder + '/d%20d/a%20a.png' }), replace(f) { this.file = f; } });
+
+	host.project.item = () => item;
+	host.project.numItems = 1;
+
+	const list = host.run('filesList', { path: folder, sub: true });
+
+	assert.ok(list.ok, list.error);
+	assert.strictEqual(list.data.items.length, 5, JSON.stringify(list.data.items));
+
+	const to = { 'x%41': 'um%41', xA: 'dois', s: 't%20t', 'a%20a': 'b%20b', 'd%20d': 'D%20D' };
+	const res = host.run('filesRename', { path: folder, items: list.data.items.map((x) => Object.assign({}, x, { to: to[x.name] })) });
+
+	assert.ok(res.ok, res.error);
+	assert.deepStrictEqual([res.data.errors, res.data.count, res.data.religados], [[], 5, 1]);
+	assert.strictEqual(host.text(folder + '/um%41.png'), 'minha x%41.png');
+	assert.strictEqual(host.text(folder + '/dois.png'), 'minha xA.png');
+	assert.strictEqual(host.text(folder + '/t%20t_0002.png'), 'minha s_0002.png');
+	assert.strictEqual(host.text(item.file.fsName), 'minha d%20d/a%20a.png');
+
+	const undo = host.run('filesUndo');
+
+	assert.ok(undo.ok, undo.error);
+	assert.deepStrictEqual([undo.data.errors, undo.data.religados], [[], 1]);
+	assert.deepStrictEqual(host.files().filter((f) => f.indexOf(top) === 0).sort(), before);
+	own.forEach((n) => assert.deepStrictEqual([host.text(folder + '/' + n), host.text(beside + '/' + n)], ['minha ' + n, 'vizinha ' + n]));
+})));
+
+SISTEMAS.forEach((sistema) => test(sistema + ': as pastas de output "A%20B" e "A B", as duas de verdade, são dois outputs', () => {
+	const host = novoHost({ os: sistema });
+	const top = sistema === 'Win' ? '//srv/VFX/OUT/' : '/Volumes/VFX/OUT/';
+
+	host.addFolder(top + 'A%20B');
+	host.addFolder(top + 'A B');
+	host.ctx.saidas = [top + 'A%20B', top + 'A B'];
+	host.eval('padConferirProjeto = function () { }; PADX_run = { newComps: [{ name: "C" }], newOutputs: [], guarda: null, templateData: { outputPath: saidas } };');
+
+	const begin = host.run('queueBegin', { outputTemplate: 'H.264' });
+
+	assert.ok(begin.ok, begin.error);
+	assert.strictEqual(host.eval('PADX_run.outputs.length'), 2);
+}));
 
 test('install-win.ps1: o nome novo do arquivo e o caminho de rede sem o prefixo do provedor (só lido, não rodado)', () => {
 	const ps = readSource(path.join(__dirname, 'install-win.ps1'));

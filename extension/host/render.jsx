@@ -248,7 +248,7 @@ PADX.queueBegin = function (a) {
 
 	for (var u = 0; u < outputs.length; u++) {
 		// com o servidor e o volume na conta: \\srvA\PROMO e \\srvB\PROMO são dois lugares
-		var key = padChaveDoLugar(new Folder(outputs[u]).fsName);
+		var key = padChaveDoLugar(new Folder(padLiteralPath(outputs[u])).fsName); // já é o do disco (padPathOnDisk)
 
 		if (seen[key]) continue;
 

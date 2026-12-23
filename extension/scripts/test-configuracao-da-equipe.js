@@ -96,7 +96,7 @@ function File(p) {
 // some: os caminhos que este computador não vê agora (o "não existe" lembrado pela rede do Mac)
 Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { passo(this.fsName); return disk.files.hasOwnProperty(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
-Object.defineProperty(File.prototype, 'modified', { configurable: true, get() { passo(this.fsName); return new Date((disk.files[this.fsName] || {}).mtime || 0); } });
+Object.defineProperty(File.prototype, 'modified', { configurable: true, get() { passo(this.fsName); return disk.files[this.fsName] ? new Date(disk.files[this.fsName].mtime) : null; } }); // sem o arquivo, nulo (como no After)
 Object.defineProperty(File.prototype, 'length', { configurable: true, get() { return ((disk.files[this.fsName] || {}).data || '').length; } });
 File.prototype.open = function (mode) {
 	passo(this.fsName);
@@ -1093,6 +1093,299 @@ function confereTodos(r) {
 		ok(salvou > CASOS * 0.9, 'só ' + salvou + ' de ' + CASOS + ' rodadas salvaram');
 		ok(erros.length <= CASOS * 0.01, 'quem perde a corrida recebe o #PAD_065: ' + erros.slice(0, 3).join('\n'));
 	});
+});
+
+console.log('\nna rede lenta');
+
+[false, true].forEach(function (quente) { test('a outra salva em cada passo de disco do abrir (' + (quente ? 'já lida' : 'a 1ª leitura') + '): a lista velha nunca vem com a data nova', function () {
+	let at = 0;
+	let feito = true;
+
+	for (; feito; at++) {
+		novoDisco();
+		if (quente) {
+			abre();
+			espera();
+		}
+
+		let n = 0;
+
+		feito = false;
+		disk.noPasso = function () {
+			if (n++ !== at || feito) return;
+			feito = true;
+			put(EQUIPE, doc(['UM', 'DOIS', 'DELA']));
+			espera(); // a rede levou mais de 1,5 s neste passo
+		};
+
+		const res = abre();
+
+		disk.noPasso = null;
+		espera();
+
+		const meu = salva(lista(res).split(',').concat('MINHA'), res.stamp);
+
+		if (feito) ok(/DELA/.test(nomes(disk.files[EQUIPE].data)), 'passo ' + at + ': a mudança dela sumiu; ' + (meu.error || 'salvo'));
+		ok(meu.ok || /^#PAD_065/.test(meu.error), 'passo ' + at + ': ' + meu.error);
+	}
+	ok(at > 2, 'só ' + at + ' passos (o teste não testou nada)');
+}); });
+
+[false, true].forEach(function (quente) { test('o arquivo sai do lugar em cada passo do abrir e volta logo (' + (quente ? 'já lida' : 'a 1ª leitura') + '): sem a data, nunca o #PAD_099', function () {
+	let at = 0;
+
+	for (let fim = false; !fim; at++) {
+		novoDisco();
+		if (quente) {
+			abre();
+			espera();
+		}
+
+		const fora = disk.files[EQUIPE];
+		let n = 0;
+
+		disk.noPasso = function () {
+			if (n === at) delete disk.files[EQUIPE];
+			if (n === at + 1) disk.files[EQUIPE] = fora;
+			n++;
+		};
+
+		const res = run('configuracaoDaEquipe');
+
+		disk.noPasso = null;
+		ok(res.ok, 'passo ' + at + ': ' + res.error);
+		if (quente) eq(lista(res.data), 'UM,DOIS', 'passo ' + at);
+		fim = n <= at;
+	}
+	ok(at > 2, 'só ' + at + ' passos (o teste não testou nada)');
+}); });
+
+test('a outra salva logo depois de cada leitura daqui, e a rede demora: a data que vai ao editor é a do texto lido', function () {
+	const ler = File.prototype.read;
+	const datas = { 'UM,DOIS': disk.files[EQUIPE].mtime };
+	let n = 0;
+
+	File.prototype.read = function () {
+		const texto = ler.call(this);
+
+		if (this.fsName === EQUIPE) {
+			put(EQUIPE, doc(['DELA' + (++n)]));
+			datas['DELA' + n] = disk.files[EQUIPE].mtime;
+			espera();
+		}
+
+		return texto;
+	};
+
+	let res = null;
+
+	try {
+		res = abre();
+	} finally {
+		File.prototype.read = ler;
+	}
+	ok(n > 0, 'nenhuma leitura (o teste não testou nada)');
+	eq(res.stamp, datas[lista(res)], 'a data da lista ' + lista(res));
+	espera();
+	ok(/^#PAD_065/.test(salva(['MINHA'], res.stamp).error || ''), 'o salvar');
+	eq(nomes(disk.files[EQUIPE].data), 'DELA' + n);
+});
+
+test('o arquivo sai do lugar entre o "existe" e a data, com nada na memória: lê o de antes, na troca', function () {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'modified');
+
+	Object.defineProperty(File.prototype, 'modified', { configurable: true, get() {
+		if (this.fsName === EQUIPE && disk.files[EQUIPE]) {
+			disk.files[DELA.troca] = disk.files[EQUIPE];
+			delete disk.files[EQUIPE];
+		}
+
+		return real.get.call(this);
+	} });
+
+	let res = null;
+
+	try {
+		res = abre();
+	} finally {
+		Object.defineProperty(File.prototype, 'modified', real);
+	}
+	eq([lista(res), res.error, res.fromCopy], ['UM,DOIS', null, false]);
+});
+
+test('outra pessoa tira o arquivo do lugar na hora em que eu ia tirar: #PAD_065', function () {
+	const stamp = abre().stamp;
+
+	disk.semTroca = function (de) {
+		if (de !== EQUIPE) return false;
+		disk.files[DELA.troca] = disk.files[EQUIPE];
+		delete disk.files[EQUIPE];
+
+		return true;
+	};
+	ok(/^#PAD_065/.test(salva(['MINHA'], stamp).error || ''));
+	eq([!!disk.files[EQUIPE], nomes(disk.files[DELA.troca].data)], [false, 'UM,DOIS']);
+});
+
+test('uma data velha, em qualquer ponto do salvar (o cache da rede): pergunta de novo e salva', function () {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'modified');
+	let total = 1;
+
+	try {
+		for (let at = 0; at < total; at++) {
+			novoDisco();
+
+			const stamp = abre().stamp;
+			let n = 0;
+
+			espera();
+			Object.defineProperty(File.prototype, 'modified', { configurable: true, get() { return this.fsName === EQUIPE && n++ === at ? new Date(1.6e12) : real.get.call(this); } });
+
+			const res = salva(['MINHA'], stamp);
+
+			Object.defineProperty(File.prototype, 'modified', real);
+			total = Math.max(total, n);
+			ok(res.ok, 'ponto ' + at + ': ' + res.error);
+		}
+	} finally {
+		Object.defineProperty(File.prototype, 'modified', real);
+	}
+	ok(total > 2, 'só ' + total + ' datas (o teste não testou nada)');
+});
+
+test('o "não existe" velho com o arquivo na lista da pasta: a sobra não volta por cima dele, nem é lida no lugar dele', function () {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+	const stamp = abre().stamp;
+	let esperas = 0;
+
+	put(TROCA, doc(['SOBRA']), 1);
+	disk.porCima = true;
+	disk.noSleep = function () { esperas++; };
+	Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return this.fsName !== EQUIPE && real.get.call(this); } });
+
+	try {
+		vm.runInContext('padVoltarDaTroca("' + EQUIPE + '")', ctx);
+		eq(vm.runInContext('padArquivoOuTroca(new File("' + EQUIPE + '")).fsName', ctx), EQUIPE, 'para ler');
+	} finally {
+		Object.defineProperty(File.prototype, 'exists', real);
+	}
+	eq([nomes(disk.files[EQUIPE].data), nomes(disk.files[TROCA].data), esperas], ['UM,DOIS', 'SOBRA', 0]);
+	ok(salva(['MINHA'], stamp).ok);
+});
+
+test('a troca acaba na espera (só a lista da pasta mostra): a sobra dela não volta por cima do arquivo novo', function () {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+
+	disk.files[DELA.troca] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	disk.porCima = true;
+	disk.noSleep = function () { if (!disk.files[EQUIPE]) put(EQUIPE, doc(['DELA'])); };
+	Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return this.fsName !== EQUIPE && real.get.call(this); } });
+
+	try {
+		vm.runInContext('padVoltarDaTroca("' + EQUIPE + '")', ctx);
+	} finally {
+		Object.defineProperty(File.prototype, 'exists', real);
+	}
+	eq(nomes(disk.files[EQUIPE].data), 'DELA');
+});
+
+test('na espera, a troca acaba e outra começa: a sobra da primeira não volta para o lugar da segunda', function () {
+	const outra = REDE + '/O_PADEIRO_GLOBAL_config.troca-1700000009000-6.json';
+
+	disk.files[DELA.troca] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	disk.noSleep = function () { if (!disk.files[outra]) put(outra, doc(['DELA'])); };
+	eq(vm.runInContext('padVoltarDaTroca("' + EQUIPE + '")', ctx), false);
+	eq([!!disk.files[EQUIPE], !!disk.files[outra]], [false, true]);
+});
+
+test('ler: a troca some entre a lista da pasta e a leitura, e o arquivo ainda não aparece: o caminho é o do arquivo', function () {
+	const listar = Folder.prototype.getFiles;
+
+	put(DELA.troca, doc(['SOBRA']));
+	delete disk.files[EQUIPE];
+	Folder.prototype.getFiles = function () {
+		const list = listar.call(this);
+
+		delete disk.files[DELA.troca];
+
+		return list;
+	};
+
+	try {
+		eq(vm.runInContext('padArquivoOuTroca(new File("' + EQUIPE + '")).fsName', ctx), EQUIPE);
+	} finally {
+		Folder.prototype.getFiles = listar;
+	}
+});
+
+test('o novo entrou e lê pela metade (não dá para saber): o de antes fica guardado ao lado', function () {
+	const stamp = abre().stamp;
+
+	disk.depoisDaTroca = function (novo) {
+		if (novo === EQUIPE) disk.files[EQUIPE].data = disk.files[EQUIPE].data.slice(0, 20);
+	};
+	ok(/^#PAD_055 - não deu para confirmar/.test(salva(['MINHA'], stamp).error || ''));
+	ok(meuLado(), 'o de antes foi apagado');
+	eq(nomes(disk.files[meuLado()].data), 'UM,DOIS');
+});
+
+test('uma sobra mais velha que o arquivo não é outra pessoa; a troca dele, sim', function () {
+	const data = disk.files[EQUIPE].mtime;
+	const ha = function () { return vm.runInContext('padHaOutraPessoa("' + EQUIPE + '", { texto: "", data: ' + data + ' })', ctx); };
+
+	put(TROCA, doc(['SOBRA']), 1);
+	eq(ha(), false, 'a sobra');
+	put(DELA.troca, doc(['UM']), data);
+	eq(ha(), true, 'a troca');
+});
+
+test('só há a troca de outra pessoa, que não volta ao lugar: ninguém grava', function () {
+	const stamp = abre().stamp;
+	const texto = disk.files[EQUIPE].data;
+
+	disk.files[DELA.troca] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	disk.semTroca = function (de) { return de === DELA.troca; };
+
+	const res = salva(['MINHA'], stamp);
+
+	ok(/^#PAD_065/.test(res.error || ''), 'o salvar: ' + JSON.stringify(res).slice(0, 200));
+
+	const erro = vm.runInContext('(function () { try { padGravarTrocando("' + EQUIPE + '", "{}"); return ""; } catch (err) { return err.message; } })()', ctx);
+
+	ok(/outra pessoa está gravando/.test(erro), 'o gravar: ' + erro);
+	eq([!!disk.files[EQUIPE], disk.files[DELA.troca].data === texto], [false, true]);
+});
+
+test('as idas à rede têm um teto (o After fica preso em cada uma), e não há espera com o arquivo no lugar', function () {
+	let n = 0;
+	let esperas = 0;
+	const conta = function (fn) {
+		n = 0;
+		fn();
+
+		return n;
+	};
+
+	put(COPIA, doc(['ANTERIOR']));
+	disk.noPasso = function () { n++; };
+	disk.noSleep = function () { esperas++; };
+
+	let stamp = 0;
+	const abrir = conta(function () { stamp = abre().stamp; });
+
+	espera();
+
+	const deNovo = conta(function () { run('ping'); });
+
+	espera();
+
+	const salvar = conta(function () { ok(salva(['MINHA'], stamp).ok); });
+
+	ok(abrir > 0 && salvar > 0, 'nada contado (o teste não testou nada)');
+	ok(abrir <= 7 && deNovo <= 2 && salvar <= 41 && !esperas, 'abrir ' + abrir + ' (teto 7), ler de novo ' + deNovo + ' (2), salvar ' + salvar + ' (41), esperas ' + esperas + ' (0)');
 });
 
 console.log('\nas falhas do disco');

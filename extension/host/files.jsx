@@ -90,7 +90,7 @@ function padFilesUsedInside(used, path) {
 function padFilesRead(folder, dir, sub, used, out, state) {
 	var entries = folder.getFiles(); // null: a pasta não respondeu
 
-	if (!entries && !dir) throw new Error('#PAD_118 - arquivos: a pasta não respondeu: ' + padDisplayPath(folder.fsName));
+	if (!entries && !dir) throw new Error('#PAD_118 - arquivos: a pasta não respondeu: ' + padFilesPasta(folder.fsName));
 	entries = entries || [];
 
 	var folders = [];
@@ -98,6 +98,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
+	var baseKey = padChaveDoLugar(base); // + o nome (PAD_CAMINHOS.nomeNaChave) + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -180,7 +181,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		for (i = 0; i < g.nums.length; i++) {
 			if (g.nums[i] < min) min = g.nums[i];
 			if (g.nums[i] > max) max = g.nums[i];
-			if (used[padChaveDoLugar(base + '/' + g.files[i])]) inUse = true;
+			if (used[baseKey + PAD_CAMINHOS.nomeNaChave(g.files[i]) + '/']) inUse = true;
 		}
 
 		var two = function (n) {
@@ -214,7 +215,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		listed[solo[i]] = true;
 		var sg = padFilesSuggest(sp.base);
 
-		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[padChaveDoLugar(base + '/' + solo[i])] });
+		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + PAD_CAMINHOS.nomeNaChave(solo[i]) + '/'] });
 	}
 
 	finish();
@@ -272,7 +273,7 @@ function padFilesSomar(data, ops) {
 function padFilesAcertar(data) {
 	if (!data.previstas) return;
 
-	var root = new Folder(data.folder);
+	var root = padFilesRef(data.folder, true);
 	var feitas = [];
 	var tomados = {}; // o nome de antes que já é de outro item, trocado depois (b → c, a → b)
 
@@ -292,8 +293,14 @@ function padFilesAcertar(data) {
 	data.previstas = null;
 }
 
+// ao pé da letra: o caminho veio do disco, e a pasta 'A%20B' de verdade não é a 'A B'
 function padFilesRef(path, isFolder) {
-	return isFolder ? new Folder(path) : new File(path);
+	return isFolder ? new Folder(padLiteralPath(path)) : padLiteralFile(path);
+}
+
+// a pasta lida, para mostrar e para a janela devolver no renomear: sem ir ao disco (sem resposta, o padDisplayPath diria 'A B')
+function padFilesPasta(path) {
+	return path ? padNoVolumeSuffix(padFilesRef(path, true).fsName) : '';
 }
 
 /* ---------- religar ---------- */
@@ -398,16 +405,17 @@ function padFilesReligar(ops, label, agora) {
 			// o item que abre não é tocado: pode ser outro arquivo, que a pessoa pôs ali. só a caixa muda: é o mesmo arquivo
 			if (!agora && now.toLowerCase() != was.toLowerCase() && item.file.exists) return tomados[was] ? anotar(item, 'conferir') : null;
 
-			var file = new File(now);
+			var file = padFilesRef(now, false);
 
 			if (file.exists) return file;
-			if (!new Folder(parent).exists) dead[parent] = true;
+			if (!padFilesRef(parent, true).exists) dead[parent] = true;
 
 			return anotar(item, 'faltam');
 		});
 	});
 
-	for (i = 0; i < feito.itensComFalha.length; i++) anotar(feito.itensComFalha[i], 'faltam');
+	res.faltam += feito.falhas.length;
+	res.nome = res.nome || feito.falhas[0] || '';
 	res.religados = feito.religados;
 
 	return res;
@@ -437,7 +445,7 @@ function padFilesReligarDoRegistro(data, label, agora) {
 
 // o que a pessoa precisa saber do religar; '' se nada. res: o de agora (sem ele, a janela acabou de abrir)
 function padFilesAviso(data, res) {
-	var pasta = padDisplayPath(data.folder);
+	var pasta = padFilesPasta(data.folder);
 
 	if (res && res.faltam) return '#PAD_190 - ' + (res.faltam == 1 ? '1 item do projeto ficou' : res.faltam + ' itens do projeto ficaram') + ' por religar (' + res.nome + '): releia a pasta quando ela voltar a responder.';
 	if (res && res.conferir) return '#PAD_190 - confira no projeto: ' + res.nome + (res.conferir > 1 ? ' e mais ' + (res.conferir - 1) : '') + ' abre, mas o nome já foi de outro arquivo.';
@@ -463,7 +471,7 @@ PADX.filesStart = function () {
 // a: { path, sub } → { path, name, items, others, truncated, undo, religados, aviso, projeto (o aberto) }
 // religados: os que a renomeação de antes tinha deixado por religar no projeto aberto
 PADX.filesList = function (a) {
-	var folder = new Folder(padMountedPath(padPath(a.path)));
+	var folder = padFolderFromText(padMountedPath(padPath(a.path)));
 
 	if (!a.path || !folder.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
@@ -480,14 +488,14 @@ PADX.filesList = function (a) {
 
 	padFilesRead(folder, '', a.sub === true, padFilesUsed(), out, state);
 
-	return { path: padDisplayPath(folder.fsName), name: padDecodedName(folder), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data), religados: feito.religados, aviso: padFilesAviso(data, feito), projeto: padProjectFilePath() };
+	return { path: padFilesPasta(folder.fsName), name: padDecodedName(folder), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo(data), religados: feito.religados, aviso: padFilesAviso(data, feito), projeto: padProjectFilePath() };
 };
 
 // o que dá para desfazer: { count, folder, when } ou null
 function padFilesUndoInfo(data) {
 	if (!data.ops.length) return null;
 
-	return { count: data.count || data.ops.length, folder: padDisplayPath(data.folder || ''), when: data.when || 0 };
+	return { count: data.count || data.ops.length, folder: padFilesPasta(data.folder), when: data.when || 0 };
 }
 
 /* ---------- renomear ---------- */
@@ -501,7 +509,7 @@ function padFilesMove(ref, parentPath, newName, isFolder) {
 	if (oldName == newName) return { why: '', name: oldName };
 
 	var recusou = function () {
-		return { why: new Folder(parentPath).exists ? 'não foi possível renomear (em uso ou sem permissão)' : PAD_FILES_SEM_RESPOSTA, name: oldName };
+		return { why: padFilesRef(parentPath, true).exists ? 'não foi possível renomear (em uso ou sem permissão)' : PAD_FILES_SEM_RESPOSTA, name: oldName };
 	};
 
 	if (oldName.toLowerCase() != newName.toLowerCase()) {
@@ -531,7 +539,7 @@ function padFilesPlanejar(base, it) {
 	if (it.kind != 'seq') return { why: '', ops: [{ from: parent + it.name + ext, to: parent + to + ext }] };
 
 	// os quadros: o mesmo prefixo, separador, quantidade de dígitos e extensão
-	var frames = new Folder(folder).getFiles() || [];
+	var frames = padFilesRef(folder, true).getFiles() || [];
 	var ops = [];
 
 	for (var f = 0; f < frames.length; f++) {
@@ -561,7 +569,7 @@ function padFilesExecutar(plan, feitas) {
 		var ref = padFilesRef(from, dir);
 
 		// o quadro acabou de ser visto na leitura da pasta: não pergunta de novo
-		if (plan.ops.length == 1 && !ref.exists) return { why: new Folder(from.slice(0, at)).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA, name: from.slice(at + 1) };
+		if (plan.ops.length == 1 && !ref.exists) return { why: padFilesRef(from.slice(0, at), true).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA, name: from.slice(at + 1) };
 
 		return padFilesMove(ref, from.slice(0, at), to.slice(at + 1), dir);
 	};
@@ -592,9 +600,9 @@ function padFilesExecutar(plan, feitas) {
 // registrado: false → o registro do desfazer não foi gravado: o lote seguinte não se junta a ele (append)
 // religar: false → não religa aqui: a janela chama filesReligar no fim (um passo do Ctrl+Z)
 PADX.filesRename = function (a) {
-	var root = new Folder(padMountedPath(padPath(a.path)));
+	var root = padFilesRef(padMountedPath(padPath(a.path)), true); // o caminho que a leitura (filesList) devolveu
 
-	if (!a.path || !root.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
+	if (!a.path || !root.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + (a.path || ''));
 
 	var base = PAD_CAMINHOS.barras(root.fsName);
 	var list = a.items instanceof Array ? a.items.slice(0) : [];
@@ -724,7 +732,7 @@ PADX.filesUndo = function () {
 
 		if (ref.exists) res = padFilesMove(ref, parent, oldName, isFolder);
 		else if (voltando && padFilesRef(parent + '/' + oldName, isFolder).exists) res.name = oldName;
-		else res.why = new Folder(parent).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA;
+		else res.why = padFilesRef(parent, true).exists ? 'não está mais na pasta' : PAD_FILES_SEM_RESPOSTA;
 
 		var fim = parent + '/' + res.name;
 
@@ -750,5 +758,5 @@ PADX.filesUndo = function () {
 	if (aviso) warnings.push(aviso);
 	if (!feito.gravou) warnings.push('#PAD_172 - arquivos: o registro para desfazer não pôde ser atualizado com o que falta voltar.');
 
-	return { count: count, missing: errors.length, religados: feito.religados, errors: errors, folder: padDisplayPath(data.folder || ''), undo: padFilesUndoInfo(data), warnings: warnings };
+	return { count: count, missing: errors.length, religados: feito.religados, errors: errors, folder: padFilesPasta(data.folder), undo: padFilesUndoInfo(data), warnings: warnings };
 };

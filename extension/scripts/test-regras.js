@@ -2195,6 +2195,18 @@ REGRAS.push({
 				['/Volumes/VFX-1/a', '/Volumes/VFX/a', ['VFX', 'VFX-1'], true] // o compartilhamento do mapa
 			].forEach((c) => eq(api.chaveDoLugar(c[0], M2, c[2]) === api.chaveDoLugar(c[1], M2, c[2]), c[3], c.join(' ')));
 
+			// o acento junto (NFC) e o separado (NFD, do Mac), na pasta, no share do mapa e no volume montado
+			const ACENTO = { drives: [{ letter: 'L', path: '//srvA/V\u00cdDEO/l' }], shares: [{ share: 'PROMO\u00c7\u00c3O', server: 'srvB' }, { share: 'A\u0301UDIO', server: 'srvC' }], defaultServer: 'srvA' };
+
+			[
+				['//srvC/\u00c1UDIO/a', '/Volumes/\u00c1UDIO-1/a', null], // separado no mapa
+				['//srvA/VFX/ABERTURA\u00c7\u00c3O/a', '//srvA/VFX/aberturac\u0327a\u0303o/a', null],
+				['//srvB/PROMO\u00c7\u00c3O/a', '/Volumes/PROMOC\u0327A\u0303O-1/a', null],
+				['L:/a', '/Volumes/VI\u0301DEO/l/a', null],
+				['/Volumes/SESS\u00c3O-1/a', '/Volumes/SESSA\u0303O/a', ['SESSA\u0303O']]
+			].forEach((c) => eq(api.chaveDoLugar(c[0], ACENTO, c[2]), api.chaveDoLugar(c[1], ACENTO, c[2]), c[0]));
+			eq(api.chaveDoLugar('/Volumes/SESS\u00c3O-1/a', ACENTO, ['SESSA\u0303O', 'SESSA\u0303O-1']) === api.chaveDoLugar('/Volumes/SESSAO/a', ACENTO, ['SESSA\u0303O']), false);
+
 			// o share que o mapa põe em dois servidores é um lugar só; o servidor que o mapa não liga a ele, não
 			const DOIS = { drives: [{ letter: 'L', path: '//srvD/VFX/l' }], shares: [{ share: 'VFX', server: 'srvE' }], defaultServer: 'srvD' };
 

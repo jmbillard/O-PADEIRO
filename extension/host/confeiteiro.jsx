@@ -422,11 +422,7 @@ PADX.confeiteiroSave = function (a) {
 	var base = project.fsName.replace(/\.ae[pt]$/i, '');
 
 	try {
-		// A JUNTAR com o padGravarTrocando (lib/disco.js): ele refaz o caminho em texto a cada passo e, com um '%20' de
-		// verdade no caminho, cairia noutra pasta. até ele proteger o caminho (padLiteralPath), a gravação aqui é direta,
-		// sem a troca segura: numa queda no meio, a configuração de antes se perde. depois, fica só o padGravarJson
-		if (padLiteralPath(base) != base) padGravarTexto(new File(padLiteralPath(base + '_config.json')), padJsonSemPares(JSON.stringify(cfg, null, '\t')));
-		else padGravarJson(base + '_config.json', cfg, '\t');
+		padGravarJson(padLiteralFile(base + '_config.json'), cfg, '\t'); // o base é um fsName
 	} catch (err) {
 		throw new Error('#PAD_045 - o template foi salvo, mas não foi possível gravar o arquivo de configuração dele (salve de novo): ' + padSemCodigo(err.message));
 	}

@@ -97,7 +97,7 @@ function File(p) {
 }
 Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
-Object.defineProperty(File.prototype, 'modified', { get() { return new Date(1000); } });
+Object.defineProperty(File.prototype, 'modified', { get() { return this.exists ? new Date(1000) : null; } }); // sem o arquivo, nulo (como no After)
 File.prototype.open = function (mode) { if (mode == 'w') disk.files[this.fsName] = ''; return true; };
 File.prototype.read = function () { return disk.files[this.fsName] || ''; };
 File.prototype.write = function (t) { disk.files[this.fsName] = (disk.files[this.fsName] || '') + t; return true; };

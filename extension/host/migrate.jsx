@@ -80,7 +80,7 @@ var padMigrationRest = padMigrationRest || null; // o que falta depois de mover,
 // o 'c' e o 'p' eram o 'f' e o 'o' do padeiro de antes, e o desfazer dele APAGA o que está neles sem olhar se mudou: por
 // isso as letras novas, que ele pula (o mesmo no registro: padMigrationGravar)
 function padJournalAdd(root, lines) {
-	var file = new File(root + '/' + PAD_MIGRATION_JOURNAL);
+	var file = padLiteralFile(root + '/' + PAD_MIGRATION_JOURNAL);
 	var ok = false;
 
 	file.encoding = 'UTF-8';
@@ -150,7 +150,7 @@ function padMigrationIlegivel(name) {
 
 // Lê o diário como um registro (padJournalParse) | null (não há). lança se ele não veio inteiro ou não tem o que desfazer
 function padJournalRead(root) {
-	var file = new File(root + '/' + PAD_MIGRATION_JOURNAL);
+	var file = padLiteralFile(root + '/' + PAD_MIGRATION_JOURNAL);
 
 	if (!file.exists) return null;
 
@@ -260,7 +260,7 @@ function padMigrationAproveitar(text) {
 
 // Lê um dos dois arquivos do registro. → { log | null, cut (está lá, e não veio inteiro) }
 function padMigrationLer(path) {
-	if (!new File(path).exists) return { log: null, cut: false };
+	if (!padLiteralFile(path).exists) return { log: null, cut: false };
 
 	var log = padMigrationParse(padLerInteiro(path));
 
@@ -275,7 +275,7 @@ function padMigrationLog(root) {
 	var read = padMigrationLer(path);
 	var cut = read.cut;
 
-	var side = read.log ? null : padArquivoDaTroca(path);
+	var side = read.log ? null : padSobraDaTroca(path);
 
 	if (side) read = padMigrationLer(side.fsName);
 
@@ -294,7 +294,7 @@ function padMigrationLog(root) {
 function padJournalCount(root, journal) {
 	var n = journal.moves.length;
 
-	while (n > 0 && !new File(root + '/' + journal.moves[n - 1][1]).exists) n--;
+	while (n > 0 && !padLiteralFile(root + '/' + journal.moves[n - 1][1]).exists) n--;
 
 	return n + journal.copies.length;
 }
@@ -309,7 +309,7 @@ function padMigrateBlocked(rootPath) {
 	var key = PAD_CAMINHOS.chave(rootPath, mapa);
 	// quantas pastas abaixo do volume: /Volumes/VFX/PROGRAMAS → 1; L:/PROGRAMAS → 1; //servidor/share/PROGRAMAS → 1;
 	// /Users/fulano/Projetos → 1 (abaixo da pasta do usuário)
-	var full = padSlash(new Folder(rootPath).fsName).replace(/\/+$/, '');
+	var full = padSlash(new Folder(padLiteralPath(rootPath)).fsName).replace(/\/+$/, '');
 	var parts = full.split('/');
 	var names = [];
 
@@ -421,10 +421,10 @@ function padMigrateScan(folder, rel, depth, state) {
 		if (name.charAt(0) == '.' || /^(thumbs\.db|desktop\.ini)$/i.test(name) || (rel == '' && PAD_MIGRATION_OWN.test(name)) || name == PAD_MIGRATION_BACKUP) continue;
 
 		var here = rel == '' ? name : rel + '/' + name;
-		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(list[i].fsName).exists);
+		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(padLiteralPath(list[i].fsName)).exists);
 
 		if (isFolder) {
-			if (depth > 0) padMigrateScan(new Folder(list[i].fsName), here, depth - 1, state);
+			if (depth > 0) padMigrateScan(new Folder(padLiteralPath(list[i].fsName)), here, depth - 1, state);
 			else state.deep.push({ path: list[i].fsName, rel: here });
 			continue;
 		}
@@ -451,7 +451,7 @@ function padMigrateMontar(all, move) {
 	if (!file) throw new Error('#PAD_104 - migrar: salve o projeto antes (a migração arruma a pasta onde ele está).');
 
 	var settings = padLerSecao('coletar');
-	var root = new Folder(padColetarRoot(file, settings));
+	var root = new Folder(padLiteralPath(padColetarRoot(file, settings)));
 	var rootKey = PAD_CAMINHOS.chave(root.fsName, mapa);
 	var used = padMigrateUsed();
 	var state = { files: [], deep: [], until: new Date().getTime() + PAD_MIGRATION_MS, partial: false };
@@ -495,7 +495,7 @@ function padMigrateMontar(all, move) {
 	for (m = 0; m < deep.length; m++) {
 		var group = padMigrateGroup(deep[m].rel + '/x');
 
-		if (moveSet[group] || padIsOutputFolder(deep[m].rel.split('/')[0], saidasKey)) padMigrateScan(new Folder(deep[m].path), deep[m].rel, 10 - PAD_MIGRATION_DEPTH, state);
+		if (moveSet[group] || padIsOutputFolder(deep[m].rel.split('/')[0], saidasKey)) padMigrateScan(new Folder(padLiteralPath(deep[m].path)), deep[m].rel, 10 - PAD_MIGRATION_DEPTH, state);
 		else deepGroup[group] = true;
 	}
 	plan.partial = state.partial;
@@ -559,7 +559,7 @@ function padMigrateMontar(all, move) {
 		// migração não chegou a mover)
 		if (op.other) {
 			plan.others++;
-			plan.aeps.push([f.rel].concat(padFileMark(new File(f.path))));
+			plan.aeps.push([f.rel].concat(padFileMark(padLiteralFile(f.path))));
 		}
 		if (u && op.type == u.kind) op.seqFrom = padMigrateSeqFrom(u, mapa);
 
@@ -611,7 +611,7 @@ function padMigrateMontar(all, move) {
 		var to = plan.ops[o].to;
 		var n = 1;
 
-		while (taken[PAD_CAMINHOS.chave(root.fsName + '/' + to, mapa)] || new File(root.fsName + '/' + to).exists) {
+		while (taken[PAD_CAMINHOS.chave(root.fsName + '/' + to, mapa)] || padLiteralFile(root.fsName + '/' + to).exists) {
 			n++;
 			to = plan.ops[o].to.replace(/(\.[^.\/]+)?$/, '_' + n + '$1');
 		}
@@ -689,7 +689,7 @@ function padMigrateSeqFolders(ops, rootPath, taken, mapa) {
 
 			for (i = 0; i < list.length && !clash; i++) {
 				to.push(n == 1 ? list[i].to : list[i].to.replace(/(\/[^\/]*)$/, '_' + n + '$1'));
-				clash = !!taken[PAD_CAMINHOS.chave(rootPath + '/' + to[i], mapa)] || new File(rootPath + '/' + to[i]).exists;
+				clash = !!taken[PAD_CAMINHOS.chave(rootPath + '/' + to[i], mapa)] || padLiteralFile(rootPath + '/' + to[i]).exists;
 			}
 		}
 
@@ -806,7 +806,7 @@ function padMigrateReligar(map) {
 	var res = padReligar(function (item) {
 		var path = padFootagePath(item);
 		var to = path ? map['=' + padSlash(path)] || map[PAD_CAMINHOS.chave(path, mapa)] : null;
-		var file = to ? new File(to) : null;
+		var file = to ? padLiteralFile(to) : null;
 
 		if (file && !file.exists) semArquivo.push(item.name);
 
@@ -839,7 +839,7 @@ function padMigrateQueue(prefixes) {
 					var rest = padSlash(path).substring(padSlash(prefixes[p].fromPath).length);
 					var next = prefixes[p].toPath + rest;
 
-					om.file = new File(next);
+					om.file = padLiteralFile(next);
 					changed.push([path, next]);
 					break;
 				}
@@ -877,7 +877,7 @@ function padMigrateOpen(path) {
 	} catch (err) { }
 
 	try {
-		app.open(new File(path));
+		app.open(padLiteralFile(path));
 		ok = !!app.project.file && PAD_CAMINHOS.chave(app.project.file.fsName, mapa) == PAD_CAMINHOS.chave(path, mapa);
 	} catch (err) { }
 
@@ -929,7 +929,7 @@ PADX.migrateReadStep = function () {
 			padComAsListas(function () {
 				padMigrateSomar(read.used, padMigrateUsed());
 			});
-		} else read.failed.push(padDecodedName(new File(path)));
+		} else read.failed.push(padDecodedName(padLiteralFile(path)));
 
 		padMigrateClose();
 		read.guarda = padGuardarProjeto();
@@ -970,7 +970,7 @@ PADX.migrateBegin = function (a) {
 	if (plan.partial) throw new Error('#PAD_105 - migrar: a pasta é grande demais para ler de uma vez (mais de ' + PAD_MIGRATION_FILES + ' arquivos ou muito lenta). nada foi movido.');
 	if (plan.blocked) throw new Error('#PAD_111 - migrar: ' + plan.blocked + '. nada foi movido.');
 	if (padMigrationHasLog(plan.root)) throw new Error('#PAD_106 - migrar: esta pasta já foi migrada (há um registro nela). desfaça a migração antes de migrar de novo.');
-	if (new File(plan.root + '/' + PAD_MIGRATION_JOURNAL).exists) throw new Error('#PAD_106 - migrar: uma migração desta pasta parou no meio (há um registro em andamento nela). desfaça antes de migrar de novo.');
+	if (padLiteralFile(plan.root + '/' + PAD_MIGRATION_JOURNAL).exists) throw new Error('#PAD_106 - migrar: uma migração desta pasta parou no meio (há um registro em andamento nela). desfaça antes de migrar de novo.');
 	// o diário primeiro: sem conseguir gravar o registro, nada é movido (não haveria como desfazer)
 	var first = [['v', 1, PAD_MIGRATION_DATA_DE_ANTES, new Date().getTime()]];
 
@@ -981,7 +981,7 @@ PADX.migrateBegin = function (a) {
 
 	var folders = padStructureFolders(plan.settings);
 
-	for (var i = 0; i < folders.length; i++) padEnsureFolder(plan.root + '/' + folders[i].path);
+	for (var i = 0; i < folders.length; i++) padCreateFolder(new Folder(padLiteralPath(plan.root + '/' + folders[i].path)));
 
 	plan.at = 0;
 	plan.moved = [];
@@ -1020,7 +1020,7 @@ PADX.migrateStep = function (a) {
 		if (op.project) continue; // o .aep aberto: o After salva no lugar novo, no fim
 
 		// só entra no diário o que tem como ir: o arquivo está no lugar e o destino está livre
-		if (new File(op.copy ? op.from : plan.root + '/' + op.from).exists && !new File(plan.root + '/' + op.to).exists) {
+		if (padLiteralFile(op.copy ? op.from : plan.root + '/' + op.from).exists && !padLiteralFile(plan.root + '/' + op.to).exists) {
 			batch.push(op);
 			lines.push(op.copy ? ['f', padSlash(op.from), op.to] : ['m', op.from, op.to]);
 		} else plan.failed.push(op.copy ? padSlash(op.from).replace(/^.*\//, '') : op.from);
@@ -1036,10 +1036,10 @@ PADX.migrateStep = function (a) {
 
 		if (op.copy) {
 			// de fora da pasta: copia (confere o tamanho); o original fica
-			var src = new File(op.from);
-			var dst = new File(plan.root + '/' + op.to);
+			var src = padLiteralFile(op.from);
+			var dst = padLiteralFile(plan.root + '/' + op.to);
 
-			padEnsureFolder(dst.parent.fsName);
+			padCreateFolder(dst.parent);
 
 			var copy = padCopiarInteiro(src, dst);
 
@@ -1136,18 +1136,18 @@ PADX.migrateEnd = function () {
 	for (i = 0; i < plan.ops.length; i++) {
 		if (!plan.ops[i].project) continue;
 
-		var old = new File(plan.root + '/' + plan.ops[i].from);
-		var next = new File(plan.root + '/' + plan.ops[i].to);
+		var old = padLiteralFile(plan.root + '/' + plan.ops[i].from);
+		var next = padLiteralFile(plan.root + '/' + plan.ops[i].to);
 		var project = [plan.ops[i].from, plan.ops[i].to].concat(padFileMark(old));
 
 		// antes de salvar: se o After cair entre o salvar e o apagar, o desfazer sabe dos dois
 		padMigrateAnotar(plan, [['o'].concat(project)]);
-		padEnsureFolder(next.parent.fsName);
+		padCreateFolder(next.parent);
 		padMigrateSalvar(next);
 
-		if (new File(next.fsName).exists && PAD_CAMINHOS.chave(old.fsName, mapa) != PAD_CAMINHOS.chave(next.fsName, mapa)) {
+		if (padLiteralFile(next.fsName).exists && PAD_CAMINHOS.chave(old.fsName, mapa) != PAD_CAMINHOS.chave(next.fsName, mapa)) {
 			padApagar(old.fsName);
-			if (new File(old.fsName).exists) padAviso('#PAD_169 - migrar: o .aep antigo (' + plan.ops[i].from + ') não pôde ser apagado (em uso?). o projeto agora é o ' + plan.ops[i].to + ': continue nele.');
+			if (padLiteralFile(old.fsName).exists) padAviso('#PAD_169 - migrar: o .aep antigo (' + plan.ops[i].from + ') não pôde ser apagado (em uso?). o projeto agora é o ' + plan.ops[i].to + ': continue nele.');
 			log.project = project;
 			res.project = padDisplayPath(next.fsName);
 		}
@@ -1197,7 +1197,7 @@ function padMigrateFinish(plan, log, tops, res) {
 	else padAviso('#PAD_162 - migrar: a pasta foi migrada, mas o registro para desfazer (' + PAD_MIGRATION_LOG + ') não pôde ser gravado. não apague o ' + PAD_MIGRATION_JOURNAL + ' da pasta do projeto: agora só dá para desfazer por ele.');
 
 	for (var t in tops) {
-		if (tops.hasOwnProperty(t)) res.folders += padRemoveEmpty(new Folder(plan.root + '/' + t));
+		if (tops.hasOwnProperty(t)) res.folders += padRemoveEmpty(new Folder(padLiteralPath(plan.root + '/' + t)));
 	}
 }
 
@@ -1206,7 +1206,7 @@ function padMigrateBackupPath(plan, from) {
 	var base = padMigrateDest(plan.settings, 'externos') + '/' + PAD_MIGRATION_BACKUP + '/' + from;
 	var path = base;
 
-	for (var n = 2; new File(plan.root + '/' + path).exists; n++) path = base.replace(/(\.[^.\/]+)?$/, '_' + n + '$1');
+	for (var n = 2; padLiteralFile(plan.root + '/' + path).exists; n++) path = base.replace(/(\.[^.\/]+)?$/, '_' + n + '$1');
 
 	return path;
 }
@@ -1232,10 +1232,10 @@ PADX.migrateOthersStep = function () {
 		var saved = false;
 
 		// o original, como estava (o After salva por cima: de uma versão mais velha, ele sai convertido)
-		padEnsureFolder(new File(rest.plan.root + '/' + backup).parent.fsName);
+		padCreateFolder(padLiteralFile(rest.plan.root + '/' + backup).parent);
 
 		// anotado antes de mexer nele (sem a marca: ainda não foi salvo)
-		if (padJournalAdd(rest.plan.root, [['b', backup, op.to, 0, 0]]) && new File(path).copy(rest.plan.root + '/' + backup)) {
+		if (padJournalAdd(rest.plan.root, [['b', backup, op.to, 0, 0]]) && padLiteralFile(path).copy(padLiteralFile(rest.plan.root + '/' + backup))) {
 			if (padMigrateOpen(path)) {
 				try {
 					var falhas = padMigrateReligar(rest.map).falhas;
@@ -1253,7 +1253,7 @@ PADX.migrateOthersStep = function () {
 
 		if (saved) {
 			// a marca do projeto como a migração o deixou: no desfazer, outra marca é trabalho de alguém
-			var entry = [backup, op.to].concat(padFileMark(new File(path)));
+			var entry = [backup, op.to].concat(padFileMark(padLiteralFile(path)));
 
 			rest.log.backups.push(entry);
 			padJournalAdd(rest.plan.root, [['b'].concat(entry)]);
@@ -1261,10 +1261,10 @@ PADX.migrateOthersStep = function () {
 		} else {
 			// não abriu (versão mais nova, corrompido): fica movido, sem religar, e a cópia não é precisa. se o salvar parou no
 			// meio e mudou o arquivo, a cópia é o que resta do original: fica, e vai para o registro
-			var original = new File(rest.plan.root + '/' + backup);
+			var original = padLiteralFile(rest.plan.root + '/' + backup);
 
 			try {
-				if (padSameFile(new File(path), original)) original.remove();
+				if (padSameFile(padLiteralFile(path), original)) original.remove();
 				else if (original.exists) rest.log.backups.push([backup, op.to, 0, 0]);
 			} catch (err) { }
 			rest.failed.push(op.to.replace(/^.*\//, ''));

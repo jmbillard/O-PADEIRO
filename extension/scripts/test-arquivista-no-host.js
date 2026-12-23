@@ -119,17 +119,22 @@ function renomearNo(ref, nome) {
 	return true;
 }
 
+// o texto do new File e do new Folder é lido como uma URI, como no ExtendScript: 'A%20B' abre a 'A B'
+const comoUri = (t) => t.replace(/(%[0-9a-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch (err) { return x; } });
+// o caminho ao pé da letra, como o disco o entrega
+const doDisco = (C, p) => new C({ fsName: p });
+
 function classe(tipo) {
 	function C(p) {
 		if (!(this instanceof C)) return new C(p);
-		this.fsName = String(p && p.fsName ? p.fsName : p).replace(/\\/g, '/');
+		this.fsName = (p && p.fsName ? p.fsName : comoUri(String(p))).replace(/\\/g, '/');
 	}
 
 	Object.defineProperties(C.prototype, {
 		name: { get() { return encodeURI(nomeDe(this.fsName)); } }, // como no ExtendScript: o name vem codificado
 		displayName: { get() { return nomeDe(this.fsName); } },
 		path: { get() { return parentOf(this.fsName); } },
-		parent: { get() { return new Folder(parentOf(this.fsName)); } },
+		parent: { get() { return doDisco(Folder, parentOf(this.fsName)); } },
 		exists: { get() { return responde(this.fsName) && !!no(this.fsName) && no(this.fsName).tipo === tipo; } },
 		modified: { get() { return new Date(1000); } },
 		length: { get() { return no(this.fsName) ? no(this.fsName).data.length : 0; } },
@@ -156,7 +161,7 @@ Folder.prototype.create = function () { por(this.fsName, 'd'); return true; };
 Folder.prototype.getFiles = function () {
 	if (!responde(this.fsName) || !no(this.fsName) || disco.mudos.has(this.fsName)) return null;
 
-	return [...disco.nos.values()].filter((x) => x.path !== '/' && x.path !== this.fsName && chave(parentOf(x.path)) === chave(this.fsName)).map((x) => (x.tipo === 'd' ? new Folder(x.path) : new File(x.path)));
+	return [...disco.nos.values()].filter((x) => x.path !== '/' && x.path !== this.fsName && chave(parentOf(x.path)) === chave(this.fsName)).map((x) => doDisco(x.tipo === 'd' ? Folder : File, x.path));
 };
 
 // ---------------------------------------------------------------
@@ -216,7 +221,7 @@ let idDoItem = 0;
 
 function projeto(caminhos, salvo, after) {
 	const de = after || AFTER;
-	const itens = caminhos.map((p) => Object.assign(new de.ctx.FootageItem(), { id: ++idDoItem, name: nomeDe(p), file: new File(p), alvo: (no(p) || {}).id, mainSource: { isStill: true }, trocas: 0, replace(f) { if (this.recusa) throw new Error('recusou'); this.file = f; this.trocas++; } }));
+	const itens = caminhos.map((p) => Object.assign(new de.ctx.FootageItem(), { id: ++idDoItem, name: nomeDe(p), file: doDisco(File, p), alvo: (no(p) || {}).id, mainSource: { isStill: true }, trocas: 0, replace(f) { if (this.recusa) throw new Error('recusou'); this.file = f; this.trocas++; } }));
 
 	return abrir({ itens, numItems: itens.length, selection: [], file: salvo ? new File(salvo) : null, item: (i) => itens[i - 1], itemByID: (id) => itens.find((x) => x.id === id) || null }, de);
 }
@@ -1229,6 +1234,90 @@ async function acaso(modo, cena) {
 		host('filesReligar', { vez: 'v', ops });
 		assert.deepStrictEqual([p.itens[0].file.fsName, p.itens[0].trocas], [PASTA + '/a.mov', 0]);
 	});
+
+	for (const meio of ['parar', 'cai', 'rede', 'desfazer cai']) {
+		await test('a pasta A%20B com a A B ao lado (' + meio + '): renomear, religar e desfazer não tocam na vizinha', async () => {
+			const AQUI = PASTA + '/A%20B';
+			const VIZINHA = PASTA + '/A B';
+			const daVizinha = () => [...disco.nos.values()].filter((n) => n.path.startsWith(VIZINHA)).map((n) => n.id + '=' + n.path + n.data).sort().join('\n');
+
+			limparDisco();
+			// os mesmos nomes nas duas; dentro da A%20B, também a pasta e o arquivo com o par decodificado ao lado
+			[AQUI, VIZINHA].forEach((d) => {
+				por(d, 'd');
+				['/_cenas%20x', '/_cenas x'].forEach((s) => { por(d + s, 'd'); por(d + s + '/_foto.png', 'f'); });
+				['/_x%41.mov', '/_xA.mov', '/crt.mov'].forEach((f) => por(d + f, 'f'));
+				for (let i = 1; i < 5; i++) por(d + '/_seq%20_000' + i + '.png', 'f');
+				for (let i = 0; i < 15; i++) por(d + '/_foto ' + dois(i) + '.png', 'f');
+			});
+
+			const p = projeto(naRede().filter((n) => n.tipo === 'f').map((n) => n.path), '/docs/A.aep');
+			const vizinhos = p.itens.filter((i) => i.file.fsName.startsWith(VIZINHA));
+			const [antes, vizinha] = [foto(), daVizinha()];
+			const tocados = [];
+			const intacta = () => {
+				assert.strictEqual(daVizinha(), vizinha);
+				assert.deepStrictEqual([tocados, vizinhos.filter((i) => i.trocas).length], [[], 0]);
+			};
+			const vigiar = () => { disco.aoTrocar = (de) => { if (de.startsWith(VIZINHA)) tocados.push(de); }; };
+			let lote = 0;
+			const J = await janela((m, a, r) => {
+				if (m === 'filesRename' && ++lote === 2 && meio === 'parar') J.parar();
+				if (m === 'filesRename' && lote === 2 && meio === 'rede') { disco.cai = disco.ops + 12; disco.volta = disco.cai + 60; }
+				if (m === 'filesRename' && lote === 2 && meio === 'cai') { cair(r); throw new Error('caiu'); }
+
+				return r();
+			});
+
+			vigiar();
+			await J.load(AQUI);
+			assert.strictEqual(J.state.items.length, 23);
+			assert.ok(J.state.items.every((i) => i.use), 'em uso: ' + J.state.items.filter((i) => !i.use).map((i) => i.name));
+			J.item('crt').custom = 'CRT';
+			await J.rename();
+			intacta();
+			redeVoltou();
+			await J.load(AQUI);
+			intacta();
+			assert.strictEqual(soltos(p).length, 0);
+			if (J.state.meio && J.botao()) await J.rename();
+			intacta();
+			assert.strictEqual(soltos(p).length, 0);
+
+			// sem rede, ou com ela caindo em qualquer ponto da leitura: a pasta que se diz (e que a janela guarda) é esta
+			for (let k = 1; k < 12; k++) {
+				disco.cai = disco.ops + k;
+
+				const lida = host('filesList', { path: AQUI });
+
+				if (lida.ok) assert.strictEqual(lida.data.path, AQUI);
+				assert.strictEqual(host('filesStart').data.undo.folder, AQUI);
+				redeVoltou();
+			}
+
+			if (meio === 'desfazer cai') {
+				let troca = 0;
+
+				cair(() => {
+					disco.aoTrocar = () => { if (++troca > 12) throw new Error('caiu'); };
+					host('filesUndo');
+				});
+				vigiar();
+				intacta();
+			}
+			for (let v = 0; v < 3 && registro().ops && registro().ops.length; v++) await J.undo();
+			intacta();
+			assert.strictEqual(soltos(p).length, 0);
+			if (meio === 'desfazer cai') assert.strictEqual(foto(), antes);
+
+			// a A%20B saiu do lugar depois de lida: não é a vizinha que muda
+			await J.load(AQUI);
+			[...disco.nos.keys()].filter((k) => k.startsWith(chave(AQUI))).forEach((k) => disco.nos.delete(k));
+			await J.rename();
+			assert.ok(/a pasta não foi encontrada: .*A%20B.* · PAD_118$/.test(J.tela.texto), J.tela.texto);
+			intacta();
+		});
+	}
 
 	await test('o registro que não grava: avisa com o código, e o projeto é religado inteiro', async () => {
 		const p = cem(20, '/docs/A.aep');

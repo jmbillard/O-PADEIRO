@@ -92,6 +92,12 @@ function norm(p) {
 	return String(p && p.fsName ? p.fsName : p).replace(/\/+$/, '');
 }
 
+// o texto do new File, do new Folder e do copy é lido como uma URI, como no ExtendScript: 'A%20B' abre a 'A B'. o caminho
+// ao pé da letra vai num { fsName }
+function uri(p) {
+	return typeof p === 'string' ? p.replace(/(%[0-9a-f]{2})+/gi, function (t) { try { return decodeURIComponent(t); } catch (err) { return t; } }) : p;
+}
+
 function real(p) {
 	return norm(p).replace(/^\/Volumes\/VFX-1(?=\/|$)/, '/Volumes/VFX');
 }
@@ -121,14 +127,14 @@ function tree(root) {
 
 function File(p) {
 	if (!(this instanceof File)) return new File(p);
-	this.fsName = norm(p);
+	this.fsName = norm(uri(p));
 	this.name = encodeURIComponent(this.fsName.replace(/.*\//, '')); // o & e o # também (%26, %23)
 	this.displayName = decodeURIComponent(this.name);
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
 Object.defineProperty(File.prototype, 'exists', { get() { return has(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
-Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
+Object.defineProperty(File.prototype, 'parent', { get() { return new Folder({ fsName: this.path }); } });
 Object.defineProperty(File.prototype, 'modified', { get() { return new Date(has(this.fsName) ? disk.files[real(this.fsName)].mtime : 0); } });
 Object.defineProperty(File.prototype, 'length', { configurable: true, get() { return (read(this.fsName) || '').length; } });
 File.prototype.open = function (mode) {
@@ -170,7 +176,7 @@ File.prototype.remove = function () {
 	return true;
 };
 File.prototype.copy = function (dest) {
-	const to = norm(dest);
+	const to = norm(uri(dest));
 
 	if (!this.exists || !disk.folders[real(parentOf(to))] || (disk.refuse && disk.refuse.test(to))) return false;
 	escrita();
@@ -193,13 +199,13 @@ File.decode = function (s) { return decodeURIComponent(s); };
 
 function Folder(p) {
 	if (!(this instanceof Folder)) return new Folder(p);
-	this.fsName = norm(p) || '/';
+	this.fsName = norm(uri(p)) || '/';
 	this.name = encodeURIComponent(this.fsName.replace(/.*\//, ''));
 	this.displayName = decodeURIComponent(this.name);
 	this.path = parentOf(this.fsName);
 }
 Object.defineProperty(Folder.prototype, 'exists', { get() { return !!disk.folders[real(this.fsName)]; } });
-Object.defineProperty(Folder.prototype, 'parent', { get() { return this.fsName === '/' ? null : new Folder(this.path); } });
+Object.defineProperty(Folder.prototype, 'parent', { get() { return this.fsName === '/' ? null : new Folder({ fsName: this.path }); } });
 Folder.prototype.create = function () { if (!this.exists) escrita(); mk(this.fsName); return true; };
 Folder.prototype.remove = function () {
 	if (this.getFiles().length) return false;
@@ -214,8 +220,8 @@ Folder.prototype.getFiles = function () {
 	const out = [];
 	const base = function (f) { return shown + '/' + f.replace(/.*\//, ''); };
 
-	Object.keys(disk.folders).forEach(function (f) { if (f !== me && parentOf(f) === me) out.push(new Folder(base(f))); });
-	Object.keys(disk.files).forEach(function (f) { if (parentOf(f) === me) out.push(new File(base(f))); });
+	Object.keys(disk.folders).forEach(function (f) { if (f !== me && parentOf(f) === me) out.push(new Folder({ fsName: base(f) })); });
+	Object.keys(disk.files).forEach(function (f) { if (parentOf(f) === me) out.push(new File({ fsName: base(f) })); });
 
 	return out;
 };
@@ -250,7 +256,7 @@ const after = { closed: [], saved: {}, nextId: 1 };
 function Project(tag, file) {
 	this.tag = tag;
 	this.items = [];
-	this.file = file ? new File(file) : null;
+	this.file = file ? new File({ fsName: file }) : null;
 	this.dirty = false;
 	this.selection = [];
 	this.activeItem = null;
@@ -280,7 +286,7 @@ Project.prototype.add = function (name, file, id) {
 	it.usedIn = [];
 	it.parentFolder = this.rootFolder;
 	if (file) {
-		it.file = new File(file);
+		it.file = new File({ fsName: file });
 		it.mainSource = new FileSource();
 		it.mainSource.isStill = !/\.(mov|mp4)$/.test(file);
 		it.mainSource.file = it.file;
@@ -1582,7 +1588,7 @@ test('o registro que ficou só no arquivo da troca ainda vale; as sobras da grav
 	projetoA();
 	migrar();
 
-	const troca = R + '/_migracao_padeiro.troca-123-45.json';
+	const troca = R + '/_migracao_padeiro.troca-1700000000000-1.json';
 
 	disk.files[troca] = disk.files[LOG];
 	delete disk.files[LOG];
@@ -1618,6 +1624,166 @@ test('nomes com & e #: a migração move e religa, e o coletar copia com o nome 
 
 	does('coletarStep', { coleta: q.coleta, ids: q.ids });
 	eq(itens(), [R + '/02_ARQUIVOS/IMAGENS/A&B #1.png'], 'o item coletado');
+});
+
+// a pasta e os arquivos com %XX de verdade no nome, e do lado a pasta que o new Folder abriria no lugar dela
+const PORCENTO = [['A%20B', 'A B'], ['A%20B', ''], ['x%41', 'xA'], ['A%2520B', 'A%20B'], ['A%2520B', 'A B'], ['100% FLU', '']];
+
+function pastaPorcento(par) {
+	const P = '/Users/d/PROGRAMAS/';
+	const r = P + par[0];
+
+	reset();
+	['1.png', 'x%41.png', 'xA.png'].forEach(function (n) { put(r + '/img/' + n, n); });
+	put(r + '/A.aep', 'A');
+	if (par[1]) {
+		put(P + par[1] + '/img/1.png', 'da vizinha');
+		put(P + par[1] + '/V.aep', 'V');
+	}
+
+	const p = show(new Project('A', r + '/A.aep'));
+
+	['1.png', 'x%41.png', 'xA.png'].forEach(function (n) { p.add(n, r + '/img/' + n); });
+
+	return {
+		r: r,
+		p: p,
+		confere: function (quando) {
+			eq(p.items.map(function (i) { return read(i.file.fsName); }), p.items.map(function (i) { return i.name; }), par + ', ' + quando + ': o que cada item mostra');
+			if (par[1]) eq([tree(P + par[1]), read(P + par[1] + '/img/1.png')], [['V.aep', 'img/1.png'], 'da vizinha'], par + ', ' + quando + ': a vizinha');
+			eq(Object.keys(disk.folders).filter(function (f) { return parentOf(f) + '/' === P; }).sort(), par.filter(Boolean).map(function (n) { return P + n; }).sort(), par + ', ' + quando + ': as pastas');
+		}
+	};
+}
+
+test('pasta e arquivo com %XX de verdade no nome: migrar e desfazer não saem dela, e cada item fica com o arquivo dele', function () {
+	PORCENTO.forEach(function (par) {
+		const c = pastaPorcento(par);
+		const antes = tree(c.r);
+		const om = { file: new File({ fsName: c.r + '/RENDER/x%41.mov' }) };
+
+		put(c.r + '/RENDER/x%41.mov', 'render');
+		put(c.r + '/z%20z/w%20w.png', 'fora do projeto');
+		put(c.r + '/02_ARQUIVOS/IMAGENS/1.png', 'já estava'); // sem uso: vai para os externos, e o lugar dele não é livre
+		put('/Users/d/fora/q%20q.png', 'q%20q.png');
+		put('/Users/d/fora/q q.png', 'outro');
+		c.p.add('q%20q.png', '/Users/d/fora/q%20q.png');
+		c.p.renderQueue = { numItems: 1, item: function () { return { numOutputModules: 1, outputModule: function () { return om; } }; } };
+
+		eq([migrar().failed, does('coletarList').migrated, does('migrateState').undo], [[], true, true], par + ': as falhas e o registro');
+		ok(has(c.r + '/_migracao_padeiro.json'), par + ': o registro na pasta');
+		eq(read(om.file.fsName), 'render', par + ': o output');
+		eq(['img', 'RENDER', 'z%20z'].filter(function (n) { return disk.folders[c.r + '/' + n]; }), [], par + ': as pastas vazias');
+		c.confere('migrado');
+
+		const res = does('migrateUndo');
+
+		eq([res.failed, res.mantidos, om.file.fsName], [[], [], c.r + '/RENDER/x%41.mov'], par + ': o desfazer');
+		c.confere('desfeito');
+		eq(tree(c.r), antes.concat(['02_ARQUIVOS/IMAGENS/1.png', 'RENDER/x%41.mov', 'z%20z/w%20w.png']).sort(), par + ': a pasta como era');
+	});
+});
+
+test('pasta com %XX de verdade no nome, com todos os projetos: o original guardado, o religado e o desfazer', function () {
+	PORCENTO.forEach(function (par) {
+		const c = pastaPorcento(par);
+
+		put(c.r + '/B%20B.aep', 'B ORIGINAL');
+		after.saved['B%20B'] = [];
+		eq([migrarTodos().projects, read(c.r + '/05_EXTERNOS/' + vm.runInContext('PAD_MIGRATION_BACKUP', ctx) + '/B%20B.aep')], [1, 'B ORIGINAL'], par + ': o religado e o guardado');
+		does('migrateUndo');
+		eq([read(c.r + '/B%20B.aep'), tree(c.r)], ['B ORIGINAL', ['A.aep', 'B%20B.aep', 'img/1.png', 'img/x%41.png', 'img/xA.png']], par + ': a pasta como era');
+		if (par[1]) eq(tree(parentOf(c.r) + '/' + par[1]), ['V.aep', 'img/1.png'], par + ': a vizinha');
+	});
+});
+
+test('pasta e arquivo com %XX de verdade no nome: o coletar copia para ela, também a sequência e a pasta escolhida', function () {
+	PORCENTO.forEach(function (par) { ['', 'escolhida'].forEach(function (como) {
+		const c = pastaPorcento(par);
+
+		['x%41.mov', 'xA.mov', 'v%20v.png', 'v v.png'].forEach(function (n) {
+			put('/Users/d/fora/' + n, n);
+			c.p.add(n, '/Users/d/fora/' + n);
+		});
+		['S%20S', 'S S'].forEach(function (n) {
+			[1, 2, 3].forEach(function (i) { put('/Users/d/seq/' + n + '_000' + i + '.png', n + i); });
+
+			const s = c.p.add(n + '1', '/Users/d/seq/' + n + '_0001.png');
+
+			s.mainSource.isStill = false;
+			s.duration = 3;
+			s.frameRate = 1;
+		});
+
+		const q = does('coletarBegin', como ? { path: c.r } : {});
+		const s = does('coletarStep', { coleta: q.coleta, ids: q.ids });
+
+		eq([s.skipped, s.missing, s.files, s.sequences, s.frames], [[], [], 4, 2, 6], par + ' ' + como + ': o passo');
+		eq(does('coletarEnd', { coleta: q.coleta }).saved, true, par + ': salvo');
+		ok(c.p.items.every(function (i) { return i.file.fsName.indexOf(c.r + '/') === 0; }), par + ' ' + como + ': fora da pasta: ' + itens());
+		eq(does('coletarList').items.filter(function (i) { return i.state !== 'ok'; }), [], par + ': o estado na lista');
+		c.confere('coletado ' + como);
+	}); });
+});
+
+test('pasta com %XX de verdade no nome: a migração parada no meio, também com a cópia sem marca e o diário estragado', function () {
+	PORCENTO.forEach(function (par) { [false, true].forEach(function (estragado) { comRelogio(function (anda) {
+		const c = pastaPorcento(par);
+		const antes = tree(c.r);
+
+		put('/Users/d/fora/q%20q.png', 'q%20q.png');
+		c.p.add('q%20q.png', '/Users/d/fora/q%20q.png');
+		does('migrateBegin');
+		does('migrateStep', { count: 99 });
+		eq(does('migrateState'), { interrupted: true, undo: true }, par + ': o estado');
+
+		// a gravação das marcas da cópia caiu
+		const diario = c.r + '/_migracao_padeiro.andamento';
+
+		put(diario, read(diario).split('\n').filter(function (l) { return !/^\["f".*\d\]$/.test(l); }).join('\n'));
+		if (estragado) {
+			put(diario, '["v",1,17');
+			refuses('migrateUndo', {}, 'PAD_108');
+			anda(70000);
+			refuses('migrateUndo', {}, 'PAD_108');
+			ok(!has(diario) && tree(c.r).some(function (f) { return /^_migracao_padeiro\.estragado/.test(f); }), par + ': o estragado, guardado: ' + tree(c.r));
+
+			return;
+		}
+
+		const res = does('migrateUndo');
+
+		eq([res.failed, res.mantidos, tree(c.r)], [[], [], antes], par + ': o desfazer');
+		c.confere('desfeito');
+	}); }); });
+});
+
+test('coletar sem o .aep salvo: a pasta com %XX de verdade no nome gravada nos dados é a usada', function () {
+	PORCENTO.forEach(function (par) {
+		const c = pastaPorcento(par);
+		const n = show(new Project('NOVO'));
+
+		put('/Users/d/fora/q.png', 'q');
+		n.add('q', '/Users/d/fora/q.png');
+		n.xmpPacket = JSON.stringify({ pasta: c.r });
+		coletarTudo();
+		eq(itens(), [c.r + '/02_ARQUIVOS/IMAGENS/q.png'], par + ': o item');
+		c.confere('coletado');
+	});
+});
+
+test('religar: o arquivo achado com %XX de verdade no nome é o que entra', function () {
+	const c = pastaPorcento(['A%20B', 'A B']);
+
+	put(c.r + '/no%20vo/k%20k.png', 'k%20k.png');
+	put(c.r + '/no%20vo/k k.png', 'outro');
+	c.p.add('k%20k.png', '/Volumes/fora/k%20k.png'); // só a busca na pasta do projeto acha
+
+	const f = does('coletarReligarFind');
+
+	eq(f.found.map(function (x) { return x.to; }), [c.r + '/no%20vo/k%20k.png'], 'o achado');
+	does('coletarReligar', { busca: f.busca, to: { [f.found[0].id]: f.found[0].to } });
+	c.confere('religado');
 });
 
 test('o item com o acento separado (NFD) e a pasta com ele junto (NFC): o arquivo movido religa', function () {
@@ -2831,6 +2997,25 @@ test('desfazer: o registro (ou o diário) estragado de verdade é guardado com o
 		does('migrateUndo');
 		eq(read(R + '/' + guardado[0]), partes[c[1]], 'o desfazer não o apaga');
 	}); });
+});
+
+test('desfazer: a rede que volta entre as duas leituras: o diário bom, sem registro nem sobra ao lado, não é tomado por estragado', function () {
+	comRelogio(function (anda) {
+		projetoA();
+		disk.refuse = /_migracao_padeiro\.(json|novo-[\d-]+\.json)/;
+		migrar();
+		disk.refuse = null;
+		eq(tree(R).filter(function (f) { return /_migracao/.test(f); }), ['_migracao_padeiro.andamento'], 'só o diário');
+
+		const diario = read(DIARIO);
+
+		[0, 1000, 120000].forEach(function (ms) {
+			anda(ms);
+			eq(vm.runInContext('padUndoEstragado(' + JSON.stringify(R) + ')', ctx), null, 'vale o erro de antes');
+			eq([read(DIARIO), estragados()], [diario, []], 'o diário fica');
+		});
+		eq(does('migrateUndo').failed, [], 'e o desfazer segue');
+	});
 });
 
 // Um computador migra um pedaço, outro (com a pasta aberta) desfaz, e o que migrava segue e cai. migra, desfaz: o host

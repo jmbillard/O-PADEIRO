@@ -102,14 +102,14 @@ function padChildFolder(parent, name, isProjects) {
 	// uma pasta com nome de pasta de projetos (PROJETOS, 01 PROJETOS…) vale como a de projetos, venha de onde vier:
 	// se já existe uma com outra grafia (01_PROJETOS), é ela, e nada novo é criado ao lado
 	if (padIsProjectsFolderName(name)) isProjects = true;
-	var items = new Folder(parent).exists ? new Folder(parent).getFiles() || [] : [];
+	var items = new Folder(padLiteralPath(parent)).exists ? new Folder(padLiteralPath(parent)).getFiles() || [] : [];
 
 	for (var i = 0; i < items.length; i++) {
 		var other = padDecodedName(items[i]);
 
 		// pela lista (na rede, uma pasta pode vir como File: confere pelo caminho)
 		if (padFolderKey(other) != key && !(isProjects && padIsProjectsFolderName(other))) continue;
-		if (items[i] instanceof Folder || new Folder(items[i].fsName).exists) return new Folder(items[i].fsName);
+		if (items[i] instanceof Folder || new Folder(padLiteralPath(items[i].fsName)).exists) return new Folder(padLiteralPath(items[i].fsName));
 	}
 
 	// nenhuma com o mesmo nome: a que é a mesma de longe (outro número na frente, sem o plural), numa estrutura
@@ -119,7 +119,7 @@ function padChildFolder(parent, name, isProjects) {
 
 	for (var k = 0; k < items.length; k++) {
 		if (padFolderLoose(padDecodedName(items[k])) != loose) continue;
-		if (items[k] instanceof Folder || new Folder(items[k].fsName).exists) alike.push(items[k]);
+		if (items[k] instanceof Folder || new Folder(padLiteralPath(items[k].fsName)).exists) alike.push(items[k]);
 	}
 
 	if (alike.length) {
@@ -133,7 +133,7 @@ function padChildFolder(parent, name, isProjects) {
 			return 0;
 		});
 
-		return new Folder(alike[0].fsName);
+		return new Folder(padLiteralPath(alike[0].fsName));
 	}
 
 	// a lista não achou: as grafias comuns da pasta de projetos, direto pelo caminho
@@ -143,19 +143,19 @@ function padChildFolder(parent, name, isProjects) {
 		if (found) return found;
 	}
 
-	return padEnsureFolder(new Folder(parent).fsName + '/' + name);
+	return padCreateFolder(new Folder(padLiteralPath(parent + '/' + name)));
 }
 
 // A pasta de projetos dentro de 'parent' com outra grafia (01PROJETOS, PROJETOS…), procurada pelo caminho de cada
 // uma (o nome da árvore fica de fora: se não existir, é ele que vai ser criado). → Folder ou null
 function padProjectsVariant(parent, name) {
 	var names = ['01PROJETOS', '01 PROJETOS', 'PROJETOS', '01 PROJETO', '01PROJETO', '1 PROJETOS', '01_PROJETOS', '01-PROJETOS'];
-	var base = new Folder(parent).fsName;
+	var base = new Folder(padLiteralPath(parent)).fsName;
 
 	for (var i = 0; i < names.length; i++) {
 		if (names[i] == name) continue;
 
-		var f = new Folder(base + '/' + names[i]);
+		var f = new Folder(padLiteralPath(base + '/' + names[i]));
 
 		if (f.exists) return f;
 	}
@@ -335,7 +335,7 @@ var PAD_MIGRATION_LOG = '_migracao_padeiro.json';
 function padMigrationHasLog(root) {
 	var path = root + '/' + PAD_MIGRATION_LOG;
 
-	return new File(path).exists || padArquivoDaTroca(path) !== null;
+	return padLiteralFile(path).exists || !!padSobraDaTroca(path);
 }
 
 // O tipo pelo caminho, para o arquivo que falta (sem o arquivo, item.file pode não existir).
@@ -369,9 +369,9 @@ function padPathKind(item, path) {
 
 // Religa os itens de arquivo do projeto (o migrar, O ARQUIVISTA e o religar d'O CATADOR): para cada um,
 // mapear(item) diz o arquivo novo (um File que existe) ou null (fica como está). a sequência de imagens troca pelo
-// primeiro quadro (padReplaceSequence). → { religados, falhas: [nome do item que o After recusou], itensComFalha: [o item] }
+// primeiro quadro (padReplaceSequence). → { religados, falhas: [nome do item que o After recusou] }
 function padReligar(mapear) {
-	var res = { religados: 0, falhas: [], itensComFalha: [] };
+	var res = { religados: 0, falhas: [] };
 
 	for (var i = 1; i <= app.project.numItems; i++) {
 		var item = app.project.item(i);
@@ -388,7 +388,6 @@ function padReligar(mapear) {
 			res.religados++;
 		} catch (err) {
 			res.falhas.push(item.name);
-			res.itensComFalha.push(item);
 		}
 	}
 
