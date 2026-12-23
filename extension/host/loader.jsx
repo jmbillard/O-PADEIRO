@@ -76,6 +76,7 @@ function PADX_flowOf(method) {
 	if (/^(fill|queue)[A-Z]|^runEnd$/.test(method)) return 'preencher';
 	if (/^migrate(Read|Others)?(Begin|Step|End)$/.test(method)) return 'migrar';
 	if (/^coletar(Begin|Step|End)$/.test(method)) return 'coletar';
+	if (method == 'duplicar') return 'duplicar';
 
 	return '';
 }
@@ -88,7 +89,8 @@ function PADX_inFlow() {
 	var open = {
 		preencher: typeof PADX_run != 'undefined' && PADX_run,
 		migrar: (typeof padMigration != 'undefined' && padMigration) || (typeof padMigrationRead != 'undefined' && padMigrationRead) || (typeof padMigrationRest != 'undefined' && padMigrationRest),
-		coletar: flows.coletar && flows.coletar.method != 'coletarEnd'
+		coletar: flows.coletar && flows.coletar.method != 'coletarEnd',
+		duplicar: typeof PADX_duplicarLote != 'undefined' && PADX_duplicarLote && PADX_duplicarLote.aberto // faltam versões do lote
 	};
 
 	for (var name in open) {

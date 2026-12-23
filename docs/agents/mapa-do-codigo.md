@@ -43,7 +43,7 @@ Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`
 | --- | --- | --- | --- | --- | --- | --- |
 | barra (O PADEIRO) | `bar` | `bar.html` | `bar.js`, `copiar-output.js`, `tour.js` | `bar`, `tour`, `icons` | quase todos | `README.md` |
 | A FORMA (preencher) | `panel` | `index.html` | `app.js`, `config-editor.js` | `loader` | `api.jsx` | `docs/templates.md` |
-| A FORMINHA (duplicar) | `light` | `light.html` | `light.js` | `light`, `files` | `light.jsx` | `docs/templates.md` |
+| A FORMINHA (duplicar) | `light` | `light.html` | `duplicar.js` | `duplicar`, `files` | `duplicar.jsx` | `docs/templates.md` |
 | O CONFEITEIRO (criar template) | `confeiteiro` | `confeiteiro.html` | `confeiteiro.js` | `confeiteiro` | `confeiteiro.jsx` | `docs/criador.md` |
 | O PROJETISTA (janela de projeto) | `projetista` | `projetista.html` | `projetista.js`, `attractions.js`, `shape-anim.js` | `projetista`, `attractions` | `project.jsx` | `docs/projeto.md`, `docs/projetista-fluxo.md` |
 | O CATADOR (coletar, religar, migrar) | `catador` | `catador.html` | `catador.js` | `catador`, `fonts` | `coletar.jsx`, `migrate.jsx` | `README.md` (coletar) |
@@ -93,6 +93,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
 | `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |
 | `referencias-de-comp` | reescrever `comp("NOME")` nas expressões | preenchimento |
+| `config-do-template` | os blocos e os campos do input, a caixa, o nome da comp e a validação do `_config.json` | host, A FORMA, A FORMINHA (`versoes`), O CONFEITEIRO |
 | `preset-de-render` | nome curto, H.264 preferido | `api.jsx`, A FORMA |
 | `ultimo-render` | qual render copiar, o texto e a geometria da imagem | `api.jsx`, `copiar-output.js` |
 | `fontes-do-projeto` | onde procurar a fonte e como casar o nome | `fontbank.js`, `fontbank.jsx` |
@@ -132,7 +133,8 @@ Formato: função do painel → método do host.
   Depois `createQueue` → `queueBegin`/`queueStep`, e `finishRun` → `runEnd` (roda o `_script.js` do template).
   A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir` (a pasta de cima) e
   `PAD_ARVORE_DE_TEMPLATES.leitor` (as subpastas).
-- **Duplicar** (`light.js`): `read` → `lightRead`; `plan` → `lightPlan`; `fill` → `lightFill`.
+- **Duplicar** (`duplicar.js`): `read` → `duplicarRead`; `plan` → `duplicarPlan`; `fill` → `duplicar` (um por versão, com o mesmo
+  `lote`, que o host anota em `PADX_duplicarLote`); `desfazer` → `duplicarDesfazer` (tira só as comps do lote, pelo item).
 - **Projeto novo** (`projetista.js`): `ATR` acha a atração no índice; `entradaNoTipo` aplica a regra; `readFolders` lê pastas
   pelo Node; `planCriar` → `projectPlan`; `create` → `projectCreate` (`padNewProjectPlan`, `padColetarStructure`,
   `padCheckWritable`, salva). Já na pasta: `openPicked` → `projectOpenFile`. Editar: `editorSave` → `projectSave`.

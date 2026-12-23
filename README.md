@@ -508,7 +508,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_046` | o input está vazio |
 | `#PAD_047` `#PAD_049` | preenchimento / fila de render fora de ordem (comece de novo) |
 | `#PAD_140` | voltar e desfazer o preenchimento: o projeto aberto não é o preenchido (abra o projeto preenchido, ou use o Ctrl+Z / Cmd+Z do After nele) |
-| `#PAD_160` | outro projeto foi aberto no After no meio de uma ação em passos (preencher, fila de render, coletar, migrar) ou entre a leitura e o Salvar d'O PROJETISTA: nada foi mexido no projeto que está aberto; abra o projeto que a mensagem diz e refaça |
+| `#PAD_160` | outro projeto foi aberto no After no meio de uma ação em passos (preencher, fila de render, duplicar e desfazer o lote, coletar, migrar) ou entre a leitura e o Salvar d'O PROJETISTA: nada foi mexido no projeto que está aberto; abra o projeto que a mensagem diz e refaça |
 | `#PAD_162` | migrar: a pasta foi migrada, mas o registro para desfazer não pôde ser gravado (sem permissão, disco cheio, rede fora). não apague o `_migracao_padeiro.andamento` da pasta do projeto: o desfazer passa a usar ele |
 | `#PAD_161` | desfazer a migração: o projeto migrado não é o que está aberto (abra o `.aep` que a mensagem diz); nada foi mexido |
 | `#PAD_141` | fila de render: o template de configurações de render *Best Settings* não existe neste After (outro idioma, ou apagado); os itens usam as configurações padrão |
@@ -578,6 +578,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_144` | logo Globo: nenhuma comp aberta |
 | `#PAD_115` | a forminha: sem comp aberta, sem layer de texto selecionado ou sem texto no input |
 | `#PAD_116` | a forminha: a comp aberta ou os layers dela mudaram desde a leitura (leia de novo a seleção) |
+| `#PAD_175` | a forminha: desfazer o lote não deu certo: ele não é mais o último, o projeto foi reaberto (as versões não dão para reconhecer) ou o After não deixou tirar uma versão; use o `Cmd/Ctrl+Z` do After ou apague as versões no painel Project |
 | `#PAD_117` | arquivos: a lista (.csv) não pôde ser gravada no lugar escolhido |
 | `#PAD_118` | arquivos: a pasta escolhida no ARQUIVISTA não foi encontrada |
 | `#PAD_121` | PROMeiro · produções: o PROMeiro não respondeu (sem rede, fora do ar, ou o caminho do Padeiro sem o Bypass do Access); a janela tenta de novo sozinha |

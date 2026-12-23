@@ -6,8 +6,8 @@
 
 Duplica a comp aberta e preenche os layers de texto selecionados, uma versão por bloco do input (uma linha por
 layer, linha vazia separa as versões: o mesmo input do preenchimento completo). o texto de um layer pode ter várias
-linhas: com 1 layer, a versão inteira vai para ele; com 2 ou mais, a janela separa as partes pelo separador (---). Tudo na memória: nenhum template,
-nenhum arquivo. Um passo só de desfazer do After.
+linhas: com 1 layer, a versão inteira vai para ele; com 2 ou mais, a janela separa as partes pelo separador, se houver um
+(regras/config-do-template.js, versoes). Tudo na memória: nenhum template, nenhum arquivo.
 
 O nome de cada versão:
   - o nome digitado na janela vale como está (por cima de tudo, até do layer de nome);
@@ -18,9 +18,14 @@ O nome de cada versão:
 
 Com menos linhas que layers, o layer sem linha fica escondido; com mais, as que sobram são ignoradas (a janela avisa).
 
-A janela pede uma comp por vez (para mostrar o andamento): cada comp é um passo de desfazer do After.
+A janela pede uma comp por vez (para mostrar o andamento): cada comp é um passo de desfazer do After. As chamadas de um
+mesmo clique em Duplicar levam o mesmo lote: o host anota as comps dele, e o duplicarDesfazer tira todas num passo só.
 
 */
+
+// O último lote: { id, aberto (faltam versões), guarda (padGuardarProjeto), origem: { id, item }, itens: [{ id, item, name }] }.
+// 'X = X || null': o host recarregado no meio não o perde
+var PADX_duplicarLote = PADX_duplicarLote || null;
 
 // a comp aberta (a ativa), ou null
 function padDuplicarComp() {
@@ -239,9 +244,11 @@ PADX.duplicarPlan = function (a) {
 	return { names: names, existing: existing };
 };
 
-// Duplica e preenche. a: { id, layers: [índices], versions, names: [o nome digitado ou ''] }
+// Duplica e preenche. a: { id, layers: [índices], versions, names: [o nome digitado ou ''], lote, restam }
+// lote: um texto que identifica o clique em Duplicar; restam: quantas versões do lote ainda vêm depois desta chamada
 // → { count, names, ids, errors: [{ name, error }] } (a janela manda uma versão por vez, para mostrar o andamento)
 PADX.duplicar = function (a) {
+	var lote = padDuplicarLote(a.lote, a.restam);
 	var comp = padDuplicarComp();
 
 	if (!comp) throw new Error('#PAD_115 - a forminha: abra a comp que vai ser duplicada.');
@@ -272,12 +279,12 @@ PADX.duplicar = function (a) {
 	var ids = [];
 	var errors = [];
 
-	padGroup('A FORMINHA: duplicar e preencher', function () {
-		for (var v = 0; v < versions.length; v++) {
-			var lines = versions[v];
-			var copy = comp.duplicate();
-			var linhas = [];
+	function criar(v) {
+		var lines = versions[v];
+		var copy = comp.duplicate();
+		var linhas = [];
 
+		try {
 			// o texto de várias linhas entra com a quebra do After (\r)
 			for (var l = 0; l < lines.length; l++) linhas.push(lines[l].replace(/\n/g, '\r'));
 
@@ -295,13 +302,155 @@ PADX.duplicar = function (a) {
 
 				copy.name = padUniqueName(named ? copy.name : padDuplicarName(parts, comp.name, lines), taken);
 			}
+		} catch (err) {
+			// não deixa uma comp pela metade no projeto
+			try {
+				copy.remove();
+			} catch (e) { }
 
-			created.push(copy.name);
-			ids.push(copy.id);
+			throw err;
 		}
+
+		created.push(copy.name);
+		ids.push(copy.id);
+		if (lote) lote.itens.push({ id: copy.id, item: copy, name: copy.name });
+	}
+
+	padGroup('A FORMINHA: duplicar e preencher', function () {
+		for (var v = 0; v < versions.length; v++) criar(v);
 	});
 
+	if (lote) {
+		lote.origem = { id: comp.id, item: comp };
+		lote.guarda = padGuardarProjeto(); // com os itens de agora (e o caminho, se o projeto foi salvo)
+	}
+
 	return { count: created.length, names: created, ids: ids, errors: errors };
+};
+
+// O lote desta chamada: o de antes, se o id é o mesmo (o projeto aberto tem de ser o dele: #PAD_160), ou um novo, no
+// lugar do anterior. sem id (a chamada não tem lote): null
+function padDuplicarLote(id, restam) {
+	if (!id) return null;
+
+	if (!PADX_duplicarLote || PADX_duplicarLote.id != id) PADX_duplicarLote = { id: String(id), aberto: false, guarda: padGuardarProjeto(), origem: null, itens: [] };
+
+	PADX_duplicarLote.aberto = Number(restam) > 0;
+	padConferirProjeto(PADX_duplicarLote.guarda, 'a forminha', 'e duplique as que faltam.');
+
+	return PADX_duplicarLote;
+}
+
+// Onde as comps do lote já estão em uso fora dele: { versoes: quantas, comps: [nome], naFila, chave } (chave: muda quando
+// o uso muda; '' sem uso)
+function padDuplicarUso(itens) {
+	var doLote = {};
+	var naFila = {};
+	var vistas = {};
+	var uso = { versoes: 0, comps: [], naFila: false, chave: '' };
+	var chave = [];
+	var rq = app.project.renderQueue;
+	var i;
+
+	for (i = 0; i < itens.length; i++) doLote[itens[i].id] = true;
+
+	for (i = 1; i <= rq.numItems; i++) {
+		try {
+			naFila[rq.item(i).comp.id] = true;
+		} catch (err) { }
+	}
+
+	for (i = 0; i < itens.length; i++) {
+		var emComps = itens[i].item.usedIn;
+		var usada = false;
+
+		for (var c = 0; c < emComps.length; c++) {
+			if (doLote[emComps[c].id]) continue;
+
+			usada = true;
+			chave.push(itens[i].id + '>' + emComps[c].id);
+			if (!vistas[emComps[c].id]) uso.comps.push(emComps[c].name);
+			vistas[emComps[c].id] = true;
+		}
+
+		if (naFila[itens[i].id]) {
+			usada = true;
+			uso.naFila = true;
+			chave.push(itens[i].id + '>fila');
+		}
+
+		if (usada) uso.versoes++;
+	}
+
+	uso.chave = chave.join(' ');
+
+	return uso;
+}
+
+// Desfaz o lote: tira do projeto, num passo só de desfazer do After, as comps que ele criou e ainda estão lá (a que foi
+// renomeada também: é pelo item, não pelo nome). a: { lote, confirmado }
+// → { desfeitas, total, falhas: [{ id, name, error }] } ou, com alguma já em uso (numa comp de fora do lote ou na fila de
+// render), { desfeitas: 0, total, falhas: [], emUso } sem mexer em nada: a janela pede o segundo clique e manda a
+// emUso.chave em confirmado
+PADX.duplicarDesfazer = function (a) {
+	var lote = PADX_duplicarLote;
+	var undoKey = appOs == 'Mac' ? 'Cmd+Z' : 'Ctrl+Z';
+
+	if (!lote || lote.id != a.lote) throw new Error('#PAD_175 - a forminha: este lote não dá mais para desfazer por aqui. use o ' + undoKey + ' do After, uma versão por vez.');
+
+	padConferirProjeto(lote.guarda, 'a forminha', 'e clique em Desfazer de novo.');
+
+	var vivos = [];
+	var estranhos = 0;
+	var i;
+
+	for (i = 0; i < lote.itens.length; i++) {
+		if (padItemVivo(lote.itens[i])) vivos.push(lote.itens[i]);
+		else if (padItemByID(lote.itens[i].id)) estranhos++; // o id é de outro item: o projeto foi reaberto
+	}
+
+	if (!vivos.length && estranhos) throw new Error('#PAD_175 - a forminha: não dá para reconhecer as versões deste lote (o projeto foi reaberto?). nada foi apagado: tire as versões no painel Project.');
+
+	var uso = padDuplicarUso(vivos);
+
+	if (uso.versoes && uso.chave != a.confirmado) return { desfeitas: 0, total: vivos.length, falhas: [], emUso: uso };
+
+	var aberta = app.project.activeItem;
+	var voltar = false;
+	var ficam = [];
+	var falhas = [];
+
+	for (i = 0; i < vivos.length; i++) {
+		if (aberta && aberta.id == vivos[i].id) voltar = true;
+	}
+
+	if (vivos.length) {
+		padGroup('A FORMINHA: desfazer o lote', function () {
+			for (var v = vivos.length - 1; v >= 0; v--) {
+				var nome = vivos[v].item.name;
+
+				try {
+					vivos[v].item.remove();
+				} catch (err) {
+					ficam.unshift(vivos[v]);
+					falhas.unshift({ id: vivos[v].id, name: nome, error: err.message });
+				}
+			}
+		});
+	}
+
+	lote.itens = ficam;
+
+	// a versão que estava na tela saiu: a comp original volta para o lugar dela
+	if (voltar && lote.origem && padItemVivo(lote.origem)) {
+		try {
+			lote.origem.item.openInViewer();
+		} catch (err) { }
+	}
+
+	if (falhas.length && falhas.length == vivos.length) throw new Error('#PAD_175 - a forminha: o After não deixou tirar ' + falhas[0].name + ' (' + falhas[0].error + ').');
+
+	return { desfeitas: vivos.length - falhas.length, total: vivos.length, falhas: falhas };
 };
 
 // Abre uma das comps criadas no visualizador. a: { id }
