@@ -47,17 +47,17 @@ function padRenderNextVersion(folder, base) {
 	var i;
 
 	try {
-		list = new Folder(folder).getFiles() || [];
+		list = new Folder(padLiteralPath(folder)).getFiles() || [];
 	} catch (err) { }
 
-	for (i = 0; i < list.length; i++) names.push(decodeURI(list[i].name));
+	for (i = 0; i < list.length; i++) names.push(padDecodedName(list[i]));
 
 	for (i = 1; i <= app.project.renderQueue.numItems; i++) {
 		var item = app.project.renderQueue.item(i);
 
 		for (var m = 1; m <= item.numOutputModules; m++) {
 			try {
-				if (item.outputModule(m).file) names.push(decodeURI(item.outputModule(m).file.name));
+				if (item.outputModule(m).file) names.push(padDecodedName(item.outputModule(m).file));
 			} catch (err) { }
 		}
 	}
@@ -86,13 +86,15 @@ function padOutputLocal(padrao) {
 // montado de verdade (com a primeira pasta do caminho lá), nunca uma pasta solta em /Volumes, que esconderia o volume
 // da próxima vez que ele montar. anywhere: cria em qualquer lugar (o preview, na pasta do projeto)
 function padReachOutputFolder(path, anywhere) {
-	if (!new Folder(path).exists && (anywhere || padShareReachable(path))) {
+	PAD_PASTA_RECUSADA.above = null; // cada output com todas as tentativas: a recusa de um não manda o vizinho para o output local
+
+	if (!padFolderFromText(path).exists && (anywhere || padShareReachable(path))) {
 		try {
 			padEnsureFolder(path);
 		} catch (err) { }
 	}
 
-	return new Folder(path).exists;
+	return padFolderFromText(path).exists;
 }
 
 // a: { preview }
@@ -138,6 +140,7 @@ PADX.renderQueue = function (a) {
 		folder = padOutputLocal('~/Desktop');
 		padEnsureFolder(folder);
 	}
+	folder = padPathOnDisk(folder);
 
 	var names = [];
 	var badPreset = false;
@@ -174,7 +177,7 @@ PADX.renderQueue = function (a) {
 
 			// sequência de imagens (pelo nome do preset): o número do quadro no nome, como no Renomear > outputs da fila
 			var seq = /sequ|seq\b|png|tiff?|tga|exr|dpx|jpe?g|psd/i.test(preset || '');
-			var file = new File(folder + '/' + name + (seq ? '_[#####]' : '') + '.[fileextension]');
+			var file = new File(padLiteralPath(folder + '/' + name + (seq ? '_[#####]' : '') + '.[fileextension]'));
 
 			om.file = file;
 
@@ -240,12 +243,12 @@ PADX.queueBegin = function (a) {
 			outputPath = localOutput;
 		}
 
-		outputs.push(outputPath);
+		outputs.push(padPathOnDisk(outputPath));
 	}
 
 	for (var u = 0; u < outputs.length; u++) {
 		// com o servidor e o volume na conta: \\srvA\PROMO e \\srvB\PROMO são dois lugares
-		var key = padChaveDoLugar(new Folder(outputs[u]).fsName);
+		var key = padChaveDoLugar(new Folder(padLiteralPath(outputs[u])).fsName); // já é o do disco (padPathOnDisk)
 
 		if (seen[key]) continue;
 
@@ -295,7 +298,7 @@ PADX.queueStep = function (a) {
 				if (o > 0) item.outputModules.add();
 
 				var outputModule = item.outputModule(o + 1);
-				var file = new File(run.outputs[o] + '/[compName].[fileextension]');
+				var file = new File(padLiteralPath(run.outputs[o] + '/[compName].[fileextension]'));
 
 				outputModule.file = file;
 				outputModule.applyTemplate(run.outputTemplate);

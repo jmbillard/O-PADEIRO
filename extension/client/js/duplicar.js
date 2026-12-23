@@ -6,16 +6,19 @@
 
 Duplica a comp aberta e preenche os layers de texto selecionados, só na memória (sem template, sem arquivo). O host
 (duplicar.jsx) lê a comp e a seleção, diz o nome de cada versão e faz o trabalho; aqui a pessoa digita o input (o
-mesmo do preenchimento completo: uma linha por layer, linha vazia separa as versões), confere os nomes e duplica.
+mesmo do preenchimento completo: linha vazia separa as versões), confere os nomes e duplica.
 
   - o nome de cada versão segue o da comp de hoje: o trecho que é o texto de um layer selecionado muda; a regra
     do renomear (configuração > renomear) dá a caixa, os acentos e o separador;
-  - o texto de um layer pode ter várias linhas: com 1 layer, a versão inteira vai para ele; com 2 ou mais, as partes
-    de cada versão são separadas por uma linha com o separador (--- por padrão; vazio: uma linha por layer);
+  - com 1 layer, a versão inteira (pode ter várias linhas) vai para ele; com 2 ou mais, uma linha só com o separador
+    (o padrão é ---) divide a versão nas partes de cada layer; com o separador vazio, uma linha por layer. o input é
+    dividido pela regra dos dois preenchimentos (regras/config-do-template.js: versoes);
   - o nome digitado na tabela é absoluto: vale como está, por cima até do layer de nome (script_template_name);
   - com menos linhas que layers, o layer sem linha fica escondido; com mais, as que sobram são ignoradas. os dois
     casos aparecem no ícone da linha (o motivo na dica) e a linha ignorada vem riscada entre os chips;
-  - AA / aa / Aa trocam a caixa de todo o texto do input.
+    a primeira delas vai também por extenso, na dica embaixo do input;
+  - AA / aa / Aa trocam a caixa de todo o texto do input;
+  - no fim, Desfazer tira do projeto as comps que este lote (o clique em Duplicar) criou e devolve o texto.
 
 */
 
@@ -27,6 +30,9 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/templates.md#a-forminha';
 	var POLL_MS = 1500; // a comp aberta e a seleção
 	var PLAN_MS = 220; // a espera depois de digitar, antes de pedir os nomes ao host
+	var DICA_MS = 400; // a espera depois de digitar, antes de a dica aparecer (a versão pode estar no meio)
+	var DIGITANDO_MS = 2000; // sem tecla por esse tempo, a pessoa parou: a dica fala também do bloco onde está o cursor
+	var DUPLO_MS = 700; // um clique a menos que isso da troca do botão é o segundo de um clique duplo: não vale
 
 	var ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>';
 	var ICON_WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></svg>';
@@ -38,8 +44,15 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	// info: o que o host leu (a comp e os layers); plan: os nomes sugeridos; edits: os nomes digitados, pelo texto
 	// da versão (apagar uma versão do meio não leva o nome digitado para a seguinte)
 	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null };
-	// run: duplicando ou feito → { rows: [{ lines, name, st: 'wait'|'go'|'ok'|'err', id, error }], done, finished }
+	// run: duplicando ou feito → { lote, layers: quantos, unit, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
+	// done, finished, erro (do Desfazer) }
 	var planTimer = null;
+	var dicaTimer = null;
+	var digitandoTimer = null;
+	var digitando = false; // no input, tecla a tecla
+	var enterEm = null; // onde o Enter que está apertado começou
+	var trocouEm = 0; // quando o botão da direita do rodapé trocou (Duplicar, Desfazer): vale para o DUPLO_MS
+	var focarInput = true; // ao abrir: o foco vai para o input assim que ele puder ser usado
 	var planSeq = 0;
 
 	function $(id) {
@@ -63,10 +76,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 
 	/* ---------- o input ---------- */
 
-	// as versões: os blocos separados por linha vazia, cada um com as linhas dele (sem as vazias)
-	// o separador das partes de uma versão (um layer cada); vazio: uma linha por layer (como antes)
-	var SEP_DEFAULT = '---';
-
+	// o separador das partes de uma versão (um layer cada); vazio: uma linha por layer
 	function separator() {
 		return $('lt-sep').value.trim();
 	}
@@ -77,40 +87,9 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		return !!(state.info && state.info.layers.length > 1 && separator());
 	}
 
-	// as versões: os blocos separados por linha vazia; em cada um, o texto de cada layer (pode ter várias linhas)
+	// as versões, pela regra de todo input (a mesma do host, regras/config-do-template.js): o texto de cada layer
 	function versions() {
-		var count = state.info ? state.info.layers.length : 0;
-		var sep = separator();
-
-		return $('lt-input').value.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/).map(function (block) {
-			var lines = block.split('\n').map(function (line) {
-				return line.trim();
-			});
-
-			// 1 layer: o bloco inteiro, com as quebras de linha
-			if (count === 1) return [lines.filter(Boolean).join('\n')].filter(Boolean);
-
-			// 2 ou mais, sem separador: uma linha por layer
-			if (!sep) return lines.filter(Boolean);
-
-			// 2 ou mais: as partes entre as linhas do separador (cada parte, um layer)
-			var parts = [[]];
-
-			lines.forEach(function (line) {
-				if (line === sep) return parts.push([]);
-				parts[parts.length - 1].push(line);
-			});
-
-			// uma parte vazia fica no lugar dela (o layer dela é escondido); só as vazias do fim saem
-			parts = parts.map(function (part) {
-				return part.filter(Boolean).join('\n');
-			});
-			while (parts.length && !parts[parts.length - 1]) parts.pop();
-
-			return parts.some(Boolean) ? parts : [];
-		}).filter(function (parts) {
-			return parts.length;
-		});
+		return PAD_CONFIG_DO_TEMPLATE.versoes($('lt-input').value, separator(), state.info ? state.info.layers.length : 0);
 	}
 
 	function keyOf(lines) {
@@ -325,6 +304,127 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		else input.placeholder = 'uma linha por layer · linha vazia separa os blocos';
 	}
 
+	// o bloco (a posição em versions()) onde está o cursor enquanto a pessoa digita; -1 se não está digitando
+	function blocoDoCursor() {
+		var input = $('lt-input');
+
+		if (!digitando || document.activeElement !== input) return -1;
+
+		// com uma letra no lugar do cursor, o último bloco do texto até ali é o dele
+		return PAD_CONFIG_DO_TEMPLATE.versoes(input.value.slice(0, input.selectionStart) + 'x', separator(), state.info.layers.length).length - 1;
+	}
+
+	// a dica fixa: { longa, curta: [o texto; { b: '…' } em negrito], bloco } da primeira versão com linha sobrando ou
+	// faltando. null: nada a dizer. o bloco que está sendo digitado ainda pode mudar: a dica não fala dele, a não ser que
+	// já estivesse falando
+	function dicaDoInput(list) {
+		var layers = state.info.layers;
+		var count = layers.length;
+
+		if (count < 2 || !list.length) return null;
+
+		var unit = separator() ? ['parte', 'partes'] : ['linha', 'linhas'];
+		var noCursor = blocoDoCursor();
+
+		for (var at = 0; at < list.length; at++) {
+			if (at === noCursor && Number($('lt-dica').getAttribute('data-bloco')) !== at + 1) continue;
+
+			var lines = list[at];
+			var extra = lines.length - count;
+			var bloco = 'no bloco ' + (at + 1);
+
+			if (extra > 0) {
+				var sobra = { b: curto(lines.slice(count).map(flat).join(' / ')) };
+				var quantas = extra === 1 ? 'sobra uma ' + unit[0] + ' ' : 'sobram ' + extra + ' ' + unit[1] + ' ';
+				return { bloco: at + 1, longa: [quantas + bloco + ' (', sobra, '): são ' + count + ' layers.'], curta: [quantas + bloco + ': ', sobra, extra === 1 ? ' fica de fora.' : ' ficam de fora.'] };
+			}
+
+			var vazio = lines.indexOf('');
+
+			if (vazio >= 0) {
+				var sem = 'o bloco ' + (at + 1) + ' não tem texto para o layer ' + (vazio + 1);
+
+				return { bloco: at + 1, longa: [sem + ' (', { b: nomeDoLayer(vazio) }, '): ele fica escondido nessa versão.'], curta: [sem + ': ele fica escondido.'] };
+			}
+
+			if (extra < 0) {
+				var some = layers.slice(lines.length).map(function (layer, i) {
+					return lines.length + i;
+				});
+				var um = some.length === 1;
+				var falta = (um ? 'falta uma ' + unit[0] : 'faltam ' + some.length + ' ' + unit[1]) + ' ' + bloco + ': ' + (um ? 'o layer ' : 'os layers ') + some.map(function (n) { return n + 1; }).join(', ');
+				var fica = um ? ' fica escondido' : ' ficam escondidos';
+
+				return { bloco: at + 1, longa: [falta + ' (', { b: curto(some.map(nomeDoLayer).join(', ')) }, ')' + fica + ' nessa versão.'], curta: [falta + fica + '.'] };
+			}
+		}
+
+		return null;
+	}
+
+	function nomeDoLayer(n) {
+		var layer = state.info.layers[n];
+
+		return curto(layer.text || layer.name);
+	}
+
+	function curto(text) {
+		return text.length > 60 ? text.slice(0, 59).trim() + '…' : text;
+	}
+
+	// escreve a dica (null: some). a mesma dica fica como está: não é lida de novo
+	function mostrarDica(dica, kind) {
+		var box = $('lt-dica');
+		var key = dica ? JSON.stringify([dica, kind]) : '';
+
+		clearTimeout(dicaTimer);
+		if (box.getAttribute('data-dica') === key) return;
+
+		box.setAttribute('data-dica', key);
+		box.setAttribute('data-bloco', (dica && dica.bloco) || 0);
+		$('duplicar').classList.toggle('has-dica', !!dica && !kind);
+		if (!dica) return (box.hidden = true);
+
+		var span = el('span');
+
+		function escrever(node, partes) {
+			partes.forEach(function (part) {
+				node.appendChild(part.b == null ? document.createTextNode(part) : el('b', null, part.b));
+			});
+			span.appendChild(node);
+		}
+
+		escrever(el('span', dica.curta ? 'lt-longa' : ''), dica.longa);
+		if (dica.curta) escrever(el('span', 'lt-curta'), dica.curta);
+
+		box.className = 'lt-dica' + (kind ? ' is-fim is-' + kind : '');
+		box.innerHTML = ICON_WARN;
+		box.appendChild(span);
+
+		box.hidden = false;
+	}
+
+	// a dica do input: some e se corrige na hora; para aparecer, espera a digitação parar
+	function renderDica() {
+		var dica = ready() ? dicaDoInput(versions()) : null;
+
+		if (!dica || !$('lt-dica').hidden) return mostrarDica(dica);
+
+		clearTimeout(dicaTimer);
+		dicaTimer = setTimeout(function () {
+			if (!state.run) mostrarDica(ready() ? dicaDoInput(versions()) : null);
+		}, DICA_MS);
+	}
+
+	// parou de digitar (um tempo sem tecla, ou saiu do input): a dica pode falar do bloco onde está o cursor
+	function parouDeDigitar() {
+		clearTimeout(digitandoTimer);
+		if (!digitando) return;
+
+		digitando = false;
+		if (!state.run) renderDica();
+	}
+
 	function renderFooter(count) {
 		var go = $('lt-go');
 		var info = state.info;
@@ -339,7 +439,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		if (state.busy) return;
 
 		go.disabled = !ok || !count;
-		go.textContent = ok && count ? 'Duplicar ' + count : 'Duplicar';
+		go.textContent = ok && count ? 'Duplicar: ' + count : 'Duplicar';
 
 		if (state.note) return status(state.note, state.noteKind);
 		if (!info) return status('');
@@ -351,7 +451,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	}
 
 	// duplicando e feito: a barra de progresso no lugar do input; a tabela mostra cada comp (na fila, criando,
-	// criada); feita, cada uma abre no visualizador. o rodapé só tem o voltar (para um preenchimento novo)
+	// criada); feita, cada uma abre no visualizador. o rodapé tem o voltar (para um preenchimento novo) e o Desfazer
 	function renderRun() {
 		var run = state.run;
 		var total = run.rows.length;
@@ -363,8 +463,6 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		$('lt-head').hidden = true;
 		$('lt-input-box').hidden = true;
 		$('lt-progress').hidden = false;
-		$('lt-progress-label').textContent = run.finished ? 'Pronto' : 'Duplicando · ' + Math.min(run.done + 1, total) + ' de ' + total;
-		$('lt-progress-pct').textContent = pct + '%';
 		$('lt-progress-bar').style.width = pct + '%';
 		$('lt-table').hidden = false;
 		document.querySelector('#lt-table .fl-head').children[2].textContent = run.finished ? 'COMP CRIADA' : 'NOME DA COMP';
@@ -375,10 +473,10 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			var chips = el('span', 'lt-chips');
 			var st = el('span', 'fl-st is-' + item.st);
 			var side = el('span');
-			var tips = { wait: 'na fila', go: 'criando…', ok: 'criada', err: 'não foi criada: ' + (item.error || '') };
+			var tips = { wait: 'na fila', go: 'criando…', ok: 'criada', warn: 'criada, mas ' + item.error, err: 'não foi criada: ' + item.error };
 
 			item.lines.forEach(function (text, n) {
-				var off = n >= state.info.layers.length;
+				var off = n >= run.layers;
 				var chip = el('span', 'tag-chip' + (off ? ' is-off' : ''));
 
 				chip.appendChild(el('span', null, text ? flat(text) : '(vazio)'));
@@ -386,7 +484,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 				chips.appendChild(chip);
 			});
 
-			if (run.finished && item.st === 'ok' && item.id) {
+			if (run.finished && item.id) {
 				side = el('button', 'lt-open');
 				side.type = 'button';
 				side.title = 'abrir a comp ' + item.name;
@@ -401,7 +499,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 
 			if (item.st === 'ok') st.innerHTML = ICON_OK;
 			else if (item.st === 'go') st.innerHTML = ICON_GO;
-			else if (item.st === 'err') st.innerHTML = ICON_WARN;
+			else if (item.st === 'err' || item.st === 'warn') st.innerHTML = ICON_WARN;
 			else st.innerHTML = ICON_WAIT;
 			st.title = tips[item.st];
 			st.setAttribute('role', 'img');
@@ -418,16 +516,78 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			rows.appendChild(row);
 		});
 
-		var failed = run.rows.filter(function (item) {
-			return item.st === 'err';
-		});
-
 		$('lt-reread').hidden = true;
-		$('lt-back').hidden = !run.finished;
 		$('lt-go').hidden = run.finished;
 		$('lt-go').disabled = true;
 		$('lt-go').textContent = 'Duplicando…';
-		status(run.finished && failed.length ? plural(failed.length, 'comp não foi criada', 'comps não foram criadas') + ': ' + failed[0].error : '', failed.length ? 'error' : '');
+		renderFim();
+	}
+
+	function criadas(run) {
+		return run.rows.filter(function (item) {
+			return item.id;
+		});
+	}
+
+	// o que não deu certo, por extenso: o erro do Desfazer, as que não foram criadas, as criadas com um layer sem texto ou a
+	// linha que ficou de fora (quem digita e duplica depressa não chega a ver a dica do input)
+	function dicaDoFim(run) {
+		var err = run.rows.filter(function (item) { return item.st === 'err'; });
+		var warn = run.rows.filter(function (item) { return item.st === 'warn'; });
+		var list = err.length ? err : warn;
+
+		if (run.erro) return { longa: [run.erro] };
+		if (!list.length) return dicaDaSobra(run);
+
+		var nome = curto(flat(list[0].lines.filter(Boolean)[0]));
+		var mais = list.length > 1 ? ' e mais ' + (list.length - 1) : '';
+
+		if (err.length) return { longa: [nome + mais + (mais ? ' não foram criadas: ' : ' não foi criada: ') + list[0].error] };
+
+		return { longa: [nome + mais + (mais ? ' foram criadas, mas ' : ' foi criada, mas ') + list[0].error] };
+	}
+
+	function dicaDaSobra(run) {
+		var sobram = run.rows.filter(function (item) { return item.lines.length > run.layers; });
+
+		if (!sobram.length) return null;
+
+		var fora = sobram[0].lines.slice(run.layers);
+
+		return { longa: [
+			(fora.length === 1 ? 'sobrou uma ' + run.unit[0] : 'sobraram ' + fora.length + ' ' + run.unit[1]) + ' no bloco ' + (run.rows.indexOf(sobram[0]) + 1) + ': ',
+			{ b: curto(fora.map(flat).join(' / ')) },
+			(fora.length === 1 ? ' ficou de fora' : ' ficaram de fora') + (sobram.length > 1 ? ' (e em mais ' + plural(sobram.length - 1, 'bloco', 'blocos') + ').' : '.')
+		] };
+	}
+
+	// a linha do andamento, a dica e os botões do fim (sem refazer a tabela)
+	function renderFim() {
+		var run = state.run;
+		var total = run.rows.length;
+		var label = $('lt-progress-label');
+		var feitas = criadas(run).length;
+		var faltam = total - feitas;
+
+		$('lt-back').hidden = !run.finished;
+		$('lt-back').disabled = state.busy;
+		$('lt-undo').hidden = !run.finished || !feitas; // no meio do pedido fica ligado (desligar tira o foco dele): o desfazer() ignora
+		$('lt-undo-label').textContent = 'Desfazer: ' + feitas;
+		$('lt-progress-pct').textContent = (total ? Math.round(run.done / total * 100) : 100) + '%';
+
+		if (!run.finished) {
+			label.textContent = 'Duplicando · ' + Math.min(run.done + 1, total) + ' de ' + total;
+			mostrarDica(null);
+
+			return status('');
+		}
+
+		if (!faltam) label.textContent = 'Pronto · ' + plural(feitas, 'versão criada', 'versões criadas');
+		else if (feitas) label.textContent = plural(feitas, 'versão criada', 'versões criadas') + ' · ' + plural(faltam, 'não foi criada', 'não foram criadas');
+		else label.textContent = plural(faltam, 'versão não foi criada', 'versões não foram criadas');
+
+		mostrarDica(dicaDoFim(run), run.erro || faltam ? 'err' : 'warn');
+		status(feitas && !run.erro ? PAD_UTIL.undoKey + (feitas === 1 ? ' desfaz' : ' desfaz uma por vez') : '');
 	}
 
 	function render(keepFocus) {
@@ -438,6 +598,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		$('lt-input-box').hidden = false;
 		$('lt-progress').hidden = true;
 		$('lt-back').hidden = true;
+		$('lt-undo').hidden = true;
 		$('lt-reread').hidden = false;
 		$('lt-go').hidden = false;
 		document.querySelector('#lt-table .fl-head').children[2].textContent = 'NOME DA COMP';
@@ -445,6 +606,19 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		renderLayers();
 		renderSeparator();
 		renderFooter(renderRows(keepFocus));
+		renderDica();
+		focarAoAbrir();
+	}
+
+	// ao abrir, o input fica com o foco assim que puder ser usado (sem layer escolhido, ele espera a seleção no After).
+	// quem já clicou em outro lugar da janela fica onde está
+	function focarAoAbrir() {
+		if (!focarInput || !state.info || $('lt-input').disabled) return;
+
+		if (!document.hasFocus()) return; // a pessoa está no After: o foco espera ela vir para a janela
+
+		focarInput = false;
+		if (document.activeElement === document.body) $('lt-input').focus();
 	}
 
 	/* ---------- ler, planejar, duplicar ---------- */
@@ -505,7 +679,9 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 	}
 
 	// uma comp por vez, para a barra andar (cada comp é um passo de desfazer do After)
-	async function fill() {
+	async function fill(e) {
+		if (cliqueDuplo(e)) return;
+
 		var list = versions();
 
 		if (state.busy || !ready() || !list.length) return;
@@ -519,6 +695,10 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		state.run = {
 			done: 0,
 			finished: false,
+			lote: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), // as comps deste clique (o Desfazer)
+			layers: layers.length,
+			unit: byParts() ? ['parte', 'partes'] : ['linha', 'linhas'],
+			erro: '',
 			rows: list.map(function (lines, at) {
 				var key = keyOf(lines);
 				var typed = state.edits.hasOwnProperty(key) ? state.edits[key].trim() : '';
@@ -535,18 +715,18 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			render();
 
 			try {
-				var res = await call('duplicar', { id: state.info.id, layers: layers, versions: [item.lines], names: [item.typed] });
+				var res = await call('duplicar', { id: state.info.id, layers: layers, versions: [item.lines], names: [item.typed], lote: state.run.lote, restam: state.run.rows.length - 1 - i });
 
 				item.name = (res.names && res.names[0]) || item.name;
 				item.id = (res.ids && res.ids[0]) || 0;
 				item.st = 'ok';
 				if (res.errors && res.errors.length) {
-					item.st = 'err';
-					item.error = res.errors[0].name + ' (' + res.errors[0].error + ')';
+					item.st = 'warn';
+					item.error = 'o layer ' + res.errors[0].name + ' não recebeu o texto: ' + res.errors[0].error;
 				}
 			} catch (err) {
 				item.st = 'err';
-				item.error = err.message;
+				item.error = mensagem(err);
 			}
 
 			state.run.done = i + 1;
@@ -554,11 +734,73 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 
 		state.run.finished = true;
 		state.busy = false;
+		trocouEm = Date.now();
 		render();
+	}
+
+	// a mensagem do host por extenso, com o código no fim e sem o nome da janela (já é ela)
+	function mensagem(err) {
+		return PAD_UTIL.errorText(err.message).replace(/^a forminha: /, '');
+	}
+
+	// o segundo clique de um clique duplo não vale: Duplicar e Desfazer aparecem no mesmo lugar do rodapé
+	function cliqueDuplo(e) {
+		return (e && e.detail > 1) || Date.now() - trocouEm < DUPLO_MS;
+	}
+
+	// desfazer: o host tira do projeto as comps deste lote, num passo só do After, e o texto volta para corrigir
+	async function desfazer(e) {
+		var run = state.run;
+
+		if (state.busy || !run || !run.finished || cliqueDuplo(e)) return;
+
+		var res = null;
+
+		run.erro = '';
+		state.busy = true;
+		renderFim();
+
+		try {
+			res = await call('duplicarDesfazer', { lote: run.lote });
+		} catch (err) {
+			run.erro = mensagem(err);
+		}
+
+		state.busy = false;
+		trocouEm = Date.now();
+
+		// uma parte não saiu: a tela fica só com ela
+		if (res && res.falhas.length) {
+			run.rows = res.falhas.map(function (falha) {
+				var item = run.rows.filter(function (row) {
+					return row.id === falha.id;
+				})[0];
+
+				// a comp que ficou pela metade não tem linha (não foi criada): ganha uma
+				return item || { lines: [falha.name], typed: '', name: falha.name, st: 'warn', id: falha.id, error: 'ficou pela metade' };
+			});
+			run.done = run.rows.length;
+			run.erro = plural(res.desfeitas, 'versão desfeita', 'versões desfeitas') + '; ' + res.falhas[0].name + (res.falhas.length > 1 ? ' e mais ' + (res.falhas.length - 1) + ' não saíram: ' : ' não saiu: ') + res.falhas[0].error;
+
+			return renderRun();
+		}
+
+		if (!res) return renderFim();
+
+		state.run = null;
+		state.note = res.desfeitas ? plural(res.desfeitas, 'desfeita', 'desfeitas') + ' · ' + PAD_UTIL.undoKey + ' traz de volta' : 'as versões já tinham saído do projeto';
+		state.noteKind = '';
+		render();
+		$('lt-input').focus();
+		await read(false);
+		plan();
 	}
 
 	// voltar: um preenchimento novo (o input limpo; a comp e os layers continuam os de agora)
 	function back() {
+		if (state.busy) return;
+
+		trocouEm = Date.now();
 		state.run = null;
 		state.edits = {};
 		state.note = '';
@@ -568,14 +810,38 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		$('lt-input').focus();
 	}
 
+	// o separador mudou: fica guardado neste computador
+	function trocarSeparador() {
+		try {
+			localStorage.setItem('pad.duplicar.sep', $('lt-sep').value);
+		} catch (err) { }
+		state.note = '';
+		render(true);
+		schedulePlan();
+	}
+
 	/* ---------- início ---------- */
 
 	function bind() {
-		$('lt-input').addEventListener('input', function () {
+		$('lt-input').addEventListener('input', function (e) {
+			// um texto inteiro de uma vez (colado, arrastado, ditado) não é digitar: a dica fala dele logo
+			digitando = /^(insertLineBreak|insertParagraph|insertCompositionText|delete)/.test(e.inputType || '') || (e.inputType === 'insertText' && !!e.data && e.data.length === 1);
+			clearTimeout(digitandoTimer);
+			if (digitando) digitandoTimer = setTimeout(parouDeDigitar, DIGITANDO_MS);
 			state.note = '';
 			render(true);
 			schedulePlan();
 		});
+
+		$('lt-input').addEventListener('blur', parouDeDigitar);
+
+		// o Enter que continua apertado depois de o foco mudar de lugar (Desfazer e voltar levam ao input) não vale lá: ele
+		// encheria o texto de linhas vazias
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== 'Enter') return;
+			if (!e.repeat) enterEm = e.target;
+			else if (e.target !== enterEm) e.preventDefault();
+		}, true);
 
 		Array.prototype.forEach.call(document.querySelectorAll('.lt-case'), function (btn) {
 			btn.addEventListener('click', function () {
@@ -594,30 +860,22 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 			});
 		});
 
-		// o separador: o último usado neste computador (vazio vale: uma linha por layer)
+		// o separador: o último usado neste computador (também vazio); sem nenhum, o ---
+		$('lt-sep').value = '---';
 		try {
 			var saved = localStorage.getItem('pad.duplicar.sep');
 
 			if (saved == null) saved = localStorage.getItem('pad.light.sep'); // a chave antiga
-
-			$('lt-sep').value = saved == null ? SEP_DEFAULT : saved;
-		} catch (err) {
-			$('lt-sep').value = SEP_DEFAULT;
-		}
-		$('lt-sep').addEventListener('input', function () {
-			try {
-				localStorage.setItem('pad.duplicar.sep', $('lt-sep').value);
-			} catch (err) { }
-			state.note = '';
-			render(true);
-			schedulePlan();
-		});
+			if (saved != null) $('lt-sep').value = saved;
+		} catch (err) { }
+		$('lt-sep').addEventListener('input', trocarSeparador);
 
 		$('lt-reread').addEventListener('click', function () {
 			read(true);
 		});
 		$('lt-go').addEventListener('click', fill);
 		$('lt-back').addEventListener('click', back);
+		$('lt-undo').addEventListener('click', desfazer);
 		PAD_KEYS.primary($('lt-go')); // Ctrl+Enter faz o botão principal
 
 		var menu = $('app-menu');
@@ -650,6 +908,7 @@ mesmo do preenchimento completo: uma linha por layer, linha vazia separa as vers
 		}, POLL_MS);
 
 		window.addEventListener('focus', function () {
+			focarAoAbrir();
 			watch(true);
 		});
 

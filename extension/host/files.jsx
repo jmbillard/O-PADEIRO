@@ -89,7 +89,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	var names = [];
 	var listed = {};
 	var base = PAD_CAMINHOS.barras(folder.fsName);
-	var baseKey = padChaveDoLugar(base); // + o nome em minúsculas + '/': a chave de cada arquivo
+	var baseKey = padChaveDoLugar(base); // + o nome (PAD_CAMINHOS.nomeNaChave) + '/': a chave de cada arquivo
 	var i;
 
 	var finish = function () {
@@ -102,7 +102,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 	};
 
 	for (i = 0; i < entries.length; i++) {
-		var name = decodeURI(entries[i].name);
+		var name = padDecodedName(entries[i]);
 
 		names.push(name);
 		if (PAD_FILES_SKIP_NAME.test(name)) continue;
@@ -172,7 +172,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		for (i = 0; i < g.nums.length; i++) {
 			if (g.nums[i] < min) min = g.nums[i];
 			if (g.nums[i] > max) max = g.nums[i];
-			if (used[baseKey + g.files[i].toLowerCase() + '/']) inUse = true;
+			if (used[baseKey + PAD_CAMINHOS.nomeNaChave(g.files[i]) + '/']) inUse = true;
 		}
 
 		var two = function (n) {
@@ -206,7 +206,7 @@ function padFilesRead(folder, dir, sub, used, out, state) {
 		listed[solo[i]] = true;
 		var sg = padFilesSuggest(sp.base);
 
-		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + solo[i].toLowerCase() + '/'] });
+		out.push({ dir: dir, name: sp.base, ext: sp.ext, kind: 'file', plain: sg.plain, prefixed: sg.prefixed, use: !!used[baseKey + PAD_CAMINHOS.nomeNaChave(solo[i]) + '/'] });
 	}
 
 	finish();
@@ -226,7 +226,7 @@ PADX.filesStart = function () {
 
 // a: { path, sub } → { path, name, items, others, truncated, undo }
 PADX.filesList = function (a) {
-	var folder = new Folder(padMountedPath(padPath(a.path)));
+	var folder = padFolderFromText(padMountedPath(padPath(a.path)));
 
 	if (!a.path || !folder.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
@@ -235,7 +235,7 @@ PADX.filesList = function (a) {
 
 	padFilesRead(folder, '', a.sub === true, padFilesUsed(), out, state);
 
-	return { path: padDisplayPath(folder.fsName), name: decodeURI(folder.name), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo() };
+	return { path: padDisplayPath(folder.fsName), name: padDecodedName(folder), items: out, others: state.others, truncated: state.truncated, undo: padFilesUndoInfo() };
 };
 
 // o que dá para desfazer: { count, folder, when } ou null
@@ -258,11 +258,11 @@ function padFilesUndoInfo() {
 // renomeia um arquivo ou uma pasta para o nome novo, na mesma pasta. só a caixa muda (a → A): passa por um nome
 // provisório, porque nos discos que não diferenciam a caixa o nome novo "já existe". devolve '' ou o motivo
 function padFilesMove(ref, parentPath, newName, isFolder) {
-	var oldName = decodeURI(ref.name);
+	var oldName = padDecodedName(ref);
 
 	if (oldName == newName) return '';
 
-	var target = isFolder ? new Folder(parentPath + '/' + newName) : new File(parentPath + '/' + newName);
+	var target = isFolder ? new Folder(padLiteralPath(parentPath + '/' + newName)) : padLiteralFile(parentPath + '/' + newName);
 	var caseOnly = oldName.toLowerCase() == newName.toLowerCase();
 
 	if (target.exists && !caseOnly) return 'já existe ' + newName;
@@ -272,7 +272,7 @@ function padFilesMove(ref, parentPath, newName, isFolder) {
 
 		if (!ref.rename(tmp)) return 'não foi possível renomear (em uso ou sem permissão)';
 
-		var mid = isFolder ? new Folder(parentPath + '/' + tmp) : new File(parentPath + '/' + tmp);
+		var mid = isFolder ? new Folder(padLiteralPath(parentPath + '/' + tmp)) : padLiteralFile(parentPath + '/' + tmp);
 
 		if (!mid.rename(newName)) {
 			mid.rename(oldName);
@@ -355,7 +355,7 @@ function padFilesReligar(ops) {
 				if (now == was || item.file.exists) return null;
 			}
 
-			var file = new File(now);
+			var file = padLiteralFile(now);
 
 			return file.exists ? file : null;
 		} catch (err) {
@@ -369,7 +369,7 @@ function padFilesReligar(ops) {
 // registrado: false → o registro do desfazer não foi gravado: o lote seguinte não se junta a ele (append)
 // religar: false → não religa aqui: a janela junta as ops dos lotes e chama filesReligar no fim (um passo do Ctrl+Z)
 PADX.filesRename = function (a) {
-	var root = new Folder(padMountedPath(padPath(a.path)));
+	var root = padFolderFromText(padMountedPath(padPath(a.path)));
 
 	if (!a.path || !root.exists) throw new Error('#PAD_118 - arquivos: a pasta não foi encontrada: ' + padDisplayPath(a.path || ''));
 
@@ -407,20 +407,20 @@ PADX.filesRename = function (a) {
 		}
 
 		if (it.kind == 'folder') {
-			var dref = new Folder(parent + '/' + it.name);
+			var dref = new Folder(padLiteralPath(parent + '/' + it.name));
 
 			if (!dref.exists) why = 'não está mais na pasta';
 			else why = padFilesMove(dref, parent, to, true);
 			if (!why && it.name != to) ops.push({ from: parent + '/' + it.name, to: parent + '/' + to, dir: true });
 		} else if (it.kind == 'seq') {
 			// os quadros: o mesmo prefixo, separador, quantidade de dígitos e extensão
-			var frames = new Folder(parent).getFiles();
+			var frames = new Folder(padLiteralPath(parent)).getFiles();
 			var done = 0;
 
 			for (var f = 0; f < frames.length && !why; f++) {
 				if (!(frames[f] instanceof File)) continue;
 
-				var fname = decodeURI(frames[f].name);
+				var fname = padDecodedName(frames[f]);
 				var fp = padFilesSplit(fname, false);
 				var fm = /^(.*?)([\s._\-]*)(\d{3,})$/.exec(fp.base);
 
@@ -437,7 +437,7 @@ PADX.filesRename = function (a) {
 			if (!why && !done) why = 'não está mais na pasta';
 		} else {
 			var full = it.name + (it.ext ? '.' + it.ext : '');
-			var fref = new File(parent + '/' + full);
+			var fref = padLiteralFile(parent + '/' + full);
 			var newFull = to + (it.ext ? '.' + it.ext : '');
 
 			if (!fref.exists) why = 'não está mais na pasta';
@@ -514,7 +514,7 @@ PADX.filesUndo = function () {
 		var parent = now.slice(0, at);
 		var oldName = op.from.slice(op.from.lastIndexOf('/') + 1);
 		var isFolder = op.dir === true;
-		var ref = isFolder ? new Folder(now) : new File(now);
+		var ref = isFolder ? new Folder(padLiteralPath(now)) : padLiteralFile(now);
 		var why = '';
 
 		if (!ref.exists) why = 'não está mais na pasta';

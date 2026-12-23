@@ -8,7 +8,7 @@ Abre as janelas no navegador (modo de teste, mock-host.js), passa pelas telas de
 elemento arredondado que fica num canto de outro arredondado: o raio de fora tem de ser o raio de dentro + o
 respiro entre os dois + a borda de fora. Lista cada par fora da conta, com o raio que o de fora deveria ter.
 
-  node extension/scripts/check-corners.js
+  NODE_PATH=$(npm root -g) node extension/scripts/check-corners.js [filtro do nome da tela, uma RegExp]
 
 Conta como "arredondado" o que aparece: com fundo, borda ou contorno por dentro, e também os botões, abas e
 linhas (o fundo deles aparece no hover ou no escolhido). Um elemento só "está no canto" quando o respiro é
@@ -155,14 +155,18 @@ function findCorners(opts) {
 	return Array.from(new Set(out));
 }
 
-// exceção conhecida: o × do aviso flutuante (.toast, em componentes.css), igual em todas as janelas. o raio do aviso (14)
+// os cantos do balão do tour (passo da configuração) fora da conta: o balão tem raio 30 para a barra de 84 px, e o ícone
+// (raio 20) e os botões (raio 14) de dentro não acompanham. Entram num mockup novo do tour, ainda por propor: até lá,
+// ficam como exceção, sem mudar o desenho do balão. Ao refazer o balão, tire a exceção.
+// e o × do aviso flutuante (.toast, em componentes.css), igual em todas as janelas. o raio do aviso (14)
 // não é concêntrico com o do × (11 + 10 de respiro): acertar muda o aviso do padeiro inteiro
 const X_DO_AVISO = ['⊃ button.toast-close'];
 const EXCECOES = {
 	'configuração: exportada': X_DO_AVISO,
 	'configuração: rascunho recuperado': X_DO_AVISO,
 	'configuração: conflito': X_DO_AVISO,
-	'configuração: salvar sem a rede': X_DO_AVISO
+	'configuração: salvar sem a rede': X_DO_AVISO,
+	'tour: configuração da equipe': ['div.tour-card (raio 30.0) ⊃ span.tour-step-icon', 'div.tour-card (raio 30.0) ⊃ button.tour-btn.is-option']
 };
 
 rodarTelas(async (page) => {
@@ -170,7 +174,8 @@ rodarTelas(async (page) => {
 
 	return page.evaluate(findCorners, { maxGap: MAX_GAP, skew: SKEW, tolerance: TOLERANCE });
 }, {
-	excecoes: EXCECOES,
 	css: '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }',
+	excecoes: EXCECOES,
+	filtro: process.argv[2] ? new RegExp(process.argv[2]) : null,
 	resumo: { achou: (n) => n + ' canto(s) fora da conta.', nada: 'todos os cantos concêntricos.' }
 });

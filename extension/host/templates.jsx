@@ -28,7 +28,7 @@ function padReadTemplateConfig(configFile) {
 
 // Arquivos auxiliares do template (mesma base do nome do projeto).
 function padTemplateFiles(projectFile) {
-	var base = projectFile.path + '/' + deleteFileExt(projectFile.displayName);
+	var base = projectFile.path + '/' + padLiteralPath(deleteFileExt(projectFile.displayName)); // o path vem codificado; o displayName, não
 
 	return {
 		preview: new File(base + '_preview.png'),
@@ -100,7 +100,7 @@ PADX.saveTemplateTreeCache = function (a) {
 };
 
 PADX.openFolder = function (a) {
-	var folder = new Folder(padMountedPath(padPath(a.path))); // no volume montado (VFX-1…); monta o share se preciso
+	var folder = padFolderFromText(padMountedPath(padPath(a.path))); // no volume montado (VFX-1…); monta o share se preciso
 
 	if (!folder.exists) throw new Error('#PAD_009 - pasta não encontrada: ' + folder.fsName);
 
@@ -219,7 +219,7 @@ PADX.templateInfo = function (a) {
 	var info = {
 		uri: projectFile.absoluteURI,
 		name: deleteFileExt(projectFile.displayName),
-		folder: Folder.decode(projectFile.parent.fsName),
+		folder: projectFile.parent.fsName, // o fsName já vem decodificado: um '%' no nome não passa pelo decode
 		preview: files.preview.exists ? files.preview.fsName : null,
 		video: null,
 		hasConfig: files.config.exists,
@@ -304,7 +304,7 @@ PADX.importTemplate = function (a) {
 		padImportProject(projectFile, a.quiet);
 		padOrganizeNewItems(snapshot);
 
-		padRegisterTemplateUse({ name: decodeURI(projectFile.parent.name), path: decodeURI(projectFile.path) });
+		padRegisterTemplateUse({ name: padDecodedName(projectFile.parent), path: File.decode(projectFile.path) });
 	});
 
 	return { name: projectFile.displayName };

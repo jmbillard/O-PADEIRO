@@ -30,11 +30,15 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
   chave(path, mapa) → a chave de comparação, a mesma no Windows e no Mac: o que está na rede vira 'rede:share/resto/'
     (sem o servidor, que muda de nome curto para completo), vindo de \\servidor\share\…, de uma letra do mapa
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
-    Minúsculas, barras normais e com barra no fim
+    Minúsculas, barras normais, com barra no fim e o acento sempre junto (o Mac o guarda separado da letra)
+
+  mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o acento junto (NFC) ou separado (NFD)
+
+  nomeNaChave(name) → o nome como ele fica dentro das duas chaves (para juntar a chave de uma pasta com o de cada arquivo)
 
   chaveDoLugar(path, mapa, volumes) → a chave de comparação que não junta dois lugares: para religar um item do projeto e
     para saber se dois outputs são a mesma pasta, onde confundir \\srvA\PROMO com \\srvB\PROMO, ou o SSD-1 com o SSD-2,
-    troca um arquivo por outro. 'rede:servidor/share/resto/'. O resto fica como está
+    troca um arquivo por outro. 'rede:servidor/share/resto/'. O resto fica como está; a caixa e o acento, como na chave
     - o servidor entra: o nome curto e o completo valem como o mesmo (dois completos de domínios diferentes, não); o IP,
       como o nome que o mapa dá ao mesmo share; o share que o mapa põe em dois servidores é um lugar só;
     - o volume do Mac que é um compartilhamento do mapa vira da rede, com ou sem o sufixo;
@@ -201,6 +205,39 @@ node extension/scripts/test-regras.js.
 		return String(path == null ? '' : path).replace(/\\/g, '/').replace(/\/+$/, '');
 	}
 
+	// a letra com o acento separado (NFD, como o macOS pode gravar) → a letra acentuada (NFC). por tabela: o ExtendScript não
+	// tem o normalize. texto em minúsculas
+	var ACENTOS = {
+		'\u0300': 'a\u00e0e\u00e8i\u00eco\u00f2u\u00f9',
+		'\u0301': 'a\u00e1e\u00e9i\u00edo\u00f3u\u00fay\u00fdc\u0107n\u0144',
+		'\u0302': 'a\u00e2e\u00eai\u00eeo\u00f4u\u00fb',
+		'\u0303': 'a\u00e3o\u00f5n\u00f1i\u0129u\u0169e\u1ebd',
+		'\u0308': 'a\u00e4e\u00ebi\u00efo\u00f6u\u00fcy\u00ff',
+		'\u030a': 'a\u00e5u\u016f',
+		'\u0327': 'c\u00e7s\u015f'
+	};
+
+	function acentoJunto(text) {
+		return text.replace(/([a-z])([\u0300-\u0303\u0308\u030a\u0327])/g, function (both, letter, mark) {
+			var pairs = ACENTOS[mark];
+
+			for (var i = 0; i < pairs.length; i += 2) {
+				if (pairs.charAt(i) == letter) return pairs.charAt(i + 1);
+			}
+
+			return both;
+		});
+	}
+
+	// o mesmo nome de arquivo ou pasta? sem contar a caixa e o jeito do acento (junto ou separado)
+	function mesmoNome(a, b) {
+		return nomeNaChave(a) == nomeNaChave(b);
+	}
+
+	function nomeNaChave(name) {
+		return acentoJunto(String(name).toLowerCase());
+	}
+
 	function chave(path, mapa) {
 		var p = semLetra(path, mapa);
 		var m;
@@ -208,7 +245,7 @@ node extension/scripts/test-regras.js.
 		if ((m = /^\/\/[^\/]+\/(.*)$/.exec(p))) p = 'rede:' + m[1];
 		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
 
-		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+		return acentoJunto(p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase()) + '/';
 	}
 
 	function isIp(host) {
@@ -220,12 +257,12 @@ node extension/scripts/test-regras.js.
 		var out = [];
 		var i;
 
-		for (i = 0; mapa && mapa.shares && i < mapa.shares.length; i++) out.push({ servidor: String(mapa.shares[i].server || mapa.defaultServer || '').toLowerCase(), share: String(mapa.shares[i].share).toLowerCase() });
+		for (i = 0; mapa && mapa.shares && i < mapa.shares.length; i++) out.push({ servidor: String(mapa.shares[i].server || mapa.defaultServer || '').toLowerCase(), share: acentoJunto(String(mapa.shares[i].share).toLowerCase()) });
 
 		for (i = 0; mapa && mapa.drives && i < mapa.drives.length; i++) {
 			var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(slashes(mapa.drives[i].path));
 
-			if (m) out.push({ servidor: m[1].toLowerCase(), share: m[2].toLowerCase() });
+			if (m) out.push({ servidor: m[1].toLowerCase(), share: acentoJunto(m[2].toLowerCase()) });
 		}
 
 		return out;
@@ -286,31 +323,33 @@ node extension/scripts/test-regras.js.
 		return 'rede:' + (achou ? primeiro : servidor) + '/' + share;
 	}
 
-	// o volume fora do mapa, sem o sufixo quando ele não separa dois lugares
+	// o volume fora do mapa (em minúsculas e com o acento junto), sem o sufixo quando ele não separa dois lugares
 	function umVolume(volume, volumes) {
 		var base = noSuffix(volume);
+		var nomes = [];
 		var montados = 0;
 
 		if (!volumes) return volume;
 
 		for (var i = 0; i < volumes.length; i++) {
-			if (same(noSuffix(volumes[i]), base)) montados++;
+			nomes.push(acentoJunto(String(volumes[i]).toLowerCase()));
+			if (noSuffix(nomes[i]) == base) montados++;
 		}
 
-		if (has(volumes, volume) && montados == 1) return base;
+		if (has(nomes, volume) && montados == 1) return base;
 
-		return !has(volumes, volume) && has(volumes, base) ? base : volume;
+		return !has(nomes, volume) && has(nomes, base) ? base : volume;
 	}
 
 	function chaveDoLugar(path, mapa, volumes) {
-		var p = semLetra(path, mapa);
+		var p = acentoJunto(semLetra(path, mapa).toLowerCase());
 		var pares = paresDoMapa(mapa);
 		var m;
 
 		if ((m = /^\/\/([^\/]+)\/([^\/]*)(.*)$/.exec(p))) {
 			p = lugarDoShare(m[1], m[2], pares) + m[3];
 		} else if ((m = /^\/Volumes\/([^\/]+)(\/.*)?$/i.exec(p)) && !SYSTEM_VOLUME.test(m[1])) {
-			var nomes = [m[1].toLowerCase(), noSuffix(m[1]).toLowerCase()];
+			var nomes = [m[1], noSuffix(m[1])];
 			var found = null;
 
 			for (var n = 0; n < nomes.length && !found; n++) {
@@ -319,10 +358,10 @@ node extension/scripts/test-regras.js.
 				}
 			}
 
-			p = (found ? lugarDoShare(found.servidor, found.share, pares) : '/Volumes/' + umVolume(m[1], volumes)) + (m[2] || '');
+			p = (found ? lugarDoShare(found.servidor, found.share, pares) : '/volumes/' + umVolume(m[1], volumes)) + (m[2] || '');
 		}
 
-		return p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase() + '/';
+		return p.replace(/\/+/g, '/').replace(/\/$/, '') + '/';
 	}
 
 	function daRede(path, mapa, montados) {
@@ -650,6 +689,8 @@ node extension/scripts/test-regras.js.
 	var api = {
 		partes: partes,
 		chave: chave,
+		mesmoNome: mesmoNome,
+		nomeNaChave: nomeNaChave,
 		chaveDoLugar: chaveDoLugar,
 		barras: barras,
 		daRede: daRede,

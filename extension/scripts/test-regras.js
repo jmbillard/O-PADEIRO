@@ -2205,6 +2205,13 @@ REGRAS.push({
 			eq(api.daRede(''), false);
 		});
 
+		test('mesmoNome: sem contar a caixa nem o acento junto ou separado', function () {
+			eq(api.mesmoNome('PROMO\u00c7\u00c3O', 'promoc\u0327a\u0303o'), true);
+			eq(api.mesmoNome('A\u0301gua', '\u00e1GUA'), true);
+			eq(api.mesmoNome('PROMOCAO', 'PROMO\u00c7\u00c3O'), false);
+			eq(api.mesmoNome('VFX', 'VFX2'), false);
+		});
+
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
 			// a chave que não junta dois lugares (religar, outputs)
 			const M2 = { drives: [{ letter: 'L', path: '//srvA.empresa.com/VFX/imagem' }], shares: [{ share: 'VFX', server: '10.0.0.5' }, { share: 'PROMO', server: 'srvA' }, { share: 'EDIT-1', server: 'srvC' }], defaultServer: 'srvA' };
@@ -2226,6 +2233,18 @@ REGRAS.push({
 				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1'], false],
 				['/Volumes/VFX-1/a', '/Volumes/VFX/a', ['VFX', 'VFX-1'], true] // o compartilhamento do mapa
 			].forEach((c) => eq(api.chaveDoLugar(c[0], M2, c[2]) === api.chaveDoLugar(c[1], M2, c[2]), c[3], c.join(' ')));
+
+			// o acento junto (NFC) e o separado (NFD, do Mac), na pasta, no share do mapa e no volume montado
+			const ACENTO = { drives: [{ letter: 'L', path: '//srvA/V\u00cdDEO/l' }], shares: [{ share: 'PROMO\u00c7\u00c3O', server: 'srvB' }, { share: 'A\u0301UDIO', server: 'srvC' }], defaultServer: 'srvA' };
+
+			[
+				['//srvC/\u00c1UDIO/a', '/Volumes/\u00c1UDIO-1/a', null], // separado no mapa
+				['//srvA/VFX/ABERTURA\u00c7\u00c3O/a', '//srvA/VFX/aberturac\u0327a\u0303o/a', null],
+				['//srvB/PROMO\u00c7\u00c3O/a', '/Volumes/PROMOC\u0327A\u0303O-1/a', null],
+				['L:/a', '/Volumes/VI\u0301DEO/l/a', null],
+				['/Volumes/SESS\u00c3O-1/a', '/Volumes/SESSA\u0303O/a', ['SESSA\u0303O']]
+			].forEach((c) => eq(api.chaveDoLugar(c[0], ACENTO, c[2]), api.chaveDoLugar(c[1], ACENTO, c[2]), c[0]));
+			eq(api.chaveDoLugar('/Volumes/SESS\u00c3O-1/a', ACENTO, ['SESSA\u0303O', 'SESSA\u0303O-1']) === api.chaveDoLugar('/Volumes/SESSAO/a', ACENTO, ['SESSA\u0303O']), false);
 
 			// o share que o mapa põe em dois servidores é um lugar só; o servidor que o mapa não liga a ele, não
 			const DOIS = { drives: [{ letter: 'L', path: '//srvD/VFX/l' }], shares: [{ share: 'VFX', server: 'srvE' }], defaultServer: 'srvD' };
@@ -2251,6 +2270,15 @@ REGRAS.push({
 			eq(api.chave('X:\\a', MAPA), 'x:/a/'); // a letra fora do mapa fica como está
 			eq(api.chave('/Users/ana/x'), '/users/ana/x/'); // sem o mapa
 			eq(api.chave(''), '/');
+		});
+
+		test('chave e mesmoNome: o acento junto (NFC, o Windows) e o separado (NFD, o Mac) são o mesmo lugar', function () {
+			const nome = 'PROMOÇÃO É AQUI ÀÁÂÃÄ ÈÉÊË ÌÍÎÏ ÒÓÔÕÖ ÙÚÛÜ Ñ Å';
+
+			eq(api.chave('/Users/a/' + nome.normalize('NFD') + '/x.png'), api.chave('/Users/a/' + nome.normalize('NFC') + '/x.png'));
+			eq(api.mesmoNome(nome.normalize('NFD'), nome.toLowerCase()), true);
+			eq(api.mesmoNome('ação', 'acao'), false); // o acento conta
+			eq(api.mesmoNome('a\u0327b', 'ab'), false); // o que não está na tabela fica como está
 		});
 
 		test('barras: as barras normais e sem a do fim, na caixa e com os espaços de antes', function () {
@@ -3641,18 +3669,73 @@ REGRAS.push({
 			});
 		}
 
-		test('blocos: a linha vazia separa; as das pontas não viram bloco e as do meio ficam como estão', function () {
+		test('blocos: a linha vazia separa (também a que só tem espaço ou tab); as das pontas não viram bloco', function () {
 			eq(api.blocos('ANA\n\nBIA'), ['ANA', 'BIA']);
 			eq(api.blocos('ANA\n\n'), ['ANA']);
 			eq(api.blocos('\n\nANA'), ['ANA']);
 			eq(api.blocos(' \n\nANA\n\n\u00A0\n\n'), ['ANA']);
 			eq(api.blocos('ANA\r\n\r\nBIA\r\r'), ['ANA', 'BIA']);
-			eq(api.blocos('ANA\n\n \n\nBIA'), ['ANA', ' ', 'BIA']); // no meio, a linha só com espaços ainda é um bloco
-			eq(api.blocos('ANA\n \nBIA'), ['ANA\n \nBIA']);
+			eq(api.blocos('ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA'), ['ANA\nDIRETORA', 'BRUNO\nREPÓRTER', 'CARLA\nAPRESENTADORA']);
+			eq(api.blocos('ANA\n\n \n\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\n \t \n\u00A0\n\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\r\n\t\r\nBIA'), ['ANA', 'BIA']);
+			eq(api.blocos('ANA\r\nATRIZ'), ['ANA\nATRIZ']); // a quebra do Windows é uma quebra só
+			eq(api.blocos('ANA\n\n  BIA'), ['ANA', '  BIA']); // o recuo da linha com texto fica
 			eq(api.blocos('\nCARGO'), ['\nCARGO']); // uma quebra só: o 1º campo vazio (esconde o layer), não uma versão
 			eq(api.blocos(''), []);
 			eq(api.blocos(' \n\n '), []);
+			eq(api.blocos(' \n\t\n '), []);
 			eq(api.blocos(null), []);
+		});
+
+		// decisão do usuário: a linha só com espaço ou tab separa também n'A FORMA, onde antes ela era o jeito de deixar um
+		// layer vazio no meio da versão. as duas janelas contam igual; o layer vazio se faz com o separador do template
+		test('a linha só com um espaço, n\'A FORMA: separa versões; o layer vazio do meio vem do separador', function () {
+			const campos = function (texto, sep) { return api.blocos(texto).map(function (b) { return api.campos(b, sep); }); };
+
+			eq(campos('ANA\n \nSP', '\n'), [['ANA'], ['SP']]); // antes: 1 versão, com o 2º de 3 layers vazio
+			eq(campos('TÍTULO\n \nTEXTO', ''), [['TÍTULO'], ['TEXTO']]); // antes: 1 versão, com um respiro entre os parágrafos
+			eq(campos('ANA\n---\n \n---\nSP', '---'), [['ANA\n', ''], ['', '\nSP']]); // antes: 1 versão, com a parte do meio vazia
+			eq(campos('ANA| |SP', '|'), [['ANA', ' ', 'SP']]); // na mesma linha: como antes
+			// as saídas para o layer vazio do meio
+			eq(campos('ANA||SP', '|'), [['ANA', '', 'SP']]);
+			eq(campos('ANA\n---\n---\nSP', '---'), [['ANA\n', '\n', '\nSP']]);
+		});
+
+		test('versoes: os mesmos blocos, uma linha por layer; com 1 layer, o bloco inteiro', function () {
+			const T = 'ANA\nDIRETORA\n \nBRUNO\nREPÓRTER\n\t\nCARLA\nAPRESENTADORA';
+
+			eq(api.versoes(T, '', 2), [['ANA', 'DIRETORA'], ['BRUNO', 'REPÓRTER'], ['CARLA', 'APRESENTADORA']]);
+			eq(api.versoes(T, '', 1), [['ANA\nDIRETORA'], ['BRUNO\nREPÓRTER'], ['CARLA\nAPRESENTADORA']]);
+			eq(api.versoes(' ANA \n\n BIA ', '---', 1), [['ANA'], ['BIA']]);
+			eq(api.versoes('ANA\nATRIZ\nSP\n\nBIA', '', 2), [['ANA', 'ATRIZ', 'SP'], ['BIA']]); // o que sobra e o que falta ficam à vista
+			eq(api.versoes('\nCARGO', '', 2), [['', 'CARGO']]); // como n'A FORMA: o 1º layer sem texto
+			eq(api.versoes('ANA\n', '', 2), [['ANA']]);
+			eq(api.versoes('', '', 2), []);
+			eq(api.versoes(' \n\t\n', '---', 2), []);
+			eq(api.versoes(null, null, 2), []);
+		});
+
+		test('versoes: com o separador, cada parte é de um layer; só a linha inteira separa', function () {
+			eq(api.versoes('JOÃO\nGOMES\n---\nCANTOR\n\nIVETE\n --- \nCANTORA', '---', 2), [['JOÃO\nGOMES', 'CANTOR'], ['IVETE', 'CANTORA']]);
+			eq(api.versoes('JEAN-LUC\n-\nATOR', '-', 2), [['JEAN-LUC', 'ATOR']]);
+			eq(api.versoes('---\nCARGO', '---', 2), [['', 'CARGO']]);
+			eq(api.versoes('ANA\n---\n---\nSP\n---', '---', 3), [['ANA', '', 'SP']]);
+			eq(api.versoes('---\n---\n\nANA', '---', 2), [['ANA']]);
+			eq(api.versoes('ANA\n---\nATRIZ', '', 2), [['ANA', '---', 'ATRIZ']]); // sem separador, o --- é uma linha
+		});
+
+		test('blocos e versoes contam o mesmo, em qualquer mistura de linhas vazias', function () {
+			const linhas = ['ANA', 'BIA', '', ' ', '\t', '\u00A0'];
+
+			for (let n = 0; n < 6 * 6 * 6 * 6 * 6; n++) {
+				let k = n;
+				const t = [0, 0, 0, 0, 0].map(function () { const l = linhas[k % 6]; k = Math.floor(k / 6); return l; }).join('\n');
+
+				[1, 2].forEach(function (layers) {
+					eq(api.versoes(t, '', layers).length, api.blocos(t).length, JSON.stringify(t) + ' com ' + layers);
+				});
+			}
 		});
 
 		test('campos: o separador é texto literal, sem diferenciar a caixa; o espaço dele vale qualquer espaço', function () {
@@ -3778,6 +3861,7 @@ REGRAS.push({
 	es3: function (api) {
 		eq(api.limparNome('AÇÃO! ÑO'), 'ACAO NO');
 		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
+		eq(JSON.stringify(api.versoes('ANA\n \nBIA\nATRIZ', '', 2)), '[["ANA"],["BIA","ATRIZ"]]');
 		eq(api.validar({}).length > 0, true);
 	}
 });

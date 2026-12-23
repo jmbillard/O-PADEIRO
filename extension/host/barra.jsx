@@ -19,7 +19,7 @@ PADX.openOutputs = function (a) {
 	for (var o = 0; o < paths.length; o++) {
 		// no volume realmente montado (EDIT_IN_PLACE-1 … -5; monta o share se não estiver): o caminho gravado
 		// fica sem o sufixo
-		var folder = new Folder(padMountedPath(padPath(padFillDateTokens(paths[o], a.atracao))));
+		var folder = padFolderFromText(padMountedPath(padPath(padFillDateTokens(paths[o], a.atracao))));
 		var near = folder.exists ? folder : nearestExistingFolder(folder.fsName);
 
 		// a pasta ainda não existe (o render cria): abre a mais perto que existir, dentro do volume
@@ -63,7 +63,7 @@ function padResolveRenamed(path) {
 		for (var j = 0; j < list.length && !hit; j++) {
 			if (!(list[j] instanceof Folder)) continue;
 
-			var key = padFolderKey(decodeURI(list[j].name));
+			var key = padFolderKey(padDecodedName(list[j]));
 
 			if (key == want) hit = list[j];
 			else if (!loose && bare && key.replace(/^\d+/, '') == bare) loose = list[j];
@@ -78,6 +78,7 @@ function padResolveRenamed(path) {
 
 // A pasta do output do último item da fila de render que tem um ('' sem nenhum): o conversor começa nela (o pedido
 // 'conversor' da barra)
+// (o fsName já vem decodificado: um '%' no nome não passa pelo decodeURI)
 PADX.lastOutputFolder = function () {
 	var outputFile = null;
 
@@ -85,7 +86,7 @@ PADX.lastOutputFolder = function () {
 		outputFile = getLastOutputFile();
 	} catch (err) { }
 
-	return { path: outputFile == null ? '' : decodeURI(outputFile.parent.fsName) };
+	return { path: outputFile == null ? '' : outputFile.parent.fsName };
 };
 
 // Abre a pasta do output da fila de render: a do último item; se ela não existe (nem renomeada), a do item de antes,
@@ -295,7 +296,7 @@ PADX.ultimoRender = function () {
 				else win = '';
 			}
 
-			var nome = File.decode(file.name);
+			var nome = padDecodedName(file);
 
 			arquivos.push({
 				nome: nome,
@@ -600,7 +601,7 @@ PADX.importAep = function (a) {
 		if (folder && a.name) folder.name = a.name;
 	} catch (err) { }
 
-	return { name: folder ? folder.name : decodeURI(file.name) };
+	return { name: folder ? folder.name : padDecodedName(file) };
 };
 
 // O VERSIONADOR (a janela): o projeto aberto e a versão do After que está rodando. → { major, version, path, name,
@@ -617,7 +618,7 @@ PADX.versionInfo = function () {
 		major: parseInt(app.version, 10),
 		version: String(app.version),
 		path: file ? file.fsName : '',
-		name: file ? decodeURI(file.name) : '',
+		name: file ? padDecodedName(file) : '',
 		folder: file ? file.parent.fsName : '',
 		dirty: dirty
 	};

@@ -95,6 +95,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   (fora do CI: lê os webhooks de verdade, só GET; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
+- **A barra:** o tamanho do manifest (cabe todos os botões) e o tour (texto numa linha, `Esc`, ferramenta acesa à vista) têm os casos em
+  `extension/scripts/test-barra.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`. As telas `barra: …` e `tour: …`
+  de `ui-states.js` passam pelas checagens de layout (`check-overlap.js` e `check-corners.js`, com o filtro `'^barra|^tour'`).
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
   `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
 - **Desempenho:** o relógio de uma janela usa o `vigiar` e lê pelo `PAD_BRIDGE.poll` (só leitura, nunca uma ação). Antes de enviar
@@ -103,6 +106,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - **O PRODUTOR:** exportar, o conflito por seção, o rascunho e o foco ao salvar têm os casos em
   `extension/scripts/test-janela-de-configuracao.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`.
   Antes dele, sem navegador, `node extension/scripts/test-salvar-por-secao.js [cenas] [semente]` (juntar.js e rascunho.js).
+- **A FORMINHA:** o input, o separador, a dica e o desfazer do lote têm os casos em
+  `extension/scripts/test-forminha.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`. O que o
+  host apaga no desfazer (`duplicarDesfazer`) fica no `test-preenchimento.js`.
 - **Teste:** tudo roda no navegador com `extension/client/js/mock-host.js` no lugar do After Effects. Nada disso é
   teste no After de verdade: dizer isso ao relatar.
 

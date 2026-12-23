@@ -43,7 +43,7 @@ Toda página carrega `styles.css`, `panel.css`, `theme.css`, `motion`, `tooltip`
 | --- | --- | --- | --- | --- | --- | --- |
 | barra (O PADEIRO) | `bar` | `bar.html` | `bar.js`, `copiar-output.js`, `tour.js` | `bar`, `tour`, `icons` | quase todos | `README.md` |
 | A FORMA (preencher) | `panel` | `index.html` | `app.js`, `config-editor.js` | `loader` | `api.jsx` | `docs/templates.md` |
-| A FORMINHA (duplicar) | `light` | `light.html` | `light.js` | `light`, `files` | `light.jsx` | `docs/templates.md` |
+| A FORMINHA (duplicar) | `light` | `light.html` | `duplicar.js` | `duplicar`, `files` | `duplicar.jsx` | `docs/templates.md` |
 | O CONFEITEIRO (criar template) | `confeiteiro` | `confeiteiro.html` | `confeiteiro.js` | `confeiteiro` | `confeiteiro.jsx` | `docs/criador.md` |
 | O PROJETISTA (janela de projeto) | `projetista` | `projetista.html` | `projetista.js`, `attractions.js`, `shape-anim.js` | `projetista`, `attractions` | `project.jsx` | `docs/projeto.md`, `docs/projetista-fluxo.md` |
 | O CATADOR (coletar, religar, migrar) | `catador` | `catador.html` | `catador.js` | `catador`, `fonts` | `coletar.jsx`, `migrate.jsx` | `README.md` (coletar) |
@@ -94,6 +94,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
 | `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |
 | `referencias-de-comp` | reescrever `comp("NOME")` nas expressões | preenchimento |
+| `config-do-template` | os blocos e os campos do input, a caixa, o nome da comp e a validação do `_config.json` | host, A FORMA, A FORMINHA (`versoes`), O CONFEITEIRO |
 | `preset-de-render` | nome curto, H.264 preferido | `api.jsx`, A FORMA |
 | `ultimo-render` | qual render copiar, o texto e a geometria da imagem | `api.jsx`, `copiar-output.js` |
 | `fontes-do-projeto` | onde procurar a fonte e como casar o nome | `fontbank.js`, `fontbank.jsx` |
@@ -105,7 +106,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 `padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
 computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
 Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica em
-`<nome>.troca-<hora>-<número>.json` (um nome só daquela troca), que quem lê acha pela lista da pasta (`padArquivoOuTroca`; havendo mais de um, o mais novo).
+`<nome>.troca-<hora>-<número>.json` (um nome só daquela troca), que quem lê acha pela lista da pasta (`padArquivoOuTroca`; havendo mais de um, o mais novo; com o arquivo na lista, o "não existe" era velho e nada volta por cima dele). O caminho que veio de um `fsName` se abre ao pé da letra (`padLiteralFile`); o texto que alguém digitou ou gravou, pelo `padFileFromText`: a pasta `A%20B` de verdade não vira a `A B`.
 Tirar o arquivo do lugar é a trava entre dois computadores, e a troca não depende de o `File.rename` recusar um nome que existe: quem conserta a troca de quem caiu apaga
 antes a passagem dela, e só diz "salvo" quem ainda achou o de antes no nome da sua troca. O `antes` ({ texto, data }) recusa com `#PAD_065` se outra pessoa gravou. A versão anterior fica no `.bak.json`. Para religar e para comparar outputs, a chave é a
 `padChaveDoLugar` (`lib/disco.js`: a regra `PAD_CAMINHOS.chaveDoLugar`, com o servidor, o disco e os volumes montados); a `chave` junta servidores e serve para saber se algo está dentro da pasta do projeto. O que é acessório grava pelo `padGravarAcessorio` (avisa, não lança).
@@ -136,7 +137,8 @@ Formato: função do painel → método do host.
   Depois `createQueue` → `queueBegin`/`queueStep`, e `finishRun` → `runEnd` (roda o `_script.js` do template).
   A lista de templates é lida por `readTemplateTree` → `mountInfo`, `mountPath`, `listDir` (a pasta de cima) e
   `PAD_ARVORE_DE_TEMPLATES.leitor` (as subpastas).
-- **Duplicar** (`light.js`): `read` → `lightRead`; `plan` → `lightPlan`; `fill` → `lightFill`.
+- **Duplicar** (`duplicar.js`): `read` → `duplicarRead`; `plan` → `duplicarPlan`; `fill` → `duplicar` (um por versão, com o mesmo
+  `lote`, que o host anota em `PADX_duplicarLote`); `desfazer` → `duplicarDesfazer` (tira só as comps do lote, pelo item).
 - **Projeto novo** (`projetista.js`): `ATR` acha a atração no índice; `entradaNoTipo` aplica a regra; `readFolders` lê pastas
   pelo Node; `planCriar` → `projectPlan`; `create` → `projectCreate` (`padNewProjectPlan`, `padColetarStructure`,
   `padCheckWritable`, salva). Já na pasta: `openPicked` → `projectOpenFile`. Editar: `editorSave` → `projectSave`.
@@ -144,12 +146,19 @@ Formato: função do painel → método do host.
 - **Webhook do projeto:** a resposta de criar ou abrir traz `envio`; `webhookDoProjeto` → `sendEnvio` tenta o PROMeiro, depois o
   n8n pelo Node (`postJson`) e, sem Node, `projectWebhook` (curl, trava o After até 8 s).
 - **Registro dos recentes** (`bar.js`): `watchProject` nota outro `.aep` → `syncRegistro` → `projectRegistro` → PROMeiro ou n8n.
-- **Coletar pela barra:** `coletarBegin` → `coletarStep` (um arquivo por chamada, `COLETAR_BATCH`) → `coletarEnd`.
-  Pela janela (`catador.js`): `load` → `coletarList`; `coletar` → `coletarProject` (de uma vez).
+- **Coletar (a barra e a janela):** `PAD_BRIDGE.coletarEmPassos` (`bridge.js`): `coletarBegin` → `coletarStep` até acabar →
+  `coletarEnd`. O passo trabalha até `ms` e devolve em `resta` o que falta; a sequência longa para no meio e continua
+  (`padCopySequence`). Cada coleta (a barra e O CATADOR podem coletar juntos) e cada busca do religar têm um número
+  (`padFluxoNovo`, `lib/projeto-aberto.js`), pedido em cada passo e no fim. `padCopias` lembra o que já foi copiado ou
+  comparado desde que o After abriu: sem mudar o tamanho e a data, não lê de novo. A janela (`catador.js`) lista com `coletarList`. `coletarProject` (de uma vez) fica para o painel aberto
+  antes disso.
 - **Religar:** `findMissing` → `coletarReligarFind`; `religar` → `coletarReligar`.
 - **Migrar:** `openMigration` → `migratePlan`; `setAllProjects` → `migrateRead*`; `migrate` → `migrateBegin`/`Step`/`End` e
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
   lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
+  O padeiro de antes também desfaz este registro, e apaga sem conferir o que está em `copies`, `project` e `backups`: as
+  cópias e o projeto vão em `deFora` e `aberto` (letras `f` e `o` do diário), e a `date` é sempre 1 (a de verdade, em
+  `data`). Campo novo no registro: conferir antes o que a versão de antes faz com ele (`padMigrationGravar`).
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
 - **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes e um `filesReligar` no fim; `undo` → `filesUndo`.
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
@@ -186,12 +195,12 @@ O sistema: `appOs` (`'Mac'` / `'Win'`) no host, `process.platform` no Node, `nav
 
 | onde | Mac | Windows | cuidado |
 | --- | --- | --- | --- |
-| `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
+| `psMountShare` (`lib/acessorista.js`) | `osascript` `mount volume` | não monta | o já montado vale antes (`psMountedSharePath`, o servidor de nome exato primeiro; sem ele, o `psMesmoServidor`; na dúvida, nenhum); servidor fora abre um diálogo que trava o After; `psServidorResponde` testa antes com `nc` |
 | `psMountedSharePath`, `padLugarDoArquivoContexto` | `/sbin/mount` | `net use` | saída do Windows no idioma e na página de código dele |
 | `openFolder` (`file system lib.js`) | `open` | `explorer` | caminho entre aspas, menos a raiz do drive (`L:\`); o `fsName` não passa pelo decode |
 | `copyToClipboard` (idem) | `pbcopy` com `LANG` UTF-8 | PowerShell `Set-Clipboard` | texto por arquivo temporário; BOM no Windows |
 | `peloSistema` (`copiar-output.js`) | `osascript` JXA, `client/scripts/copiar-mac.js` | PowerShell, `copiar-win.ps1` | script copiado para o temporário; argumentos por `execFile` |
-| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows; texto do PowerShell por `padPowerShellText`; só conta como instalada a que aparece em `padSystemFontFolders` (`unconfirmed`: as outras) |
+| `installMacFonts`, `installWinFonts` (`fonts lib.js`) | cópia em `~/Library/Fonts` + `padRegisterMacFonts` (JXA) | PowerShell, pasta Fonts do Shell | script em arquivo; BOM no Windows; texto do PowerShell por `padPowerShellText`; só conta como instalada a que aparece em `padSystemFontFolders` (`unconfirmed`: as outras). Já instalada = o mesmo nome; com outro tamanho, só entra se for a que falta no projeto (`padFontsToSend`), uma vez por sessão no Windows: a de mesmo nome que é outra fonte entra ao lado (`Bold_2.ttf` no Mac) |
 | `padEnsureFolder`, `padStageFolder` (`coletar.jsx`) | `mkdir`, `mv -n`, `cp -R`, `rm -rf` | `mkdir`, `move`, `xcopy`, `rmdir` | criadas à parte e movidas, por causa do "não existe" lembrado |
 | `stageDir` (`fontbank.js`) | `mv -n`, `cp -R`, `rm -rf` | `robocopy` | pelo `PAD_NODE.exec` (`execFile`): o caminho vai como argumento |
 | `padMoveFile` (`migrate.jsx`) | `mv -n` | `move /Y` | confere que o destino não existe antes |
@@ -239,7 +248,8 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
 | `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
-| `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
+| `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado, a pasta com `%` no nome), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
+| `test-fontes-e-foco` (navegador) | 40 s | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host` | até 1 s cada | análise do texto do host e das regras |
 | `check-glossario` | 3 s | código, telas e documentos |
 | `test-desempenho` | 5 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, os ícones e as listas |
@@ -247,7 +257,8 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `check-overlap`, `check-scroll-corners` | não medido | idem |
 | `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
 | `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
-| `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta` | não medido | janelas no navegador com o mock |
+| `test-forminha` | 2 min | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
+| `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta`, `test-barra` | não medido | janelas no navegador com o mock |
 | `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
 
 O que nenhuma cobre: o After, o ExtendScript, a rede e os comandos de cada sistema. `ui-states.js` não tem telas do `promeiro.html`.
@@ -258,7 +269,8 @@ As telas de documentação saem de `doc-media.js`.
 - **ES3 no host e nas regras:** sem `let`, arrow, `trim`, `Array.indexOf`, `Object.keys` nem `normalize`; o ternário encadeado agrupa errado.
 - **Codificação:** os fontes são UTF-8, uns com BOM e outros sem; `lib/JSON lib.js` é UTF-16 LE com CRLF e `brand.jsx` tem CRLF. Preserve a de
   cada arquivo ao editar (o `grep` pula o UTF-16). Não há `.gitattributes`.
-- **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar. `fsName` já vem decodificado.
+- **`fsName` × `name`:** no ExtendScript, `File.name` vem codificado (`%20`); mostrar com `displayName` ou decodificar com
+  `padDecodedName(ref)` (`lib/disco.js`), a única função para isso: o `decodeURI` deixa `%26` (&) e `%23` (#). `fsName` já vem decodificado.
 - **Cache da configuração:** depois de gravar, `padConfigInvalidate`; quem lê não altera o objeto.
 - **Chamada longa:** dividir em começar / passo / terminar, como `fill*`, `coletar*` e `migrate*`, para o After respirar entre uma e outra. No
   meio o designer pode abrir outro projeto: `padGuardarProjeto` no começo e `padConferirProjeto` em cada passo e no fim (`lib/projeto-aberto.js`).
@@ -268,5 +280,7 @@ As telas de documentação saem de `doc-media.js`.
   classe, um token `rgb(var(--x-rgb) / n%)` ou um `@supports not`. O `<button>` do 88 não estica: pede `align-items: stretch` e, com `inset: 0`,
   largura e altura. Para ver uma tela nele: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com o snapshot 827102
   (`storage.googleapis.com/chromium-browser-snapshots/Linux_x64/827102/chrome-linux.zip`).
+- **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O ponto único é o `padFolderFromText` (`file system lib.js`): sem `%XX`, é o `new Folder`; com ele, a leitura que existe ou a que chega mais fundo no disco. O `padEnsureFolder`, o `padPathOnDisk` e o `padDisplayPath` passam por ele; para o caminho já lido do disco (um `fsName`, ou montado a partir de um), `padLiteralFile` ou `new Folder(padLiteralPath(…))`. O ARQUIVISTA, o coletar, o migrar e o desfazer usam a pasta com `%20` de verdade no nome. O projeto novo e o salvar leem sempre decodificado (`padDecodedPath`): ela não é usada por eles.
+- **Rede que recusa criar pasta:** o `padEnsureFolder` lembra a recusa por 15 s (`PAD_PASTA_RECUSADA`) e as outras pastas do mesmo lugar são tentadas uma vez só, sem as esperas. Vale só dentro da operação (`PAD_OPERACAO`, no `PADX_call`) e do compartilhamento; no render e n'A FORMA, cada output começa do zero (`padReachOutputFolder`).
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
 - **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.

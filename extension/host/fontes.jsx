@@ -97,7 +97,7 @@ function padProjectFontsFolder(mount) {
 		var names = [];
 
 		for (var i = 0; i < items.length; i++) {
-			if (items[i] instanceof Folder) names.push(decodeURI(items[i].name));
+			if (items[i] instanceof Folder) names.push(padDecodedName(items[i]));
 		}
 
 		return names;
@@ -124,7 +124,7 @@ PADX.fontsProject = function () {
 		projectFonts: '',
 		projectRoots: [],
 		projectFontsSub: '',
-		project: app.project.file ? decodeURI(app.project.file.name) : '',
+		project: app.project.file ? padDecodedName(app.project.file) : '',
 		sigla: padSigla(),
 		machine: system.machineName,
 		os: appOs
@@ -231,7 +231,7 @@ function padEachInstalledFont(fn) {
 //   'template'      → a pasta FONTS do template a.uri, e confere de novo → o do templateFonts (o que não instalou vai nas notas
 //                     da chamada)
 //   'project'       → as fontes coletadas do projeto ou, sem elas, as da pasta FONTS de cada template que o preencheu
-//                     (padeiro:templates) → null (o resumo de cada pasta vai nas notas da chamada)
+//                     (padeiro:templates) → null (o resumo vai nas notas da chamada)
 PADX.fontsInstall = function (a) {
 	var from = a && a.from;
 
@@ -247,16 +247,18 @@ PADX.fontsInstall = function (a) {
 function padInstallFontFiles(files) {
 	if (!files.length) throw new Error('#PAD_074 - banco de fontes: nenhum arquivo para instalar (o banco está acessível?).');
 
-	var res = appOs == 'Win' ? installWinFonts(files) : installMacFonts(files);
+	var res = installFontFiles(files);
 
-	return { installed: res.installed, already: res.already, errors: res.errors, unconfirmed: res.unconfirmed };
+	if (res.others.length) padAviso('fontes ' + padFontesOutras(res.others) + '.');
+
+	return { installed: res.installed, already: res.already, errors: res.errors, others: res.others, unconfirmed: res.unconfirmed };
 }
 
 function padExistingFiles(paths) {
 	var files = [];
 
 	for (var i = 0; i < (paths || []).length; i++) {
-		var file = new File(paths[i]);
+		var file = new File(padLiteralPath(paths[i])); // o caminho do Node, como está no disco
 
 		if (file.exists) files.push(file);
 	}
@@ -269,7 +271,7 @@ function padInstallProjectFolderFonts() {
 	var folder = path ? new Folder(path) : null;
 	var files = folder && folder.exists ? getFontFiles(folder, []) : [];
 
-	if (!files.length) return { installed: 0, already: 0, errors: [], unconfirmed: [], none: true };
+	if (!files.length) return { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true };
 
 	var res = padInstallFontFiles(files);
 
@@ -353,7 +355,7 @@ function padInstalledFontFiles() {
 		var files = folder.getFiles();
 
 		for (var i = 0; i < files.length; i++) {
-			if (files[i] instanceof File) names[File.decode(files[i].name).toLowerCase()] = true;
+			if (files[i] instanceof File) names[padDecodedName(files[i]).toLowerCase()] = true;
 		}
 	}
 
@@ -364,7 +366,7 @@ function padInstalledFontFiles() {
 			location = font.location;
 		} catch (err) { }
 
-		if (location) names[File.decode(new File(location).name).toLowerCase()] = true;
+		if (location) names[padDecodedName(new File(location)).toLowerCase()] = true;
 
 		// o Adobe Fonts guarda os arquivos com nomes embaralhados, numa pasta escondida: vale o nome da fonte
 		// (PostScript, e a família + o estilo), que é como o arquivo do template costuma se chamar
@@ -393,7 +395,7 @@ function padFontFileInstalled(installed, fileName) {
 }
 
 function padTemplateFontsFolder(uri) {
-	return new Folder(new File(uri).parent.fsName + '/FONTS');
+	return new Folder(padLiteralPath(new File(uri).parent.fsName + '/FONTS'));
 }
 
 // Fontes da pasta FONTS do template que não estão instaladas. a: { uri }
@@ -411,7 +413,7 @@ PADX.templateFonts = function (a) {
 	var missing = [];
 
 	for (var i = 0; i < files.length; i++) {
-		var name = File.decode(files[i].name);
+		var name = padDecodedName(files[i]);
 
 		if (!padFontFileInstalled(installed, name)) missing.push(name);
 	}
@@ -427,6 +429,7 @@ function padInstallTemplateFonts(uri) {
 	var res = installFonts(folder.fsName); // Windows ou macOS, sem janelas
 
 	if (res.errors.length) padAviso('não foi possível instalar: ' + res.errors.join(', '));
+	if (res.others.length) padAviso('fontes ' + padFontesOutras(res.others) + '.');
 
 	return PADX.templateFonts({ uri: uri });
 }
@@ -447,7 +450,7 @@ function padInstallProjectFonts() {
 	var list = padTemplatesList(m.templates);
 
 	if (root && sub) {
-		var collected = new Folder(root + '/' + sub);
+		var collected = padFolderFromText(root + '/' + sub);
 
 		if (collected.exists && getFontFiles(collected, []).length) folders.push(collected.fsName);
 	}
@@ -455,7 +458,7 @@ function padInstallProjectFonts() {
 	var own = folders.length > 0;
 
 	for (var i = 0; !own && i < list.length; i++) {
-		var tpl = new Folder(padPath(list[i].path) + '/FONTS');
+		var tpl = padFolderFromText(padPath(list[i].path) + '/FONTS');
 
 		if (tpl.exists) folders.push(tpl.fsName);
 	}
@@ -463,20 +466,21 @@ function padInstallProjectFonts() {
 	if (!folders.length && !list.length) throw new Error('#PAD_005 - esse projeto não tem fontes coletadas nem foi preenchido pelo padeiro...');
 	if (!folders.length) throw new Error('#PAD_006 - a pasta de fontes não foi localizada...');
 
-	var installedSome = false;
+	var files = [];
 	var failed = null;
 
-	// uma pasta sem fontes não impede as outras
+	// uma pasta sem fontes não impede as outras. todas de uma vez: no Windows, um PowerShell e uma espera só
 	for (var f = 0; f < folders.length; f++) {
 		try {
-			padAviso(installFontsMessage(installFonts(folders[f])));
-			installedSome = true;
+			files = files.concat(padFolderFontFiles(folders[f]));
 		} catch (err) {
 			failed = failed || err;
 		}
 	}
 
-	if (!installedSome && failed) throw failed;
+	if (!files.length) throw failed;
+
+	padAviso(installFontsMessage(installFontFiles(files)));
 
 	return null; // Windows ou macOS, sem janelas
 }
