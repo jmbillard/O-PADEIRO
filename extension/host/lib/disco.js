@@ -319,7 +319,7 @@ function padAnotarRecusa(folder) {
 	var above = padFirstExisting(folder);
 	var place = above ? padSlash(above.fsName).replace(/\/+$/, '') : '';
 	// com o servidor fora, a que existe fica acima dele (/Volumes) ou não há nenhuma: o lugar é o compartilhamento (ou o
-	// drive), nunca o que outro servidor e o disco local também têm em cima
+	// drive), nunca o que outro servidor e o disco do computador também têm em cima
 	var volume = /^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:)/i.exec(path);
 
 	if (volume && place.length < volume[1].length) place = volume[1];

@@ -914,7 +914,7 @@ SISTEMAS.forEach((sistema) => {
 		assert.strictEqual(host.eval('PADX_run.outputs[1]').replace(/\\/g, '/'), vfx + '/BOA/X');
 	});
 
-	test(sistema + ': com o servidor inteiro fora, a recusa não vale para outro servidor nem para o disco local', () => {
+	test(sistema + ': com o servidor inteiro fora, a recusa não vale para outro servidor nem para o disco do computador', () => {
 		const host = rede(sistema, { cria: (p) => !/VFX/.test(p), lag: 700 });
 
 		// nada do servidor existe, nem o compartilhamento
@@ -977,6 +977,8 @@ SISTEMAS.forEach((sistema) => {
 		const { step } = coletar(host, base);
 
 		assert.deepStrictEqual([step.data.files, step.data.sequences, step.data.skipped], [still ? 1 : 0, still ? 0 : 1, []]);
+		host.ctx.original = '/f/' + name + '/' + name + '_0001.png';
+		assert.strictEqual(host.eval('padFileDate({ fsName: original })'), 1000, 'a data do original');
 		assert.ok(host.item.file.exists && host.item.file.fsName.replace(/\\/g, '/').indexOf(base) === 0, host.item.file.fsName);
 	}));
 }));
