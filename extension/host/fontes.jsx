@@ -106,14 +106,38 @@ function padProjectFontsFolder(mount) {
 	return found.fontes ? new Folder(found.fontes).fsName : '';
 }
 
+// O que muda a resposta do fontsProject: a revisão do projeto (o After conta cada edição), o arquivo, o primeiro item (dois
+// projetos nunca salvos podem ter a mesma revisão) e a configuração. '' onde o After não diz a revisão: a leitura é sempre inteira
+function padFontsKey(cfg) {
+	var revision;
+	var first = '';
+
+	try {
+		revision = app.project.revision;
+		if (app.project.numItems) first = app.project.item(1).id + ' ' + app.project.item(1).name;
+	} catch (err) { }
+
+	if (typeof revision != 'number' || isNaN(revision)) return '';
+
+	return JSON.stringify([revision, app.project.numItems, first, app.project.file ? app.project.file.fsName : '', cfg, padLerSecao('fontesNoBanco'), padSigla()]);
+}
+
 // As fontes usadas no projeto aberto e onde ficam as pastas. leve o bastante para a barra chamar de tempos
 // em tempos. → { supported, fonts: [{ name, family, style, location, missing, layers }], bank, copyToBank,
 //   copyToProject, uploadDesteComputador, projectFonts, projectRoots, projectFontsSub, project, sigla, machine }
 //   (projectRoots e projectFontsSub: onde o Node do painel procura a pasta de fontes com outra grafia e as fontes que
 //   faltam na pasta de arquivos do projeto)
-PADX.fontsProject = function () {
+//
+// a: { chave } a da última resposta, mandada pelo relógio d'O TIPÓGRAFO: se nada mudou, volta só { igual: true }, sem passar
+// pelas camadas (usedFonts varre o projeto inteiro) nem pela rede. sem a chave, a leitura inteira
+PADX.fontsProject = function (a) {
 	var cfg = padReadFonts();
+	var chave = padFontsKey(cfg);
+
+	if (chave && a && a.chave === chave) return { igual: true };
+
 	var out = {
+		chave: chave,
 		supported: padFontsSupported(),
 		fonts: [],
 		bank: padFontBankPath(cfg) ? padResolvedPath(padPath(padFontBankPath(cfg))) : '', // a barra lê de tempos em tempos: nunca monta

@@ -76,6 +76,7 @@ PADX.fillBegin = function (a) {
 	var files = padTemplateFiles(projectFile);
 
 	if (!projectFile.exists) throw new Error('#PAD_018 - arquivo do template não encontrado');
+	files.config = padArquivoOuTroca(files.config); // quem salvava pode ter caído no meio da troca
 	if (!files.config.exists) throw new Error('#PAD_017 - esse template não tem arquivo de configuração');
 
 	var templateData = padReadTemplateConfig(files.config);
@@ -822,6 +823,12 @@ PADX.fillUndo = function () {
 	PADX_run = null;
 
 	return { removed: removed };
+};
+
+// A janela que preenche avisa que continua aberta: outra janela não recarrega o host no meio (loader.jsx)
+// a: { janela } a mesma do fillBegin
+PADX.fillSignal = function () {
+	return {};
 };
 
 // Executa o script do template ('_script.js'), se houver, e encerra a execução.

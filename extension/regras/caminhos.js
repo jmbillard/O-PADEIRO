@@ -32,9 +32,19 @@ do mount)), letras: ['M'] (Windows; letrasDaRede(saída do net use)) }.
     (L:\… → \\servidor\VFX\imagem\drive_l\…) ou de /Volumes/SHARE/… (sem o sufixo -1 … -5). O resto fica como está.
     Minúsculas, barras normais, com barra no fim e o acento sempre junto (o Mac o guarda separado da letra)
 
-  mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o jeito do acento?
-
   mesmoNome(a, b) → o mesmo nome de arquivo ou pasta, sem contar a caixa e o acento junto (NFC) ou separado (NFD)
+
+  nomeNaChave(name) → o nome como ele fica dentro das duas chaves (para juntar a chave de uma pasta com o de cada arquivo)
+
+  chaveDoLugar(path, mapa, volumes) → a chave de comparação que não junta dois lugares: para religar um item do projeto e
+    para saber se dois outputs são a mesma pasta, onde confundir \\srvA\PROMO com \\srvB\PROMO, ou o SSD-1 com o SSD-2,
+    troca um arquivo por outro. 'rede:servidor/share/resto/'. O resto fica como está; a caixa e o acento, como na chave
+    - o servidor entra: o nome curto e o completo valem como o mesmo (dois completos de domínios diferentes, não); o IP,
+      como o nome que o mapa dá ao mesmo share; o share que o mapa põe em dois servidores é um lugar só;
+    - o volume do Mac que é um compartilhamento do mapa vira da rede, com ou sem o sufixo;
+    - o volume fora do mapa só perde o sufixo (ACERVO-1 → ACERVO) pelo que está montado agora (volumes: os nomes em
+      /Volumes): se é o único montado com esse nome, ou se não está montado e o ACERVO está. ACERVO e ACERVO-1 montados
+      juntos são dois lugares. Sem volumes, ou sem nenhum deles montado, não se sabe: o sufixo fica
 
   barras(path) → o caminho com barras normais e sem barra no fim, na caixa e com os espaços de antes (para montar os
     de dentro)
@@ -221,7 +231,11 @@ node extension/scripts/test-regras.js.
 
 	// o mesmo nome de arquivo ou pasta? sem contar a caixa e o jeito do acento (junto ou separado)
 	function mesmoNome(a, b) {
-		return acentoJunto(String(a).toLowerCase()) == acentoJunto(String(b).toLowerCase());
+		return nomeNaChave(a) == nomeNaChave(b);
+	}
+
+	function nomeNaChave(name) {
+		return acentoJunto(String(name).toLowerCase());
 	}
 
 	function chave(path, mapa) {
@@ -232,6 +246,122 @@ node extension/scripts/test-regras.js.
 		else if ((m = /^\/Volumes\/(?!Macintosh HD(\/|$))([^\/]+?)(-[1-5])?(\/.*)?$/i.exec(p))) p = 'rede:' + m[2] + (m[4] || '');
 
 		return acentoJunto(p.replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase()) + '/';
+	}
+
+	function isIp(host) {
+		return /^\d+\.\d+\.\d+\.\d+$/.test(host);
+	}
+
+	// os compartilhamentos do mapa, um por par (o mesmo share pode estar em dois servidores): [{ servidor, share }]
+	function paresDoMapa(mapa) {
+		var out = [];
+		var i;
+
+		for (i = 0; mapa && mapa.shares && i < mapa.shares.length; i++) out.push({ servidor: String(mapa.shares[i].server || mapa.defaultServer || '').toLowerCase(), share: acentoJunto(String(mapa.shares[i].share).toLowerCase()) });
+
+		for (i = 0; mapa && mapa.drives && i < mapa.drives.length; i++) {
+			var m = /^\/\/([^\/]+)\/([^\/]+)/.exec(slashes(mapa.drives[i].path));
+
+			if (m) out.push({ servidor: m[1].toLowerCase(), share: acentoJunto(m[2].toLowerCase()) });
+		}
+
+		return out;
+	}
+
+	// o nome completo que vale para cada nome curto quando o mapa não diz: o primeiro que apareceu. só ele vira o curto; o
+	// de outro domínio fica inteiro (uma chave não sabe com qual das outras vai ser comparada)
+	var dominios = {};
+
+	function nomeCurto(host, pares) {
+		var curto = host.split('.')[0];
+
+		if (host == curto) return host;
+
+		for (var i = 0; i < pares.length; i++) {
+			var s = pares[i].servidor;
+
+			if (s != curto && !isIp(s) && s.split('.')[0] == curto) return s == host ? curto : host;
+		}
+
+		if (!dominios.hasOwnProperty(curto)) dominios[curto] = host;
+
+		return dominios[curto] == host ? curto : host;
+	}
+
+	// o servidor num nome só: o curto (srv.empresa.com → srv); o IP, pelo nome que o mapa dá a um share dele
+	function umServidor(host, pares) {
+		var h = String(host).toLowerCase();
+
+		if (!isIp(h)) return nomeCurto(h, pares);
+
+		for (var i = 0; i < pares.length; i++) {
+			if (pares[i].servidor != h) continue;
+
+			for (var j = 0; j < pares.length; j++) {
+				if (pares[j].share == pares[i].share && pares[j].servidor && !isIp(pares[j].servidor)) return nomeCurto(pares[j].servidor, pares);
+			}
+		}
+
+		return h;
+	}
+
+	// o lugar de um share: no mapa, o share que está em dois servidores (o da letra e o dos volumes) vale pelo primeiro
+	function lugarDoShare(host, share, pares) {
+		var servidor = umServidor(host, pares);
+		var primeiro = '';
+		var achou = false;
+
+		for (var i = 0; i < pares.length; i++) {
+			if (pares[i].share != share.toLowerCase()) continue;
+
+			var s = umServidor(pares[i].servidor, pares);
+
+			if (!primeiro) primeiro = s;
+			if (s == servidor) achou = true;
+		}
+
+		return 'rede:' + (achou ? primeiro : servidor) + '/' + share;
+	}
+
+	// o volume fora do mapa (em minúsculas e com o acento junto), sem o sufixo quando ele não separa dois lugares
+	function umVolume(volume, volumes) {
+		var base = noSuffix(volume);
+		var nomes = [];
+		var montados = 0;
+
+		if (!volumes) return volume;
+
+		for (var i = 0; i < volumes.length; i++) {
+			nomes.push(acentoJunto(String(volumes[i]).toLowerCase()));
+			if (noSuffix(nomes[i]) == base) montados++;
+		}
+
+		if (has(nomes, volume) && montados == 1) return base;
+
+		return !has(nomes, volume) && has(nomes, base) ? base : volume;
+	}
+
+	function chaveDoLugar(path, mapa, volumes) {
+		var p = acentoJunto(semLetra(path, mapa).toLowerCase());
+		var pares = paresDoMapa(mapa);
+		var m;
+
+		if ((m = /^\/\/([^\/]+)\/([^\/]*)(.*)$/.exec(p))) {
+			p = lugarDoShare(m[1], m[2], pares) + m[3];
+		} else if ((m = /^\/Volumes\/([^\/]+)(\/.*)?$/i.exec(p)) && !SYSTEM_VOLUME.test(m[1])) {
+			var nomes = [m[1], noSuffix(m[1])];
+			var found = null;
+
+			for (var n = 0; n < nomes.length && !found; n++) {
+				for (var i = 0; i < pares.length && !found; i++) {
+					if (pares[i].share == nomes[n]) found = pares[i];
+				}
+			}
+
+			p = (found ? lugarDoShare(found.servidor, found.share, pares) : '/volumes/' + umVolume(m[1], volumes)) + (m[2] || '');
+		}
+
+		return p.replace(/\/+/g, '/').replace(/\/$/, '') + '/';
 	}
 
 	function daRede(path, mapa, montados) {
@@ -560,6 +690,8 @@ node extension/scripts/test-regras.js.
 		partes: partes,
 		chave: chave,
 		mesmoNome: mesmoNome,
+		nomeNaChave: nomeNaChave,
+		chaveDoLugar: chaveDoLugar,
 		barras: barras,
 		daRede: daRede,
 		foraDaRede: foraDaRede,

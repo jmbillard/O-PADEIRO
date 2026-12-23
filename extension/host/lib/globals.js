@@ -71,6 +71,13 @@ function padAviso(text) {
 	PADX_alerts.push(PAD_TEXTO.trim(text));
 }
 
+// Tira um aviso desta chamada (a resposta já diz a mesma coisa)
+function padTirarAviso(text) {
+	for (var i = PADX_alerts ? PADX_alerts.length - 1 : -1; i >= 0; i--) {
+		if (PADX_alerts[i] == PAD_TEXTO.trim(text)) PADX_alerts.splice(i, 1);
+	}
+}
+
 // Uma lista de nomes curta, para um aviso: 'a, b, c, d, e e mais 7' (max: quantos nomes mostrar; 5 sem ele)
 function padListaCurta(names, max) {
 	var n = max || 5;

@@ -77,7 +77,7 @@ painel não sabe se está no teste.
 
 	function ensureHost() {
 		if (!hostReady) {
-			hostReady = loadHost().catch(function (err) {
+			hostReady = loadHost().then(networkDrives).catch(function (err) {
 				hostReady = null; // tenta de novo na próxima chamada (a rede pode voltar)
 				throw err;
 			});
@@ -86,8 +86,18 @@ painel não sabe se está no teste.
 		return hostReady;
 	}
 
+	// no Windows, diz ao PAD_NODE quais letras são de rede (o mapa de drives da equipe). sem esperar a resposta
+	function networkDrives() {
+		if (!PAD_NODE.fs || PAD_NODE.platform() !== 'win32') return;
+
+		evalScript('try{PADX_networkDrives()}catch(e){"?"}').then(function (letters) {
+			if (/^[a-z]*$/i.test(String(letters))) PAD_NODE.setNetworkLetters(letters);
+		});
+	}
+
 	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
 	var pending = {};
+	var POLL_MS = 60000; // sem resposta até aqui, a consulta é mandada de novo (poll)
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
 	// depois dela não aproveita uma resposta de antes (poll)
@@ -108,7 +118,7 @@ painel não sabe se está no teste.
 		var key = method + '\n' + JSON.stringify(args || {});
 
 		if (!pending[key]) {
-			var p = send(method, args);
+			var p = askAgain(method, args);
 			var done = function () {
 				if (pending[key] === p) delete pending[key];
 			};
@@ -118,6 +128,30 @@ painel não sabe se está no teste.
 		}
 
 		return pending[key];
+	}
+
+	// A demora não é erro: num render longo, quem chamou o poll só espera (nenhuma janela precisa tratar isso). E uma
+	// resposta que se perde não para o relógio: a pergunta vai de novo depois de 1, 2, 4… minutos (cada vez mais espaçada,
+	// para não encher a fila do After ocupado), e vale a primeira resposta que chegar
+	function askAgain(method, args) {
+		return new Promise(function (resolve, reject) {
+			var wait = POLL_MS;
+			var timer = null;
+
+			function ask() {
+				timer = setTimeout(ask, wait);
+				wait *= 2;
+				send(method, args).then(function (data) {
+					clearTimeout(timer);
+					resolve(data);
+				}, function (err) {
+					clearTimeout(timer);
+					reject(err);
+				});
+			}
+
+			ask();
+		});
 	}
 
 	async function send(method, args) {
@@ -621,6 +655,186 @@ painel não sabe se está no teste.
 
 	var nodeFs = nodeModule('fs');
 
+	// o Node tem só 4 vagas para o disco, em todo o processo. quatro leituras presas (a rede que caiu) ocupavam todas, e
+	// nem um arquivo deste computador era lido. por isso as operações na rede dividem NETWORK_JOBS vagas, e sobra uma para
+	// o disco deste computador (os pedidos entre as janelas). quem espera a vaga por NETWORK_WAIT_MS recebe um erro de
+	// leitura, como se a rede tivesse caído. cada servidor (ou volume) usa no máximo SERVER_JOBS: um que caiu não segura
+	// os outros (dois caídos ao mesmo tempo, sim: as 4 vagas do Node não chegam para mais)
+	var NETWORK_JOBS = 3;
+	var SERVER_JOBS = 2;
+	var NETWORK_WAIT_MS = 60000;
+	var networkFree = NETWORK_JOBS;
+	var networkWaiting = [];
+	var serverJobs = {}; // operações em andamento por servidor
+	var FS_JOBS = ['access', 'appendFile', 'copyFile', 'lstat', 'mkdir', 'open', 'readFile', 'readdir', 'realpath', 'rename', 'rmdir', 'stat', 'unlink', 'utimes', 'writeFile'];
+
+	// na rede: o caminho de servidor (\\servidor), o volume montado no Mac (menos o disco do sistema, que em /Volumes é um
+	// atalho) e, no Windows, as letras do mapa de drives e a do código do padeiro. o resto é deste computador
+	var systemVolumes = {};
+	var codeLetter = (/^\/([a-z]):/i.exec(location.pathname) || ['', ''])[1].toLowerCase();
+	var networkLetters = null; // { l: true } do mapa de drives (networkDrives); null: o host ainda não disse
+
+	// → a chave do servidor, do volume ou da letra; '' = deste computador
+	function serverOf(path) {
+		if (typeof path !== 'string') return '';
+
+		var p = path.replace(/\\/g, '/').toLowerCase().replace(/^\/\/[?.]\/unc\//, '//').replace(/^\/\/[?.]\//, '');
+		var volume = /^\/volumes\/([^\/]+)/.exec(p);
+		var letter = /^([a-z]):/.exec(p);
+
+		if (/^\/\//.test(p)) return p.split('/').slice(0, 3).join('/');
+		if (volume) return systemVolumes[volume[1]] ? '' : volume[0];
+		if (!letter || letter[1] === 'c') return '';
+		if (letter[1] === codeLetter) return letter[0];
+
+		return (networkLetters ? networkLetters[letter[1]] : letter[1] !== 'd') ? letter[0] : '';
+	}
+
+	// os servidores de uma operação (o copyFile e o rename têm dois caminhos); [] = só deste computador
+	function serversOf(name, args) {
+		var a = serverOf(args[0]);
+		var b = /^(copyFile|rename)$/.test(name) ? serverOf(args[1]) : '';
+
+		return [a, b === a ? '' : b].filter(Boolean);
+	}
+
+	// as letras do mapa de drives ('LOK'), que a ponte pergunta ao host carregado (networkDrives)
+	function setNetworkLetters(letters) {
+		networkLetters = {};
+		String(letters).toLowerCase().split('').forEach(function (l) {
+			networkLetters[l] = true;
+		});
+	}
+
+	function platform() {
+		var os = nodeModule('os');
+
+		return os && os.platform ? os.platform() : '';
+	}
+
+	function findSystemVolumes(real) {
+		if (platform() !== 'darwin') return;
+
+		try {
+			real.readdir('/Volumes', { withFileTypes: true }, function (err, items) {
+				(items || []).forEach(function (d) {
+					if (d.isSymbolicLink()) systemVolumes[d.name.toLowerCase()] = true;
+				});
+			});
+		} catch (err) { } // sem a lista, o disco do sistema conta como rede: o painel abre do mesmo jeito
+	}
+
+	function nextNetwork() {
+		for (var i = 0; networkFree > 0 && i < networkWaiting.length;) {
+			var free = networkWaiting[i].servers.every(function (s) {
+				return (serverJobs[s] || 0) < SERVER_JOBS;
+			});
+
+			if (free) networkWaiting.splice(i, 1)[0].run();
+			else i++;
+		}
+	}
+
+	function countJob(servers, n) {
+		networkFree -= n;
+		servers.forEach(function (s) {
+			serverJobs[s] = (serverJobs[s] || 0) + n;
+		});
+	}
+
+	// a vaga da rede: start(release) começa quando houver uma, e release (uma vez) a devolve; fail(err): não houve
+	function onNetwork(servers, start, fail) {
+		var place = {
+			servers: servers,
+			run: function () {
+				var released = false;
+
+				clearTimeout(timer);
+				countJob(servers, 1);
+				start(function () {
+					if (released) return;
+					released = true;
+					countJob(servers, -1);
+					nextNetwork();
+				});
+			}
+		};
+		var timer = setTimeout(function () {
+			var err = new Error('ETIMEDOUT: a rede não respondeu');
+
+			networkWaiting.splice(networkWaiting.indexOf(place), 1);
+			err.code = 'ETIMEDOUT';
+			fail(err);
+		}, NETWORK_WAIT_MS);
+
+		networkWaiting.push(place);
+		nextNetwork();
+	}
+
+	// o fs do Node com a vaga da rede nas operações por caminho (as com promessa e as com callback). o resto é o mesmo
+	function limitedFs(real) {
+		var out = Object.create(real);
+		var promises = real.promises ? Object.create(real.promises) : real.promises;
+
+		FS_JOBS.forEach(function (name) {
+			if (typeof real[name] === 'function') out[name] = function () {
+				var args = Array.prototype.slice.call(arguments);
+				var last = args.length - 1;
+				var cb = args[last];
+
+				var servers = serversOf(name, args);
+
+				if (typeof cb !== 'function' || !servers.length) return real[name].apply(real, args);
+				onNetwork(servers, function (release) {
+					args[last] = function () {
+						release();
+						cb.apply(null, arguments);
+					};
+					try {
+						real[name].apply(real, args);
+					} catch (err) {
+						release();
+						cb(err);
+					}
+				}, cb);
+			};
+			if (promises && typeof real.promises[name] === 'function') promises[name] = function () {
+				var args = arguments;
+				var servers = serversOf(name, args);
+
+				if (!servers.length) return real.promises[name].apply(real.promises, args);
+
+				return new Promise(function (resolve, reject) {
+					onNetwork(servers, function (release) {
+						var job;
+
+						try {
+							job = real.promises[name].apply(real.promises, args);
+						} catch (err) {
+							job = Promise.reject(err);
+						}
+						// a vaga volta antes de quem pediu continuar
+						Promise.resolve(job).then(function (value) {
+							release();
+							resolve(value);
+						}, function (err) {
+							release();
+							reject(err);
+						});
+					}, reject);
+				});
+			};
+		});
+		if (promises) Object.defineProperty(out, 'promises', { value: promises });
+
+		return out;
+	}
+
+	if (nodeFs) {
+		findSystemVolumes(nodeFs);
+		nodeFs = limitedFs(nodeFs);
+	}
+
 	// a resposta de um pedido: o status, os cabeçalhos (em minúsculas) e o corpo, como texto ou base64
 	function response(status, headers, bytes) {
 		return {
@@ -773,22 +987,30 @@ painel não sabe se está no teste.
 		});
 	}
 
+	// strict (stat e readdir): null só quando não existe; o que não deu para ler (a rede fora) rejeita
+	function orNull(err, strict, resolve, reject) {
+		if (strict && err.code !== 'ENOENT' && err.code !== 'ENOTDIR') reject(err);
+		else resolve(null);
+	}
+
 	// o arquivo no disco → { size, birthtimeMs, mtimeMs, isFile } ou null (não existe, não lê, ou sem o Node)
-	function stat(path) {
-		return new Promise(function (resolve) {
+	function stat(path, strict) {
+		return new Promise(function (resolve, reject) {
 			if (!nodeFs) return resolve(null);
 			nodeFs.stat(path, function (err, st) {
-				resolve(err ? null : { size: st.size, birthtimeMs: st.birthtimeMs, mtimeMs: st.mtimeMs, isFile: st.isFile() });
+				if (err) return orNull(err, strict, resolve, reject);
+				resolve({ size: st.size, birthtimeMs: st.birthtimeMs, mtimeMs: st.mtimeMs, isFile: st.isFile() });
 			});
 		});
 	}
 
 	// os nomes na pasta, ou null (não lê, ou sem o Node)
-	function readdir(path) {
-		return new Promise(function (resolve) {
+	function readdir(path, strict) {
+		return new Promise(function (resolve, reject) {
 			if (!nodeFs) return resolve(null);
 			nodeFs.readdir(path, function (err, names) {
-				resolve(err ? null : names);
+				if (err) return orNull(err, strict, resolve, reject);
+				resolve(names);
 			});
 		});
 	}
@@ -849,6 +1071,8 @@ painel não sabe se está no teste.
 		exec: exec,
 		stat: stat,
 		readdir: readdir,
-		codeFiles: codeFiles
+		codeFiles: codeFiles,
+		platform: platform,
+		setNetworkLetters: setNetworkLetters
 	};
 })();

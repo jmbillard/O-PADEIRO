@@ -107,6 +107,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		listStamp: 0,
 		loadHint: '',
 		tree: null, // árvore em memória { type, text, children | uri }
+		clicked: '', // a uri do último template clicado
 		treeStatus: 'loading', // loading | ok | missing | empty | error
 		templatesPath: '',
 		query: '',
@@ -355,6 +356,13 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		}
 
 		await switchProduction(index >= 0 ? index : 0);
+	}
+
+	// o preenchimento desta janela continua aberto (a decisão do render também): o host não é recarregado no meio
+	var JANELA = String(Date.now()) + Math.random().toString(36).slice(2, 8);
+
+	async function signalRun() {
+		if (runIsOpen()) await poll('fillSignal', { janela: JANELA }).catch(function () { });
 	}
 
 	async function watchProduction() {
@@ -879,7 +887,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 			btn.appendChild(el('span', 'tree-ext', ext));
 			btn.addEventListener('click', function (e) {
-				if (e.detail > 1) return; // o duplo clique só importa, sem alternar a seleção
+				// o segundo do duplo clique só importa, sem alternar a seleção. se o primeiro foi cancelado (a lista mudou
+				// sob o mouse, depoisDeDigitar.guard), este é o que vale
+				if (e.detail > 1 && state.clicked === node.uri) return;
+				state.clicked = node.uri;
 
 				// Enter no template já selecionado vai para o campo de texto (não desmarca)
 				if (e.detail === 0 && state.selected && state.selected.uri === node.uri) return focusInput();
@@ -1924,7 +1935,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		setStage('3 · preenchendo', null, 'importando o template…');
 
 		try {
-			begin = await call('fillBegin', { uri: state.info.uri, text: text, quiet: quiet });
+			begin = await call('fillBegin', { uri: state.info.uri, text: text, quiet: quiet, janela: JANELA });
 			pushRecent(state.selected);
 		} catch (err) {
 			setBusy(false);
@@ -2430,6 +2441,12 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		var search = $('search');
 		var filtrar = PAD_UTIL.depoisDeDigitar(renderTree);
 
+		filtrar.guard($('tree'), search, function (node) {
+			var item = node.closest('.tree-item');
+
+			return item && $('tree').querySelector('.tree-item[data-section="' + item.dataset.section + '"][data-uri="' + CSS.escape(item.dataset.uri) + '"]>.tree-row');
+		});
+
 		search.addEventListener('input', function () {
 			state.query = search.value;
 			if (search.value) state.pedidoAtracao = '';
@@ -2742,6 +2759,8 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		if (state.treeStatus !== 'error') await loadProductions();
 
 		var production = PAD_UTIL.vigiar(watchProduction, 2000);
+
+		PAD_UTIL.vigiar(signalRun, 60000);
 
 		window.addEventListener('focus', function () {
 			production();

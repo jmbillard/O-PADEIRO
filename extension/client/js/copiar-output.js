@@ -47,7 +47,8 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	   o disco: o tamanho e a data de cada arquivo
 	   ========================================================= */
 
-	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira)
+	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira). rejeita se não deu para ler (a rede
+	// fora): não é o mesmo que não existir
 	function disco(caminhos) {
 		return Promise.all(caminhos.map(function (caminho) {
 			var seq = R.sequencia(nomeDe(caminho));
@@ -64,7 +65,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	}
 
 	function lerArquivo(caminho) {
-		return PAD_NODE.stat(caminho).then(function (st) {
+		return PAD_NODE.stat(caminho, true).then(function (st) {
 			if (!st || !st.isFile) return { existe: false, bytes: 0, criado: null };
 
 			// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
@@ -75,7 +76,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
 	// longa tem milhares de quadros na rede
 	function lerSequencia(pasta, seq) {
-		return PAD_NODE.readdir(pasta).then(function (nomes) {
+		return PAD_NODE.readdir(pasta, true).then(function (nomes) {
 			var meus = (nomes || []).filter(function (n) {
 				return R.quadroDaSequencia(seq, n);
 			});

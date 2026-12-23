@@ -132,7 +132,7 @@ function padCopySequence(item, folderPath, memo, until) {
 			return null;
 		}
 
-		var there = new File(work.path + '/' + padDecodedName(files[work.at]));
+		var there = padLiteralFile(work.path + '/' + padDecodedName(files[work.at]));
 
 		tried = true;
 		if (!there.exists) {
@@ -151,7 +151,7 @@ function padCopySequence(item, folderPath, memo, until) {
 		else padSequencePlace(work, '');
 	}
 
-	var folder = padEnsureFolder(work.path);
+	var folder = padCreateFolder(new Folder(padLiteralPath(work.path)));
 
 	for (; work.at < files.length; work.at++) {
 		if (tried && until && new Date().getTime() > until) {
@@ -164,7 +164,7 @@ function padCopySequence(item, folderPath, memo, until) {
 		if (work.same[work.at]) continue; // já comparado
 
 		var src = files[work.at];
-		var dest = new File(folder.fsName + '/' + padDecodedName(src));
+		var dest = padLiteralFile(folder.fsName + '/' + padDecodedName(src));
 
 		if (dest.exists) {
 			var again = padColetarMesmo(dest, src, memo, until);
@@ -183,7 +183,7 @@ function padCopySequence(item, folderPath, memo, until) {
 		padColetarLembrar(dest, src, copy.dest, copy.src);
 	}
 
-	var newFirst = new File(folder.fsName + '/' + padDecodedName(work.seq.first));
+	var newFirst = padLiteralFile(folder.fsName + '/' + padDecodedName(work.seq.first));
 
 	if (!files.length || !newFirst.exists) return { ok: false };
 
@@ -202,7 +202,7 @@ function padSequencePlace(work, remembered) {
 	}
 	work.at = 0;
 	work.same = {}; // { o quadro já comparado: true }
-	work.exists = padListedFolder(work.path);
+	work.exists = padListedFolder(padLiteralPath(work.path));
 	if (work.exists && padSobraQuadro(work)) padSequencePlace(work, '');
 }
 
@@ -304,7 +304,7 @@ function padColetarItem(item, root, paths, res, memo, until) {
 
 		var folder = padEnsureFolder(folderPath);
 		var from = padSlash(item.file.fsName) + '>' + folder.fsName;
-		var dest = memo.pastas[from] ? new File(memo.pastas[from]) : null; // outro item do mesmo arquivo
+		var dest = memo.pastas[from] ? padLiteralFile(memo.pastas[from]) : null; // outro item do mesmo arquivo
 
 		var mesmo = function (there, src) {
 			return padColetarMesmo(there, src, memo, until);
@@ -343,7 +343,7 @@ function padColetarMetaRoot(mount) {
 
 		if (!pasta) return '';
 
-		var folder = new Folder(mount ? padMountedPath(padPath(pasta)) : padResolvedPath(padPath(pasta)));
+		var folder = padFolderFromText(mount ? padMountedPath(padPath(pasta)) : padResolvedPath(padPath(pasta)));
 
 		return folder.exists ? folder.fsName : '';
 	} catch (err) {
@@ -365,11 +365,9 @@ function padColetarTarget(a) {
 	var target = '';
 
 	// if/else em vez de ternário encadeado (o ExtendScript agrupa 'a ? b : c ? d : e' do jeito errado)
-	if (a && a.path) target = padPath(a.path);
+	if (a && a.path) target = padPathOnDisk(padPath(a.path));
 	else if (file) target = padColetarRoot(file, settings);
 	else target = padColetarMetaRoot(true); // sem arquivo (ex: o projeto antigo convertido): a pasta gravada nos dados
-
-	target = padDecodedPath(target);
 
 	if (!target) throw new Error('#PAD_095 - inicie ou salve o projeto antes de coletar (os arquivos vão para a pasta dele).');
 
@@ -391,7 +389,7 @@ function padColetarFinish(target, settings, res) {
 	var fontFails = [];
 
 	padGroup('coletar fontes', function () {
-		if (paths.fontes != null) res.fonts = fontCopyTo(padColetarResolve(new Folder(target).fsName, paths.fontes, false), fontFails);
+		if (paths.fontes != null) res.fonts = fontCopyTo(padColetarResolve(new Folder(padLiteralPath(target)).fsName, paths.fontes, false), fontFails);
 		padColetarStructure(target, settings); // coletar as fontes apaga a pasta delas se não houver nenhuma
 	});
 
@@ -417,14 +415,14 @@ function padColetarFinish(target, settings, res) {
 
 	if (file) save(null);
 	else {
-		var dest = new File(new Folder(target).fsName + (sub ? '/' + sub : '') + '/' + (PAD_TOKENS_DO_CAMINHO.nomeDoAep(padXmpGet('title')) || 'projeto') + '.aep');
+		var dest = padLiteralFile(new Folder(padLiteralPath(target)).fsName + (sub ? '/' + sub : '') + '/' + (PAD_TOKENS_DO_CAMINHO.nomeDoAep(padXmpGet('title')) || 'projeto') + '.aep');
 
 		if (dest.exists) saved = false;
 		else save(dest);
 	}
 
 	return {
-		folder: padDisplayPath(new Folder(target).fsName),
+		folder: padDisplayPath(new Folder(padLiteralPath(target)).fsName),
 		files: res.files,
 		sequences: res.sequences,
 		frames: res.frames,
@@ -652,7 +650,7 @@ PADX.coletarList = function () {
 	var settings = padLerSecao('coletar');
 	var file = app.project.file;
 	var root = file ? padColetarRoot(file, settings) : '';
-	var rootKey = root ? PAD_CAMINHOS.chave(new Folder(root).fsName, mapa) : '';
+	var rootKey = root ? PAD_CAMINHOS.chave(new Folder(padLiteralPath(root)).fsName, mapa) : '';
 	var items = [];
 	var montados = padMontados();
 
@@ -698,7 +696,7 @@ PADX.coletarList = function () {
 	}
 
 	// migrated: a pasta tem o registro de uma migração (migrate.jsx): dá para desfazer
-	return { project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && padMigrationHasLog(new Folder(root).fsName) };
+	return { project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && padMigrationHasLog(new Folder(padLiteralPath(root)).fsName) };
 };
 
 // Os lugares onde o arquivo que falta pode estar hoje, do mais provável para o menos (regras/caminhos.js: a letra
@@ -723,19 +721,41 @@ function padReligarPlaces(path) {
 	return out;
 }
 
+// O caminho guardado foi codificado (encodeURI)? só com caracteres de URI, e sem um código que nenhuma codificação faz:
+// as letras, os números e o - . _ ~ ficam como são ('x%41.png' é um nome, não o 'xA.png')
+function padCaminhoCodificado(path) {
+	return padLiteralPath(path) != String(path) && !/[^\x21-\x7e]|%(3\d|[46][1-9a-f]|[57][\da]|2[de]|5f|7e)/i.test(path);
+}
+
+// O arquivo num dos lugares: ao pé da letra ou, com o caminho guardado codificado, decodificado. com a pasta ao pé da letra
+// no disco, não: o arquivo é que sumiu dela. → o File que existe, ou null
+function padReligarFile(path, codificado) {
+	var file = padLiteralFile(path);
+
+	if (file.exists) return file;
+	if (!codificado) return null;
+
+	var above = String(path).replace(/[\\\/][^\\\/]*$/, '');
+
+	if (padLiteralPath(above) != above && new Folder(padLiteralPath(above)).exists) return null;
+	file = new File(path);
+
+	return file.exists ? file : null;
+}
+
 // Onde o arquivo que falta está agora: o primeiro dos lugares de hoje que existe (no volume que tem o caminho:
 // VFX, VFX-1 … VFX-5) e, no macOS, montando o share quando nenhum volume tem (só os lugares tirados do caminho e do
 // mapa de drives, uma vez por share: 'tried').
 // → o File que existe, ou null
 function padReligarCandidate(path, tried) {
 	var places = padReligarPlaces(path);
+	var codificado = padCaminhoCodificado(path);
 	var file;
 	var i;
 
 	for (i = 0; i < places.length; i++) {
-		file = new File(places[i].path);
-
-		if (file.exists) return file;
+		file = padReligarFile(places[i].path, codificado);
+		if (file) return file;
 	}
 
 	if (appOs != 'Mac') return null;
@@ -748,9 +768,8 @@ function padReligarCandidate(path, tried) {
 		if (!share || tried[share[0]]) continue;
 
 		tried[share[0]] = true;
-		file = new File(padMountedPath(places[i].path));
-
-		if (file.exists) return file;
+		file = padReligarFile(padMountedPath(places[i].path), codificado);
+		if (file) return file;
 	}
 
 	return null;
@@ -774,7 +793,7 @@ function padReligarOutputs() {
 	var add = function (path) {
 		if (!path) return;
 
-		var folder = new Folder(path);
+		var folder = padFolderFromText(path);
 		var key = PAD_CAMINHOS.chave(folder.fsName, mapa);
 
 		if (seen[key] || !folder.exists) return;
@@ -828,10 +847,10 @@ function padReligarScan(folder, depth, state) {
 		if (name.charAt(0) == '.') continue;
 
 		// na rede, uma pasta pode vir como File: sem extensão, confere pelo caminho
-		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(list[i].fsName).exists);
+		var isFolder = list[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(padLiteralPath(list[i].fsName)).exists);
 
 		if (isFolder) {
-			if (depth > 0 && !PAD_PASTA_LIXO.ehLixo(name)) padReligarScan(new Folder(list[i].fsName), depth - 1, state);
+			if (depth > 0 && !PAD_PASTA_LIXO.ehLixo(name)) padReligarScan(new Folder(padLiteralPath(list[i].fsName)), depth - 1, state);
 			continue;
 		}
 
@@ -868,7 +887,7 @@ function padReligarAncestorOf(path) {
 	else if (/^\/\//.test(clean)) base = 4;
 
 	for (var up = 1; up <= 6 && parts.length - up >= base + 2; up++) {
-		var folder = new Folder(parts.slice(0, parts.length - up).join('/'));
+		var folder = padFolderFromText(parts.slice(0, parts.length - up).join('/'));
 
 		if (folder.exists) return folder;
 	}
@@ -949,7 +968,7 @@ PADX.coletarReligarFind = function (a) {
 	var state = { byName: {}, files: 0, until: new Date().getTime() + PAD_RELIGAR_MS, partial: false, seen: {} };
 	var projectFile = app.project.file;
 
-	if (projectFile) padReligarScan(new Folder(padColetarRoot(projectFile, padLerSecao('coletar'))), 5, state);
+	if (projectFile) padReligarScan(new Folder(padLiteralPath(padColetarRoot(projectFile, padLerSecao('coletar')))), 5, state);
 
 	// a pasta de output do projeto e as pastas dos outputs da fila de render: o que foi renderizado e voltou para o
 	// projeto (um lettering, um pré-render) costuma estar lá
@@ -1003,7 +1022,7 @@ PADX.coletarReligar = function (a) {
 
 			// o lugar achado pela busca (confere de novo: a pasta pode ter mudado desde então)
 			if (a && a.to && a.to[item.id]) {
-				file = new File(a.to[item.id]);
+				file = padLiteralFile(a.to[item.id]);
 				if (!file.exists) file = null;
 			}
 

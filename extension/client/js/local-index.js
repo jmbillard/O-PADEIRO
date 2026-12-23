@@ -14,7 +14,9 @@ Arquivo (indice_local.json, na pasta de dados do usuário):
   completo no nome): o caminho de cada um é montado subindo pelos pais.
 
 PAD_LOCAL_INDEX.available()                    → o Node está disponível (no navegador de teste, não)
-PAD_LOCAL_INDEX.build(file, folders, opts)     → Promise { count }   opts: { foldersOnly, onProgress(count, path) }
+PAD_LOCAL_INDEX.build(file, folders, opts)     → Promise { count, error }   opts: { foldersOnly, onProgress(count, path) }.
+                                                 a pasta escolhida que não está lá fica com a parte dela do índice de
+                                                 antes, e error diz qual ('' = todas lidas)
 PAD_LOCAL_INDEX.load(file)                     → { generated, count, roots, items: [{ name, path, depth, file }] } ou null
 PAD_LOCAL_INDEX.info(file)                     → { exists, generated, count, bytes } (sem montar os caminhos)
 PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em andamento (de outra janela)
@@ -69,6 +71,15 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 		return dir;
 	}
 
+	function isMissing(err) {
+		return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+	}
+
+	// a mesma pasta escrita de outro jeito: as barras, a caixa das letras e os acentos (o Mac e o Windows não diferenciam)
+	function pathKey(path) {
+		return String(path).replace(/\\/g, '/').normalize('NFC').toLowerCase();
+	}
+
 	function build(file, folders, opts) {
 		var api = node();
 
@@ -77,9 +88,12 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 		if (!api) return Promise.reject(new Error('o índice local precisa do painel no After Effects'));
 
 		var nodes = [];
+		var owners = []; // a raiz de cada nó
 		var queue = [];
 		var running = 0;
 		var lastReport = 0;
+		var roots = [];
+		var rootOf = {}; // a raiz de cada caminho escolhido (pathKey)
 
 		(folders || []).forEach(function (root) {
 			var clean = String(root || '').trim();
@@ -90,11 +104,30 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 
 			// gravado sem o sufixo do volume (/Volumes/VFX-1 → VFX); lido no volume onde a pasta existe
 			clean = clean.replace(/^(\/Volumes\/[^\/]+?)-[1-5](?=\/|$)/i, '$1');
+			if (rootOf[pathKey(clean)]) return; // a mesma pasta duas vezes
+
+			var item = { dir: mountedDir(api, clean), index: nodes.length, name: clean };
+
+			rootOf[pathKey(clean)] = item;
+			roots.push(item);
 			nodes.push([-1, clean, 0]);
-			queue.push({ dir: mountedDir(api, clean), index: nodes.length - 1 });
+			owners.push(item);
+			queue.push({ dir: item.dir, index: item.index, path: clean, root: item });
 		});
 
 		return new Promise(function (resolve, reject) {
+			var failed = false;
+			var before = null; // o índice de antes: { nodes, paths (pathKey), filled (o nó tem algo dentro) }
+
+			// nada a manter da raiz que não respondeu: um índice sem ela não troca o anterior
+			function fail(err) {
+				failed = true;
+				try {
+					api.fs.unlinkSync(file + '.part'); // outra janela já pode indexar
+				} catch (err2) { }
+				reject(err);
+			}
+
 			function report(path) {
 				if (opts.onProgress && nodes.length - lastReport >= 250) {
 					lastReport = nodes.length;
@@ -102,7 +135,106 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 				}
 			}
 
+			function loadBefore() {
+				before = { nodes: [], paths: [], filled: {} };
+				try {
+					before.nodes = JSON.parse(api.fs.readFileSync(file, 'utf8')).n || [];
+				} catch (err) { } // sem índice de antes não há o que manter
+				before.nodes.forEach(function (n, i) {
+					before.paths[i] = n[0] < 0 ? pathKey(n[1]) : before.paths[n[0]].replace(/\/$/, '') + '/' + pathKey(n[1]);
+					if (n[0] >= 0) before.filled[n[0]] = true;
+				});
+			}
+
+			// a raiz não está lá (ou não respondeu), e o índice de antes tem o que há nela: o volume saiu, não foi apagada. essa
+			// parte fica como estava (keepBefore), e as outras raízes são atualizadas. → false: não havia nada dela
+			function rootLeft(root, err) {
+				if (!before) loadBefore();
+
+				var key = pathKey(root.name);
+
+				if (!before.nodes.some(function (n, i) {
+					return before.paths[i] === key && before.filled[i];
+				})) return false;
+
+				root.left = err;
+				queue = queue.filter(function (job) {
+					return job.root !== root;
+				});
+
+				return true;
+			}
+
+			// a parte do índice de antes que é das raízes que saíram entra em list. o que está dentro de outra raiz escolhida é
+			// dela; a que saiu da configuração, mas está dentro de uma que saiu do ar, continua
+			function keepBefore(list) {
+				var moved = {}; // o nó de antes → o de agora
+				var done = {};
+
+				before.nodes.forEach(function (n, i) {
+					var key = before.paths[i];
+					var chosen = rootOf[key];
+
+					if (chosen) {
+						// o índice antigo repetia a raiz que está dentro de outra: vale uma vez, a que tem algo
+						if (!chosen.left || done[key] || !before.filled[i]) return;
+						done[key] = true;
+						moved[i] = list.push([-1, chosen.name, 0]) - 1;
+					} else if (n[0] >= 0) {
+						if (moved[n[0]] !== undefined && !done[key]) moved[i] = list.push([moved[n[0]], n[1], n[2]]) - 1;
+					} else if (!done[key]) {
+						var over = nearestRoot(key);
+
+						if (!over || !over.left) return;
+						done[key] = true;
+						moved[i] = list.push([-1, n[1], n[2]]) - 1;
+					}
+				});
+			}
+
+			// a raiz escolhida logo acima de um caminho
+			function nearestRoot(key) {
+				for (var up = key.lastIndexOf('/'); up >= 0; up = key.lastIndexOf('/', up - 1)) {
+					var found = rootOf[key.slice(0, up) || '/'];
+
+					if (found) return found;
+					if (!up) break;
+				}
+
+				return null;
+			}
+
+			// uma subpasta sumiu no meio: ela saiu mesmo ou foi o volume dela? a raiz responde
+			function checkRoots() {
+				var root = roots.filter(function (r) {
+					return r.lost && !r.left;
+				})[0];
+
+				if (!root) return finish();
+
+				root.lost = false;
+				api.fs.readdir(root.dir, { withFileTypes: true }, function (err) {
+					if (err && !/^(EACCES|EPERM)$/.test(err.code) && !rootLeft(root, err) && !isMissing(err)) return fail(err);
+					checkRoots();
+				});
+			}
+
 			function finish() {
+				var left = roots.filter(function (r) {
+					return r.left;
+				});
+
+				if (left.length) {
+					var fresh = [];
+					var moved = [];
+
+					nodes.forEach(function (n, i) {
+						if (!owners[i].left) moved[i] = fresh.push([n[0] < 0 ? -1 : moved[n[0]], n[1], n[2]]) - 1;
+					});
+					keepBefore(fresh);
+					nodes = fresh;
+				}
+
 				var text = JSON.stringify({ v: 'local', generated: new Date().toISOString(), roots: folders, count: nodes.length, n: nodes });
 
 				try {
@@ -114,12 +246,14 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 				}
 
 				if (opts.onProgress) opts.onProgress(nodes.length, '');
-				resolve({ count: nodes.length });
+				resolve({ count: nodes.length, error: left.map(function (r) {
+					return r.left.message;
+				}).join(' · ') });
 			}
 
 			function next() {
 				if (!queue.length && !running) {
-					finish();
+					checkRoots();
 					return;
 				}
 
@@ -130,16 +264,29 @@ PAD_LOCAL_INDEX.building(file)                 → já tem uma indexação em an
 					api.fs.readdir(job.dir, { withFileTypes: true }, (function (job) {
 						return function (err, entries) {
 							running--;
+							if (failed) return;
+							if (job.root.left) return next();
+							// a pasta que saiu e a sem permissão ficam de fora, como antes
+							if (err && !/^(ENOENT|ENOTDIR|EACCES|EPERM)$/.test(err.code) && !rootLeft(job.root, err)) return fail(err);
+							if (err && isMissing(err)) {
+								if (job.index === job.root.index) rootLeft(job.root, err);
+								else job.root.lost = true;
+							}
 
 							if (!err) {
 								entries.forEach(function (entry) {
 									if (skip(entry.name)) return;
 
 									if (entry.isDirectory()) {
+										var path = job.path.replace(/[\\/]$/, '') + '/' + entry.name;
+
+										if (rootOf[pathKey(path)]) return; // também escolhida: entra uma vez, pela raiz dela
 										nodes.push([job.index, entry.name, 0]);
-										queue.push({ dir: api.path.join(job.dir, entry.name), index: nodes.length - 1 });
+										owners.push(job.root);
+										queue.push({ dir: api.path.join(job.dir, entry.name), index: nodes.length - 1, path: path, root: job.root });
 									} else if (!opts.foldersOnly && entry.isFile()) {
 										nodes.push([job.index, entry.name, 1]);
+										owners.push(job.root);
 									}
 								});
 								report(job.dir);

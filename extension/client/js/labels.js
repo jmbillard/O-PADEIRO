@@ -184,6 +184,8 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 	async function run(fn) {
 		if (state.busy) return;
 
+		var voltarFoco = PAD_UTIL.guardarFoco($('lb-organize')); // as etiquetas são refeitas: o foco volta para a mesma
+
 		state.busy = true;
 		try {
 			await fn();
@@ -191,6 +193,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 			status(err.message, 'error');
 		} finally {
 			state.busy = false;
+			voltarFoco();
 		}
 	}
 
@@ -255,16 +258,20 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 		});
 		$('lb-free-go').addEventListener('click', applyFree);
 		// a borracha limpa a etiqueta de TODOS os itens do projeto: pede um segundo clique (em até 4 s)
-		$('lb-clear').addEventListener('click', function () {
+		var segundo = PAD_UTIL.segundoClique(); // o clique duplo (e o Enter logo atrás do primeiro) não confirma
+
+		$('lb-clear').addEventListener('click', function (e) {
 			var eraser = $('lb-clear');
 
 			if (eraser.classList.contains('is-confirm')) {
+				if (!segundo.vale(e)) return;
 				clearTimeout(state.clearTimer);
 				eraser.classList.remove('is-confirm');
 				return clearAll();
 			}
 
 			eraser.classList.add('is-confirm');
+			segundo.armar();
 			status('limpar a etiqueta de todos os itens do projeto? clique de novo na borracha.', '');
 			state.clearTimer = setTimeout(function () {
 				eraser.classList.remove('is-confirm');

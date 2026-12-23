@@ -10,6 +10,8 @@ Mesmo vocabulário em todos os painéis:
   Esc          limpa a busca ou fecha
   Ctrl/Cmd+F   foca a busca
   Ctrl/Cmd+S   salva (onde existir)
+A tecla presa (e.repeat) não clica: um botão só responde ao Enter e ao espaço apertados de novo. Vale nas janelas que
+carregam este arquivo: a janela PROMeiro (promeiro.html) não carrega, para não pedir ao CEP as teclas do After.
 
 No CEP, as teclas só chegam ao painel se ele pedir: sem 'registerKeyEventsInterest' as setas,
 o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a agulha, salvar o projeto...).
@@ -210,7 +212,7 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 					map.find();
 				} else if (key === 's' && map.save) {
 					e.preventDefault();
-					map.save();
+					if (!e.repeat) map.save(); // a tecla segurada não salva (nem confirma) de novo
 				}
 
 				return;
@@ -236,6 +238,7 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 		button.title = (button.title ? button.title + ' · ' : '') + 'Ctrl+Enter';
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== 'Enter' || !isMod(e) || e.defaultPrevented) return;
+			if (e.repeat) return e.preventDefault(); // a tecla presa repete o atalho: nunca confirma uma pergunta (o segundo clique)
 			if (button.disabled || !button.getClientRects().length) return;
 			if (button.hasAttribute('data-no-shortcut')) return; // o botão está numa ação que só vale no clique (ex: migrar)
 
@@ -243,6 +246,13 @@ o Enter e os atalhos com Ctrl/Cmd podem ir direto para o After Effects (mover a 
 			button.click();
 		});
 	}
+
+	// o Enter (ou o espaço) preso num botão repete o clique dele: atravessaria uma confirmação, que espera um segundo clique de
+	// propósito, no mesmo botão. nenhum botão das janelas com este arquivo clica na repetição (os campos de texto ficam de fora)
+	document.addEventListener('keydown', function (e) {
+		if (!e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+		if (e.target && e.target.closest && e.target.closest('button, summary, a[href], [role="button"], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]')) e.preventDefault();
+	}, true);
 
 	registerKeys();
 

@@ -20,8 +20,11 @@ ele não é recarregado: a janela usa o de agora e confere de novo depois ('ocup
 
 */
 
-// um fluxo sem nenhuma chamada há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo
-var PADX_FLUXO_MS = 30 * 60 * 1000;
+// um fluxo sem nenhum sinal há mais tempo que isso foi abandonado (a janela fechou no meio): não segura o código novo.
+// o coletar encadeia os lotes sozinho; no preencher, a pessoa pode demorar para decidir o render, mas a janela que o
+// começou dá sinal a cada minuto (fillSignal), escondida ou não, até ele terminar; na migração, ela lê o plano entre uma etapa
+// e outra; O ARQUIVISTA encadeia os lotes sozinho. fluxo novo em PADX_inFlow ganha o prazo aqui
+var PADX_FLOW_MS = { preencher: 5 * 60 * 1000, migrar: 30 * 60 * 1000, coletar: 60 * 1000, duplicar: 30 * 60 * 1000, arquivista: 60 * 1000 };
 
 // Os arquivos de código de uma pasta e das subpastas, com a data em segundos: ['host/env.jsx:1700000000', …]
 function PADX_codeFiles(folder, rel, out) {
@@ -73,28 +76,47 @@ function PADX_sameSignature(a, b) {
 
 // O fluxo de cada método que guarda estado no host entre uma chamada e outra ('' = nenhum)
 function PADX_flowOf(method) {
+	if (method == 'fillSignal') return ''; // só estica a hora (PADX_hostLoaded)
 	if (/^(fill|queue)[A-Z]|^runEnd$/.test(method)) return 'preencher';
 	if (/^migrate(Read|Others)?(Begin|Step|End)$/.test(method)) return 'migrar';
 	if (/^coletar(Begin|Step|End)$/.test(method)) return 'coletar';
 	if (method == 'duplicar') return 'duplicar';
+	if (/^files(Rename|Religar)$/.test(method)) return 'arquivista';
 
 	return '';
 }
 
-// Alguma janela está no meio de um fluxo? O preenchimento e a migração, pelo que o host guarda deles; o coletar, que não
-// guarda nada, pela última chamada
+// O fluxo acabou com esta chamada? O coletar que deu erro acabou (a barra não chama o coletarEnd). O lote da renomeação com
+// religar: false espera o filesReligar, que vem no fim também depois de um erro
+function PADX_flowOver(method, argsJson, answer) {
+	if (method == 'filesRename') return !/"religar":false/.test(String(argsJson || ''));
+	if (method == 'coletarEnd' || method == 'filesReligar') return true;
+
+	return String(answer).indexOf('{"ok":true') != 0;
+}
+
+// A janela que mandou a chamada ({ janela } nos argumentos do fillBegin e do fillSignal)
+function PADX_windowOf(argsJson) {
+	var m = /"janela":"([^"]+)"/.exec(String(argsJson || ''));
+
+	return m ? m[1] : '';
+}
+
+// Alguma janela está no meio de um fluxo? O preenchimento e a migração, pelo que o host guarda deles; o coletar e O
+// ARQUIVISTA, que não guardam nada, pela última chamada
 function PADX_inFlow() {
 	var flows = $.global.PADX_FLOWS || {};
 	var now = new Date().getTime();
 	var open = {
 		preencher: typeof PADX_run != 'undefined' && PADX_run,
 		migrar: (typeof padMigration != 'undefined' && padMigration) || (typeof padMigrationRead != 'undefined' && padMigrationRead) || (typeof padMigrationRest != 'undefined' && padMigrationRest),
-		coletar: flows.coletar && flows.coletar.method != 'coletarEnd',
+		coletar: flows.coletar && !flows.coletar.over,
+		arquivista: flows.arquivista && !flows.arquivista.over,
 		duplicar: typeof PADX_duplicarLote != 'undefined' && PADX_duplicarLote && PADX_duplicarLote.aberto // faltam versões do lote
 	};
 
 	for (var name in open) {
-		if (open.hasOwnProperty(name) && open[name] && flows[name] && now - flows[name].at < PADX_FLUXO_MS) return true;
+		if (open.hasOwnProperty(name) && open[name] && flows[name] && now - flows[name].at < PADX_FLOW_MS[name]) return true;
 	}
 
 	return false;
@@ -131,11 +153,23 @@ function PADX_hostLoaded() {
 
 	$.global.PADX_call = function (method, argsJson) {
 		var flow = PADX_flowOf(String(method));
+		var answer = '';
 
 		try {
-			return original(method, argsJson);
+			answer = original(method, argsJson);
+
+			return answer;
 		} finally {
-			if (flow) $.global.PADX_FLOWS[flow] = { method: method, at: new Date().getTime() };
+			var flows = $.global.PADX_FLOWS;
+
+			if (flow) {
+				var owner = flows[flow] ? flows[flow].owner : '';
+
+				if (method == 'fillBegin') owner = PADX_windowOf(argsJson);
+				flows[flow] = { at: new Date().getTime(), owner: owner, over: PADX_flowOver(method, argsJson, answer) };
+			}
+			// o sinal só vale para o preenchimento da própria janela: A FORMA fechada no meio e reaberta não segura o de antes
+			if (method == 'fillSignal' && flows.preencher && flows.preencher.owner && flows.preencher.owner == PADX_windowOf(argsJson)) flows.preencher.at = new Date().getTime();
 		}
 	};
 
@@ -145,4 +179,14 @@ function PADX_hostLoaded() {
 // A pasta de dados deste computador: o painel lê nela, pelo Node, os pedidos entre as janelas (js/bridge.js: pedido)
 function PADX_dataFolder() {
 	return scriptPreferencesPath;
+}
+
+// As letras do mapa de drives ('LOK'), as de rede no Windows: o painel deixa uma vaga do Node livre delas (js/bridge.js)
+function PADX_networkDrives() {
+	var drives = padLerSecao('mapaDeDrives').drives;
+	var out = '';
+
+	for (var i = 0; i < drives.length; i++) out += String(drives[i].letter).charAt(0);
+
+	return out;
 }

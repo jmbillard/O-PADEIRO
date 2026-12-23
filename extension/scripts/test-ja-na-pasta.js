@@ -31,14 +31,14 @@ async function check(name, fn) {
 	console.log('✓ ' + name);
 }
 
-async function open(browser, existing) {
+async function open(browser, existing, tipos) {
 	const context = await browser.newContext({ viewport: { width: 440, height: 840 } });
 
 	await prepareContext(context);
 	await context.addInitScript((a) => {
 		localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(a.tipos));
 		window.PAD_MOCK_EXISTING = a.existing;
-	}, { tipos: TIPOS, existing: existing });
+	}, { tipos: tipos || TIPOS, existing: existing });
 
 	const page = await context.newPage();
 
@@ -112,9 +112,231 @@ function junkFolder() {
 			assert.strictEqual(sent.mode, 'increment');
 			await page.context().close();
 		});
+
+		// a pasta de projetos lida pelo Node (o After): window.DISCO diz o que a rede faz (ok, um código de erro, preso)
+		async function openNode(disco, tipos) {
+			const page = await open(browser, [], tipos);
+
+			await page.evaluate((d) => {
+				const st = window.setTimeout;
+				const host = PAD_MOCK_HOST.call;
+
+				window.DISCO = d;
+				window.LIDAS = 0;
+				window.LISTA = () => [{ name: 'Retrospectiva 2026.aep', isFile: () => true, isDirectory: () => false }];
+				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 150 : ms, ...a); // NODE_READ_MS
+				PAD_MOCK_HOST.call = async (m, a) => {
+					const r = await host(m, a);
+
+					if (m !== 'projectPlan') return r;
+					if (a.list) return Object.assign(r, { existing: [{ name: 'PELO HOST', ext: 'aep', sub: '', modified: 1 }] });
+
+					return Object.assign(r, { listed: false, projectsFs: '/Volumes/V/01_PROJETOS', existing: [] });
+				};
+				PAD_NODE.path = { join: (...a) => a.join('/') };
+				PAD_NODE.fs = { promises: {
+					readdir: () => {
+						window.LIDAS++;
+						if (window.DISCO === 'preso') return new Promise((r) => { const antes = window.SOLTA; window.SOLTA = () => { window.DISCO = 'ok'; r(window.LISTA()); if (antes) antes(); }; });
+						if (window.DISCO === 'ok') return Promise.resolve(window.LISTA());
+
+						return Promise.reject(Object.assign(new Error(window.DISCO + ': a rede não respondeu'), { code: window.DISCO }));
+					},
+					stat: async () => ({ mtimeMs: Date.now() })
+				} };
+			}, disco);
+
+			return page;
+		}
+		const tela = (page) => page.evaluate(() => ({ go: document.getElementById('criar-go').textContent, off: document.getElementById('criar-go').disabled, files: document.querySelectorAll('#arq-files-list .wz-file').length, status: document.getElementById('proj-status').textContent }));
+		const NOVA = { go: 'Criar projeto', off: false, files: 0, status: '' };
+		const TEM = { go: 'Abrir projeto', off: false, files: 1, status: '' };
+
+		for (const erro of ['ETIMEDOUT', 'EIO', 'preso']) await check('a rede que não responde (' + erro + ') não vira pasta vazia: o Criar espera, e a leitura volta sozinha', async () => {
+			const page = await openNode(erro);
+
+			await novaFimDeAno(page, 'retrospectiva 2026');
+
+			const s = await tela(page);
+
+			assert.ok(s.off, 'o Criar projeto ficou ligado');
+			assert.ok(/não respondeu/.test(s.status), 'o botão desligado sem explicação: ' + s.status);
+			await page.focus('#arq-what');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(500);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CREATE || null), null, 'o Enter criou sem saber da pasta');
+			await page.evaluate(() => { if (window.SOLTA) window.SOLTA(); else window.DISCO = 'ok'; });
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual(await tela(page), TEM);
+
+			const lidas = await page.evaluate(() => window.LIDAS);
+
+			await page.waitForTimeout(500);
+			assert.strictEqual(await page.evaluate(() => window.LIDAS), lidas, 'lida, a pasta não é relida');
+			await page.context().close();
+		});
+
+		await check('a leitura que nunca volta não segura a próxima: a rede volta, e o botão com ela; a que só demora vale', async () => {
+			let page = await openNode('preso');
+
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			assert.ok((await tela(page)).off);
+			await page.evaluate(() => { window.DISCO = 'ok'; }); // as presas continuam presas
+			await page.waitForTimeout(700);
+			assert.deepStrictEqual(await tela(page), TEM);
+			// a velha responde depois da nova, com outra lista: não entra
+			await page.evaluate(() => { window.LISTA = () => []; window.SOLTA(); });
+			await page.waitForTimeout(400);
+			assert.deepStrictEqual(await tela(page), TEM);
+			await page.context().close();
+
+			// sempre mais lenta que o prazo: a primeira que chega encerra
+			page = await openNode('ok');
+			await page.evaluate(() => {
+				const real = PAD_NODE.fs.promises.readdir;
+
+				PAD_NODE.fs.promises.readdir = async () => { const r = await real(); await new Promise((ok) => setTimeout(ok, 800)); return r; };
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.waitForTimeout(600);
+			assert.deepStrictEqual(await tela(page), TEM);
+			await page.context().close();
+		});
+
+		await check('o prazo da pasta não apaga a recusa do host que chegou antes dele', async () => {
+			const page = await openNode('preso');
+
+			await page.evaluate(() => {
+				const host = PAD_MOCK_HOST.call;
+				const st = window.setTimeout;
+
+				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 2500 : ms, ...a);
+				PAD_MOCK_HOST.call = async (m, a) => { if (m === 'projectCreate') throw new Error('#PAD_092 - já existe'); return host(m, a); };
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.click('#criar-go');
+			await page.waitForTimeout(3500);
+
+			const s = await tela(page);
+
+			assert.ok(s.off && /PAD_092/.test(s.status), JSON.stringify(s));
+			await page.context().close();
+		});
+
+		await check('o aviso da pasta que não respondeu sai ao trocar para uma que lê bem ou limpar o campo', async () => {
+			for (const outra of [true, false]) {
+				const page = await openNode('ETIMEDOUT');
+
+				await novaFimDeAno(page, 'retrospectiva 2026');
+				assert.ok(/não respondeu/.test((await tela(page)).status));
+				await page.evaluate(() => { window.DISCO = 'ok'; window.LISTA = () => []; });
+				await page.fill('#claq', '');
+				if (outra) await novaFimDeAno(page, 'outra coisa 2026');
+				else await page.waitForTimeout(500);
+				assert.strictEqual((await tela(page)).status, '');
+				await page.context().close();
+			}
+		});
+
+		await check('sem permissão e com o After ocupado, as tentativas esperam o mesmo pedido', async () => {
+			const page = await openNode('EPERM');
+
+			await page.evaluate(() => {
+				const host = PAD_MOCK_HOST.call;
+
+				window.PEDIDOS = 0;
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m === 'projectPlan' && a.list) {
+						window.PEDIDOS++;
+						await new Promise((r) => { window.LIBERA = r; });
+					}
+
+					return host(m, a);
+				};
+			});
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			await page.waitForTimeout(700);
+			assert.strictEqual(await page.evaluate(() => window.PEDIDOS), 1);
+			await page.evaluate(() => window.LIBERA());
+			await page.waitForTimeout(400);
+
+			const s = await tela(page);
+
+			assert.ok(!s.off && s.files === 1 && !s.status, JSON.stringify(s));
+			await page.context().close();
+		});
+
+		await check('lida uma vez, a rede que cai depois deixa a última lista; a pasta que não existe é nova; sem permissão, o host lê', async () => {
+			let page = await openNode('ok');
+
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			assert.deepStrictEqual(await tela(page), TEM);
+			await page.evaluate(() => { window.DISCO = 'ETIMEDOUT'; });
+			await page.type('#arq-what', 'vt', { delay: 15 });
+			await page.waitForTimeout(900);
+			assert.deepStrictEqual(await tela(page), { go: 'Criar projeto', off: false, files: 1, status: '' });
+			await page.context().close();
+
+			page = await openNode('ENOENT');
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			assert.deepStrictEqual(await tela(page), NOVA);
+			await page.context().close();
+
+			page = await openNode('EPERM');
+			await novaFimDeAno(page, 'retrospectiva 2026');
+			assert.deepStrictEqual(await tela(page), { go: 'Criar projeto', off: false, files: 1, status: '' });
+			await page.context().close();
+		});
+
+		for (const falha of ['a lista dos filmes', 'a pasta dos filmes']) await check('com ' + falha + ' sem resposta, a busca não refaz a conferência sem parar', async () => {
+			const page = await openNode('ETIMEDOUT', { tipos: [{ name: 'FILME', path: '/Volumes/VFX/FILMES/TITULOS/_{letra}_/{atracao}', output: '/Volumes/OUT/FILMES/TITULOS/_{letra}_/{atracao}', icon: 'pelicula' }] });
+
+			await page.evaluate((semLista) => {
+				const host = PAD_MOCK_HOST.call;
+
+				window.CONFERIDAS = 0;
+				PAD_ATTRACTIONS.recentFilms = async () => {
+					if (!semLista) return [{ name: 'ANNA', year: '2019' }];
+					window.CONFERIDAS++;
+					throw new Error('sem rede');
+				};
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m !== 'projectFilmsParents') return host(m, a);
+					window.CONFERIDAS++;
+
+					return { paths: a.parents };
+				};
+				const now = Date.now;
+
+				Date.now = () => now() + 11 * 60000; // a lista de filmes de antes venceu
+			}, falha === 'a lista dos filmes');
+			await page.click('#claq');
+			await page.type('#claq', 'an', { delay: 15 });
+			await page.waitForTimeout(2500);
+
+			const vezes = await page.evaluate(() => window.CONFERIDAS);
+
+			assert.ok(vezes === 1, 'conferidas: ' + vezes);
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
+
+	await check('os filmes: a pasta da letra que não deu para ler fica sem etiqueta, ou com a última leitura; a que não existe, A PRODUZIR', async () => {
+		const src = fs.readFileSync(path.join(__dirname, '..', 'client', 'js', 'projetista.js'), 'utf8').replace(/\r\n/g, '\n');
+		const body = (name) => (new RegExp('\\t(async )?function ' + name + '\\([\\s\\S]*?\\n\\t}\\n').exec(src) || [''])[0];
+		const disk = { F: 'ETIMEDOUT', G: 'ENOENT' };
+		const node = { path: path, fs: { promises: { readdir: async (p) => { if (disk[p] !== 'ok') throw Object.assign(new Error(disk[p]), { code: disk[p] }); return [{ name: 'FILME (2020)', isDirectory: () => true }]; } } } };
+		const done = new Function('PAD_NODE', 'call', 'aepName', 'state', body('filmKey') + body('filmFolder') + body('isMissing') + body('filmsDone') + 'return filmsDone;')(node, async (m, a) => ({ paths: a.parents }), (s) => String(s).trim().toUpperCase(), { filmFolders: {} });
+		const ask = async () => (await done([{ name: 'FILME', year: '2020' }, { name: 'GATO', year: '2021' }], ['F', 'G'])).done;
+
+		assert.deepStrictEqual(await ask(), [null, false]);
+		disk.F = 'ok';
+		assert.deepStrictEqual(await ask(), [true, false]);
+		disk.F = 'EIO';
+		assert.deepStrictEqual(await ask(), [true, false]);
+	});
 
 	await check('a leitura do JÁ NA PASTA deixa de fora autosave, logs, a "X.aep Logs" e NÃO VALE', async () => {
 		const junk = junkFolder();

@@ -78,6 +78,44 @@ async function filesFolder(page) {
 	await page.waitForTimeout(500);
 }
 
+// O ARQUIVISTA renomeando de verdade (o mock em lotes, 100 arquivos): segura o lote n (window.SOLTAR() libera) ou faz
+// ele falhar (falhaNoLote), e clica no Renomear duas vezes (a pausa do segundo clique no meio). opts: segurar, falhaNoLote, parar
+async function filesRenomeando(page, opts) {
+	const o = opts || {};
+
+	await page.evaluate((o) => {
+		const nomes = ['convidado', 'abertura', 'fundo palco', 'tarja_nome', 'crédito_final', 'vinheta'];
+		const real = window.PAD_MOCK_HOST.call;
+		let lote = 0;
+
+		window.PAD_MOCK_FILES = Array.from({ length: 100 }, (_, i) => ({ dir: '', name: '_' + nomes[i % 6] + '_' + String(i + 1).padStart(3, '0'), ext: i % 5 ? 'mov' : 'png', kind: 'file', use: i % 8 === 0 }));
+		window.PAD_MOCK_HOST.call = async function (method, args) {
+			if (method === 'filesRename') {
+				lote++;
+				if (o.falhaNoLote && lote === o.falhaNoLote) throw new Error('#PAD_058 - a rede caiu');
+				if (o.segurar && lote === o.segurar) await new Promise((r) => { window.SOLTAR = r; });
+			}
+
+			return real.call(this, method, args);
+		};
+	}, o);
+	await page.fill('#fl-path', '/Volumes/VFX/SHOWS/PREMIO MULTISHOW/2026/_serviço');
+	await page.press('#fl-path', 'Enter');
+	await page.waitForTimeout(500);
+	await page.click('#fl-go');
+	await page.waitForTimeout(800);
+	await page.click('#fl-go');
+	await page.waitForTimeout(900);
+	if (o.parar) {
+		await page.click('#fl-go');
+		await page.waitForTimeout(200);
+	}
+	if (o.soltar) {
+		await page.evaluate(() => window.SOLTAR());
+		await page.waitForTimeout(900);
+	}
+}
+
 async function projectTo(page, screen) {
 	// o campo do projeto: digita e Enter sem atração achada nem tipo no começo abre os tipos da atração nova na
 	// lista (os chips, o primeiro em realce)
@@ -154,6 +192,36 @@ function presetStates() {
 	});
 
 	return out;
+}
+
+// O PRODUTOR com duas abas mudadas e não salvas (BUSCAR e RENOMEAR, a que fica aberta)
+async function mudarDuasAbas(p) {
+	await p.click('.tab[data-tab="search"]');
+	await p.fill('#search-webhook', 'https://n8n.exemplo.com/webhook/buscar-novo');
+	await p.click('.tab[data-tab="rename"]');
+	await p.fill('#rename-sep', ' + ');
+}
+
+// O PRODUTOR reaberto com o rascunho das duas abas, das 14:32. sai do disco do navegador: não aparece nas outras telas
+async function rascunhoGuardado(p) {
+	await mudarDuasAbas(p);
+	await p.waitForTimeout(500);
+
+	const texto = await p.evaluate(() => {
+		const chave = Object.keys(localStorage).filter((k) => /^pad\.configuracao\.rascunho\./.test(k))[0];
+
+		return JSON.stringify(Object.assign(JSON.parse(localStorage.getItem(chave)), { em: new Date().setHours(14, 32, 0, 0) }));
+	});
+
+	// posto de novo ao abrir: o Chromium novo às vezes perde o localStorage do file:// ao recarregar
+	await p.addInitScript((t) => {
+		Object.keys(localStorage).filter((k) => /^pad\.configuracao\.rascunho\./.test(k)).forEach((k) => localStorage.removeItem(k));
+		localStorage.setItem('pad.configuracao.rascunho.tela', t);
+	}, texto);
+	await p.reload();
+	await p.waitForSelector('#sec-aviso:not([hidden])');
+	await p.evaluate(() => localStorage.removeItem('pad.configuracao.rascunho.tela'));
+	await p.waitForTimeout(400);
 }
 
 // as abas da configuração, lidas do HTML (os .tab[data-tab] do productions.html): aba nova entra sozinha
@@ -496,6 +564,22 @@ const CHECKS = [
 		// o filtro dos que mudam: a linha com o aviso "ganhou _2" e o sufixo antes da extensão
 		await p.click('.fl-chip[data-filter="chg"]');
 	}],
+	['arquivista: renomeando (Parar)', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4 });
+	}],
+	['arquivista: parando', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4, parar: true });
+	}],
+	['arquivista: parado', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { segurar: 4, parar: true, soltar: true });
+	}],
+	['arquivista: erro no meio', 'files.html?mock', async (p) => {
+		await filesRenomeando(p, { falhaNoLote: 5 });
+	}],
+	['arquivista: renomeando, janela mínima', 'files.html?mock', async (p) => {
+		await p.setViewportSize({ width: 480, height: 420 });
+		await filesRenomeando(p, { segurar: 4 });
+	}],
 	['templates', 'index.html?mock', openTemplate],
 	['templates: fixados e recentes', 'index.html?mock&lists', async (p) => {
 		await p.locator('.tree-folder > .tree-row', { hasText: 'TARJAS' }).first().click();
@@ -616,6 +700,45 @@ const CHECKS = [
 		await p.waitForSelector('.tipo-categorias');
 		await p.waitForTimeout(400);
 	}],
+	// O PRODUTOR: exportar (o menu e o aviso), o conflito por seção (outra pessoa mudou o RENOMEAR) e salvar sem a rede
+	['configuração: menu exportar', 'productions.html?mock', async (p) => {
+		await p.click('#app-menu summary');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: exportada', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			PAD_BRIDGE.pickSaveFile = (title, name) => '/Users/designer/Desktop/' + name;
+		});
+		await p.click('#app-menu summary');
+		await p.click('#menu-exportar');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	// o rascunho do que não foi salvo: a faixa ao abrir, e recuperado
+	['configuração: rascunho', 'productions.html?mock', async (p) => {
+		await rascunhoGuardado(p);
+	}],
+	['configuração: rascunho recuperado', 'productions.html?mock', async (p) => {
+		await rascunhoGuardado(p);
+		await p.click('#sec-aviso .is-principal');
+		await p.waitForTimeout(400);
+	}],
+	['configuração: conflito', 'productions.html?mock=conflict', async (p) => {
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#sec-aviso.is-warn:not([hidden])');
+		await p.waitForSelector('#toast:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
+	['configuração: salvar sem a rede', 'productions.html?mock', async (p) => {
+		await p.evaluate(() => {
+			window.PAD_MOCK_SEM_REDE = true;
+		});
+		await mudarDuasAbas(p);
+		await p.keyboard.press('Control+s');
+		await p.waitForSelector('#toast.is-error:not([hidden])');
+		await p.waitForTimeout(300);
+	}],
 	['editor de config', 'index.html?mock', async (p) => {
 		await openTemplate(p);
 		await clickOne(p, '#btn-edit-config');
@@ -682,6 +805,7 @@ async function rodarTelas(medir, opcoes) {
 
 			try {
 				if (prepare) await prepare(page);
+				if (o.css && prepare) await page.addStyleTag({ content: o.css }); // o passo que recarrega a página perde o estilo
 			} catch (err) {
 				falhas.push('passo: ' + err.message.split('\n')[0]);
 			}

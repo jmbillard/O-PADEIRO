@@ -140,7 +140,7 @@
 }
 
 .cw-where i {
-  color: var(--type, var(--text-tertiary));
+  color: var(--text-tertiary); /* a cor do tipo fica no ícone dele: nem toda lê como texto */
   font-style: normal;
   font-weight: 800;
 }
@@ -429,8 +429,8 @@
 /* a pasta da estrutura que não recebe nada, e os arquivos soltos na raiz (não são uma pasta) */
 .mg-item.is-empty {
   border-style: dashed;
+  color: var(--text-tertiary);
   font-weight: 600;
-  opacity: 0.45;
 }
 
 .mg-item.is-loose {

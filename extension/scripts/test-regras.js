@@ -1354,6 +1354,45 @@ REGRAS.push({
 			eq(m.doc(EQUIPE), { OUTRA: 1, PRODUCTIONS: [{ name: 'A', icon: '', templatesPath: '//a/b' }], TIPOS_DE_PROJETO: { tipos: [{ name: 'NOVELA', path: '/n', output: '', file: '', icon: '' }] } });
 		});
 
+		test('exportar: só as seções da equipe, com os nomes de agora; o que a tabela não conhece (uma chave de acesso, por exemplo) fica de fora e é dito', function () {
+			const doc = {
+				PRODUCTIONS: [{ name: 'A', templatesPath: '//a/b' }],
+				PROMEIRO: { url: 'https://promeiro.exemplo.com', chave: 'segredo' },
+				PROJECT: { categories: [{ name: 'novela', path: '/n/' }] },
+				SEARCH: { url: 'https://n8n.exemplo.com/webhook/busca' },
+				CHAVE: 'segredo',
+				localMode: true
+			};
+			const antes = JSON.stringify(doc);
+			const r = api.paraExportar(doc);
+
+			eq(Object.keys(r.doc).sort(), ['PRODUCTIONS', 'PROMEIRO', 'SEARCH', 'TIPOS_DE_PROJETO']); // sem os webhooks da reserva: o arquivo não os tem
+			eq(r.doc.PROMEIRO, { url: 'https://promeiro.exemplo.com' });
+			eq(r.doc.TIPOS_DE_PROJETO.tipos[0].name, 'NOVELA');
+			eq(r.fora, ['CHAVE', 'localMode']);
+			assert.ok(JSON.stringify(r).indexOf('segredo') < 0);
+			eq(JSON.stringify(doc), antes);
+			lancaErro(function () { api.paraExportar(null); }, /#PAD_188/);
+			lancaErro(function () { api.paraExportar([]); }, /#PAD_188/);
+			eq(r.tirados, []);
+		});
+
+		test('exportar: o que a limpeza tira é dito pelo nome, e o resto sai', function () {
+			const r = api.paraExportar({
+				PRODUCTIONS: [{ name: 'UM', templatesPath: '//srv/VFX/UM' }, { name: '', templatesPath: '//srv/x' }, { name: 'um', templatesPath: '//srv/VFX/OUTRA' }, { name: 'SEM PASTA' }],
+				LINKS: [{ name: 'a', url: 'sem http' }, null, { name: 'b', url: 'https://b.com' }],
+				DRIVES: { drives: [{ letter: '1', path: 'x' }], shares: [{ share: 'VFX', server: 'srv' }], defaultServer: 'srv' }
+			});
+
+			eq(r.doc.PRODUCTIONS.map(function (p) { return p.name; }), ['UM']);
+			eq(r.doc.LINKS.map(function (l) { return l.name; }), ['b']);
+			eq(r.doc.DRIVES.shares.length, 1);
+			eq(r.tirados.slice().sort(), [
+				'DRIVES (tem um valor que não serve (drives: a letra do drive 1 precisa ser uma letra de A a Z.): fica o padrão em drives)',
+				'LINKS, item 1 (a)', 'LINKS, item 2', 'PRODUCTIONS, item 2', 'PRODUCTIONS, item 3 (um)', 'PRODUCTIONS, item 4 (SEM PASTA)'
+			]);
+		});
+
 		test('a aparência e a barra deste computador: gravar uma não apaga a outra; null volta à da equipe (sai do arquivo)', function () {
 			const aparencia = api.limpar('aparencia', { mode: 'dark', accent: '#111111', gradientStart: '#222222', gradientEnd: '#333333' });
 			const m = memoria({ [PERSONALIZADO]: { APPEARANCE: aparencia } });
@@ -2174,6 +2213,52 @@ REGRAS.push({
 		});
 
 		test('chave: o mesmo lugar dito de jeitos diferentes (a letra do mapa, \\\\servidor, /Volumes com e sem sufixo)', function () {
+			// a chave que não junta dois lugares (religar, outputs)
+			const M2 = { drives: [{ letter: 'L', path: '//srvA.empresa.com/VFX/imagem' }], shares: [{ share: 'VFX', server: '10.0.0.5' }, { share: 'PROMO', server: 'srvA' }, { share: 'EDIT-1', server: 'srvC' }], defaultServer: 'srvA' };
+			const L = (p) => api.chaveDoLugar(p, M2);
+
+			['\\\\srvA\\VFX\\imagem\\a', '//SRVA.empresa.com/VFX/imagem/a/', '//10.0.0.5/VFX/imagem/a', '/Volumes/VFX/imagem/a', '/Volumes/VFX-1/imagem/a'].forEach((p) => eq(L(p), L('L:\\a'), p));
+			[['//srvA/PROMO/out', '//srvB/PROMO/out'], ['//srvB/VFX/a', '/Volumes/VFX/a'], ['/Volumes/SSD-1/a', '/Volumes/SSD-2/a'], ['/Volumes/SSD/a', '/Volumes/SSD-1/a'], ['//10.0.0.5/VFX/a', '//10.0.0.6/VFX/a']].forEach((d) => eq(L(d[0]) === L(d[1]), false, d.join(' x ')));
+			eq(L('/Volumes/EDIT-1/a'), 'rede:srvc/edit-1/a/'); // o share que acaba em -1 no mapa
+			eq(L('/Volumes/Macintosh HD/a'), '/volumes/macintosh hd/a/');
+			eq(api.chaveDoLugar('/Volumes/VFX-1/a'), '/volumes/vfx-1/a/'); // sem o mapa
+
+			// fora do mapa, o sufixo sai pelo que está montado: [a, b, volumes, o mesmo lugar?]
+			[
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO'], true], // o projeto de quando ele montou como -1
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO-1'], true],
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', ['ACERVO', 'ACERVO-1'], false], // dois discos
+				['/Volumes/ACERVO-1/a', '/Volumes/ACERVO/a', [], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1', 'SSD-2'], false],
+				['/Volumes/SSD-1/a', '/Volumes/SSD-2/a', ['SSD-1'], false],
+				['/Volumes/VFX-1/a', '/Volumes/VFX/a', ['VFX', 'VFX-1'], true] // o compartilhamento do mapa
+			].forEach((c) => eq(api.chaveDoLugar(c[0], M2, c[2]) === api.chaveDoLugar(c[1], M2, c[2]), c[3], c.join(' ')));
+
+			// o acento junto (NFC) e o separado (NFD, do Mac), na pasta, no share do mapa e no volume montado
+			const ACENTO = { drives: [{ letter: 'L', path: '//srvA/V\u00cdDEO/l' }], shares: [{ share: 'PROMO\u00c7\u00c3O', server: 'srvB' }, { share: 'A\u0301UDIO', server: 'srvC' }], defaultServer: 'srvA' };
+
+			[
+				['//srvC/\u00c1UDIO/a', '/Volumes/\u00c1UDIO-1/a', null], // separado no mapa
+				['//srvA/VFX/ABERTURA\u00c7\u00c3O/a', '//srvA/VFX/aberturac\u0327a\u0303o/a', null],
+				['//srvB/PROMO\u00c7\u00c3O/a', '/Volumes/PROMOC\u0327A\u0303O-1/a', null],
+				['L:/a', '/Volumes/VI\u0301DEO/l/a', null],
+				['/Volumes/SESS\u00c3O-1/a', '/Volumes/SESSA\u0303O/a', ['SESSA\u0303O']]
+			].forEach((c) => eq(api.chaveDoLugar(c[0], ACENTO, c[2]), api.chaveDoLugar(c[1], ACENTO, c[2]), c[0]));
+			eq(api.chaveDoLugar('/Volumes/SESS\u00c3O-1/a', ACENTO, ['SESSA\u0303O', 'SESSA\u0303O-1']) === api.chaveDoLugar('/Volumes/SESSAO/a', ACENTO, ['SESSA\u0303O']), false);
+
+			// o share que o mapa põe em dois servidores é um lugar só; o servidor que o mapa não liga a ele, não
+			const DOIS = { drives: [{ letter: 'L', path: '//srvD/VFX/l' }], shares: [{ share: 'VFX', server: 'srvE' }], defaultServer: 'srvD' };
+
+			['//srvD/VFX/l/a', '//srvE/VFX/l/a', '/Volumes/VFX/l/a'].forEach((p) => eq(api.chaveDoLugar(p, DOIS), api.chaveDoLugar('L:/a', DOIS), p));
+			eq(api.chaveDoLugar('//srvD/PROMO/a', DOIS) === api.chaveDoLugar('//srvE/PROMO/a', DOIS), false);
+
+			// dois nomes completos de domínios diferentes, com e sem o mapa; o curto vale pelo do mapa
+			[[M2, 'srva', 'srvA.empresa.com', 'srvA.outra.com'], [{}, 'srvf', 'srvF.um.com', 'srvF.dois.com']].forEach(function (c) {
+				const k = (h) => api.chaveDoLugar('//' + h + '/VFX/a', c[0]);
+
+				eq([k(c[2]) === k(c[3]), k(c[1]) === k(c[2]), k(c[3]) === k(c[3].toUpperCase())], [false, true, true], c[2]);
+			});
+
 			const K = api.chave('K:\\3_ABERTURAS\\A.mov', MAPA);
 
 			eq(K, 'rede:vfx/imagem/drive_k/3_aberturas/a.mov/');
@@ -2191,6 +2276,7 @@ REGRAS.push({
 			const nome = 'PROMOÇÃO É AQUI ÀÁÂÃÄ ÈÉÊË ÌÍÎÏ ÒÓÔÕÖ ÙÚÛÜ Ñ Å';
 
 			eq(api.chave('/Users/a/' + nome.normalize('NFD') + '/x.png'), api.chave('/Users/a/' + nome.normalize('NFC') + '/x.png'));
+			eq(api.chaveDoLugar('//srv/A/' + nome.normalize('NFD') + '/x.png'), api.chaveDoLugar('//srv/A/' + nome.normalize('NFC') + '/x.png'));
 			eq(api.mesmoNome(nome.normalize('NFD'), nome.toLowerCase()), true);
 			eq(api.mesmoNome('ação', 'acao'), false); // o acento conta
 			eq(api.mesmoNome('a\u0327b', 'ab'), false); // o que não está na tabela fica como está
@@ -3693,6 +3779,10 @@ REGRAS.push({
 			eq(api.campos('ANA||BR', '|'), ['ANA', '', 'BR']);
 			eq(api.campos('ANA\nATRIZ', ''), ['ANA\nATRIZ']);
 			eq(api.campos('ANA', undefined), ['ANA']);
+			eq(api.campos('ANA\nATRIZ', '\\n'), ['ANA', 'ATRIZ']); // a barra e a letra n, por extenso
+			['\\r\\n', '\\r', '\r\n', '\r'].forEach((sep) => eq(api.campos('ANA\nATRIZ', sep), ['ANA', 'ATRIZ'], JSON.stringify(sep)));
+			eq(api.campos('ANA\r\nATRIZ', '\n'), ['ANA', 'ATRIZ']); // a quebra do Windows é uma só
+			eq(api.campos('ANA\\B', '\\'), ['ANA', 'B']);
 		});
 
 		test('as caixas do editor, na ordem do seletor', function () {
@@ -3804,6 +3894,117 @@ REGRAS.push({
 		eq(api.aplicarCaixa('ana maria', 'titleCase'), 'Ana Maria');
 		eq(JSON.stringify(api.versoes('ANA\n \nBIA\nATRIZ', '', 2)), '[["ANA"],["BIA","ATRIZ"]]');
 		eq(api.validar({}).length > 0, true);
+	}
+});
+
+// juntar, seção a seção, o que esta pessoa mudou com o que outra salvou (O PRODUTOR)
+REGRAS.push({
+	arquivo: 'juntar-secoes.js',
+	global: 'PAD_JUNTAR_SECOES',
+	titulo: 'juntar as seções da configuração da equipe quando duas pessoas salvam',
+	antes: ['texto.js', 'tokens-do-caminho.js', 'configuracao.js'],
+	casos: function (api) {
+		const T = require(path.join(DIR, 'configuracao.js'));
+		const prods = (nomes) => nomes.map((n) => ({ name: n, icon: '', templatesPath: '//s/' + n }));
+		const arquivo = (extra) => Object.assign({ PRODUCTIONS: prods(['A']), RENAME: T.padrao('regraDoRenomear'), SEARCH: { url: 'https://n8n.exemplo.com/webhook/buscar', caminhosFixos: [] }, LINKS: [{ name: 'um', url: 'https://um.exemplo.com', icon: '' }], DE_FORA: 1 }, extra || {});
+		const le = (doc, campo) => T.lerDe(doc, T.CAMPOS_DO_PAINEL[campo]);
+		const lk = (n) => [{ name: n, url: 'https://' + n + '.exemplo.com', icon: '' }];
+
+		test('iguais: a ordem dos campos e o campo que falta não contam; a ordem da lista, o tipo e o vazio contam', function () {
+			eq(api.iguais({ a: 1, b: [1, { c: 2 }] }, { b: [1, { c: 2 }], a: 1 }), true);
+			eq(api.iguais({ a: 1, b: undefined }, { a: 1 }), true);
+			eq(api.iguais({ a: 1 }, { a: 1, b: undefined }), true);
+			eq(api.iguais([1, 2], [2, 1]), false);
+			eq(api.iguais([1], [1, 2]), false);
+			eq(api.iguais([], {}), false);
+			eq(api.iguais('', null), false);
+			eq(api.iguais(1, '1'), false);
+			eq(api.iguais(null, {}), false);
+			eq(api.iguais({ a: null }, { a: null }), true);
+			eq(api.iguais({ hasOwnProperty: 1 }, { hasOwnProperty: 1 }), true);
+		});
+
+		test('juntar: só eu mudei → a minha; só a rede mudou → a dela; as duas iguais → nada; as duas diferentes → conflito', function () {
+			eq(api.juntar({ a: 1, b: 1, c: 1, d: 1, e: 1 }, { a: 2, b: 1, c: 3, d: 2, e: 1 }, { a: 1, b: 2, c: 3, d: 3, e: 1 }),
+				{ gravar: ['a'], daRede: ['b'], iguais: ['c', 'e'], conflitos: ['d'] });
+		});
+
+		test('sem saber de onde a pessoa partiu, a versão diferente da rede é conflito, nunca gravada por cima', function () {
+			eq(api.juntar({}, { a: 1, b: 2 }, { a: 1, b: 3 }), { gravar: [], daRede: [], iguais: ['a'], conflitos: ['b'] });
+			eq(api.juntar(null, { b: 2 }, { b: 3 }).conflitos, ['b']);
+		});
+
+		test('no documento: a seção que só eu mudei entra, a da outra pessoa fica, e o que está fora da tabela também', function () {
+			const lido = arquivo();
+			const agora = arquivo({ LINKS: lk('dela') });
+			const minha = Object.assign(le(lido, 'rename'), { separator: ' _ ' });
+			const antes = JSON.stringify(agora);
+			const r = api.noDocumento(T, agora, { rename: minha }, { rename: le(lido, 'rename') });
+
+			eq([r.gravadas, r.conflitos], [['rename'], []]);
+			eq(r.doc.RENAME.separator, ' _ ');
+			eq(r.doc.LINKS, lk('dela'));
+			eq(r.doc.DE_FORA, 1);
+			eq(JSON.stringify(agora), antes, 'o documento lido não muda');
+		});
+
+		test('no documento: a mesma seção mudada pelas duas não é gravada, e as outras são', function () {
+			const lido = arquivo();
+			const agora = arquivo({ LINKS: lk('dela') });
+			const r = api.noDocumento(T, agora, { links: lk('minha'), productions: prods(['A', 'B']) }, { links: le(lido, 'links'), productions: le(lido, 'productions') });
+
+			eq([r.gravadas, r.conflitos], [['productions'], ['links']]);
+			eq(r.doc.LINKS, lk('dela'));
+			eq(r.doc.PRODUCTIONS, prods(['A', 'B']));
+
+			// a pessoa viu a da rede e escolheu a dela: a base agora é a da rede
+			const escolha = api.noDocumento(T, r.doc, { links: lk('minha') }, { links: lk('dela') });
+
+			eq([escolha.gravadas, escolha.doc.LINKS], [['links'], lk('minha')]);
+		});
+
+		test('no documento: a outra pessoa apagou um item que eu mudei, ou a seção sumiu do arquivo → conflito', function () {
+			const lido = arquivo();
+
+			eq(api.noDocumento(T, arquivo({ LINKS: [] }), { links: lk('minha') }, { links: le(lido, 'links') }).conflitos, ['links']);
+
+			const sem = arquivo();
+
+			delete sem.RENAME;
+			sem.LINKS = undefined;
+			eq(api.noDocumento(T, sem, { links: lk('minha') }, { links: le(lido, 'links') }).conflitos, ['links']);
+		});
+
+		test('no documento: as diferenças que a limpeza desfaz (espaços, barras, o campo do host) não são conflito', function () {
+			const lido = arquivo();
+			const base = le(lido, 'productions').map((p) => Object.assign({ path: p.templatesPath, ignored: false }, p, { icon: null }));
+
+			eq(api.noDocumento(T, lido, { productions: prods(['A', 'B']) }, { productions: base }).gravadas, ['productions']);
+			eq(api.noDocumento(T, lido, { productions: [{ name: ' A ', icon: '', templatesPath: '//s/A' }] }, { productions: base }).gravadas, []);
+		});
+
+		test('no documento: o valor que não serve lança a mensagem da limpeza, e um campo que o painel não tem é ignorado', function () {
+			const lido = arquivo();
+
+			assert.throws(function () { api.noDocumento(T, lido, { productions: [] }, { productions: le(lido, 'productions') }); }, /#PAD_051/);
+			eq(api.noDocumento(T, lido, { CHAVE: 1, toString: 2 }, {}).gravadas, []);
+		});
+
+		test('mudar o endereço da busca não troca os webhooks que saíam dele (o arquivo da equipe de antes)', function () {
+			const lido = arquivo();
+			const antes = le(lido, 'webhookDoProjeto');
+
+			assert.ok(/^https:\/\/n8n\.exemplo\.com/.test(antes.url), 'o caso não testa nada: ' + JSON.stringify(antes));
+
+			const r = api.noDocumento(T, lido, { search: { url: 'https://outro.exemplo.com/webhook/buscar', caminhosFixos: [] } }, { search: le(lido, 'search') });
+
+			eq(r.doc.SEARCH.url, 'https://outro.exemplo.com/webhook/buscar');
+			eq(le(r.doc, 'webhookDoProjeto'), antes);
+			eq(le(r.doc, 'projetosRecentes'), le(lido, 'projetosRecentes'));
+		});
+	},
+	es3: function (g) {
+		eq(JSON.parse(JSON.stringify(g.juntar({ a: 1 }, { a: 2 }, { a: 1 }))).gravar, ['a']);
 	}
 });
 

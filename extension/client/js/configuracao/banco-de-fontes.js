@@ -24,7 +24,7 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 	function setFonts(f) {
 		f = f || {};
 		state.fonts = { bank: f.bank || '', copyToBank: f.copyToBank !== false, copyToProject: f.copyToProject !== false };
-		state.defaultBank = f.defaultBank || '';
+		if (f.defaultBank != null) state.defaultBank = f.defaultBank; // o rascunho e a versão guardada não o têm
 		renderFonts();
 	}
 
@@ -61,6 +61,12 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 
 			// os registros ficam na subpasta _registro (os de antes, ao lado das fontes, ainda contam)
 			fs.readdir(PAD_NODE.path.join(PAD_BRIDGE.mountedPath(bank.replace(/^~(?=\/)/, PAD_NODE.os.homedir())), '_registro'), function (err2, reg) {
+				// só a subpasta que não existe conta como vazia
+				if (err2 && err2.code !== 'ENOENT') {
+					box.textContent = 'a pasta do banco não está acessível agora.';
+					return;
+				}
+
 				var inReg = (err2 ? [] : reg).filter(function (n) {
 					return /\.json$/i.test(n) && n.charAt(0) !== '_';
 				});

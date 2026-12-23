@@ -160,7 +160,8 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 
 			var unsaved = JSON.stringify(desteComputadorForSave()) !== state.desteComputadorSnapshot;
 
-			toast('success', res.count.toLocaleString('pt-BR') + ' itens indexados.' + (unsaved ? ' clique no disquete para a busca usar o índice local.' : ' a busca já usa o índice novo.'));
+			if (res.error) toast('error', 'não foi possível indexar: ' + res.error); // a pasta que não estava lá fica como antes
+			else toast('success', res.count.toLocaleString('pt-BR') + ' itens indexados.' + (unsaved ? ' clique no disquete para a busca usar o índice local.' : ' a busca já usa o índice novo.'));
 		} catch (err) {
 			toast('error', 'não foi possível indexar: ' + err.message);
 		} finally {
@@ -224,8 +225,14 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 	}
 
 	async function loadDesteComputador() {
+		var lido = state.desteComputadorSnapshot !== ''; // na primeira leitura a tela ainda não tem nada
+		var antes = lido && JSON.stringify(desteComputadorForSave());
+
 		try {
-			setDesteComputador(await call('prefsDesteComputador'));
+			var prefs = await call('prefsDesteComputador');
+
+			// digitado enquanto o host respondia: fica o da tela, que salva sozinho
+			if (!lido || JSON.stringify(desteComputadorForSave()) === antes) setDesteComputador(prefs);
 		} catch (err) { }
 
 		updateDirty();
@@ -377,16 +384,21 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 	async function loadLinksDesteComputador() {
 		loadDesteComputador();
 
+		var antes = JSON.stringify(C.linksDesteComputadorForSave());
+		var links = [];
+
 		try {
-			state.linksDesteComputador = (await call('linksDesteComputador')).links.map(function (l) {
+			links = (await call('linksDesteComputador')).links.map(function (l) {
 				return { name: l.name || '', url: l.url || '', icon: l.icon || '' };
 			});
-		} catch (err) {
-			state.linksDesteComputador = [];
-		}
+		} catch (err) { }
 
-		state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
-		C.renderLinks();
+		// digitado enquanto o host respondia: fica o da tela, que salva sozinho
+		if (JSON.stringify(C.linksDesteComputadorForSave()) === antes) {
+			state.linksDesteComputador = links;
+			state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
+			C.manterFoco(C.renderLinks);
+		}
 		updateDirty();
 	}
 
@@ -396,13 +408,19 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 		var saved = false;
 
 		if (JSON.stringify(C.linksDesteComputadorForSave()) !== state.linksDesteComputadorSnapshot) {
-			var res = await call('saveLinksDesteComputador', { links: C.linksDesteComputadorForSave() });
+			var links = C.linksDesteComputadorForSave();
+			var res = await call('saveLinksDesteComputador', { links: links });
 
-			state.linksDesteComputador = res.links.map(function (l) {
-				return { name: l.name, url: l.url, icon: l.icon || '' };
-			});
-			state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
-			C.renderLinks();
+			state.linksDesteComputadorSnapshot = JSON.stringify(links);
+
+			// como ficou gravado, só se nada mudou durante o salvar e ninguém está digitando na aba
+			if (JSON.stringify(C.linksDesteComputadorForSave()) === state.linksDesteComputadorSnapshot && JSON.stringify(res.links) !== state.linksDesteComputadorSnapshot && !C.digitandoEm('links')) {
+				state.linksDesteComputador = res.links.map(function (l) {
+					return { name: l.name, url: l.url, icon: l.icon || '' };
+				});
+				state.linksDesteComputadorSnapshot = JSON.stringify(C.linksDesteComputadorForSave());
+				C.manterFoco(C.renderLinks);
+			}
 			saved = true;
 		}
 
@@ -419,7 +437,20 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as seç�
 		if (state.desteComputadorSnapshot !== '' && JSON.stringify(desteComputador) !== state.desteComputadorSnapshot) {
 			var wasLocal = JSON.parse(state.desteComputadorSnapshot).localMode;
 
-			setDesteComputador(await call('savePrefsDesteComputador', desteComputador));
+			var enviado = JSON.stringify(desteComputador);
+			var gravado = await call('savePrefsDesteComputador', desteComputador);
+			var campo = document.activeElement;
+
+			// digitado durante o salvar, ou digitando agora: a tela fica, e o que mudou depois salva em seguida
+			if (JSON.stringify(desteComputadorForSave()) !== enviado || (campo && campo.closest('.cfg-pane') && C.digitandoEm(state.tab))) {
+				state.desteComputadorSnapshot = enviado;
+				state.localIndexFile = gravado.localIndex || '';
+				state.offline = !!gravado.offline;
+			} else {
+				C.manterFoco(function () {
+					setDesteComputador(gravado);
+				});
+			}
 			saved = true;
 
 			// o modo local troca de onde vem a configuração da equipe (rede ou a cópia deste computador)

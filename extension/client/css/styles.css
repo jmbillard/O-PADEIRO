@@ -39,8 +39,9 @@
   --surface-muted: #f1f4f8;
 
   --text-primary: #202636;
-  --text-secondary: #687184;
-  --text-tertiary: #8b94a6;
+  /* no mínimo 4,5:1 até sobre a --surface-muted (test-contraste-e-setas.js) */
+  --text-secondary: #545d70;
+  --text-tertiary: #626c81;
   /* texto sobre o degradê: branco; com cores claras o tema (theme.js) troca por um tom escuro */
   --on-brand: 255 255 255;
   --on-brand-contra: 24 33 58; /* o oposto da tinta sobre o degradê (o theme.js troca com ela): a letra do texto selecionado */
@@ -61,14 +62,14 @@
   --danger-surface: #fff8f8;
   --success-surface: #effaf5;
 
-  --waiting: #9a6500;
+  --waiting: #8f5e00;
   --waiting-bg: #fff4d7;
 
   /* em andamento: o destaque do tema */
   --processing: var(--blue-500);
   --processing-bg: var(--blue-50);
 
-  --success: #168055;
+  --success: #147d52;
   --success-bg: #e7f7ef;
   --success-border: #bde5d2;
   --success-dot: #27a874; /* a bolinha do caminho que existe */
@@ -237,6 +238,11 @@ button,
 input,
 summary {
   font: inherit;
+}
+
+/* sem isto, o cinza do navegador, que no escuro some */
+::placeholder {
+  color: var(--text-tertiary);
 }
 
 ::selection {

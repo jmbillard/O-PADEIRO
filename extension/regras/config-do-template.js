@@ -22,7 +22,8 @@ voltam todas como \n. Uma quebra só no começo não separa: é o primeiro campo
 
 campos divide um bloco pelo separador do template, que é texto literal ('|', '.' e '(' valem por eles mesmos), sem
 diferenciar a caixa; cada espaço do separador vale qualquer espaço ou quebra de linha. '\n' é um campo por linha, e
-sem separador o bloco é um campo só.
+sem separador o bloco é um campo só. A quebra de linha também pode vir por extenso (a barra e a letra n, ou \r\n), e a
+do Windows (\r\n) é uma só.
 
 versoes divide o input d'A FORMINHA: os mesmos blocos e, em cada um, o texto de cada layer, sem os espaços das pontas.
 Com 1 layer, o bloco inteiro; com 2 ou mais, uma linha por layer ou, com um separador, as partes entre as linhas que
@@ -218,10 +219,10 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 
 	function campos(bloco, separador) {
 		var s = String(bloco == null ? '' : bloco);
-		var sep = String(separador == null ? '' : separador);
+		var sep = String(separador == null ? '' : separador).replace(/\\r\\n|\\[nr]|\r\n|\r/g, '\n'); // '\\n' e '\\r\\n' por extenso, como nas configs antigas
 
 		if (sep === '') return [s];
-		if (sep === '\n') return s.split(/[\n\r]/);
+		if (sep === '\n') return s.split(/\r\n|[\n\r]/);
 
 		return s.split(new RegExp(sep.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&').replace(/[\s\u00A0]/g, '[\\s\\u00A0]'), 'i'));
 	}

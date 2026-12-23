@@ -1133,8 +1133,8 @@ body.project-page {
 
 /* a pasta de projetos no fim do caminho (01 PROJETOS), mais clara que a raiz */
 .dest-tail {
+  color: var(--text-tertiary);
   font-style: normal;
-  opacity: 0.55;
 }
 
 /* a pasta que ainda não existe (é criada com o projeto): o nome em azul, e a etiqueta no fim da linha, fora do
@@ -1284,9 +1284,9 @@ body.project-page {
 }
 
 .wz-file-name i {
+  color: var(--text-secondary);
   font-style: normal;
   font-weight: 400;
-  opacity: 0.7;
 }
 
 .wz-file time {
@@ -1310,7 +1310,7 @@ body.project-page {
   box-shadow: inset 0 0 0 1px var(--blue-500);
 }
 
-/* o marcado: em destaque; os outros recuam */
+/* o marcado: em destaque pelo fundo (os outros não apagam: o texto deles precisa ler) */
 .wz-file.is-on {
   background: rgb(var(--accent-rgb) / 14%);
   color: var(--text-primary);
@@ -1319,10 +1319,6 @@ body.project-page {
 .wz-file.is-on svg {
   stroke: var(--blue-500);
   opacity: 1;
-}
-
-.wz-files-list.is-picking .wz-file:not(.is-on) {
-  opacity: 0.8;
 }
 
 /* o que tem o nome do projeto que vai ser criado */
@@ -1965,9 +1961,9 @@ body.project-page {
 
 /* JÁ NA PASTA: a subpasta antes do nome, os do card em destaque (fundo suave e a etiqueta CARD) */
 .wz-file-name small {
+  color: var(--text-secondary);
   font-size: inherit;
   font-weight: 500;
-  opacity: 0.75;
 }
 
 .wz-file.is-card {

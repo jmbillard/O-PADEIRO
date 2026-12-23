@@ -622,7 +622,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (!data) showLoader($('results-paths'), 'indexando as pastas…', 'a primeira vez pode levar alguns minutos');
 
 		try {
-			await L.build(info.localIndex, info.folders, {
+			var built = await L.build(info.localIndex, info.folders, {
 				foldersOnly: info.foldersOnly,
 				onProgress: function (count) {
 					var text = 'indexando… ' + count.toLocaleString('pt-BR') + ' itens';
@@ -637,6 +637,9 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			setSourceNote(localNote(data));
 			return true;
 		}
+
+		// uma das pastas não estava lá: a parte dela é a de antes, e as outras foram atualizadas
+		if (built && built.error) toast('error', 'não foi possível atualizar o índice local: ' + built.error);
 
 		var fresh = L.load(info.localIndex);
 

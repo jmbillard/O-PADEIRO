@@ -590,9 +590,10 @@ body.confeiteiro-page {
 
 /* a fonte não carregou (não instalada e sem arquivo): a prévia fica esmaecida, com aviso */
 .font-item.is-missing .font-sample {
+  color: var(--text-tertiary);
   font-size: 0.78rem;
   font-style: italic;
-  opacity: 0.6;
+  opacity: 1;
 }
 
 .font-item.is-missing .font-sample::after {

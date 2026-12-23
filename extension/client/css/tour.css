@@ -191,7 +191,7 @@ body.is-touring .pad-tooltip {
   display: -webkit-box;
   margin-top: 3px;
   overflow: hidden;
-  color: rgb(var(--on-brand) / 86%);
+  color: rgb(var(--on-brand) / 88%);
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
@@ -437,7 +437,7 @@ body.is-touring .pad-tooltip {
   overflow: hidden;
   font-size: 0.62rem;
   font-weight: 600;
-  opacity: 0.72;
+  opacity: 0.88;
   text-overflow: ellipsis;
 }
 

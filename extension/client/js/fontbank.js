@@ -29,7 +29,8 @@ Estado de cada fonte (check):
 
   PAD_FONTBANK.available()           → há Node (no navegador de teste, não)
   PAD_FONTBANK.check(info)           → Promise { fonts: [fonte + { state, inBank, inProject, bankFile, projectFile,
-                                       installFile, installFrom }], bankOk, projectFonts }
+                                       installFile, installFrom, bankError }], bankOk, bankError, projectFonts }.
+                                       bankError: o registro da fonte (ou o banco inteiro) que não deu para ler
   PAD_FONTBANK.upload(info, fonte)   → Promise (copia para o que faltar)
   PAD_FONTBANK.bankFonts(bank)       → Promise [{ name, family, style, file }] (as fontes do banco, para a troca)
   PAD_FONTBANK.postScriptNames(buf)  → [nomes PostScript de dentro do arquivo] (todas as de um .ttc)
@@ -69,6 +70,11 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// não existe, e não "não deu para ler" (a rede fora)
+	function isMissing(err) {
+		return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+	}
+
 	function stat(file) {
 		return p(function (cb) {
 			fs.stat(file, cb);
@@ -77,11 +83,20 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// null: não existe ou está pela metade. o que não deu para ler rejeita: tomado por vazio, o registro da equipe
+	// seria gravado de novo sem as versões (e as trocas) que já tem
 	function readJson(file) {
 		return p(function (cb) {
 			fs.readFile(file, 'utf8', cb);
-		}).then(JSON.parse).catch(function () {
-			return null;
+		}).then(function (text) {
+			try {
+				return JSON.parse(text);
+			} catch (err) {
+				return null;
+			}
+		}, function (err) {
+			if (isMissing(err)) return null;
+			throw err;
 		});
 	}
 
@@ -436,7 +451,10 @@ Estado de cada fonte (check):
 			var cur = queue.shift();
 			var entries = await p(function (cb) {
 				fs.readdir(cur.dir, { withFileTypes: true }, cb);
-			}).catch(function () {
+			}).catch(function (err) {
+				// a rede não respondeu: o índice pela metade não é guardado (a fonte pareceria não estar no projeto)
+				if (!isMissing(err) && err.code !== 'EACCES' && err.code !== 'EPERM') throw err;
+
 				return [];
 			});
 
@@ -489,9 +507,30 @@ Estado de cada fonte (check):
 			return index;
 		};
 
+		var read = 0;
+		var unread = [];
+		var bankError = '';
+
 		for (var i = 0; i < info.fonts.length; i++) {
 			var font = Object.assign({}, info.fonts[i]);
-			var entry = bankOk ? await readEntry(bank, font.name) : null;
+			var entry = null;
+
+			// um registro que não abre, com o banco respondendo, é só daquela fonte (font.bankError): as outras seguem, e o
+			// upload, que lê de novo, não grava por cima dele. a rede fora é um erro só, do banco inteiro (bankError): ele não é
+			// mais lido, e a cópia para a pasta do projeto segue
+			if (bankOk) {
+				try {
+					entry = await readEntry(bank, font.name);
+					read++;
+				} catch (err) {
+					font.bankError = err.message;
+					unread.push(err);
+					if (err.code === 'ETIMEDOUT' || !(await stat(bank))) {
+						bankError = err.message;
+						bankOk = false;
+					}
+				}
+			}
 
 			font.bankFile = entry ? newestFile(bank, entry) : '';
 			font.inBank = false;
@@ -535,8 +574,12 @@ Estado de cada fonte (check):
 
 			out.push(font);
 		}
+		if (unread.length > 1 && !read) { // nenhum abriu: é o banco
+			bankError = unread[0].message;
+			bankOk = false;
+		}
 
-		return { fonts: out, bankOk: bankOk, bank: bank, projectFonts: projectFonts };
+		return { fonts: out, bankOk: bankOk, bankError: bankError, bank: bank, projectFonts: projectFonts };
 	}
 
 	function stamp(d) {
@@ -559,6 +602,8 @@ Estado de cada fonte (check):
 
 			await copy(font.location, nodePath.join(projectFonts, projectName(font, font.ext)));
 		}
+
+		if (checked.bankError) return; // o banco não deu para ler: quem conferiu diz, uma vez
 
 		// o banco ainda não existe (o padrão, BANCO DE FONTES ao lado da extensão, na primeira vez): é criado no primeiro
 		// envio, só se a pasta de cima existe (a rede está lá; nunca uma pasta solta num volume desmontado)
@@ -629,7 +674,9 @@ Estado de cada fonte (check):
 		var list = function (dir) {
 			return p(function (cb) {
 				fs.readdir(dir, cb);
-			}).catch(function () {
+			}).catch(function (err) {
+				if (!isMissing(err)) throw err; // a lista vazia ficaria guardada
+
 				return [];
 			}).then(function (names) {
 				return names.filter(function (n) {
@@ -682,13 +729,12 @@ Estado de cada fonte (check):
 	async function rememberSwaps(bank, swaps) {
 		if (!bank || !swaps.length) return;
 
-		var data = await readSwaps(bank);
-
-		swaps.forEach(function (s) {
-			data[s.from] = s.to;
-		});
-
 		try {
+			var data = await readSwaps(bank);
+
+			swaps.forEach(function (s) {
+				data[s.from] = s.to;
+			});
 			await mkdirs(nodePath.join(expand(bank), REGISTRY));
 			await writeJson(swapsFile(bank), data);
 			fs.unlink(nodePath.join(expand(bank), '_trocas.json'), function () { });
