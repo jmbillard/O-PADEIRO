@@ -76,6 +76,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   host, e o teste de scripts de template, de preenchimento ou de montagem só se mexeu nesse fluxo. Mudou uma janela do
   painel: o teste dela (ex.: `test-projetista.js`). Mudou texto visível, nome ou documento: `check-glossario.js`.
   Captura só quando muda o que aparece na tela. Na dúvida, o teste do arquivo mexido, não todos.
+- **Cores e setas:** mudou uma cor de texto, o `theme.js` ou um botão de voltar ou desfazer: rodar
+  `node extension/scripts/test-contraste-e-setas.js` (sem navegador).
 - **Guia de UI:** `docs/guia-ui.md` vale para toda janela e todo mockup. Ex.: item escolhido numa lista ganha fundo
   suave, nunca uma faixa de cor num lado só.
 - **Glossário no código:** os termos do `GLOSSARY.md` valem também para nomes de variáveis, funções, classes, chaves

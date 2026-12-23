@@ -39,7 +39,7 @@
 }
 
 .vs-row .fw-text > * {
-  transition: opacity 180ms ease;
+  transition: color 180ms ease;
 }
 
 /* a marca da versão: vazia (contorno) ou marcada (cheia, no destaque) */
@@ -60,7 +60,7 @@
 }
 
 .vs-row:not(.is-on) .fw-text > * {
-  opacity: 0.55;
+  color: var(--text-tertiary);
 }
 
 .vs-row:not(.is-on) .vs-badge {

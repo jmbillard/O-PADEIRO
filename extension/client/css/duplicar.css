@@ -100,7 +100,7 @@
   flex: 0 0 20px;
   place-items: center;
   border-radius: 50%;
-  background: rgb(var(--accent-rgb) / 12%);
+  background: rgb(var(--accent-rgb) / 8%);
   color: var(--blue-500);
   font-size: 0.66rem;
   font-style: normal;

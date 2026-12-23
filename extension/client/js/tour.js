@@ -33,7 +33,7 @@ Ao terminar a configuração, avisa a barra com o evento 'pad-tour-setup' (ela r
 
 	var I = {
 		next: '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></svg>',
-		back: '<svg viewBox="0 0 24 24"><path d="M19 12H6M11 7l-5 5 5 5"/></svg>',
+		back: PAD_SETAS.voltar,
 		find: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>',
 		create: '<svg viewBox="0 0 24 24"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5V8H18M12 11v6M9 14h6"/></svg>',
 		local: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11" rx="2"/><path d="M8.5 19.5h7M12 15.5v4"/></svg>',

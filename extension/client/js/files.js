@@ -324,7 +324,7 @@ renomeia.
 			reset.type = 'button';
 			reset.title = 'voltar para a sugestão';
 			reset.setAttribute('aria-label', 'voltar para a sugestão de ' + it.name);
-			reset.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" /></svg>';
+			reset.innerHTML = PAD_SETAS.desfazer;
 			reset.addEventListener('click', function () {
 				it.custom = null;
 				state.step = 0;

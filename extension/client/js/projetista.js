@@ -3183,7 +3183,6 @@ projetos com o nome certo).
 
 		// o marcado sumiu da pasta (outra atração, a lista relida): nada marcado
 		if (!picked) state.openFile = '';
-		list.classList.toggle('is-picking', !!picked);
 		// marcado na lista (abrir), o "o que é" e o nome do arquivo novo saem: "criar um novo" volta para eles. o que
 		// veio marcado pelo o que é (o nome já existe) deixa os dois à vista: é só mudar o o que é
 		$('claq-rest').classList.toggle('is-opening', !!picked && !state.openAuto);
