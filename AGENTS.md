@@ -95,6 +95,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   (fora do CI: lê os webhooks de verdade, só GET; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
+- **Organização (ARQUIVISTA e vizinhas):** o Parar, o segundo clique (`PAD_UTIL.segundoClique`), o caminho colado e o foco depois da ação têm os casos em `extension/scripts/test-arquivista.js` e `test-organizacao.js`: rodar antes de enviar uma mudança n'O ARQUIVISTA, n'O CATADOR, n'O CONTRARREGRA, n'O TIPÓGRAFO ou n'O VERSIONADOR, com `NODE_PATH=$(npm root -g)`. Toda confirmação com um segundo clique usa o `segundoClique`, nunca o clique cru.
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
   `extension/scripts/test-categoria.js`: rodar antes de enviar uma mudança nela, com `NODE_PATH=$(npm root -g)`.
 - **Desempenho:** o relógio de uma janela usa o `vigiar` e lê pelo `PAD_BRIDGE.poll` (só leitura, nunca uma ação). Antes de enviar

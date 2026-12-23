@@ -364,11 +364,14 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		}
 
 		function pick(f) {
+			var voltarFoco = PAD_UTIL.guardarFoco(); // a lista é refeita: o campo da fonte é outro, e o foco volta para ele
+
 			state.choices[font.name] = { name: f.name, file: isInstalled(f.name) ? '' : f.file || '' };
 			input.value = f.name;
 			close();
 			state.key = '';
 			render();
+			voltarFoco();
 		}
 
 		function close() {

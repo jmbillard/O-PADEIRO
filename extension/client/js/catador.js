@@ -81,6 +81,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	}
 
 	var status = PAD_UTIL.statusLine('fw-status', { title: false });
+	var segundo = PAD_UTIL.segundoClique(); // o segundo clique da migração (e do desfazer dela)
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);
@@ -402,6 +403,8 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	async function findMissing() {
 		if (state.busy) return;
 
+		var voltarFoco = PAD_UTIL.guardarFoco($('cw-go')); // o botão fica desligado enquanto procura
+
 		state.busy = true;
 		render();
 
@@ -450,12 +453,15 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		state.busy = false;
 		state.key = '';
 		await load();
+		voltarFoco();
 	}
 
 	async function religar() {
 		var hits = found();
 
 		if (state.busy || !hits.length) return;
+
+		var voltarFoco = PAD_UTIL.guardarFoco($('cw-go'));
 
 		state.busy = true;
 		render();
@@ -485,6 +491,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		state.busy = false;
 		state.key = '';
 		await load();
+		voltarFoco();
 	}
 
 	/* =========================================================
@@ -1205,7 +1212,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	function init() {
 		$('cw-religar').addEventListener('click', findMissing);
 		PAD_KEYS.primary($('cw-go')); // Cmd/Ctrl+Enter faz o botão principal
-		$('cw-go').addEventListener('click', function () {
+		$('cw-go').addEventListener('click', function (e) {
 			if (state.mig) {
 				if (state.busy || (state.mig.holdUntil && Date.now() < state.mig.holdUntil)) return;
 
@@ -1213,6 +1220,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 				// migrar e desfazer movem os arquivos na rede: o primeiro clique só pergunta, o segundo (em até 6 s) faz
 				if (!state.confirm) {
+					segundo.armar();
 					state.confirm = plan.undo
 						? { label: 'Confirmar: desfazer', text: 'tudo o que a migração moveu volta para o lugar de antes. clique de novo para confirmar.' }
 						: { label: 'Confirmar: mover ' + plan.total, text: plural(plan.total, 'arquivo será movido', 'arquivos serão movidos') + ' na pasta acima, agora. clique de novo para confirmar.' };
@@ -1223,6 +1231,8 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 					migFooter();
 					return;
 				}
+
+				if (!segundo.vale(e)) return; // o segundo do clique duplo, ou o reflexo logo depois do primeiro: não confirma
 
 				clearTimeout(state.confirmTimer);
 				state.confirm = null;

@@ -718,10 +718,12 @@
 			if (a.id) {
 				seletor = '#' + (window.CSS && CSS.escape ? CSS.escape(a.id) : a.id);
 			} else {
-				seletor = a.tagName.toLowerCase();
+				var marca = '';
+
 				Array.prototype.forEach.call(a.attributes, function (at) {
-					if (/^data-/.test(at.name) || at.name === 'aria-label') seletor += '[' + at.name + '="' + String(at.value).replace(/(["\\])/g, '\\$1') + '"]';
+					if (/^data-/.test(at.name) || at.name === 'aria-label') marca += '[' + at.name + '="' + String(at.value).replace(/(["\\])/g, '\\$1') + '"]';
 				});
+				if (marca) seletor = a.tagName.toLowerCase() + marca; // sem marca nenhuma, qualquer um da tag serviria: fica só o plano B
 			}
 		}
 

@@ -71,7 +71,7 @@ guarda o último `stamp` visto.
 
 | lib | para quê |
 | --- | --- |
-| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts` |
+| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela) |
 | `dropdown`, `sortable`, `keys`, `tooltip`, `motion` | seletor, arrastar, teclado, dicas, animação do `hidden` |
 | `theme.js` | a aparência, relida a cada 5 s em toda janela |
 | `attractions.js` | atrações, tipos, filmes e projetos recentes para O PROJETISTA e O CONFEITEIRO; índice lido pelo Node |
@@ -151,7 +151,7 @@ Formato: função do painel → método do host.
   `migrateOthers*`; `undoMigration` → `migrateUndo`. O diário (`_migracao_padeiro.andamento`) é anotado antes de cada
   lote e no fim vira o registro (`_migracao_padeiro.json`), na pasta migrada. O desfazer está em `desfazer-a-migracao.jsx`.
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
-- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes e um `filesReligar` no fim; `undo` → `filesUndo`.
+- **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda.
 - **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`), desenha no canvas
   (`desenhar`) e põe na área de transferência pelo script do sistema (`peloSistema`).
 - **Fontes:** `fontsProject` lista; `PAD_FONTBANK.check` e `upload` conferem e copiam pelo Node; `fontsInstallProject` e
