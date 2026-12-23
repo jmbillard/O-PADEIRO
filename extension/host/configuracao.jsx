@@ -370,7 +370,47 @@ function padConfigStamp() {
 // A mesma data, a do que já está na memória, sem ir à rede: para mandar ao editor junto com uma lista que acabou de sair
 // dela (outra ida poderia trazer a data nova de uma mudança que a lista não tem)
 function padStampDoLido() {
-	return PAD_CONFIG_CACHE.error ? 1 : Math.max(PAD_CONFIG_CACHE.stamp, 0);
+	var c = PAD_CONFIG_CACHE;
+	var date = c.error ? 1 : Math.max(c.stamp, 0);
+
+	return date && c.data ? padStampDaLista(date, c.data) : date;
+}
+
+// As listas que já foram ao painel, com o stamp de cada uma: [{ stamp, date, data }]. No salvar, a lista na rede tem de ser
+// a do stamp que o editor mandou: só a data não basta (o cache da rede repete a velha, ou ela não vem).
+// 'X = X || []': o host recarregado entre abrir e salvar não perde a conta
+var PAD_LISTAS_MOSTRADAS = PAD_LISTAS_MOSTRADAS || [];
+var PAD_LISTAS_MOSTRADAS_MAX = 30;
+
+// O stamp da lista: a data dela. a mesma data com outro conteúdo ganha uma fração: um stamp nunca vale por duas listas
+function padStampDaLista(date, data) {
+	var list = PAD_LISTAS_MOSTRADAS;
+	var stamp = date;
+
+	for (var i = 0; i < list.length; i++) {
+		if (list[i].date != date) continue;
+		if (padMesmaLista(list[i].data, data)) return list[i].stamp;
+		stamp = list[i].stamp + 0.01;
+	}
+
+	list.push({ stamp: stamp, date: date, data: data });
+	if (list.length > PAD_LISTAS_MOSTRADAS_MAX) list.shift();
+
+	return stamp;
+}
+
+// A lista que foi ao painel com este stamp | null (nunca foi, ou o After foi reiniciado)
+function padListaMostrada(stamp) {
+	for (var i = 0; i < PAD_LISTAS_MOSTRADAS.length; i++) {
+		if (PAD_LISTAS_MOSTRADAS[i].stamp == stamp) return PAD_LISTAS_MOSTRADAS[i];
+	}
+
+	return null;
+}
+
+// O mesmo documento? escrito de outro jeito (os espaços, o BOM, os \uXXXX) também é
+function padMesmaLista(a, b) {
+	return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 // O texto do arquivo da equipe → o documento; lança se não for um JSON ou se não for um objeto (um 'null' gravado)

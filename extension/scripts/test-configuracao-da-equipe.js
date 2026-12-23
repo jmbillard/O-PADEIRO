@@ -280,7 +280,7 @@ function aOutra() {
 	return outraPessoa;
 }
 
-const MEMORIA_LIMPA = 'PAD_CONFIG_CACHE = { path: "", stamp: -1, data: null, error: null, checked: 0, visto: 0, avisou: false }; PAD_CONFIG_APLICADA = null; PAD_DESTE_COMPUTADOR_CACHE = {};';
+const MEMORIA_LIMPA = 'PAD_CONFIG_CACHE = { path: "", stamp: -1, data: null, error: null, checked: 0, visto: 0, avisou: false }; PAD_LISTAS_MOSTRADAS = []; PAD_CONFIG_APLICADA = null; PAD_DESTE_COMPUTADOR_CACHE = {};';
 
 // o host como acabou de abrir (outro computador, ou o After reiniciado): nada na memória
 function outroComputador() {
@@ -993,6 +993,45 @@ test('por seção, com a primeira leitura sem o arquivo (um "não existe" sozinh
 	eq(naRede().LINKS[0].name, 'minha', 'na rede');
 });
 
+test('por seção, a rede mudou com a mesma data desde a leitura (o que recusa o salvar de todas): junta de primeira', function () {
+	const lido = abre();
+	const data = disk.files[EQUIPE].mtime;
+	const gravar = ctx.padGravarJson;
+	let n = 0;
+
+	put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://dela.exemplo.com' } })), data);
+	eq(/^#PAD_065/.test(salva(['MINHA'], lido.stamp).error || ''), true, 'o de todas recusa');
+
+	ctx.padGravarJson = function () { n++; return gravar.apply(this, arguments); };
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ctx.padGravarJson = gravar;
+	ok(res.ok, res.error);
+	eq([n, naRede().LINKS[0].name, naRede().PROMEIRO.url, res.data.promeiro.url], [1, 'minha', 'https://dela.exemplo.com', 'https://dela.exemplo.com'], 'na rede');
+});
+
+test('por seção, não deu para confirmar: diz a rede ou outra pessoa, e salvar de novo não apaga a mudança de ninguém', function () {
+	const lido = abre();
+
+	disk.depoisDaTroca = function (novo) {
+		if (novo === EQUIPE) Object.keys(disk.files).filter(function (f) { return /GLOBAL_config\.troca-/.test(f); }).forEach(function (f) { delete disk.files[f]; });
+	};
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	disk.depoisDaTroca = null;
+	ok(/^#PAD_055 - não deu para confirmar.*a rede caiu logo depois da troca, ou outra pessoa salvou junto/.test(res.error || ''), res.error);
+
+	// outra pessoa tinha salvado junto: a minha não ficou, e a dela sim
+	put(EQUIPE, JSON.stringify(Object.assign(JSON.parse(doc(['UM', 'DOIS'])), { PROMEIRO: { url: 'https://dela.exemplo.com' } })));
+
+	const denovo = salvaSecoes(lido, { links: links('minha') });
+
+	ok(denovo.ok, denovo.error);
+	eq([naRede().LINKS[0].name, naRede().PROMEIRO.url], ['minha', 'https://dela.exemplo.com'], 'na rede');
+});
+
 test('por seção: a resposta leva o banco de fontes padrão, como a leitura', function () {
 	const lido = abre();
 	const res = salvaSecoes(lido, { links: links('minha') });
@@ -1290,8 +1329,141 @@ test('outra pessoa salva logo depois de mim: a data que volta não é a do dela 
 	const res = salva(['MINHA'], stamp);
 
 	ok(feito && res.ok, feito + ' ' + res.error);
+	comData(function () { return null; }, function () { ok(/^#PAD_065/.test(salva(['MINHA', 'OUTRA'], res.data.stamp).error || ''), 'o segundo salvar, sem a data'); });
 	ok(/^#PAD_065/.test(salva(['MINHA', 'OUTRA'], res.data.stamp).error || ''), 'o segundo salvar');
 	eq(nomes(disk.files[EQUIPE].data), 'MINHA,DELA');
+});
+
+// a data do arquivo da equipe como este computador a vê: fn(a de verdade) → a que ele recebe (null: não responde)
+function comData(fn, faz) {
+	const real = Object.getOwnPropertyDescriptor(File.prototype, 'modified');
+
+	Object.defineProperty(File.prototype, 'modified', { configurable: true, get() {
+		const d = real.get.call(this);
+
+		return this.fsName === EQUIPE && d ? fn(d) : d;
+	} });
+	try {
+		return faz();
+	} finally {
+		Object.defineProperty(File.prototype, 'modified', real);
+	}
+}
+
+test('a outra salva, e a data não responde em 1 a 4 perguntas do salvar (ou em todas): #PAD_065, e a dela fica', function () {
+	[1, 2, 3, 4, 99].forEach(function (quantas) {
+		for (let de = 0; de < 6; de++) {
+			novoDisco();
+
+			const stamp = abre().stamp;
+			let n = 0;
+
+			put(EQUIPE, doc(['UM', 'DOIS', 'DELA']));
+			espera();
+
+			const res = comData(function (d) { n++; return n > de && n <= de + quantas ? null : d; }, function () { return salva(['MINHA'], stamp); });
+
+			ok(/^#PAD_065/.test(res.error || ''), quantas + ' a partir da ' + de + ': ' + JSON.stringify(res).slice(0, 200));
+			eq(nomes(disk.files[EQUIPE].data), 'UM,DOIS,DELA', 'na rede');
+		}
+	});
+});
+
+test('a outra salva, e a data que chega aqui é a velha (o cache da rede), também depois de um salvar meu: #PAD_065', function () {
+	[false, true].forEach(function (depois) {
+		novoDisco();
+
+		const stamp = depois ? salva(['MEU'], abre().stamp).data.stamp : abre().stamp;
+		const velha = new Date(disk.files[EQUIPE].mtime);
+
+		put(EQUIPE, doc(['DELA']));
+		espera();
+		comData(function () { return velha; }, function () {
+			ok(/^#PAD_065/.test(salva(['MINHA'], stamp).error || ''), 'o salvar');
+			eq(nomes(disk.files[EQUIPE].data), 'DELA', 'na rede');
+		});
+
+		// o cache venceu: recarregar traz a lista dela, e salvar vale
+		const de_novo = abre();
+
+		eq(lista(de_novo), 'DELA', 'recarregar');
+		ok(salva(['DELA', 'MINHA'], de_novo.stamp).ok, 'o salvar depois');
+	});
+});
+
+test('duas listas com a mesma data: cada janela salva só por cima da que ela mostrou', function () {
+	const um = abre();
+	const data = disk.files[EQUIPE].mtime;
+
+	put(EQUIPE, doc(['DELA']), data); // a mesma data (o relógio de segundo em segundo, ou o cache)
+	vm.runInContext('padConfigInvalidate();', ctx);
+
+	const dois = abre();
+
+	eq([lista(um), lista(dois), um.stamp === dois.stamp], ['UM,DOIS', 'DELA', false], 'as janelas');
+	eq([run('selectedProducao').data.stamp, abre().stamp], [dois.stamp, dois.stamp], 'o painel não recarrega à toa');
+	ok(/^#PAD_065/.test(salva(['MINHA'], um.stamp).error || ''), 'a primeira');
+
+	const meu = salva(['DELA', 'MINHA'], dois.stamp);
+
+	ok(meu.ok, 'a segunda: ' + meu.error);
+	disk.files[EQUIPE].mtime = data;
+	vm.runInContext('padConfigInvalidate();', ctx);
+	ok(salva(['OUTRA VEZ'], abre().stamp).ok, 'e o próximo, ainda com a mesma data');
+});
+
+test('o mesmo conteúdo com outra data, ou escrito de outro jeito, não é mudança de ninguém: salva', function () {
+	[function (t) { return t; }, function (t) { return '\uFEFF' + JSON.stringify(JSON.parse(t), null, '\t') + '\r\n'; }].forEach(function (como, i) {
+		novoDisco();
+
+		const stamp = abre().stamp;
+
+		put(EQUIPE, como(disk.files[EQUIPE].data));
+		if (i) espera();
+
+		const res = salva(['MINHA'], stamp);
+
+		ok(res.ok, i + ': ' + res.error);
+		eq([nomes(disk.files[EQUIPE].data), sobras(REDE)], ['MINHA', []], i + ': na rede');
+	});
+});
+
+test('a data que não vinha ao abrir e volta em qualquer pergunta do salvar: ninguém mudou nada, e salva', function () {
+	for (let volta = 0; volta < 8; volta++) {
+		novoDisco();
+
+		let n = 0;
+		const res = comData(function (d) { return n++ < volta ? null : d; }, function () {
+			n = -99;
+
+			const stamp = abre().stamp;
+
+			n = 0;
+
+			return salva(['MINHA'], stamp);
+		});
+
+		ok(res.ok, volta + ': ' + res.error);
+	}
+});
+
+test('o host recarregado entre abrir e salvar ainda recusa; com o After reiniciado, vale a data', function () {
+	const stamp = abre().stamp;
+	const velha = new Date(disk.files[EQUIPE].mtime);
+
+	carrega(ctx);
+	put(EQUIPE, doc(['DELA']));
+	ok(/^#PAD_065/.test(comData(function () { return velha; }, function () { return salva(['MINHA'], stamp); }).error || ''), 'recarregado');
+	outroComputador();
+	ok(/^#PAD_065/.test(salva(['MINHA'], stamp).error || ''), 'reiniciado');
+	eq(nomes(disk.files[EQUIPE].data), 'DELA', 'na rede');
+});
+
+test('não deu para confirmar: a mensagem diz também que outra pessoa pode ter salvado junto', function () {
+	const stamp = abre().stamp;
+
+	disk.depoisDaTroca = function (novo) { if (novo === EQUIPE && meuLado()) delete disk.files[meuLado()]; };
+	ok(/a rede caiu logo depois da troca, ou outra pessoa salvou junto/.test(salva(['MINHA'], stamp).error || ''));
 });
 
 [false, true].forEach(function (preso) { test('uma resposta "não existe" falsa, em qualquer ponto do salvar: ' + (preso ? 'com o arquivo preso e uma sobra ao lado, o erro é o #PAD_055' : 'salva') + ', nunca o #PAD_065', function () {
