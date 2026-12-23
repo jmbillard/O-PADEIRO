@@ -326,7 +326,12 @@ Instalar / atualizar:
 		var side = function (mark) {
 			return new File(sharedList.fsName.replace(/\.json$/, '.' + mark + '.json')).exists;
 		};
-		var saving = side('troca') || side('troca-2');
+		var swaps = sharedList.parent.getFiles('*.troca-*');
+		var saving = false;
+
+		for (var i = 0; swaps && i < swaps.length; i++) {
+			if (/^O_PADEIRO_GLOBAL_config\.troca-\d+-\d+\.json$/i.test(swaps[i].name)) saving = true;
+		}
 
 		// só o arquivo antigo: copia com o nome novo (o antigo fica para as versões antigas)
 		if (!sharedList.exists && !saving && !side('bak') && oldList.exists) oldList.copy(sharedList.fsName);

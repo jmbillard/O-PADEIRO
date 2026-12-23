@@ -40,12 +40,17 @@ function padDataDoArquivo(file) {
 }
 
 function padLerDesteComputador(arquivo) {
-	var file = padArquivoOuTroca(padArquivoDesteComputador(arquivo)); // o After pode ter caído no meio da gravação
-	var stamp = padDataDoArquivo(file);
+	var file = padArquivoDesteComputador(arquivo);
 	var c = PAD_DESTE_COMPUTADOR_CACHE[arquivo];
 
+	// o After pode ter caído no meio da gravação: a pasta só é procurada na primeira leitura (o arquivo que nunca existiu
+	// é perguntado o tempo todo)
+	if (!file.exists) file = c ? c.file : padArquivoOuTroca(file);
+
+	var stamp = padDataDoArquivo(file);
+
 	if (!c || c.stamp != stamp) {
-		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { stamp: stamp, data: null, erro: null };
+		c = PAD_DESTE_COMPUTADOR_CACHE[arquivo] = { file: file, stamp: stamp, data: null, erro: null };
 
 		if (stamp) {
 			try {
@@ -222,16 +227,9 @@ function padSharedConfigFile() {
 	var list = padSharedConfigCandidates();
 
 	for (var i = 0; i < list.length; i++) {
-		var file = new File(list[i]);
+		var file = padArquivoOuTroca(new File(list[i])); // alguém pode estar salvando agora, ou caiu no meio
 
 		if (file.exists) return file;
-
-		// alguém está salvando agora (ou caiu no meio): o arquivo de antes, que saiu do lugar por um instante
-		// (padGravarTrocando). a troca pode ter acabado entre as duas perguntas: pergunta de novo pelo arquivo
-		var troca = padArquivoDaTroca(file.fsName);
-
-		if (troca) return troca;
-		if (new File(list[i]).exists) return new File(list[i]);
 
 		// migração: só o arquivo antigo nesta pasta → a cópia com o nome novo (com um .bak.json, o novo já existiu: o
 		// antigo não volta)

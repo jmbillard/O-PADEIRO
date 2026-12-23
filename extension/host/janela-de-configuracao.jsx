@@ -41,31 +41,49 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 	if (a.secoes) return padSalvarPorSecao(a.secoes, a.base || {});
 
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
+
+	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
+	if (padConfigIsCopy()) {
+		$.sleep(300);
+		padConfigInvalidate();
+	}
 	if (padConfigIsCopy()) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
 
 	var file = padConfigFileParaSalvar();
 	var adaptador = padConfigArquivo(file);
 	var doc = null;
+	var failed = false;
 
-	// o arquivo existe e não deu para ler (a rede caiu no meio, outro programa gravando, JSON quebrado): gravar agora
-	// criaria um documento só com as seções do painel e apagaria as outras. recusa, sem gravar nada
-	try {
-		doc = adaptador.ler();
-	} catch (err) {
-		if (file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+	// no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o arquivo de antes volta ao lugar)
+	for (var t = 0; t < 2 && !doc; t++) {
+		if (t) $.sleep(150);
+
+		try {
+			if (padVoltarDaTroca(file.fsName)) doc = adaptador.ler();
+			failed = false;
+		} catch (err) {
+			failed = true;
+		}
+	}
+
+	// não deu para ler (a rede caiu no meio, outro programa gravando, JSON quebrado): gravar agora criaria um documento só
+	// com as seções do painel e apagaria as outras. recusa, sem gravar nada
+	if (!doc) {
+		if (failed && file.exists) throw new Error('#PAD_143 - a configuração da equipe não pôde ser lida agora, e gravar apagaria o que não está no editor: nada foi gravado. tente de novo; se continuar, ' + padComoRecuperarAEquipe(file));
+		if (padArquivoDaTroca(file.fsName)) throw padErroOutraPessoa();
+
+		throw new Error('#PAD_055 - não foi possível gravar a lista: o arquivo da equipe não apareceu na pasta agora. tente de novo em instantes.');
 	}
 
 	// as seções da tabela, limpas (lança a mensagem da limpeza sem gravar nada); as que não vierem ficam como estão
 	var data = PAD_CONFIGURACAO.aplicar(doc, PAD_CONFIGURACAO.secoesDoPainel(a));
 
-	if (file.exists && a.stamp && file.modified.getTime() != a.stamp) {
-		throw padErroOutraPessoa();
-	}
+	if (padDataMudou(file.fsName, a.stamp)) throw padErroOutraPessoa();
 
-	if (doc) padGuardarBak(file, doc, adaptador.lido);
+	padGuardarBak(file, doc, adaptador.lido);
 
 	// outra pessoa pode salvar enquanto isto grava: a troca confere de novo se o arquivo é o que foi lido aqui
-	adaptador.antes = { texto: doc ? adaptador.lido : null, data: a.stamp || 0 };
+	adaptador.antes = { texto: adaptador.lido, data: a.stamp || 0 };
 
 	try {
 		adaptador.gravar(PAD_CONFIGURACAO.EQUIPE, data);
@@ -80,7 +98,9 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 	var res = padSecoesDaEquipe();
 
-	res.stamp = new File(file.fsName).modified.getTime();
+	// a data do que foi salvo. outra pessoa já salvou por cima: a dela não serve (o próximo salvar daqui apagaria a mudança
+	// dela sem o #PAD_065)
+	res.stamp = JSON.stringify(PAD_CONFIG_CACHE.data) == JSON.stringify(data) ? padConfigStamp() : 1;
 	res.productions = data.PRODUCTIONS;
 	res.configPath = file.fsName;
 
@@ -113,6 +133,11 @@ function padErroSemARede() {
 function padJuntarEGravar(minhas, base) {
 	var file, adaptador, doc, redeEm;
 
+	// um "não existe" sozinho (outra pessoa salvando agora) não é a rede fora: pergunta de novo
+	if (padConfigIsCopy()) {
+		$.sleep(300);
+		padConfigInvalidate();
+	}
 	if (padConfigIsCopy()) throw padErroSemARede();
 
 	try {
@@ -122,6 +147,13 @@ function padJuntarEGravar(minhas, base) {
 	}
 
 	adaptador = padConfigArquivo(file);
+
+	// no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o arquivo de antes volta ao lugar)
+	if (!padVoltarDaTroca(file.fsName)) {
+		if (padArquivoDaTroca(file.fsName)) return null;
+
+		throw padErroSemARede();
+	}
 
 	try {
 		redeEm = file.modified.getTime(); // antes de ler: se mudar no meio, a troca recusa
@@ -164,20 +196,20 @@ function padJuntarEGravar(minhas, base) {
 	return res;
 }
 
-// O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador. No meio da troca de outra pessoa
-// (padGravarTrocando), espera ela acabar; se quem salvava caiu no meio, põe o arquivo de antes de volta no lugar.
+// O arquivo da equipe para gravar: o da rede, nunca a cópia deste computador nem o que está fora do lugar no meio da
+// troca de outra pessoa (padGravarTrocando).
 function padConfigFileParaSalvar() {
 	var file = padConfigFile();
 
+	if (!file || file.fsName == padConfigCopyFile().fsName) {
+		$.sleep(150);
+		file = padConfigFile();
+	}
 	if (!file) throw new Error(padNoSharedListError());
 	if (file.fsName == padConfigCopyFile().fsName) throw new Error('#PAD_096 - sem a rede: a configuração aberta é a cópia deste computador, só para ler. tente de novo com a rede.');
-	if (!/\.troca(-\d+)?\.json$/i.test(file.fsName)) return file;
+	if (!/\.troca-\d+-\d+\.json$/i.test(file.fsName)) return file;
 
-	var real = new File(file.parent.fsName + '/' + PAD_CONFIG_NAME);
-
-	padVoltarDaTroca(real.fsName);
-
-	return new File(real.fsName);
+	return new File(file.parent.fsName + '/' + PAD_CONFIG_NAME);
 }
 
 // Uma cópia da lista anterior, por segurança (lista compartilhada pela equipe): o texto que acabou de ser lido (um JSON
@@ -422,7 +454,7 @@ PADX.savePrefsPersonalizadas = function (a) {
 // De que arquivo da equipe é a configuração aberta: o da rede, também quando o que se lê agora é a cópia deste computador
 // ou o de antes, no meio da troca de quem está salvando (o rascunho do editor só vale para o arquivo em que nasceu)
 function padArquivoDaEquipe(file) {
-	if (/\.troca(-\d+)?\.json$/i.test(file.fsName)) return file.parent.fsName + '/' + PAD_CONFIG_NAME;
+	if (/\.troca(-\d+)*\.json$/i.test(file.fsName)) return file.parent.fsName + '/' + PAD_CONFIG_NAME;
 	if (file.fsName == padConfigCopyFile().fsName) return padSharedConfigPath();
 
 	return file.fsName;

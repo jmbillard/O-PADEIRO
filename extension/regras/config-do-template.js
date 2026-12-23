@@ -19,7 +19,8 @@ linha só com espaços não separa. O número do botão, a prévia e o que o hos
 
 campos divide um bloco pelo separador do template, que é texto literal ('|', '.' e '(' valem por eles mesmos), sem
 diferenciar a caixa; cada espaço do separador vale qualquer espaço ou quebra de linha. '\n' é um campo por linha, e
-sem separador o bloco é um campo só. A quebra de linha também pode vir por extenso (a barra e a letra n).
+sem separador o bloco é um campo só. A quebra de linha também pode vir por extenso (a barra e a letra n, ou \r\n), e a
+do Windows (\r\n) é uma só.
 
 limparNome é a limpeza do nome da comp: a prévia do painel (O CONFEITEIRO e o editor de config) e o que o host grava
 (String.replaceSpecialCharacters, que chama esta regra) dão o mesmo nome. A letra com acento ou outro sinal fica sem
@@ -166,10 +167,10 @@ por <script> (window.PAD_CONFIG_DO_TEMPLATE) e o teste em Node por require: node
 
 	function campos(bloco, separador) {
 		var s = String(bloco == null ? '' : bloco);
-		var sep = String(separador == null ? '' : separador).replace(/\\[nr]/g, '\n'); // '\\n' por extenso, como nas configs antigas
+		var sep = String(separador == null ? '' : separador).replace(/\\r\\n|\\[nr]|\r\n|\r/g, '\n'); // '\\n' e '\\r\\n' por extenso, como nas configs antigas
 
 		if (sep === '') return [s];
-		if (sep === '\n') return s.split(/[\n\r]/);
+		if (sep === '\n') return s.split(/\r\n|[\n\r]/);
 
 		return s.split(new RegExp(sep.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&').replace(/[\s\u00A0]/g, '[\\s\\u00A0]'), 'i'));
 	}

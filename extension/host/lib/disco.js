@@ -125,6 +125,18 @@ function padMountedVolumes() {
 	return out;
 }
 
+// A chave para comparar dois lugares (PAD_CAMINHOS.chaveDoLugar), com o mapa da equipe e os volumes montados agora: a lista
+// vale 2 s (a conta é feita para cada item do projeto)
+var PAD_VOLUMES_DE_AGORA = { em: 0, volumes: null };
+
+function padChaveDoLugar(path) {
+	var now = new Date().getTime();
+
+	if (appOs == 'Mac' && !(now - PAD_VOLUMES_DE_AGORA.em < 2000)) PAD_VOLUMES_DE_AGORA = { em: now, volumes: padMountedVolumes() };
+
+	return PAD_CAMINHOS.chaveDoLugar(path, padMapaDeDrives(), PAD_VOLUMES_DE_AGORA.volumes);
+}
+
 // o que o mkdir do sistema respondeu na última vez que o plano B rodou (para a mensagem de erro)
 var padLastMkdir = '';
 
@@ -181,62 +193,62 @@ function padMesmoTexto(a, b) {
 }
 
 // Grava um arquivo que não pode ficar pela metade (a configuração da equipe, os ajustes, a config do template): o texto
-// vai para um arquivo de passagem na mesma pasta, é relido e conferido, e só então os dois trocam de lugar. O File.rename
-// não passa por cima de um arquivo: o de antes sai para '<nome>.troca.<ext>' (que quem lê sabe procurar no instante sem
-// o arquivo: padArquivoDaTroca), o novo entra, e o de antes é apagado. Falhando, o de antes volta e a função lança.
+// vai para um arquivo de passagem na mesma pasta, é relido e conferido, e só então os dois trocam de lugar. O arquivo de
+// antes sai para '<nome>.troca-<hora>-<número>.<ext>', o novo entra, e o de antes é apagado. No instante sem o arquivo, quem
+// lê acha o de antes pela lista da pasta (padArquivoDaTroca). Falhando, o de antes volta e a função lança.
 //
-// Dois computadores ao mesmo tempo: tirar o arquivo do lugar é a trava (só um dos dois consegue). Por isso nada aqui
-// apaga o que está no lugar: se há um arquivo lá, ele pode ser o de outra pessoa, e o rename da volta não passa por cima.
+// Dois computadores ao mesmo tempo, sem trava do sistema e sem confiar no File.rename (há sistema em que ele recusa o
+// nome que existe, e outro em que ele passa por cima, calado):
+//   - tirar o arquivo do lugar é a trava: só um rename consegue, e o nome para onde ele vai é só de quem tirou;
+//   - quem não tirou o de antes não põe o seu: enquanto esta troca não acaba, o lugar está vazio;
+//   - quem acha que esta troca caiu apaga primeiro a passagem dela, e só depois põe o de antes de volta
+//     (padVoltarDaTroca): se ela estava só parada, o novo não tem mais como entrar por cima de ninguém;
+//   - apagar o de antes é a prova: só com ele ainda no nome desta troca é que ela valeu, e então está salvo.
+//
 //   antes (opcional) → { texto, data }: o que foi lido para montar o texto novo (texto null: o arquivo não existia). a
 //     data é conferida logo antes da troca e o texto com o arquivo já fora do lugar, quando ninguém mais mexe nele;
 //     diferente, outra pessoa gravou: o dela volta e a função lança o #PAD_065
-// O erro com 'incerto: true': não deu para saber se o novo entrou (a rede caiu logo depois da troca).
+// O erro com 'incerto: true': não deu para saber se o novo ficou no lugar.
 // → o File gravado
+var PAD_TROCA_CAIU_MS = 6000; // o arquivo fora do lugar há mais que isto: quem salvava caiu
+var PAD_TROCA_SOBRA_MS = 86400000; // um dia
+
 function padGravarTrocando(file, texto, antes) {
 	var path = file instanceof File ? file.fsName : new File(file).fsName;
-	var name = padSlash(path).replace(/^.*\//, '');
-	var pass = padComMarca(path, 'novo-' + new Date().getTime() + '-' + Math.floor(Math.random() * 100000));
-	var side = ''; // onde o de antes ficou
-	var placed = false; // o novo entrou
+	var name = padNomeDoCaminho(path);
+	var id = new Date().getTime() + '-' + Math.floor(Math.random() * 100000);
+	var pass = padComMarca(path, 'novo-' + id);
+	var side = padComMarca(path, 'troca-' + id);
+	var taken = false; // o de antes está em 'side'
 
 	try {
 		padGravarPassagem(path, pass, texto);
-		var there = padVoltarDaTroca(path);
 
-		if (antes) padConferirAntes(path, antes, there);
+		if (padVoltarDaTroca(path)) {
+			if (antes && (antes.texto == null || padDataMudou(path, antes.data))) throw padErroOutraPessoa(path, antes);
 
-		if (there) {
-			var lugares = padLugaresDaTroca(path);
-
-			if (!padTrocarNome(path, lugares.livre.replace(/^.*\//, ''), true)) {
-				if (antes) padConferirAntes(path, antes, new File(path).exists); // outra pessoa está salvando agora?
-				throw padErroDeGravacao(path, 'o arquivo está em uso ou a pasta não deixa trocar');
-			}
-
-			side = lugares.livre;
-			if (antes && !padMesmoTexto(padLerDeNovo(side, antes.texto), antes.texto)) {
-				throw new File(side).exists ? padErroOutraPessoa() : padErroDeGravacao(path, 'a rede caiu no meio da troca');
-			}
-			// as sobras de trocas antigas: com o arquivo fora do lugar, ninguém mais está trocando, e elas não servem mais
-			for (var i = 0; i < lugares.sobras.length; i++) padApagar(lugares.sobras[i]);
-		} else if (antes && antes.texto != null) {
-			throw padErroDeGravacao(path, 'o arquivo não está mais na pasta');
+			taken = padTirarDoLugar(path, side);
+			if (!taken) throw padErroDeQuemNaoTirou(path, antes);
+			if (antes) padConferirOTirado(path, side, antes);
+		} else {
+			if (padHaOutraPessoa(path, antes)) throw padErroOutraPessoa(path, antes);
+			if (antes && antes.texto != null) throw padErroDeGravacao(path, 'o arquivo não está mais na pasta');
 		}
 
-		placed = padTrocarNome(pass, name);
-		if (!placed && new File(path).parent.exists && new File(pass).exists) throw padErroDeGravacao(path, 'o arquivo novo não pôde entrar no lugar do de antes');
-		placed = padConferirTroca(path, pass, name, texto);
-		if (!placed) throw padErroDeGravacao(path, 'o arquivo novo não ficou inteiro');
+		if (!padTrocarNome(pass, name) && padExiste(pass)) {
+			throw padExiste(path) ? padErroOutraPessoa(path, antes) : padErroDeGravacao(path, 'o arquivo novo não pôde entrar no lugar do de antes');
+		}
+
+		padConferirNoLugar(path, pass, texto, antes);
 	} catch (err) {
-		// o de antes de volta (não entra se já há um arquivo no lugar)
-		if (side && !err.incerto) padTrocarNome(side, name);
+		if (taken && !err.incerto) padDevolver(path, pass, side);
 		padApagar(pass);
 
 		throw err;
 	}
 
-	// o de antes sai (se outra pessoa já estiver usando este nome para a troca dela, é o dela, com outra data: fica)
-	if (side && (!antes || !antes.data || new File(side).modified.getTime() == antes.data)) padApagar(side);
+	if (taken && !padApagar(side) && !padExiste(side)) throw padErroIncerto(path);
+	padApagarSobras(path);
 
 	return new File(path);
 }
@@ -254,21 +266,111 @@ function padGravarPassagem(path, pass, texto) {
 		throw padErroDeGravacao(path, 'a pasta não deixa criar arquivos. peça permissão para criar e apagar arquivos nela, não só para editar');
 	}
 
-	if (!padMesmoTexto(padLerSePuder(pass), texto)) throw padErroDeGravacao(path, 'o que foi gravado não é o que foi enviado (a rede caiu ou o disco encheu)');
+	if (!padMesmoTexto(padLerDeNovo(pass, texto), texto)) throw padErroDeGravacao(path, 'o que foi gravado não é o que foi enviado (a rede caiu ou o disco encheu)');
 }
 
-function padErroOutraPessoa() {
+// antes: só quem confere o que leu (a configuração da equipe) recebe o #PAD_065
+function padErroOutraPessoa(path, antes) {
+	if (path && !antes) return padErroDeGravacao(path, 'outra pessoa está gravando este arquivo agora');
+
 	return new Error('#PAD_065 - a lista foi alterada por outra pessoa depois que você abriu o editor. use "recarregar" e refaça as alterações.');
 }
 
-// O arquivo ainda é o que foi lido? pela data (barato: o texto é conferido com ele fora do lugar)
-function padConferirAntes(path, antes, there) {
-	if (!there) {
-		if (antes.texto != null && padArquivoDaTroca(path)) throw padErroOutraPessoa();
+function padErroIncerto(path) {
+	var err = padErroDeGravacao(path, 'não deu para conferir se o arquivo novo ficou no lugar');
 
-		return; // sumiu, ou a rede caiu: o erro é o da gravação
+	err.incerto = true;
+
+	return err;
+}
+
+// Uma resposta "não existe" sozinha, na rede, pode ser falsa: pergunta de novo antes de acreditar
+function padExiste(path) {
+	for (var i = 0; i < 2; i++) {
+		if (i) $.sleep(150);
+		if (new File(path).exists) return true;
 	}
-	if (antes.texto == null || (antes.data && new File(path).modified.getTime() != antes.data)) throw padErroOutraPessoa();
+
+	return false;
+}
+
+// A data do arquivo não é mais a que foi lida? (sem resposta, não se sabe: o texto é conferido depois)
+function padDataMudou(path, data) {
+	for (var i = 0; data && i < 2; i++) {
+		if (i) $.sleep(150);
+
+		try {
+			var now = new File(path).modified.getTime();
+
+			if (!now || now == data) return false;
+		} catch (err) {
+			return false;
+		}
+	}
+
+	return !!data;
+}
+
+// O arquivo sai do lugar para o nome desta troca (só dela: não há arquivo com esse nome). → true se saiu
+function padTirarDoLugar(path, side) {
+	return padTrocarNome(path, padNomeDoCaminho(side)) || new File(side).exists;
+}
+
+// Não deu para tirar o arquivo do lugar: outra pessoa tirou antes, ou ele está preso
+function padErroDeQuemNaoTirou(path, antes) {
+	if (padExiste(path)) {
+		if (antes && padDataMudou(path, antes.data)) return padErroOutraPessoa(path, antes);
+
+		return padErroDeGravacao(path, 'o arquivo está em uso ou a pasta não deixa trocar');
+	}
+
+	return padHaOutraPessoa(path, antes) ? padErroOutraPessoa(path, antes) : padErroDeGravacao(path, 'o arquivo não está mais na pasta');
+}
+
+// O arquivo não estava onde devia: é a troca de outra pessoa (ela está no meio, ou acabou agora) ou é a rede? O arquivo
+// que voltou com a mesma data e a sobra mais velha que ele não são de ninguém
+function padHaOutraPessoa(path, antes) {
+	var data = (antes && antes.data) || 0;
+	var list = padArquivosDaGravacao(path, 'troca');
+
+	for (var i = 0; i < list.length; i++) {
+		if (list[i].data >= data) return true;
+	}
+
+	return padExiste(path) && (!data || padDataMudou(path, data));
+}
+
+// O arquivo tirado é o que foi lido? Não sendo, lança (e ele volta)
+function padConferirOTirado(path, side, antes) {
+	var text = padLerDeNovo(side, antes.texto);
+
+	if (padMesmoTexto(text, antes.texto)) return;
+	// sumiu daqui, com a pasta respondendo: outra pessoa o pôs de volta. sem resposta, é a rede
+	if (padExiste(side) ? text != '' : padHaOutraPessoa(path)) throw padErroOutraPessoa(path, antes);
+
+	throw padErroDeGravacao(path, 'a rede caiu no meio da troca');
+}
+
+// O novo está no lugar? Não estando, lança: o que há lá é de outra pessoa, o novo não saiu da passagem ou não dá para saber
+function padConferirNoLugar(path, pass, texto, antes) {
+	var text = padLerDeNovo(path, texto);
+
+	if (padMesmoTexto(text, texto)) return;
+	if (padExiste(pass)) throw padErroDeGravacao(path, 'o arquivo novo não pôde entrar no lugar do de antes');
+
+	// outra pessoa já tirou o novo do lugar, para salvar por cima dele: ele entrou
+	var side = padArquivoDaTroca(path);
+
+	if (side && padMesmoTexto(padLerSePuder(side.fsName), texto)) return;
+
+	throw text == '' || padComecoDe(text, texto) ? padErroIncerto(path) : padErroOutraPessoa(path, antes);
+}
+
+// O de antes volta, se o novo não chegou a entrar (ainda está na passagem). Com um arquivo de outra pessoa no lugar, o de
+// antes não serve mais, e quem o tirou o apaga
+function padDevolver(path, pass, side) {
+	if (padExiste(pass) && padTrocarNome(side, padNomeDoCaminho(path))) return;
+	if (padExiste(path)) padApagar(side);
 }
 
 function padLerSePuder(path) {
@@ -292,112 +394,116 @@ function padLerDeNovo(path, esperado) {
 	return text;
 }
 
-// O novo entrou inteiro? → true, ou false (e o arquivo cortado já saiu do lugar). lança 'incerto' quando não dá para saber
-function padConferirTroca(path, pass, name, texto) {
-	var text = '';
-
-	for (var i = 0; i < 3; i++) {
-		if (i) $.sleep(150);
-
-		text = padLerSePuder(path);
-		if (padMesmoTexto(text, texto)) return true;
-
-		// outra pessoa tirou o novo do lugar agora mesmo, para salvar o dela: ele entrou
-		var side = padArquivoDaTroca(path);
-
-		if (side && padMesmoTexto(padLerSePuder(side.fsName), texto)) return true;
-	}
-
-	if (new File(pass).exists) return false; // o rename disse que sim, mas o novo não saiu da passagem
-
-	// o que está no lugar é um pedaço do novo: ele sai (com outro nome, para reler) e o de antes pode voltar
-	if (new File(path).exists && padComecoDe(text, texto) && padTrocarNome(path, padSlash(pass).replace(/^.*\//, ''))) {
-		if (!padMesmoTexto(padLerSePuder(pass), texto)) return false;
-		if (padTrocarNome(pass, name)) return true; // estava inteiro: a leitura é que falhou
-	}
-
-	var err = padErroDeGravacao(path, 'a rede caiu logo depois da troca, e não deu para conferir se o arquivo novo entrou');
-
-	err.incerto = true;
-
-	throw err;
-}
-
 function padComecoDe(text, inteiro) {
 	var clean = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
 	return String(inteiro).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').indexOf(clean) == 0;
 }
 
-// '/pasta/nome.json', 'troca' → '/pasta/nome.troca.json'
+function padNomeDoCaminho(path) {
+	return padSlash(path).replace(/^.*\//, '');
+}
+
+// '/pasta/nome.json', 'bak' → '/pasta/nome.bak.json'
 function padComMarca(path, mark) {
-	return String(path).replace(/(\.[^.\/\\]*)?$/, '.' + mark + '$1');
+	return padSlash(path).replace(/(\.[^.\/]*)?$/, '.' + mark + '$1');
 }
 
-// Os nomes onde o arquivo de antes fica durante a troca: o segundo é para quando sobrou um no primeiro que não se apaga
-var PAD_MARCAS_DA_TROCA = ['troca', 'troca-2'];
+// Os arquivos das gravações deste arquivo que estão na pasta: '<nome>.<mark>-<hora>-<número>.<ext>'. → [{ file, data, hora }]
+function padArquivosDaGravacao(path, mark) {
+	var key = function (s) {
+		return PAD_TEXTO.semAcento(padNomeDoCaminho(s)).toLowerCase(); // o Mac devolve o acento separado da letra
+	};
+	var model = key(padComMarca(path, mark + '-*')).split('*'); // o começo e o fim do nome
+	var out = [];
 
-// → { livre: o caminho para esta troca, sobras: [os que já existem] }
-function padLugaresDaTroca(path) {
-	var res = { livre: '', sobras: [] };
+	try {
+		var list = new File(path).parent.getFiles('*.' + mark + '-*');
 
-	for (var i = 0; i < PAD_MARCAS_DA_TROCA.length; i++) {
-		var side = padSlash(padComMarca(path, PAD_MARCAS_DA_TROCA[i]));
+		for (var i = 0; list && i < list.length; i++) {
+			var name = key(list[i].fsName);
+			var id = name.substring(model[0].length, name.length - model[1].length);
 
-		if (!new File(side).exists) {
-			res.livre = side;
-			break;
+			if (name != model[0] + id + model[1] || !/^\d+-\d+$/.test(id)) continue;
+
+			var modified = list[i].modified;
+
+			out.push({ file: new File(list[i].fsName), data: modified ? modified.getTime() : 0, hora: Number(id.split('-')[0]) });
 		}
-		res.sobras.push(side);
-	}
+	} catch (err) { }
 
-	// os dois ocupados: um nome só desta vez (quem lê neste instante fica com a última leitura)
-	if (!res.livre) res.livre = padSlash(padComMarca(path, 'troca-' + new Date().getTime() + '-' + Math.floor(Math.random() * 100000)));
-
-	return res;
+	return out;
 }
 
-// O arquivo de antes, fora do lugar no meio de uma troca. Com os dois nomes, vale o segundo: ele só é usado quando o
-// primeiro é a sobra de uma troca antiga. → File ou null
+// O arquivo de antes, fora do lugar no meio de uma troca: o mais novo (um mais velho é a sobra de outra). → File ou null
 function padArquivoDaTroca(path) {
-	for (var i = PAD_MARCAS_DA_TROCA.length - 1; i >= 0; i--) {
-		var side = new File(padComMarca(path, PAD_MARCAS_DA_TROCA[i]));
+	var list = padArquivosDaGravacao(path, 'troca');
+	var best = null;
 
-		if (side.exists) return side;
+	for (var i = 0; i < list.length; i++) {
+		if (!best || list[i].data > best.data || (list[i].data == best.data && list[i].hora > best.hora)) best = list[i];
 	}
 
-	return null;
+	return best && best.file;
 }
 
-// Para ler: o arquivo ou, se quem gravava caiu no meio da troca, o de antes. → File (que pode não existir)
+// Para ler: o arquivo ou, no meio de uma troca (ou se quem gravava caiu nela), o de antes. → File (que pode não existir)
 function padArquivoOuTroca(file) {
-	return file.exists ? file : padArquivoDaTroca(file.fsName) || file;
+	if (file.exists) return file;
+
+	var side = padArquivoDaTroca(file.fsName);
+
+	return side && !file.exists && side.exists ? side : file; // a troca pode ter acabado entre as duas perguntas
 }
 
 // O arquivo está fora do lugar? espera a troca de outra pessoa acabar; se ela caiu no meio, põe o de antes de volta. → há um
 // arquivo no lugar?
 function padVoltarDaTroca(path) {
-	for (var t = 0; t < 5; t++) {
+	if (new File(path).exists) return true;
+
+	var side = padArquivoDaTroca(path);
+
+	if (!side) return padExiste(path);
+
+	for (var t = 0; t < PAD_TROCA_CAIU_MS; t += 500) {
+		$.sleep(500);
 		if (new File(path).exists) return true;
-
-		var side = padArquivoDaTroca(path);
-
-		if (!side) return new File(path).exists; // a troca pode ter acabado entre as duas perguntas
-		if (t < 4) $.sleep(250);
-		else padTrocarNome(side.fsName, padSlash(path).replace(/^.*\//, ''));
 	}
 
-	return new File(path).exists;
+	// caiu (ou está parada): sem a passagem, ela não põe mais o novo. só volta se ainda for a mesma troca, e com o lugar
+	// vazio: ela pode ter acabado agora
+	var pass = side.fsName.replace(/\.troca-(\d+-\d+)(\.[^.]*)?$/, '.novo-$1$2');
+
+	if (!padApagar(pass) && padExiste(pass)) return padExiste(path);
+
+	var now = padArquivoDaTroca(path);
+
+	if (now && now.fsName == side.fsName) padTrocarNome(side.fsName, padNomeDoCaminho(path));
+
+	return padExiste(path);
+}
+
+// As sobras de quem caiu, com o arquivo bom no lugar: só as bem mais velhas que ele, pela data que o servidor deu aos
+// dois (a de uma troca de agora é o próprio arquivo, com a data dele)
+function padApagarSobras(path) {
+	try {
+		var limit = new File(path).modified.getTime() - PAD_TROCA_SOBRA_MS;
+		var list = padArquivosDaGravacao(path, 'troca').concat(padArquivosDaGravacao(path, 'novo'));
+
+		for (var i = 0; i < list.length; i++) {
+			if (list[i].data && list[i].data < limit) padApagar(list[i].file.fsName);
+		}
+	} catch (err) { }
 }
 
 // Troca o nome de um arquivo na mesma pasta, tentando mais duas vezes (alguém pode estar lendo ele agora). nunca passa
-// por cima de um arquivo que existe (livre: quem chama acabou de conferir). → true se trocou
-function padTrocarNome(path, name, livre) {
+// por cima de um arquivo que existe. → true se trocou
+function padTrocarNome(path, name) {
 	var dest = padSlash(path).replace(/[^\/]*$/, '') + name;
 
 	for (var i = 0; i < 3; i++) {
 		if (i) $.sleep(150);
-		if ((!livre || i) && new File(dest).exists) return false;
+		if (new File(dest).exists) return false;
 
 		try {
 			if (new File(path).rename(name)) return true;
@@ -407,10 +513,13 @@ function padTrocarNome(path, name, livre) {
 	return false;
 }
 
+// → true se apagou
 function padApagar(path) {
 	try {
-		new File(path).remove(); // sem o arquivo, só devolve false
-	} catch (err) { }
+		return new File(path).remove(); // sem o arquivo, só devolve false
+	} catch (err) {
+		return false;
+	}
 }
 
 function padEnsureFolder(path) {
