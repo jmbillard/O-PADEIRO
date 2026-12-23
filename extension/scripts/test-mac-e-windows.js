@@ -981,6 +981,9 @@ test('Mac: o IP vale pelo nome quando o mapa dá os dois ao mesmo compartilhamen
 	assert.strictEqual(montado(lines, '192.0.2.11', 'VFX', mapa).path, '');
 	// o volume sem servidor no mapa: o servidor padrão
 	assert.strictEqual(montado(lines, '192.0.2.1', 'VFX', { drives: mapa.drives, shares: [{ share: 'VFX', server: '' }], defaultServer: 'srv' }).path, '/Volumes/VFX');
+	assert.strictEqual(montado([linha('srv', 'PROMO', 'PROMO')], '192.0.2.1', 'PROMO', { drives: mapa.drives, shares: [{ share: 'PROMO', server: 'srv' }] }).path, '');
+	// pelo mapa, dois montados serviriam: na dúvida, nenhum
+	assert.strictEqual(montado([linha('srv', 'VFX', 'VFX'), linha('srv.exemplo.com', 'VFX', 'VFX-1')], '192.0.2.1', 'VFX', mapa).path, '');
 	// o compartilhamento em comum não é o pedido; duas letras com o mesmo nome em servidores diferentes
 	assert.strictEqual(montado([linha('srv', 'PROMO', 'PROMO')], '192.0.2.1', 'PROMO', mapa).path, '');
 	assert.strictEqual(montado(lines, '192.0.2.1', 'VFX', { drives: mapa.drives.concat({ letter: 'M', path: '//srv/VFX/B' }) }).path, '');
@@ -1002,7 +1005,7 @@ test('Mac: o nome do volume com " on ", parênteses, \\040, %25 e o acento separ
 });
 
 test('Mac: sem o servidor nada serve; o nome que não se monta dá o #PAD_142 e não vai ao shell', () => {
-	[null, undefined, ''].forEach((server) => assert.strictEqual(montado([linha('srv', 'VFX', 'VFX')], server, 'VFX', null, null, 'psMountShare').path, ''));
+	[null, undefined, ''].forEach((server) => assert.deepStrictEqual([montado([linha('srv', 'VFX', 'VFX')], server, 'VFX', null, null, 'psMountShare')].map((r) => [r.path, r.notes.length, r.calls.length]), [['', 0, 0]]));
 
 	const res = montado([], 'srv', 'x" & do shell script "calc', null, null, 'psMountShare');
 
