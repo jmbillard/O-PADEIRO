@@ -688,6 +688,69 @@ test('a precomp que lê a principal: 3 versões, cada uma com a sua precomp lend
 	eq(comps('MEIO').length + comps('TXT').length, 0, 'as precomps de antes, sem uso, saíram');
 });
 
+// quantas propriedades fn visita (no After, cada uma é uma consulta, com tudo parado)
+function visitas(fn) {
+	const property = Group.prototype.property;
+	let n = 0;
+
+	Group.prototype.property = function (x) { n++; return property.call(this, x); };
+	try {
+		fn();
+	} finally {
+		Group.prototype.property = property;
+	}
+
+	return n;
+}
+
+test('as propriedades: a versão de uma principal que não cita ninguém não é lida, e o fim lê cada uma no máximo uma vez', function () {
+	// GRANDE: a principal com 200 propriedades, sem expressão, e três precomps que leem a principal
+	const GRANDE = template('GRANDE', {}, function () {
+		const pres = ['P1', 'P2', 'P3'].map(function (n) { return comp(n, '', [layer('ECO', null, { [TEXTO]: 'comp("GRANDE").layer(1).text.sourceText' }, '')]); });
+		const layers = [layer('TITULO', null, {}, 'EXEMPLO')];
+
+		for (let i = 0; i < 200; i++) layers[0].at('ADBE Material Options Group/P' + i);
+
+		return pres.concat([comp('GRANDE', 'TEMPLATE', layers.concat(pres.map(function (p) { return layer(p.name, p); })))]);
+	});
+
+	newProject();
+
+	const total = ctx.PADX.fillBegin({ uri: GRANDE, text: 'A\n\nB\n\nC\n\nD', quiet: true }).total;
+	const passos = visitas(function () { for (let i = 0; i < total; i++) ctx.PADX.fillStep({ index: i }); });
+	const fim = visitas(function () { ctx.PADX.fillFinish(); });
+
+	ok(total === 4 && passos < 200 && fim < 200, 'passos ' + passos + ', fim ' + fim);
+	eq(project._items.filter(function (it) { return /^P\d$/.test(it.name); }).length, 0, 'as precomps de antes ficaram');
+	project._items.filter(function (it) { return it instanceof CompItem && /^P\d \(/.test(it.name); }).forEach(function (p) {
+		const versao = /\((.*)\)$/.exec(p.name)[1];
+
+		eq(p.layer(1).at(TEXTO).expression, 'comp("' + versao + '").layer(1).text.sourceText', p.name);
+	});
+
+	// a principal que se cita (CARTELA): as versões são lidas, e no fim cada propriedade uma vez
+	newProject();
+	const n = ctx.PADX.fillBegin({ uri: CARTELA, text: 'A\n\nB\n\nC', quiet: true }).total;
+
+	for (let i = 0; i < n; i++) ctx.PADX.fillStep({ index: i });
+
+	const todas = visitas(function () { project._items.forEach(function (it) { if (it instanceof CompItem) ctx.padEachExpression(it, function () {}); }); });
+
+	ok(visitas(function () { ctx.PADX.fillFinish(); }) <= todas, 'o fim leu mais de uma vez');
+});
+
+test('a precomp que uma versão passou a citar no meio do preenchimento não sai no fim', function () {
+	newProject();
+
+	const n = ctx.PADX.fillBegin({ uri: CARTELA, text: 'A\n\nB', quiet: true }).total;
+
+	ctx.PADX.fillStep({ index: 0 });
+	ctx.PADX_run.newComps[0].layer(1).at(POSICAO).expression = 'comp("TXT").width';
+	for (let i = 1; i < n; i++) ctx.PADX.fillStep({ index: i });
+	ctx.PADX.fillFinish();
+	eq(project._items.filter(function (it) { return it.name === 'TXT' || it.name === 'MEIO'; }).map(function (it) { return it.name; }), ['TXT']);
+});
+
 test('uma comp TEMPLATE antiga de mesmo nome: o preenchimento usa a desta importação e não apaga a antiga', function () {
 	newProject();
 
