@@ -276,11 +276,21 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 			eraser.classList.add('is-confirm');
 			segundo.armar();
 			status('limpar a etiqueta de todos os itens do projeto? clique de novo na borracha.', '');
-			state.clearTimer = setTimeout(function () {
-				eraser.classList.remove('is-confirm');
-				// só tira a pergunta: se outra ação já escreveu o resultado dela na linha, ele fica
-				if (/clique de novo na borracha/.test($('fw-status').textContent)) status('', '');
-			}, 4000);
+			state.clearTimer = setTimeout(desistir, 4000);
+		});
+
+		// só tira a pergunta: se outra ação já escreveu o resultado dela na linha, ele fica
+		function desistir() {
+			$('lb-clear').classList.remove('is-confirm');
+			if (/clique de novo na borracha/.test($('fw-status').textContent)) status('', '');
+		}
+
+		// o Esc desiste da pergunta da borracha (sem esperar os 4 s)
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== 'Escape' || !$('lb-clear').classList.contains('is-confirm')) return;
+
+			clearTimeout(state.clearTimer);
+			desistir();
 		});
 
 		// a janela abre com o foco na etiqueta livre: é só digitar e Enter

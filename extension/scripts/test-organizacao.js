@@ -435,6 +435,21 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.strictEqual((await chamadas(page, 'openPath')).length, 1, 'abriu mais de uma vez');
 			await page.context().close();
 		});
+
+		await check('A18 (CONTRARREGRA): o Esc desiste da pergunta da borracha', async () => {
+			const page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 });
+			const perguntando = () => page.$eval('#lb-clear', (e) => e.classList.contains('is-confirm'));
+
+			await page.click('#lb-clear');
+			assert.strictEqual(await perguntando(), true);
+			await page.keyboard.press('Escape');
+			assert.strictEqual(await perguntando(), false, 'o Esc não desistiu');
+			assert.ok(!/clique de novo/.test(await texto(page, '#fw-status')), 'a pergunta ficou na linha');
+			await page.waitForTimeout(800);
+			await page.click('#lb-clear'); // pergunta de novo: o Esc não deixou nada armado
+			assert.strictEqual((await chamadas(page, 'tagsClearAll')).length, 0, 'limpou sem confirmar');
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
