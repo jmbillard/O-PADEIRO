@@ -255,7 +255,8 @@ O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!do
 | A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProducao` / arquivo de pedido, sem o host |
 | A FORMA | `signalRun` | 60 s, também escondida | `fillSignal`, só com um preenchimento aberto |
 | A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `duplicarRead`, `tagsSelection` |
-| O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
+| O CATADOR | `load` | 4 s, à vista | `coletarList` com a `chave` da última leitura (`{ igual: true }` sem mudança no projeto, na configuração e nos volumes); inteira, com `migrateState`, no foco, depois de uma ação e a cada 60 s (até 5 min, se ler demora) |
+| O VERSIONADOR | `load` | 4 s, à vista | `versionInfo` |
 | O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` com a `chave` da última leitura (`{ igual: true }` sem edição no projeto); inteira no foco e a cada 60 s |
 | O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido, sem o host |
 | PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |

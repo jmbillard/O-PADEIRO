@@ -281,6 +281,22 @@ function padProjectSnapshot() {
 	};
 }
 
+// O que diz que o projeto aberto não mudou: a revisão (o After conta cada edição), o número de itens, o primeiro item (dois
+// projetos nunca salvos podem ter a mesma revisão) e o arquivo. → uma lista, ou null onde o After não diz a revisão
+function padRevisaoDoProjeto() {
+	var revision;
+	var first = '';
+
+	try {
+		revision = app.project.revision;
+		if (app.project.numItems) first = app.project.item(1).id + ' ' + app.project.item(1).name;
+	} catch (err) { }
+
+	if (typeof revision != 'number' || isNaN(revision)) return null;
+
+	return [revision, app.project.numItems, first, padProjectFilePath()];
+}
+
 // O caminho do .aep aberto ('' no projeto ainda não salvo).
 function padProjectFilePath() {
 	try {

@@ -636,18 +636,61 @@ function padMontados() {
 	return c;
 }
 
+// A última leitura inteira do coletarList: a chave, até quando vale e os volumes dos arquivos, { o volume: existia? }
+var PAD_COLETAR_LIDA = { chave: '', ate: 0, volumes: {} };
+
+function padColetarListaVale(chave, now) {
+	var lida = PAD_COLETAR_LIDA;
+
+	if (lida.chave !== chave || now > lida.ate) return false;
+
+	// o volume que saiu ou voltou muda todos os arquivos dele: uma pergunta por volume
+	for (var v in lida.volumes) {
+		if (lida.volumes.hasOwnProperty(v) && padVolumeNoAr(v) !== lida.volumes[v]) return false;
+	}
+
+	return true;
+}
+
+function padVolumeNoAr(volume) {
+	return padSemInsistir('volume|' + volume, function () {
+		return new Folder(padLiteralPath(volume)).exists;
+	});
+}
+
+// O volume do arquivo (/Volumes/X, //servidor/share, L:/) entra em 'volumes', com se está no ar. → o servidor dele não
+// respondeu? (perguntar por cada arquivo dele demoraria o mesmo)
+function padVolumeSemResposta(path, volumes) {
+	var m = /^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:\/)/.exec(padSlash(path));
+
+	if (!m) return false;
+	if (!volumes.hasOwnProperty(m[1])) volumes[m[1]] = padVolumeNoAr(m[1]);
+
+	return !volumes[m[1]] && PAD_RESPOSTAS_LENTAS.hasOwnProperty('volume|' + m[1]);
+}
+
 // As mídias do projeto e o estado de cada uma, para a janela do coletar:
 //   'ok'     já na pasta do projeto       'local'  fora da pasta do projeto, neste computador (regras/caminhos.js)
 //   net      na rede, fora da pasta do projeto      missing  o arquivo não existe
 //   skip     tipo fora da árvore do coletar (configuração > coletar): não é coletado
-// → { project, root, migrated, dests, items: [{ id, name, file, kind, state, layers, frames }] }
-PADX.coletarList = function () {
+// → { chave, project, root, migrated, dests, items: [{ id, name, file, kind, state, layers, frames }] }
+// a: { chave } a da última resposta, mandada pelo relógio da janela: com o projeto, a configuração e os volumes dos arquivos
+// como estavam, volta só { igual: true }, sem perguntar à rede por arquivo nenhum. o arquivo que entrou ou saiu da pasta por
+// fora do After aparece na leitura inteira: sem a chave (abrir, foco, depois de uma ação) ou quando a de antes vence
+PADX.coletarList = function (a) {
+	var projeto = padRevisaoDoProjeto();
+	var chave = projeto ? JSON.stringify([projeto, PAD_CONFIG_CACHE.path, PAD_CONFIG_CACHE.stamp]) : '';
+	var start = new Date().getTime();
+
+	if (chave && a && a.chave === chave && padColetarListaVale(chave, start)) return { igual: true };
+
 	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
 	var file = app.project.file;
 	var root = file ? padColetarRoot(file, settings) : '';
 	var rootKey = root ? PAD_CAMINHOS.chave(new Folder(padLiteralPath(root)).fsName, mapa) : '';
 	var items = [];
+	var volumes = {};
 	var montados = padMontados();
 
 	for (var i = 1; i <= app.project.numItems; i++) {
@@ -661,7 +704,7 @@ PADX.coletarList = function () {
 		if (lost) path = item.name; // sem caminho guardado: só o nome
 		if (!path) continue; // sólidos não têm arquivo
 
-		var missing = padFootageMissing(item);
+		var missing = padVolumeSemResposta(path, volumes) || padFootageMissing(item);
 		var kind = missing ? padPathKind(item, path) : padColetarKind(item);
 		var state;
 
@@ -691,8 +734,13 @@ PADX.coletarList = function () {
 		if (dest != null) dests[kinds[k]] = dest;
 	}
 
+	var now = new Date().getTime();
+
+	// vale 1 min; se ler demorou (muitos arquivos, a rede lenta), 20 vezes o que levou, até 5 min
+	PAD_COLETAR_LIDA = { chave: chave, ate: now + Math.max(60000, Math.min((now - start) * 20, 300000)), volumes: volumes };
+
 	// migrated: a pasta tem o registro de uma migração (migrate.jsx): dá para desfazer
-	return { project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && padMigrationHasLog(new Folder(padLiteralPath(root)).fsName) };
+	return { chave: chave, project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && padMigrationHasLog(new Folder(padLiteralPath(root)).fsName) };
 };
 
 // Os lugares onde o arquivo que falta pode estar hoje, do mais provável para o menos (regras/caminhos.js: a letra

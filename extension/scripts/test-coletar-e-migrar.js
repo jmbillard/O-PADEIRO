@@ -3684,6 +3684,99 @@ test('salvar a configuração com a rede lenta confere o que está nela agora: a
 	eq(JSON.parse(read(EQUIPE)).PRODUCTIONS[0].name, 'B');
 });
 
+test('O CATADOR aberto: sem mudança, uma ida por volume, e nenhum processo do sistema', function () {
+	projetoNaRede(300);
+
+	const sistema = ctx.system.callSystem;
+	let processos = 0;
+
+	ctx.system.callSystem = function (c) { processos++; return sistema(c); };
+	try {
+		let lista = does('coletarList');
+
+		eq([lista.items.length, processos], [300, 1], 'a primeira');
+		eq(idas(function () { ok(does('coletarList', { chave: lista.chave }).igual, 'não disse que está igual'); }) <= 1, true, 'as idas');
+		eq(processos, 1, 'os processos');
+
+		// sem a revisão do projeto (o After não diz), a leitura é sempre inteira
+		delete app.project.revision;
+		lista = does('coletarList');
+		eq([lista.chave, !!does('coletarList', { chave: lista.chave }).igual], ['', false]);
+	} finally {
+		ctx.system.callSystem = sistema;
+	}
+});
+
+test('O CATADOR: a edição, a troca de projeto, a configuração e o volume que sai e volta aparecem na volta seguinte', function () {
+	const p = projetoNaRede(3);
+	let lista = does('coletarList');
+	const volta = function () {
+		const r = does('coletarList', { chave: lista.chave });
+
+		if (!r.igual) lista = r;
+
+		return r.igual ? 'igual' : r.items.map(function (i) { return i.state; }).join();
+	};
+
+	eq(volta(), 'igual');
+
+	// religado para um arquivo de fora
+	put('/Users/d/x.mov', 'x');
+	p.items[0].file = new File({ fsName: '/Users/d/x.mov' });
+	p.revision++;
+	eq(volta(), 'local,ok,ok', 'a edição');
+	eq(volta(), 'igual');
+
+	trocaAConfiguracao(function (c) { c.COLETAR = { folders: [{ name: '01_PROJETOS', parent: '', contents: ['projeto'] }, { name: 'SOM', parent: '', contents: ['audio'] }] }; });
+	rede.agora += 1501;
+	eq(volta(), 'skip,ok,ok', 'a configuração');
+
+	// o volume sai e volta
+	const volume = disk.folders['/Volumes/VFX'];
+
+	delete disk.folders['/Volumes/VFX'];
+	disk.some = /^\/Volumes\/VFX\/PROGRAMAS/;
+	eq(volta(), 'skip,missing,missing', 'o volume saiu');
+	disk.folders['/Volumes/VFX'] = volume;
+	disk.some = null;
+	eq(volta(), 'skip,ok,ok', 'o volume voltou');
+
+	// outro projeto, com a mesma revisão e o mesmo número de itens
+	const b = new Project('B', NA_REDE + '/01_PROJETOS/B.aep');
+
+	for (let i = 0; i < 3; i++) b.add('b' + i + '.mov', '/Users/d/x.mov');
+	b.revision = p.revision;
+	show(b);
+	eq(volta(), 'skip,skip,skip', 'outro projeto');
+});
+
+test('O CATADOR: o arquivo apagado por fora do After aparece em até 1 min, e na hora com a leitura inteira', function () {
+	projetoNaRede(3);
+
+	const lista = does('coletarList');
+
+	delete disk.files[NA_REDE + '/02_ARQUIVOS/VIDEOS/v1.mov'];
+	eq(does('coletarList').items[1].state, 'missing', 'a leitura inteira (o foco)');
+
+	put(NA_REDE + '/02_ARQUIVOS/VIDEOS/v1.mov', 'x');
+	rede.agora += 59000;
+	eq(does('coletarList', { chave: lista.chave }).igual, true);
+	rede.agora += 1500;
+	eq(does('coletarList', { chave: lista.chave }).items[1].state, 'ok', '1 min depois');
+});
+
+test('O CATADOR com o servidor sem responder: não pergunta por arquivo nenhum dele', function () {
+	projetoNaRede(300);
+	does('coletarList');
+	rede.agora += 120000;
+	rede.fora = true;
+	rede.lenta = 5000;
+
+	const n = idas(function () { eq(does('coletarList').items[7].state, 'missing'); });
+
+	ok(n <= 6, n + ' idas');
+});
+
 console.log('');
 
 if (failed) {

@@ -946,6 +946,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const project = { numItems: 3, file: null, item: () => ({ id: project.first, name: 'COMP' }), first: 1, get usedFonts() { reads.fonts++; return fonts; } };
 		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padDecodedName: (f) => f.name, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
 
+		vm.runInContext(read('host/lib/projeto-aberto.js'), ctx);
 		vm.runInContext(src, ctx);
 		vm.runInContext('padLerSecao = function (s) { return s == "bancoDeFontes" ? JSON.parse(JSON.stringify(cfg)) : true; }; padFontsSupported = function () { return true; }; padProjectFontsPlace = function () { return null; };', ctx);
 
@@ -1360,6 +1361,49 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			});
 
 			assert.deepStrictEqual(changed, { shows: true, others: 0 });
+			await p.context().close();
+		});
+
+		await test('O CATADOR: o relógio manda a chave e, com "igual", nada é refeito nem conferido; no foco, a lista inteira', async () => {
+			const p = await open('catador.html?mock', 'const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 4000 ? 30 : ms, ...a);');
+
+			await p.waitForSelector('.cw-row');
+
+			const r = await p.evaluate(async () => {
+				const c = PAD_MOCK_HOST.call;
+				const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+				const asked = [];
+				let same = false;
+
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m === 'coletarList' || m === 'migrateState') asked.push(m + ':' + ((a && a.chave) || ''));
+
+					const d = await c(m, a);
+
+					return m !== 'coletarList' ? d : same && a.chave === 'c1' ? { igual: true } : Object.assign({}, d, { chave: 'c1' });
+				};
+				window.dispatchEvent(new Event('focus'));
+				await wait(300);
+				same = true;
+				await wait(100);
+				asked.length = 0;
+
+				const before = [...document.querySelectorAll('.cw-row')];
+
+				await wait(300);
+
+				const clock = asked.slice();
+				const after = [...document.querySelectorAll('.cw-row')];
+
+				asked.length = 0;
+				window.dispatchEvent(new Event('focus'));
+				await wait(20);
+
+				return { turns: clock.length, only: [...new Set(clock)], rows: before.length > 0 && before.every((x, i) => x === after[i]), focus: asked.indexOf('coletarList:') >= 0 };
+			});
+
+			assert.ok(r.turns >= 2, 'o relógio parou');
+			assert.deepStrictEqual([r.only, r.rows, r.focus], [['coletarList:c1'], true, true]);
 			await p.context().close();
 		});
 

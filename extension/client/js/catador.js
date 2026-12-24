@@ -103,11 +103,16 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 	}
 
-	async function load() {
+	// inteira: confere cada arquivo no disco (abrir, foco, depois de uma ação). o relógio manda a chave da última leitura, e
+	// o host só lê de novo se algo mudou ou se ela venceu
+	async function load(inteira) {
 		if (state.mig) return; // a migração está na tela: a lista espera
 
 		try {
-			state.data = await poll('coletarList');
+			var data = await poll('coletarList', !inteira && state.data ? { chave: state.data.chave } : {});
+
+			if (data.igual) return;
+			state.data = data;
 			render();
 		} catch (err) {
 			status(err.message, 'error');
@@ -394,7 +399,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 	}
 
 	// resolver arquivos faltando, em dois passos: o triângulo procura (no volume certo, montando o share se
@@ -452,7 +457,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 		voltarFoco();
 	}
 
@@ -490,7 +495,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		state.finds = null;
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 		voltarFoco();
 	}
 
@@ -1003,7 +1008,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		PAD_BRIDGE.resizeWindow(LIST_SIZE[0], LIST_SIZE[1]);
 		status('');
 
-		return load();
+		return load(true);
 	}
 
 	// todos os projetos: o After abre cada outro projeto da pasta para ler o que ele usa (o plano passa a contar
@@ -1277,7 +1282,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 
 		var watch = PAD_UTIL.vigiar(function (force) {
-			if (force === true || (!document.hidden && !state.busy)) return load();
+			if (force === true || (!document.hidden && !state.busy)) return load(force === true);
 		}, 4000);
 
 		window.addEventListener('focus', function () {

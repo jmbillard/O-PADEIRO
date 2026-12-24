@@ -106,20 +106,11 @@ function padProjectFontsFolder(mount) {
 	return found.fontes ? new Folder(found.fontes).fsName : '';
 }
 
-// O que muda a resposta do fontsProject: a revisão do projeto (o After conta cada edição), o arquivo, o primeiro item (dois
-// projetos nunca salvos podem ter a mesma revisão) e a configuração. '' onde o After não diz a revisão: a leitura é sempre inteira
+// O que muda a resposta do fontsProject: o projeto e a configuração. '' onde o After não diz a revisão: a leitura é sempre inteira
 function padFontsKey(cfg) {
-	var revision;
-	var first = '';
+	var projeto = padRevisaoDoProjeto();
 
-	try {
-		revision = app.project.revision;
-		if (app.project.numItems) first = app.project.item(1).id + ' ' + app.project.item(1).name;
-	} catch (err) { }
-
-	if (typeof revision != 'number' || isNaN(revision)) return '';
-
-	return JSON.stringify([revision, app.project.numItems, first, app.project.file ? app.project.file.fsName : '', cfg, padLerSecao('fontesNoBanco'), padSigla()]);
+	return projeto ? JSON.stringify([projeto, cfg, padLerSecao('fontesNoBanco'), padSigla()]) : '';
 }
 
 // As fontes usadas no projeto aberto e onde ficam as pastas. leve o bastante para a barra chamar de tempos
