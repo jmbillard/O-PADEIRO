@@ -1260,6 +1260,28 @@ test('coletar no Windows: o arquivo e a sequência que não cabem ficam onde est
 	});
 });
 
+test('coletar no Windows: só um quadro do meio não cabe: a sequência inteira fica onde está', function () {
+	noWindows(function () {
+		const p = paraColetar();
+		const s = sequencia(p, 'SEQ', '/Users/d/s', 3, function (i) { return 'q' + i; });
+
+		// o quadro 2 com mais zeros que os outros
+		delete disk.files['/Users/d/s/SEQ_0002.png'];
+		put('/Users/d/s/SEQ_000002.png', 'q2');
+		disk.files = Object.keys(disk.files).sort(function (a, b) { return Number(/\d+(?=\.png)/.exec(a)) - Number(/\d+(?=\.png)/.exec(b)); }).reduce(function (o, k) { o[k] = disk.files[k]; return o; }, {});
+
+		ctx.PAD_CAMINHO_MAX = (R + '/02_ARQUIVOS/IMAGENS/SEQ/SEQ_0001.png').length;
+		try {
+			const res = coletarTudo();
+
+			ok(/SEQ \(o caminho ficaria com/.test(res.warnings[0]), res.warnings.join(' | '));
+			eq([s.file.fsName, tree(R).filter(function (f) { return /SEQ/.test(f); })], ['/Users/d/s/SEQ_0001.png', []]);
+		} finally {
+			ctx.PAD_CAMINHO_MAX = 259;
+		}
+	});
+});
+
 test('coletar e migrar no Mac: o caminho longo vai como sempre', function () {
 	const p = paraColetar();
 	const nome = nomeAte(R, 280, '.png');
@@ -1276,7 +1298,9 @@ test('migrar no Windows: o que não cabe no lugar novo não sai do lugar (a sequ
 
 		put(R + '/im/' + longo, 'longo');
 		a.add('LONGO', R + '/im/' + longo);
-		eq(does('migratePlan').total, 2, 'o plano não conta com ele');
+		const plano = does('migratePlan');
+
+		eq([plano.total, plano.longos.length], [2, 1], 'o plano não conta com ele, e diz qual');
 
 		const res = migrar();
 

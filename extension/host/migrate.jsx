@@ -749,8 +749,9 @@ PADX.migratePlan = function (a) {
 	var hasLog = padMigrationHasLog(plan.root);
 	var journal = hasLog ? null : padMigrateParada(plan.root);
 	// undo: há o que desfazer (o registro, ou o diário de uma migração que parou no meio: interrupted, com quantos
-	// arquivos já tinham sido movidos); blocked: o motivo de a pasta não poder ser migrada; loose: o .aep está solto
-	var res = { root: padDisplayPath(plan.root), name: plan.name, total: plan.ops.length, stay: plan.stay, conflicts: plan.conflicts, others: plan.others, outside: plan.outside, partial: plan.partial, all: plan.all, bulk: plan.bulk, kept: plan.kept, undo: hasLog || !!journal, interrupted: !!journal, interruptedCount: journal ? padJournalCount(plan.root, journal) : 0, blocked: plan.blocked, loose: plan.loose, sources: [], dests: [], links: [] };
+	// arquivos já tinham sido movidos); blocked: o motivo de a pasta não poder ser migrada; loose: o .aep está solto; longos: os que não
+	// cabem no lugar novo, com o motivo
+	var res = { root: padDisplayPath(plan.root), name: plan.name, total: plan.ops.length, stay: plan.stay, conflicts: plan.conflicts, others: plan.others, outside: plan.outside, partial: plan.partial, all: plan.all, bulk: plan.bulk, kept: plan.kept, undo: hasLog || !!journal, interrupted: !!journal, interruptedCount: journal ? padJournalCount(plan.root, journal) : 0, blocked: plan.blocked, loose: plan.loose, longos: plan.longos, sources: [], dests: [], links: [] };
 	var srcIndex = {};
 	var dstIndex = {};
 	var linkIndex = {};

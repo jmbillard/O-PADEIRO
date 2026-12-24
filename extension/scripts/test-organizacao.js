@@ -88,6 +88,29 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.context().close();
 		});
 
+		await check('CATADOR: os arquivos que não cabem no lugar novo: diz quais e por quê, não "nada para mover"', async () => {
+			const page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 });
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method) {
+					const res = await real.apply(this, arguments);
+
+					return method === 'migratePlan' ? Object.assign(res, { total: 0, links: [], longos: ['im/N.png (o caminho ficaria com 270 caracteres, e o Windows aceita até 259)', 'im/M.png (x)'] }) : res;
+				};
+			});
+			await page.click('#app-menu > summary');
+			await page.click('[data-action="migrate"]');
+			await page.waitForSelector('.mg-warn.is-warn');
+
+			const texto = await page.evaluate(() => document.body.textContent);
+
+			assert.ok(!/nada para mover/.test(texto) && /nenhum arquivo cabe no lugar novo/.test(texto), 'o rodapé');
+			assert.ok(/2 arquivos ficam onde estão: im\/N\.png \(o caminho ficaria com 270 caracteres.* e mais 1\./.test(texto), 'o aviso');
+			await page.context().close();
+		});
+
 		await check('A1 (CONTRARREGRA): o clique duplo na borracha só pede a confirmação', async () => {
 			const page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 });
 
