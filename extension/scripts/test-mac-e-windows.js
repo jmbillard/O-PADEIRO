@@ -15,6 +15,7 @@ fsName decodificado, na grafia do sistema. Confere:
 - instalar fontes no Windows: a aspa tipográfica no caminho, a fonte que já está instalada e a que não apareceu na
   pasta do sistema (nunca conta como instalada); nos dois sistemas, a de mesmo nome que é outra fonte;
 - abrir pasta: vírgula, '&' e '%' no nome, a raiz de um drive e o caminho de rede; e o conversor com '%' no nome;
+- O PROJETISTA (plano, criar, salvar, listar) e a pasta de fontes do projeto numa pasta 'A%20B', com e sem a 'A B' ao lado;
 - O CONFEITEIRO numa pasta com '%', '&' e '#', também por cima de um template que já existe;
 - o volume de rede já montado: o nome com espaço, acento ou ' on ', e o servidor pelo nome curto, completo ou IP;
 - o painel: a pasta de ícones (iconDir), o nome dos atalhos, as teclas pedidas ao CEP e o caminho das preferências;
@@ -1185,6 +1186,98 @@ test('o template com %20 de verdade no nome do arquivo acha a configuração e o
 
 		assert.ok(res.ok, res.error);
 		assert.strictEqual(res.data.folder, new host.ctx.Folder({ fsName: folder }).fsName);
+	});
+});
+
+// ---------------------------------------------------------------
+console.log('\nO PROJETISTA e as fontes do projeto com %XX de verdade no nome (project.jsx, fontes.jsx)');
+// ---------------------------------------------------------------
+
+// os dados do padeiro num objeto, no lugar do XMP do projeto
+function comDados(host, dados) {
+	host.eval('var DADOS = ' + JSON.stringify(dados || {}) + '; padMetaRead = function () { return DADOS; };' +
+		'padMetaWrite = function (d) { for (var k in d) if (d[k] != null) DADOS[k] = d[k]; };');
+}
+
+const pastas = (host) => [...host.disk.values()].filter((d) => d.folder).map((d) => d.path);
+
+SISTEMAS.forEach((sistema) => [true, false].forEach((irma) => test(sistema + ': projeto novo, salvar e listar na pasta "A%20B"' + (irma ? ', com a "A B" ao lado' : ''), () => {
+	const host = novoHost({ os: sistema });
+	const top = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/PROG';
+	const root = top + '/A%20B';
+	const native = (p) => new host.ctx.Folder({ fsName: p }).fsName;
+	const novo = { atracao: 'FESTA', quadro: '', what: 'CHAMADA', path: root, output: top + '/OUT%41/NOVA', outputCreate: true };
+	const run = (method, args) => {
+		const res = host.run(method, args);
+
+		assert.ok(res.ok, method + ': ' + res.error);
+
+		return res.data;
+	};
+
+	host.addFolder(root);
+	host.addFolder(top + '/OUT%41');
+	if (irma) host.addFolder(top + '/A B/01_PROJETOS');
+	comDados(host);
+
+	const antes = pastas(host).filter((p) => p.indexOf(top + '/A B') === 0);
+	const plan = run('projectPlan', novo);
+
+	assert.deepStrictEqual([plan.root, plan.rootName, plan.rootExists], [native(root), 'A%20B', true]);
+
+	const made = run('projectCreate', novo);
+
+	assert.strictEqual(made.file, native(root + '/01_PROJETOS/FESTA CHAMADA.aep'));
+	assert.ok(host.has(root + '/01_PROJETOS/FESTA CHAMADA.aep'), host.files().join('\n'));
+	assert.ok(host.has(top + '/OUT%41/NOVA'), pastas(host).join('\n'));
+	assert.deepStrictEqual([host.eval('DADOS.pasta'), host.eval('DADOS.output')], [native(root), native(top + '/OUT%41/NOVA')]);
+
+	assert.deepStrictEqual(run('projectPlan', novo).existing.map((x) => x.name), ['FESTA CHAMADA']);
+	assert.strictEqual(run('projectPlan', { ...novo, list: false }).projectsFs, native(root + '/01_PROJETOS'));
+	assert.deepStrictEqual(run('projectFolders', { path: root, plain: true }).folders.map((f) => f.path).filter((p) => /PROJETOS/.test(p)), [native(root + '/01_PROJETOS')]);
+	assert.deepStrictEqual(run('projectAepsExistem', { paths: [root + '/01_PROJETOS/FESTA CHAMADA.aep'] }).existem, [true]);
+	assert.strictEqual(run('pastaMaisProxima', { path: root + '/NAO/EXISTE' }).path, native(root));
+
+	run('projectSave', { atracao: 'FESTA', quadro: '', what: 'VINHETA', root: root, output: '' });
+	assert.ok(host.has(root + '/01_PROJETOS/FESTA VINHETA.aep'), host.files().join('\n'));
+
+	run('projectOpenFolder');
+	assert.ok(host.calls[host.calls.length - 1].indexOf(native(root)) > 0, host.calls[host.calls.length - 1]);
+
+	// as fontes do projeto: a pasta dele, não a "A B"
+	host.addFile(root + '/02_ARQUIVOS/FONTS/x.ttf', ttf('X'));
+	host.eval('app.project.usedFonts = []; app.fonts = {};');
+	assert.strictEqual(run('fontsProject').projectFonts, native(root + '/02_ARQUIVOS/FONTS'));
+	assert.strictEqual(host.eval('padProjectFontsFolder(true)'), native(root + '/02_ARQUIVOS/FONTS'));
+
+	assert.deepStrictEqual(pastas(host).filter((p) => p.indexOf(top + '/A B') === 0 || /OUTA/.test(p)), antes);
+})));
+
+test('Mac: o caminho do projeto já codificado, sem a pasta de nome igual, continua a decodificada', () => {
+	const host = novoHost({ os: 'Mac' });
+
+	host.addFolder('/Volumes/VFX/MEU PROJETO');
+	comDados(host);
+
+	const res = host.run('projectCreate', { atracao: 'FESTA', what: 'X', path: '/Volumes/VFX/MEU%20PROJETO' });
+
+	assert.ok(res.ok, res.error);
+	assert.ok(host.has('/Volumes/VFX/MEU PROJETO/01_PROJETOS/FESTA X.aep'), host.files().join('\n'));
+});
+
+test('O TIPÓGRAFO: copiar as fontes para uma pasta com % ou %20 no nome', () => {
+	['/Volumes/VFX/100% FLU', '/Volumes/VFX/A%20B'].forEach((folder) => {
+		const host = novoHost({ os: 'Mac' });
+
+		host.addFolder(folder);
+		host.addFile('/x.ttf', ttf('X'));
+		host.eval("getProjectFonts = function () { return [{ name: 'X', location: '/x.ttf' }]; }; app.project.numItems = 1;");
+
+		const res = host.run('copyFonts', { path: folder });
+
+		assert.ok(res.ok, res.error);
+		assert.strictEqual(res.data.path, folder + '/FONTS');
+		assert.ok(host.has(folder + '/FONTS/X.ttf') || host.has(folder + '/FONTS/x.ttf'), host.files().join('\n'));
 	});
 });
 
