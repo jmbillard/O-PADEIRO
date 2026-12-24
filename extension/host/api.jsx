@@ -15,6 +15,10 @@ painel mostrar o progresso e o status de cada item.
 
 */
 
+// Os métodos que os relógios das janelas chamam (PAD_BRIDGE.poll): com a rede sem responder, eles não insistem
+// (padSemInsistir). um método novo no poll entra aqui (o test-desempenho.js confere)
+var PADX_DOS_RELOGIOS = / (appearance|barLinks|coletarList|coletarStatus|duplicarRead|fillSignal|fontsProject|migrateState|projectCurrent|projectStatus|promeiroPedido|selectedProducao|tagsSelection|versionInfo) /;
+
 function PADX_call(method, argsJson) {
 	var res;
 	var notes = [];
@@ -36,6 +40,7 @@ function PADX_call(method, argsJson) {
 		PAD_OPERACAO = String(method).replace(/(Begin|Step|End|Finish)$/, '');
 		if (!/(Step|End|Finish)$/.test(method) && PAD_PASTA_RECUSADA.operation == PAD_OPERACAO) PAD_PASTA_RECUSADA.above = null;
 
+		PAD_DO_RELOGIO = PADX_DOS_RELOGIOS.test(' ' + method + ' ');
 		padApplyConfig(); // drives e renomear vêm da configuração compartilhada (relida quando o arquivo muda)
 
 		res = { ok: true, data: PADX[method](args) };
@@ -45,6 +50,7 @@ function PADX_call(method, argsJson) {
 		// todo erro chega ao painel com um código: os sem código são inesperados
 		res = { ok: false, error: /^#PAD_/.test(msg) ? msg : '#PAD_099 - erro inesperado: ' + msg };
 	} finally {
+		PAD_DO_RELOGIO = false;
 		padUndoClose(); // nenhum grupo de desfazer fica aberto entre uma chamada e outra
 		PADX_alerts = null;
 		$.global.alert = outerAlert;

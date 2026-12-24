@@ -555,12 +555,8 @@ var PAD_COLETAR_STATUS = { key: '', at: 0, res: null };
 
 PADX.coletarStatus = function (a) {
 	var file0 = app.project.file;
-	var key = 'novo';
-
-	try {
-		if (file0) key = file0.fsName + '|' + file0.modified.getTime();
-	} catch (err) { }
-
+	var time = file0 ? padDataDoProjeto(file0) : 0;
+	var key = time ? file0.fsName + '|' + time : 'novo';
 	var now = new Date().getTime();
 	var cache = PAD_COLETAR_STATUS;
 

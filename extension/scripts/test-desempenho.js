@@ -552,6 +552,8 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			});
 			assert.deepStrictEqual(Object.keys(used).filter((m) => READS.indexOf(m) < 0), []);
 			assert.ok(Object.keys(used).length >= 10, 'os relógios não usam o poll');
+			// o host espera mais entre uma ida e outra nestes métodos, e só nestes, com a rede sem responder
+			assert.deepStrictEqual(/PADX_DOS_RELOGIOS = \/ \((.*?)\) \//.exec(read('host/api.jsx'))[1].split('|').sort(), READS.slice().sort());
 		});
 	}
 

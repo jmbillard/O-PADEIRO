@@ -772,19 +772,17 @@ function padInRoot(file) {
 // confere as fontes só nessa hora (fontsCheck: a chave deste computador)
 PADX.projectStatus = function () {
 	var file = app.project.file;
-	var key = '';
+	var seenTime = file ? padDataDoProjeto(file) : 0;
+	var key = 'novo';
 
-	try {
-		key = file ? file.fsName + '|' + file.modified.getTime() : 'novo';
-	} catch (err) { }
+	if (file) key = seenTime ? file.fsName + '|' + seenTime : '';
 
 	// o arquivo aberto foi salvo de novo desde a última conferência (o Ctrl+S, o salvar do render): anota quem salvou
 	try {
-		var seenTime = file ? file.modified.getTime() : 0;
 		var seenPath = file ? file.fsName : '';
 
-		if (seenPath && seenPath == PAD_SAVE_SEEN.path && seenTime != PAD_SAVE_SEEN.time) padEditorsNote();
-		PAD_SAVE_SEEN = { path: seenPath, time: seenTime };
+		if (seenPath && seenTime && seenPath == PAD_SAVE_SEEN.path && seenTime != PAD_SAVE_SEEN.time) padEditorsNote();
+		if (!file || seenTime) PAD_SAVE_SEEN = { path: seenPath, time: seenTime }; // sem a data (a rede), fica a de antes
 	} catch (err2) { }
 
 	var meta = padMetaRead();
@@ -815,15 +813,6 @@ PADX.projectStatus = function () {
 
 	return { state: state, key: key, why: why, fontsCheck: padLerSecao('fontesConferir') };
 };
-
-// a data de modificação de um arquivo, em ms (0 sem arquivo ou sem leitura)
-function padFileTime(file) {
-	try {
-		return file && file.modified ? file.modified.getTime() : 0;
-	} catch (err) {
-		return 0;
-	}
-}
 
 // Qual é o projeto aberto, para a janela dizer de volta no Salvar (padProjetoLido): um número por projeto aberto, o
 // mesmo enquanto ele for o mesmo (salvar ou o Salvar como não muda; abrir outro, sim). guardado entre uma avaliação do
@@ -869,7 +858,7 @@ PADX.projectCurrent = function () {
 		root: padNoVolumeSuffix(m.pasta) || (file ? padDisplayPath(padColetarRoot(file, settings)) : ''),
 		file: file ? padDisplayPath(file.fsName) : '',
 		fileName: file ? padDecodedName(file) : '',
-		modified: padFileTime(file), // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
+		modified: file ? padDataDoProjeto(file) : 0, // o último salvamento do arquivo (a hora que os editores, por dia, não guardam)
 		hasItems: app.project.numItems > 0,
 		sigla: padSigla(),
 		aberto: padProjetoLido()

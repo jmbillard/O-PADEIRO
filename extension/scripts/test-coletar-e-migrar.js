@@ -3588,6 +3588,102 @@ test('os relógios da barra e d\'O PROJETISTA: só a data do .aep, e o projeto s
 	eq([does('projectStatus').state, does('projectCurrent').outside], ['out', true]);
 });
 
+// o texto da configuração da equipe, com a data dela um segundo depois
+function trocaAConfiguracao(fn) {
+	const c = JSON.parse(read(EQUIPE));
+
+	fn(c);
+	disk.clock += 1000;
+	put(EQUIPE, JSON.stringify(c));
+}
+
+const BARRA = ['appearance', 'projectStatus', 'barLinks', 'coletarStatus'];
+
+test('com o servidor sem responder, os relógios param de insistir; a rede de volta e um clique são notados', function () {
+	projetoNaRede(5);
+	BARRA.forEach(function (m) { does(m); });
+	eq(does('barLinks').localMode, false);
+	rede.agora += 60000;
+	rede.fora = true;
+	rede.lenta = 5000;
+
+	// um minuto da barra: antes eram mais de 40 idas em cada volta
+	const n = idas(function () {
+		for (let t = rede.agora + 60000; rede.agora < t; rede.agora += 2000) BARRA.forEach(function (m) { does(m); });
+	});
+
+	ok(n > 0 && n <= 5, n + ' idas: ' + rede.lista.join(', '));
+	eq(does('barLinks').localMode, true, 'sem a rede, o modo local');
+
+	// a rede volta: o clique (não é um relógio) pergunta na hora, e a volta seguinte da barra já sabe
+	rede.fora = false;
+	rede.lenta = 0;
+	rede.agora += 2000;
+	eq(does('ping').localMode, false, 'o clique');
+	eq(does('barLinks').localMode, false, 'a barra depois dele');
+});
+
+test('sem nenhum clique, os relógios notam a volta da rede em até 10 vezes o que a última pergunta demorou', function () {
+	projetoNaRede(1);
+	does('barLinks');
+	rede.agora += 60000;
+	rede.fora = true;
+	rede.lenta = 2000;
+	eq(does('barLinks').localMode, true);
+
+	const demorou = rede.lista.length * 2000;
+
+	rede.fora = false;
+	rede.lenta = 0;
+	rede.agora += 10 * demorou + 1;
+	eq(does('barLinks').localMode, false);
+});
+
+test('com a rede boa, a configuração mudada por outra pessoa e o projeto salvo aparecem como antes', function () {
+	const p = projetoNaRede(1);
+	const letra = function () { return ctx.padPath('M:/x'); };
+
+	rede.lenta = 5; // 5 ms por ida
+	const antes = does('projectStatus').key;
+
+	eq(letra(), 'M:/x');
+	trocaAConfiguracao(function (c) { c.DRIVES.drives.push({ letter: 'M', path: '//srv/NOVO' }); });
+	disk.clock += 1000;
+	p.save();
+	ok(does('projectStatus').key !== antes, 'o projeto salvo não foi notado na volta seguinte');
+	rede.agora += 1501;
+	does('appearance');
+	eq(letra(), '/Volumes/NOVO/x', 'a configuração, 1,5 s depois');
+});
+
+test('com a rede lenta, outro projeto aberto não herda a data do que estava', function () {
+	projetoNaRede(1);
+	rede.lenta = 1000;
+
+	const um = does('projectStatus').key;
+
+	eq(idas(function () { eq(does('projectStatus').key, um); }), 0, 'a volta seguinte');
+	disk.clock += 5000;
+	put(NA_REDE + '/01_PROJETOS/B.aep', 'AEP');
+	show(new Project('B', NA_REDE + '/01_PROJETOS/B.aep'));
+	eq(does('projectStatus').key, NA_REDE + '/01_PROJETOS/B.aep|' + disk.clock);
+});
+
+test('salvar a configuração com a rede lenta confere o que está nela agora: a mudança de outra pessoa não é apagada', function () {
+	projetoNaRede(0);
+	trocaAConfiguracao(function (c) { c.PRODUCTIONS = [{ name: 'A', templatesPath: '//srv/VFX/A' }]; });
+	ctx.padConfigInvalidate();
+
+	const aberta = does('configuracaoDaEquipe');
+
+	rede.lenta = 1000;
+	rede.agora += 5000;
+	does('appearance'); // o relógio conferiu, e vai esperar
+	trocaAConfiguracao(function (c) { c.PRODUCTIONS = [{ name: 'B', templatesPath: '//srv/VFX/B' }]; });
+	refuses('saveConfiguracaoDaEquipe', { productions: [{ name: 'C', templatesPath: '//srv/VFX/C' }], stamp: aberta.stamp }, 'PAD_065');
+	eq(JSON.parse(read(EQUIPE)).PRODUCTIONS[0].name, 'B');
+});
+
 console.log('');
 
 if (failed) {

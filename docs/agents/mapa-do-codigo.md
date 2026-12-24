@@ -126,7 +126,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 ## Onde ficam os dados guardados
 
 **Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
-`padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
+`padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s, ou mais com a rede sem responder) e grava a cópia `config_copy.json` neste
 computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
 Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica em
 `<nome>.troca-<hora>-<número>.json` (um nome só daquela troca), que quem lê acha pela lista da pasta (`padArquivoOuTroca`; havendo mais de um, o mais novo; com o arquivo na lista, o "não existe" era velho e nada volta por cima dele). O caminho que veio de um `fsName` se abre ao pé da letra (`padLiteralFile`); o texto que alguém digitou ou gravou, pelo `padFileFromText`: a pasta `A%20B` de verdade não vira a `A B`.
@@ -261,6 +261,11 @@ O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!do
 | PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |
 
 As janelas também releem ao ganhar o foco.
+
+Com o servidor sem responder e o volume ainda montado, cada ida à rede para o After por segundos. A chamada de um relógio
+(`PADX_DOS_RELOGIOS`, `api.jsx`) só pergunta de novo depois de 10 vezes o que a última pergunta demorou, até 5 min
+(`padSemInsistir`, `lib/disco.js`; a configuração, `padConfigData`); o clique pergunta sempre. Método novo no `poll` entra na
+lista. Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
 
 ## Checagens
 

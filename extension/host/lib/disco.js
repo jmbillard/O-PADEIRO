@@ -347,6 +347,43 @@ function padExiste(path) {
 	return false;
 }
 
+// Os relógios das janelas e o servidor que não responde com o volume ainda montado: cada pergunta pode parar o After por
+// segundos, e eles perguntam sem parar. o que demorou só é perguntado de novo depois de 10 vezes o que levou (até 5 min): a
+// volta da rede é notada nesse tempo. a rede boa não espera nada, e a chamada de um clique (não a de um relógio) pergunta
+// sempre
+var PAD_DO_RELOGIO = false; // a chamada em curso é a de um relógio? (PADX_call)
+var PAD_DEMOROU_MS = 300;
+var PAD_ESPERA_MAX = 300000;
+var PAD_RESPOSTAS_LENTAS = {}; // { pergunta: { ate, valor } }: só as que demoraram
+
+function padEsperaDepoisDe(ms) {
+	return ms < PAD_DEMOROU_MS ? 0 : Math.min(ms * 10, PAD_ESPERA_MAX);
+}
+
+// pergunta: o nome dela, com o caminho (outro projeto é outra pergunta) → o que 'fn' devolve, ou o que devolveu há pouco
+function padSemInsistir(pergunta, fn) {
+	var seen = PAD_RESPOSTAS_LENTAS.hasOwnProperty(pergunta) ? PAD_RESPOSTAS_LENTAS[pergunta] : null;
+	var start = new Date().getTime();
+
+	if (seen && PAD_DO_RELOGIO && start < seen.ate) return seen.valor;
+
+	var valor = fn();
+	var end = new Date().getTime();
+	var espera = padEsperaDepoisDe(end - start);
+
+	if (espera) PAD_RESPOSTAS_LENTAS[pergunta] = { ate: end + espera, valor: valor };
+	else if (seen) delete PAD_RESPOSTAS_LENTAS[pergunta];
+
+	return valor;
+}
+
+// A data do .aep aberto, para os relógios. → 0 sem o arquivo
+function padDataDoProjeto(file) {
+	return padSemInsistir('data|' + file.fsName, function () {
+		return padDataDoArquivo(file);
+	});
+}
+
 // → 0 sem o arquivo (o 'modified' vem nulo: ele pode sair do lugar logo depois de um "existe")
 function padDataDoArquivo(file) {
 	try {
