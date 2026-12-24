@@ -42,7 +42,7 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 
 	// info: o que o host leu (a comp e os layers); plan: os nomes sugeridos; edits: os nomes digitados, pelo texto
 	// da versão (apagar uma versão do meio não leva o nome digitado para a seguinte)
-	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null, turn: 0, shown: 0, reler: false };
+	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null, turn: 0, shown: 0, reler: false, erroDaLeitura: '' };
 	// run: duplicando ou feito → { lote, layers: quantos, unit, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
 	// done, finished, erro (do Desfazer) }
 	// turn: a última leitura pedida; shown: a que está na tela; reler: a próxima resposta refaz a tela, mesmo igual
@@ -683,13 +683,23 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 			if (turn < state.shown || state.busy) return;
 
 			state.shown = turn;
-			if (!state.reler && key === state.infoKey) return;
+
+			// a leitura voltou: o erro dela sai do rodapé (a nota de outra coisa fica)
+			var voltou = !!state.erroDaLeitura && state.note === state.erroDaLeitura;
+
+			state.erroDaLeitura = '';
+			if (voltou) {
+				state.note = '';
+				state.noteKind = '';
+			}
+			if (!state.reler && !voltou && key === state.infoKey) return;
 
 			state.reler = false;
 			state.info = info;
 			state.infoKey = key;
 		} catch (err) {
 			if (turn < state.shown || state.busy) return;
+			state.erroDaLeitura = err.message;
 			state.note = err.message;
 			state.noteKind = 'error';
 		}
