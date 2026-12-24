@@ -203,15 +203,15 @@ projetos com o nome certo).
 	}
 
 	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica
-	// como está), sem os caracteres que o Windows recusa e nunca . ou .. ('' : o nível não entra no caminho).
+	// como está), sem os caracteres que o Windows recusa sem ponto no fim e nunca .., CON, NUL… ('' : o nível não entra no caminho).
 	// regras/nome-de-pasta.js
 	function folderName(text) {
 		return PAD_NOME_DE_PASTA.limpar(text).nome;
 	}
 
-	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem pode ser só . ou ..: o que não vale ficou de fora';
+	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem ponto no fim, e o Windows reserva CON, NUL, COM1…: o que não vale ficou de fora';
 
-	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: . e ..); sem nenhum, o aviso sai
+	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: .., CON…); sem nenhum, o aviso sai
 	function folderNameNote(texts) {
 		var bad = texts.some(function (t) {
 			var r = PAD_NOME_DE_PASTA.limpar(t);
@@ -360,7 +360,7 @@ projetos com o nome certo).
 				segs.push({ name: hit.name, isNew: false });
 				info = await listFolders(here, plain);
 			} else {
-				if (!folderName(name)) continue; // . ou .., ou só caracteres que não valem: o nível não entra
+				if (!folderName(name)) continue; // .., CON…, ou só caracteres que não valem: o nível não entra
 				here = joinPath(here, folderName(name));
 				// a pasta de cima não pôde ser lida: não se sabe se esta é nova, nem as de dentro dela
 				segs.push({ name: folderName(name), isNew: !(info && info.slow) });
@@ -3355,13 +3355,18 @@ projetos com o nome certo).
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
 				if (stale()) return;
+				// a recusa do plano de antes (a pasta de nome inválido) sai com o plano que deu certo
+				if (state.planErro && $('proj-status').textContent === state.planErro) status('');
+				state.planErro = '';
 				if (node && plan.listed === false && plan.projectsFs) {
 					await readExisting(fs, plan, stale, function () {
 						applyPlan(plan);
 					});
 				} else applyPlan(plan);
 			} catch (err) {
-				if (!stale()) status(err.message, 'error');
+				if (stale()) return;
+				status(err.message, 'error');
+				state.planErro = $('proj-status').textContent;
 			}
 		}, state.plan ? 140 : 0);
 	}

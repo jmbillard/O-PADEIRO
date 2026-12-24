@@ -106,7 +106,7 @@ function padColetarMesmo(dest, src, memo, until) {
 // Copia a sequência do item para a subpasta dela, em passos: 'until' é até quando trabalhar (sem ele, até o fim). a
 // subpasta é a do nome da sequência ou, se lá já há um quadro de mesmo nome que não é o mesmo arquivo (outra sequência
 // com o mesmo nome) ou quadros que esta não tem (o item os ganharia), a livre (_2, _3...).
-// → null (falta: chame de novo) | { ok, frames, gravando }
+// → null (falta: chame de novo) | { ok, frames, gravando, motivo }
 function padCopySequence(item, folderPath, memo, until) {
 	var work = memo.trabalho;
 
@@ -122,6 +122,13 @@ function padCopySequence(item, folderPath, memo, until) {
 
 	while (!work.copying) {
 		if (work.at >= files.length || !work.exists) {
+			// um quadro que não cabe no Windows deixa a sequência inteira onde está
+			for (var f = 0; f < files.length; f++) {
+				var longo = padLongoDemais(work.path + '/' + padDecodedName(files[f]));
+
+				if (longo) return { ok: false, motivo: longo };
+			}
+
 			work.copying = true;
 			work.at = 0;
 			break;
@@ -275,8 +282,10 @@ function padColetarSo(queue, ids) {
 	queue.ids = only;
 }
 
-// O nome do item na lista dos que não foram coletados, com o motivo quando a origem não parou de mudar
+// O nome do item na lista dos que não foram coletados, com o motivo: a origem não parou de mudar, ou o copy.motivo
 function padColetarPulado(item, copy) {
+	if (copy.motivo) return item.name + ' (' + copy.motivo + ')';
+
 	return item.name + (copy.gravando ? ' (o arquivo ainda está sendo gravado: espere o render terminar e colete de novo)' : '');
 }
 
@@ -315,7 +324,8 @@ function padColetarItem(item, root, paths, res, memo, until) {
 		if (same === null || !dest) return false;
 
 		if (!dest.exists) {
-			var copy = padCopiarInteiro(item.file, dest);
+			var longo = padLongoDemais(dest.fsName);
+			var copy = longo ? { ok: false, motivo: longo } : padCopiarInteiro(item.file, dest);
 
 			if (!copy.ok) {
 				res.skipped.push(padColetarPulado(item, copy));

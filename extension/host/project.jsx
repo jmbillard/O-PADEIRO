@@ -271,6 +271,8 @@ function padNewProjectPlan(a, mount) {
 
 	if (!root) throw new Error('#PAD_091 - sem pasta de destino: escolha a pasta.');
 
+	padConferirPastaNova(root);
+
 	// a pasta da atração já é a de projetos (…/01PROJETOS): a estrutura fica na de cima
 	var rootFolder = new Folder(padLiteralPath(root)); // o caminho do disco, daqui em diante ao pé da letra
 	var rootExists = padListedFolder(padLiteralPath(root));
@@ -306,6 +308,33 @@ function padNewProjectPlan(a, mount) {
 	}
 
 	return { settings: settings, root: root, rootExists: rootExists, projectsSub: sub, projects: projects, projectsExists: found, fileBase: fileBase };
+}
+
+// A pasta nova do caminho tem um nome que o Windows não aceita (regras/nome-de-pasta.js)? lança. a que já existe no disco
+// vale como está; o disco só é lido se algum nome não vale
+function padConferirPastaNova(path) {
+	var parts = padSlash(path).split('/');
+
+	for (var i = 0; i < parts.length; i++) {
+		var why = /^[A-Za-z]:$/.test(parts[i]) ? '' : PAD_NOME_DE_PASTA.recusa(parts[i]);
+
+		if (why && !padListedFolder(padLiteralPath(parts.slice(0, i + 1).join('/')))) throw new Error('#PAD_193 - projeto: a pasta "' + parts[i] + '" não pode ser criada: ' + why + '. mude o nome.');
+	}
+}
+
+// Antes de criar qualquer pasta: o .aep novo e a pasta de output nova (a.outputCreate) têm nome e tamanho que o Windows aceita?
+// file: o .aep aberto (no lugar em que já está, vale)
+function padConferirDestino(plan, a, file) {
+	var name = plan.fileBase + '.aep';
+	var path = plan.projects + '/' + name;
+
+	if (!(file && padSamePath(file.fsName, padLiteralFile(path).fsName)) && !padLiteralFile(path).exists) {
+		var why = PAD_NOME_DE_PASTA.recusa(name) || padLongoDemais(path);
+
+		if (why) throw new Error('#PAD_193 - projeto: ' + name + ' não pode ser salvo: ' + why + '. mude o nome do projeto ou da pasta.');
+	}
+
+	if (a.output && a.outputCreate) padConferirPastaNova(padPathOnDisk(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))));
 }
 
 // A pasta de projetos que já existe dentro de root, em qualquer grafia (01_PROJETOS, 01 PROJETOS, PROJETOS…): pela
@@ -687,6 +716,7 @@ PADX.projectCreate = function (a) {
 
 	var plan = padNewProjectPlan(a, true);
 
+	padConferirDestino(plan, a, null);
 	padColetarStructure(plan.root, plan.settings, PAD_PROJECT_KINDS);
 
 	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : plan.projects;
@@ -896,6 +926,7 @@ PADX.projectSave = function (a) {
 	var plan = padNewProjectPlan({ atracao: a.atracao, quadro: a.quadro, what: a.what, path: a.root, fileName: a.fileName }, true);
 
 	if (a.fileBase) plan.fileBase = String(a.fileBase);
+	padConferirDestino(plan, a, file);
 
 	// só a pasta de projetos (para o .aep): as outras da estrutura o coletar cria quando precisar
 	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padCreateFolder(new Folder(padLiteralPath(plan.projects))).fsName;

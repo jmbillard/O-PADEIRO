@@ -455,7 +455,7 @@ function padMigrateMontar(all, move) {
 	var rootKey = PAD_CAMINHOS.chave(root.fsName, mapa);
 	var used = padMigrateUsed();
 	var state = { files: [], deep: [], until: new Date().getTime() + PAD_MIGRATION_MS, partial: false };
-	var plan = { root: root.fsName, name: padDecodedName(root), project: file.fsName, ops: [], stay: 0, conflicts: 0, others: 0, outside: 0, partial: false, settings: settings, all: false, bulk: [], kept: 0, blocked: '', loose: false, aeps: [] };
+	var plan = { root: root.fsName, name: padDecodedName(root), project: file.fsName, ops: [], stay: 0, conflicts: 0, others: 0, outside: 0, partial: false, settings: settings, all: false, bulk: [], kept: 0, blocked: '', loose: false, aeps: [], longos: [] };
 
 	// a pasta que não pode ser migrada nem é lida (pode ser enorme): o plano volta vazio, com o motivo
 	plan.blocked = padMigrateBlocked(root.fsName);
@@ -623,6 +623,8 @@ function padMigrateMontar(all, move) {
 		taken[PAD_CAMINHOS.chave(root.fsName + '/' + to, mapa)] = true;
 	}
 
+	padMigrateTirarLongos(plan);
+
 	// a pasta de destino de cada arquivo no desenho (a mais funda da árvore que o contém, ou a primeira parte do
 	// caminho) e os arquivos de uma mesma faixa juntos, na ordem das faixas: a janela enche uma faixa por vez
 	var tree = padStructureFolders(settings);
@@ -654,6 +656,28 @@ function padMigrateMontar(all, move) {
 	for (o = 0; o < order.length; o++) plan.ops = plan.ops.concat(groups[order[o]]);
 
 	return plan;
+}
+
+// O arquivo que não cabe no lugar novo (o limite do Windows) fica onde está, com o motivo em plan.longos; com um quadro que
+// não cabe, a sequência inteira
+function padMigrateTirarLongos(plan) {
+	var seqs = {};
+	var kept = [];
+	var why = [];
+	var i;
+
+	for (i = 0; i < plan.ops.length; i++) {
+		why.push(padLongoDemais(plan.root + '/' + plan.ops[i].to));
+		if (why[i] && plan.ops[i].seqFrom) seqs[plan.ops[i].seqFrom] = why[i];
+	}
+
+	for (i = 0; i < plan.ops.length; i++) {
+		var motivo = why[i] || (plan.ops[i].seqFrom && seqs[plan.ops[i].seqFrom]);
+
+		if (motivo) plan.longos.push(plan.ops[i].from + ' (' + motivo + ')');
+		else kept.push(plan.ops[i]);
+	}
+	plan.ops = kept;
 }
 
 // De qual sequência é o quadro (a pasta de origem e o nome dela); '' se não é de uma sequência
@@ -985,7 +1009,7 @@ PADX.migrateBegin = function (a) {
 
 	plan.at = 0;
 	plan.moved = [];
-	plan.failed = [];
+	plan.failed = plan.longos; // os que não cabem no Windows já contam como não movidos
 	plan.guarda = padGuardarProjeto();
 	padMigration = plan;
 

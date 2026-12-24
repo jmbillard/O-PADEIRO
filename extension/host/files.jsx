@@ -535,6 +535,10 @@ function padFilesPlanejar(base, it) {
 	var parent = folder + '/';
 
 	if (!to) return { why: 'sem nome', ops: [] };
+
+	var ruim = it.kind == 'seq' ? '' : PAD_NOME_DE_PASTA.recusa(to + ext) || padLongoDemais(parent + to + ext);
+
+	if (ruim) return { why: ruim, ops: [] };
 	if (it.kind == 'folder') return { why: '', ops: [{ from: parent + it.name, to: parent + to, dir: true }] };
 	if (it.kind != 'seq') return { why: '', ops: [{ from: parent + it.name + ext, to: parent + to + ext }] };
 
@@ -552,9 +556,10 @@ function padFilesPlanejar(base, it) {
 		if (!fm || fm[1] != it.name || fm[2] != (it.sep || '') || fm[3].length != it.pad || fp.ext.toLowerCase() != String(it.ext || '').toLowerCase()) continue;
 
 		ops.push({ from: parent + fname, to: parent + to + fm[2] + fm[3] + '.' + fp.ext });
+		ruim = ruim || padLongoDemais(ops[ops.length - 1].to);
 	}
 
-	return { why: ops.length ? '' : 'não está mais na pasta', ops: ops };
+	return { why: ruim || (ops.length ? '' : 'não está mais na pasta'), ops: ruim ? [] : ops };
 }
 
 // faz as trocas de um item; as que aconteceram entram em feitas. a sequência com um quadro que não muda volta inteira ao nome

@@ -1215,6 +1215,97 @@ function sequencia(p, name, dir, n, dado) {
 const itens = function () { return app.project.items.map(function (i) { return i.file.fsName; }); };
 const avisos = function (res, code) { return (res.notes || []).filter(function (n) { return n.indexOf('#' + code) === 0; }); };
 
+// ---------------------------------------------------------------
+// o limite de 259 caracteres do Windows
+// ---------------------------------------------------------------
+
+// roda fn como no Windows (o disco de mentira é o mesmo: só o limite e a linha de comando mudam)
+function noWindows(fn) {
+	const antes = ctx.appOs;
+
+	ctx.appOs = 'Win';
+	try { fn(); } finally { ctx.appOs = antes; }
+}
+
+// um nome que deixa 'pasta/nome' com n caracteres
+const nomeAte = function (pasta, n, fim) { return new Array(n - pasta.length - fim.length).join('N') + fim; };
+
+test('coletar no Windows: o arquivo e a sequência que não cabem ficam onde estão, com o motivo; os outros vão', function () {
+	noWindows(function () {
+		const p = paraColetar();
+		const cabe = nomeAte(R + '/02_ARQUIVOS/IMAGENS', 259, '.png');
+		const passa = 'N' + cabe;
+
+		put('/Users/d/x/' + cabe, 'cabe');
+		put('/Users/d/x/' + passa, 'passa');
+		p.add('CABE', '/Users/d/x/' + cabe);
+		p.add('PASSA', '/Users/d/x/' + passa);
+
+		const longa = new Array(130).join('S') + '_';
+
+		for (let i = 1; i <= 3; i++) put('/Users/d/s/' + longa + '000' + i + '.png', 'q' + i);
+
+		const seq = p.add('SEQ LONGA', '/Users/d/s/' + longa + '0001.png');
+
+		seq.mainSource.isStill = false;
+		seq.duration = 3;
+		seq.frameRate = 1;
+
+		const res = coletarTudo();
+
+		eq(res.files, 3, 'os copiados');
+		ok(/CABE|PASSA/.test(res.warnings[0]) && /2 itens.*PASSA \(o caminho ficaria com 260 caracteres, e o Windows aceita até 259\), SEQ LONGA \(o caminho ficaria com \d+ /.test(res.warnings[0]), res.warnings.join(' | '));
+		eq(itens().slice(3), ['/Users/d/x/' + passa, '/Users/d/s/' + longa + '0001.png'], 'os itens que ficaram');
+		eq(tree(R).filter(function (f) { return /SSS/.test(f); }), [], 'nenhum quadro copiado pela metade');
+	});
+});
+
+test('coletar e migrar no Mac: o caminho longo vai como sempre', function () {
+	const p = paraColetar();
+	const nome = nomeAte(R, 280, '.png');
+
+	put('/Users/d/x/' + nome, 'longo');
+	p.add('LONGO', '/Users/d/x/' + nome);
+	eq([coletarTudo().files, coletarTudo().warnings], [3, []]);
+});
+
+test('migrar no Windows: o que não cabe no lugar novo não sai do lugar (a sequência, inteira), e o resto é migrado', function () {
+	noWindows(function () {
+		const a = projetoA();
+		const longo = nomeAte(R + '/im', 255, '.png');
+
+		put(R + '/im/' + longo, 'longo');
+		a.add('LONGO', R + '/im/' + longo);
+		eq(does('migratePlan').total, 2, 'o plano não conta com ele');
+
+		const res = migrar();
+
+		eq(res.failed.length, 1, 'os que ficaram: ' + res.failed);
+		ok(/^im\/N+\.png \(o caminho ficaria com \d+ caracteres/.test(res.failed[0]), res.failed[0]);
+		eq(itens()[1], R + '/im/' + longo, 'o item continua no arquivo');
+		ok(has(R + '/im/' + longo) && has(R + '/01_PROJETOS/A.aep') && !has(R + '/img/a.png'), tree(R).join('\n'));
+		eq(does('migrateUndo').failed, [], 'o desfazer');
+		eq(tree(R).filter(function (f) { return !/^_/.test(f); }), ['A.aep', 'im/' + longo, 'img/a.png'], 'a pasta de antes');
+
+		// um quadro só (o de mais dígitos) não cabe: a sequência inteira fica
+		reset();
+
+		const b = projetoA();
+		const dir = R + '/s';
+		const s = sequencia(b, 'SEQ', dir, 3, function (i) { return 'q' + i; });
+
+		ctx.PAD_CAMINHO_MAX = (R + '/02_ARQUIVOS/IMAGENS/SEQ/SEQ_0001.png').length - 1;
+		try {
+			const r = migrar();
+
+			eq(s.file.fsName, dir + '/SEQ_0001.png', 'o item da sequência');
+			eq([r.failed.length, tree(dir).length], [3, 3], 'os quadros');
+		} finally {
+			ctx.PAD_CAMINHO_MAX = 259;
+		}
+	});
+});
+
 test('desfazer: o projeto que não salva (#PAD_164) não perde a cópia; reaberto, o segundo desfazer religa', function () {
 	const a = projetoA();
 
