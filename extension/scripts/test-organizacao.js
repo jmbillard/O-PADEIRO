@@ -654,6 +654,20 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				await page.context().close();
 			}
 		});
+
+		await check('A3 (PROMeiro): o Enter segurado num card abre uma vez só', async () => {
+			const page = await abrir(browser, 'promeiro.html?mock=janela', { width: 900, height: 680 });
+
+			await page.evaluate(() => { window.CLIQUES = 0; document.addEventListener('click', (e) => { if (e.target.closest('[data-abrir]')) window.CLIQUES++; }, true); });
+			await page.focus('.prod-card');
+			for (let i = 0; i < 8; i++) {
+				await page.keyboard.down('Enter');
+				await page.waitForTimeout(25);
+			}
+			await page.keyboard.up('Enter');
+			assert.strictEqual(await page.evaluate(() => window.CLIQUES), 1, 'o Enter preso abriu várias vezes');
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}

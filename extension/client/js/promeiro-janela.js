@@ -1096,6 +1096,9 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	});
 
 	document.addEventListener('keydown', function (e) {
+		// o Enter segurado num card ou botão repetiria o clique (uma leitura por repetição): só o primeiro vale
+		if (e.repeat && e.key === 'Enter' && e.target.closest && e.target.closest('[data-abrir], [data-acao]')) return e.preventDefault();
+
 		// a bolinha da arte é um botão (role="button"): Enter e espaço marcam
 		if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.b[data-acao]')) {
 			e.preventDefault();
