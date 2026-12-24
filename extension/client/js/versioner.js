@@ -22,7 +22,8 @@ para trás", e valem em qualquer versão do After.
 	var BACK = 3; // quantas versões para trás
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 
-	var state = { info: null, busy: false, folderFor: '', saved: readStore() };
+	var state = { info: null, busy: false, folderFor: '', saved: readStore(), substituir: null }; // substituir: as cópias que já existem, à espera do segundo clique
+var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele vai substituir cópias
 	var goTip = ''; // a dica do atalho no Salvar (PAD_KEYS.primary)
 
 	function $(id) {
@@ -128,6 +129,7 @@ para trás", e valem em qualquer versão do After.
 
 				if (i >= 0) state.saved.back.splice(i, 1);
 				else state.saved.back.push(v.back);
+				desconfirmar();
 				writeStore();
 				render();
 			});
@@ -152,7 +154,8 @@ para trás", e valem em qualquer versão do After.
 		var count = list.querySelectorAll('.vs-row.is-on').length;
 		var go = $('vs-go');
 
-		go.textContent = count ? 'Salvar: ' + count : 'Salvar';
+		if (state.substituir && !count) state.substituir = null;
+		go.textContent = state.substituir ? 'Confirmar: substituir ' + state.substituir.length : count ? 'Salvar: ' + count : 'Salvar';
 		go.disabled = state.busy || !count || !(info && info.path);
 		go.title = info && !info.path ? 'salve o projeto uma vez antes (Arquivo > Salvar)' : goTip;
 		if (info && !info.path && !state.busy) status('salve o projeto uma vez (Arquivo > Salvar) para criar as cópias.');
@@ -183,17 +186,60 @@ para trás", e valem em qualquer versão do After.
 		}
 	}
 
+	// mudou a escolha (as versões, a pasta): a pergunta de substituir vale de novo, para o que ficou
+	function desconfirmar() {
+		if (!state.substituir) return;
+
+		state.substituir = null;
+		status('');
+	}
+
 	function targetFolder() {
 		var typed = PAD_UTIL.limparCaminho($('vs-folder').value); // colado com aspas ("Copiar como caminho")
 
 		return typed || (state.info && state.info.folder) || ''; // a pasta como está (a que não existe dá erro, não vira outra)
 	}
 
-	async function save() {
+	// as cópias que já estão na pasta (o Salvar escreve por cima delas): os nomes, ou vazio sem Node ou sem a pasta
+	function copiasQueJaExistem(rows, folder) {
+		var fs = PAD_NODE.fs;
+
+		if (!PAD_AEPVERSION.available() || !fs || !folder) return [];
+
+		try {
+			if (!fs.existsSync(folder)) return [];
+
+			return rows.map(function (r) {
+				return baseName() + '_AE' + r.dataset.major + extName();
+			}).filter(function (name) {
+				return fs.existsSync(folder.replace(/[\\\/]+$/, '') + '/' + name);
+			});
+		} catch (err) {
+			return [];
+		}
+	}
+
+	async function save(e) {
 		var info = state.info;
 		var rows = Array.prototype.slice.call(document.querySelectorAll('.vs-row.is-on'));
 
-		if (!rows.length || !info) return;
+		if (!rows.length || !info || state.busy) return;
+
+		if (state.substituir) {
+			if (!segundo.vale(e)) return; // o segundo do clique duplo, ou o Ctrl+Enter logo atrás do primeiro: não confirma
+			state.substituir = null;
+		} else {
+			var existentes = copiasQueJaExistem(rows, targetFolder());
+
+			if (existentes.length) {
+				state.substituir = existentes;
+				segundo.armar();
+				status(existentes.length === 1 ? existentes[0] + ' já existe na pasta e será substituída. clique de novo para confirmar.' : existentes.length + ' cópias já existem na pasta e serão substituídas (' + existentes.join(', ') + '). clique de novo para confirmar.');
+				render();
+
+				return;
+			}
+		}
 
 		state.busy = true;
 		$('vs-go').disabled = true;
@@ -257,14 +303,22 @@ para trás", e valem em qualquer versão do After.
 		PAD_KEYS.primary($('vs-go')); // Cmd/Ctrl+Enter faz o botão principal
 		goTip = $('vs-go').title
 		$('vs-go').addEventListener('click', save);
+		$('vs-folder').addEventListener('input', function () {
+			desconfirmar();
+			render();
+		});
 		$('vs-save').addEventListener('change', function () {
 			state.saved.save = this.checked;
+			desconfirmar();
 			writeStore();
+			render();
 		});
 		$('vs-pick').addEventListener('click', function () {
 			var path = PAD_BRIDGE.pickFolder('Salvar as cópias em qual pasta', targetFolder());
 
 			if (path) $('vs-folder').value = path;
+			desconfirmar();
+			render();
 		});
 
 		var menu = $('app-menu');

@@ -109,7 +109,7 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				window.PASTAS = [];
 				PAD_AEPVERSION.available = () => true;
 				PAD_AEPVERSION.convert = async (source, major, folder) => { window.PASTAS.push(['convert', folder]); };
-				PAD_NODE.fs = { existsSync: (p) => { window.PASTAS.push(['existe', p]); return true; } };
+				PAD_NODE.fs = { existsSync: (p) => { if (!/_AE\d+\.aep$/.test(p) && !window.PASTAS.length) window.PASTAS.push(['existe', p]); return !/_AE\d+\.aep$/.test(p); } }; // a pasta existe, as cópias ainda não
 			});
 			await page.fill('#vs-folder', '"/Volumes/VFX/COPIAS DO PROJETO"');
 			await page.waitForSelector('.vs-row.is-on');
@@ -239,6 +239,51 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.waitForTimeout(800);
 			await page.click('#btn-reset');
 			assert.strictEqual(await perguntando(), false, 'depois da pausa, o segundo clique não limpou');
+			await page.context().close();
+		});
+
+		await check('A7 (VERSIONADOR): a cópia que já existe só é substituída no segundo clique', async () => {
+			const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 });
+
+			await page.evaluate(() => {
+				window.COPIAS = [];
+				window.EXISTE = { '/Volumes/VFX/COPIAS/DOMINGAO COM HUCK SERVICO_AE24.aep': true };
+				PAD_AEPVERSION.available = () => true;
+				PAD_AEPVERSION.convert = async (source, major, folder) => { window.COPIAS.push(major); };
+				PAD_NODE.fs = { existsSync: (p) => p === '/Volumes/VFX/COPIAS' || !!window.EXISTE[p] };
+			});
+			await page.fill('#vs-folder', '/Volumes/VFX/COPIAS');
+			await page.waitForSelector('.vs-row.is-on');
+			await page.click('#vs-go');
+			await page.waitForTimeout(300);
+			assert.deepStrictEqual(await page.evaluate(() => window.COPIAS), [], 'substituiu a cópia sem avisar');
+			assert.ok(/^Confirmar: substituir 1/.test(await page.textContent('#vs-go')), 'o botão não pergunta');
+			assert.ok(/_AE24\.aep já existe/.test(await page.textContent('#fw-status')), 'o aviso não diz qual cópia');
+			await page.waitForTimeout(800);
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.COPIAS.length === 1);
+			// outra pasta (sem a cópia): não pergunta mais
+			await page.waitForTimeout(300);
+			await page.fill('#vs-folder', '/Volumes/VFX/COPIAS');
+			await page.evaluate(() => { window.COPIAS = []; window.EXISTE = {}; });
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.COPIAS.length === 1);
+			await page.context().close();
+		});
+
+		await check('A7 (VERSIONADOR): trocar a pasta ou as versões cancela a pergunta', async () => {
+			const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 });
+
+			await page.evaluate(() => {
+				PAD_AEPVERSION.available = () => true;
+				PAD_AEPVERSION.convert = async () => { window.COPIAS = (window.COPIAS || 0) + 1; };
+				PAD_NODE.fs = { existsSync: () => true };
+			});
+			await page.waitForSelector('.vs-row.is-on');
+			await page.click('#vs-go');
+			assert.ok(/^Confirmar/.test(await page.textContent('#vs-go')));
+			await page.fill('#vs-folder', '/Volumes/VFX/OUTRA');
+			assert.ok(/^Salvar/.test(await page.textContent('#vs-go')), 'a pasta nova manteve a confirmação da outra');
 			await page.context().close();
 		});
 	} finally {
