@@ -44,7 +44,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	// religar ou eles deixarem de faltar
 	// filter: as situações que aparecem na lista (e que o Coletar e a busca dos faltando levam em conta). a janela
 	// abre mostrando só o que precisa de atenção; o que já está no lugar fica escondido
-	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false } };
+	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false }, leituraFalhou: false };
 	// o sinal de cada estado; o do arquivo que falta é o triângulo de atenção (um X pareceria "excluir")
 	var WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.6a2 2 0 0 1 3.4 0l7.1 12.3a2 2 0 0 1-1.7 3H4.9a2 2 0 0 1-1.7-3z" /><path d="M12 9.5v4.2M12 16.9v.1" /></svg>';
 
@@ -111,6 +111,11 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 			render();
 		} catch (err) {
 			status(err.message, 'error');
+			if (!state.data) {
+				state.leituraFalhou = true; // sem nenhuma leitura, a lista vazia não afirma "o projeto não tem arquivos"
+				render();
+			}
+
 			return;
 		}
 
@@ -181,11 +186,12 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		var visible = items.filter(shown);
 
 		$('fw-file').innerHTML = FILE_SVG;
-		$('fw-file').appendChild(el('span', null, (data.project || 'projeto sem nome') + ' · ' + plural(items.length, 'arquivo', 'arquivos')));
+		$('fw-file').appendChild(el('span', null, state.data ? (data.project || 'projeto sem nome') + ' · ' + plural(items.length, 'arquivo', 'arquivos') : state.leituraFalhou ? 'projeto sem leitura' : 'lendo o projeto…'));
 		$('fw-empty').hidden = !!visible.length;
 
-		// sem nada na lista: o projeto não tem arquivos, está tudo certo, ou o filtro escondeu tudo
-		if (!items.length) $('fw-empty').textContent = 'o projeto não tem arquivos (só comps, sólidos ou textos).';
+		// sem nada na lista: ainda não leu, o projeto não tem arquivos, está tudo certo, ou o filtro escondeu tudo
+		if (!state.data) $('fw-empty').textContent = state.leituraFalhou ? 'não deu para ler os arquivos do projeto: tenta de novo em 4 s.' : 'lendo os arquivos do projeto…';
+		else if (!items.length) $('fw-empty').textContent = 'o projeto não tem arquivos (só comps, sólidos ou textos).';
 		else if (!count.missing && !count.local && !count.net) $('fw-empty').textContent = 'tudo no lugar: nada faltando nem fora da pasta do projeto.';
 		else $('fw-empty').textContent = 'nada para mostrar: ligue uma das situações em cima.';
 
@@ -1283,6 +1289,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		window.addEventListener('focus', function () {
 			watch(true);
 		});
+		render(); // antes da primeira leitura: "lendo…", não a janela em branco
 		watch(true);
 	}
 

@@ -1128,5 +1128,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		volta();
 	});
 
+	render(); // antes da primeira leitura: "lendo…", não a janela em branco
 	load(false).then(lerFila);
 })();

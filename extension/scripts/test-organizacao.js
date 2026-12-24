@@ -63,6 +63,23 @@ async function abrir(browser, url, size, init) {
 	return page;
 }
 
+// o host lento (2,5 s por chamada) ou com erro (#PAD_058) desde a primeira leitura: troca o PAD_MOCK_HOST assim que o mock-host.js o cria
+const hostAssim = (modo) => `(() => {
+	let v;
+
+	Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => v, set: (x) => {
+		const embrulha = (f) => async function (m, a) {
+			if ('${modo}' === 'erro') { await new Promise((r) => setTimeout(r, 100)); throw new Error('#PAD_058 - falhou'); }
+			await new Promise((r) => setTimeout(r, 2500));
+
+			return f.call(this, m, a);
+		};
+
+		v = { call: embrulha(x.call), callComAvisos: embrulha(x.callComAvisos) };
+	} });
+})()`;
+const texto = (page, sel) => page.evaluate((s) => (document.querySelector(s) || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(), sel);
+
 const chamadas = (page, method) => page.evaluate((m) => window.CHAMADAS.filter((c) => c.method === m), method);
 const foco = (page) => page.evaluate(() => (document.activeElement && document.activeElement !== document.body ? document.activeElement.id || document.activeElement.getAttribute('aria-label') || document.activeElement.tagName : 'BODY'));
 
@@ -301,6 +318,39 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.keyboard.press('Enter'); // abre a Produção ao lado: o card continua com o foco
 			await page.waitForTimeout(600);
 			assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('data-abrir')), antes, 'depois do Enter o foco foi para o ' + (await foco(page)));
+			await page.context().close();
+		});
+
+		await check('A4 (CATADOR): a primeira leitura lenta diz que está lendo, e com erro não diz que o projeto está vazio', async () => {
+			let page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 }, hostAssim('lento'));
+
+			assert.ok(/^lendo/.test(await texto(page, '#fw-empty')), 'a janela ficou em branco: ' + (await texto(page, '#fw-empty')));
+			await page.context().close();
+			page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 }, hostAssim('erro'));
+			assert.ok(/não deu para ler/.test(await texto(page, '#fw-empty')), 'o erro não aparece na lista: ' + (await texto(page, '#fw-empty')));
+			assert.ok(!/lendo|0 arquivos/.test(await texto(page, '#fw-file')), 'o topo afirma algo: ' + (await texto(page, '#fw-file')));
+			await page.context().close();
+		});
+
+		await check('A4 (TIPÓGRAFO): a leitura que falhou não afirma "0 fontes" nem "não usa nenhuma fonte"', async () => {
+			let page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 520 }, hostAssim('lento'));
+
+			assert.ok(/^lendo/.test(await texto(page, '#fw-empty')), 'a janela ficou em branco');
+			await page.context().close();
+			page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 520 }, hostAssim('erro'));
+			assert.ok(!/0 fontes/.test(await texto(page, '#fw-file')), 'o topo diz 0 fontes: ' + (await texto(page, '#fw-file')));
+			assert.ok(!/nenhuma fonte/.test(await texto(page, '#fw-empty')), 'diz que o projeto não usa fonte: ' + (await texto(page, '#fw-empty')));
+			assert.ok(/não deu para ler/.test(await texto(page, '#fw-empty')));
+			await page.context().close();
+		});
+
+		await check('A4 (PROMeiro e CONTRARREGRA): a primeira leitura lenta não deixa a janela em branco', async () => {
+			let page = await abrir(browser, 'promeiro.html?mock=janela', { width: 420, height: 680 }, hostAssim('lento'));
+
+			assert.ok(/lendo/.test(await texto(page, '.pr-lendo')), 'o PROMeiro ficou em branco');
+			await page.context().close();
+			page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 }, hostAssim('lento'));
+			assert.ok(/lendo as etiquetas/.test(await texto(page, '#fw-status')), 'o CONTRARREGRA ficou em branco');
 			await page.context().close();
 		});
 	} finally {

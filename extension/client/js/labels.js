@@ -164,8 +164,11 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 	}
 
 	async function load() {
+		if (!state.info) status('lendo as etiquetas do projeto…'); // antes da primeira leitura: não a janela em branco
+
 		try {
 			adopt(await call('tagsInfo'));
+			if (/^lendo as etiquetas/.test($('fw-status').textContent)) status('');
 		} catch (err) {
 			status(err.message, 'error');
 		}
