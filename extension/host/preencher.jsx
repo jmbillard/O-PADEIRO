@@ -96,7 +96,7 @@ PADX.fillBegin = function (a) {
 
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
-	return padFillTudoOuNada(snapshot, function () {
+	var out = padFillTudoOuNada(snapshot, function () {
 		// as configurações do projeto da PROMO, só num projeto novo (vazio): num projeto que já tem coisa (em 16 ou
 		// 32 bits, com outra engine de expressão), nada muda
 		if (snapshot.items.length == 0) {
@@ -185,6 +185,10 @@ PADX.fillBegin = function (a) {
 
 		return { total: jobs.length, jobs: jobs, templateName: projectFile.displayName };
 	});
+
+	PADX_run.revisao = app.project.revision;
+
+	return out;
 };
 
 // O fillBegin num grupo de desfazer: se der erro no meio, o que a importação trouxe sai e as configurações voltam
@@ -223,6 +227,9 @@ function padFillConferir(run) {
 	for (var i = 0; run.created && i < news.length; i++) {
 		if (!run.created[news[i].id]) run.snapshot.ids[news[i].id] = true;
 	}
+
+	// o designer editou o projeto desde o passo de antes: uma expressão nova pode citar as comps, e todas são lidas
+	if (typeof app.project.revision != 'number' || run.revisao !== app.project.revision) run.citam = null;
 }
 
 // Algum item que o preenchimento criou ainda está no projeto? pela referência viva, não só pelo id: os ids se repetem
@@ -566,7 +573,7 @@ PADX.fillStep = function (a) {
 	var template = null;
 	var made = [];
 
-	return padGroup('O PADEIRO: preencher template', function () {
+	var out = padGroup('O PADEIRO: preencher template', function () {
 		try {
 			if (run.ignore) {
 				run.newComps.push(run.templateComp);
@@ -636,6 +643,10 @@ PADX.fillStep = function (a) {
 			throw err;
 		}
 	});
+
+	run.revisao = app.project.revision; // com o grupo do desfazer já fechado: a deste passo
+
+	return out;
 };
 
 // Passo 3: remove o template original, organiza o projeto, grava o registro de uso e os metadados.
