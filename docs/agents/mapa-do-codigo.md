@@ -118,7 +118,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `texto` | as pontas, o acento e os símbolos do texto | as outras regras e o host |
 | `tokens-do-caminho` | os tokens do caminho (`{atracao}`, `{ano}`…) e o nome do `.aep` | O PROJETISTA, O CONFEITEIRO, o preencher |
 | `busca-da-atracao` | achar a atração pela claquete digitada | O PROJETISTA, O CONFEITEIRO |
-| `nome-de-pasta` | o nome da pasta nova (sem acento, em maiúsculas, sem os símbolos que a rede recusa) | O PROJETISTA |
+| `nome-de-pasta` | o nome da pasta nova (sem acento, em maiúsculas) e o que o Windows não aceita num nome (símbolos, ponto no fim, `CON`, `NUL`…) | O PROJETISTA, O ARQUIVISTA |
 | `pasta-lixo` | a pasta que não entra nas listas (autosave, OLD, `Thumbs.db`…) | `coletar.jsx`, `templates.jsx`, `project.jsx`, a árvore de templates |
 | `destino-na-migracao` | o destino de cada arquivo na migração da pasta | `migrate.jsx`, `desfazer-a-migracao.jsx` |
 | `curl` | a linha do `curl` (o plano B do host sem Node) | `web lib.js`, `webhook-do-projeto.jsx` |
@@ -126,7 +126,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 ## Onde ficam os dados guardados
 
 **Da equipe, na rede:** `O_PADEIRO_GLOBAL_config.json`, ao lado de `extension/`. `padSharedConfigCandidates` acha o arquivo;
-`padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s) e grava a cópia `config_copy.json` neste
+`padConfigData` lê (guarda em memória, confere a data no máximo a cada 1,5 s, ou mais com a rede sem responder) e grava a cópia `config_copy.json` neste
 computador, usada no modo local ou sem rede. Ler e gravar sempre por seção: `padLerSecao`, `padGravarSecoes` (`configuracao.jsx`).
 Salvar grava à parte (`.novo-…`), confere e troca (`padGravarTrocando`, `lib/disco.js`); no instante da troca, o de antes fica em
 `<nome>.troca-<hora>-<número>.json` (um nome só daquela troca), que quem lê acha pela lista da pasta (`padArquivoOuTroca`; havendo mais de um, o mais novo; com o arquivo na lista, o "não existe" era velho e nada volta por cima dele). O caminho que veio de um `fsName` se abre ao pé da letra (`padLiteralFile`); o texto que alguém digitou ou gravou, pelo `padFileFromText`: a pasta `A%20B` de verdade não vira a `A B`.
@@ -255,12 +255,19 @@ O que chama o host para o After pelo tempo da chamada. "à vista" = só com `!do
 | A FORMA | `watchProduction` / `watchPedido` | 2 s / 1 s, à vista | `selectedProducao` / arquivo de pedido, sem o host |
 | A FORMA | `signalRun` | 60 s, também escondida | `fillSignal`, só com um preenchimento aberto |
 | A FORMINHA, O CONTRARREGRA | `read`, `pollSelection` | 1,5 s, à vista | `duplicarRead`, `tagsSelection` |
-| O CATADOR, O VERSIONADOR | `load` | 4 s, à vista | `coletarList` e `migrateState`; `versionInfo` |
+| O CATADOR | `load` | 4 s, à vista | `coletarList` com a `chave` da última leitura (`{ igual: true }` sem mudança no projeto, na configuração e nos volumes); inteira, com `migrateState`, no foco, depois de uma ação e a cada 60 s (até 5 min, se ler demora) |
+| O VERSIONADOR | `load` | 4 s, à vista | `versionInfo` |
 | O TIPÓGRAFO | `load` | 5 s, à vista | `fontsProject` com a `chave` da última leitura (`{ igual: true }` sem edição no projeto); inteira no foco e a cada 60 s |
 | O ACESSORISTA, O ADAPTADOR, O PRODUTOR | `watchRequestedTab`, `watchRequest` | 1 s, à vista | arquivo de pedido, sem o host |
 | PROMeiro · produções | `tick` / `filaTick` | 30 s à vista / 8 s com ações guardadas | rede do PROMeiro |
 
 As janelas também releem ao ganhar o foco.
+
+Com o servidor sem responder e o volume ainda montado, cada ida à rede para o After por segundos. Um relógio só repete a pergunta que
+demorou depois de 10 vezes o que ela levou, até 2 min (`padSemInsistir`, `lib/disco.js`; a configuração, `padConfigData`); a
+pessoa pergunta sempre. Quem diz que é o relógio é o `poll` (o terceiro argumento do `PADX_call`): a primeira pergunta de cada
+método ao abrir ou depois do foco, e todo `call`, são da pessoa. O `call` (a ação) também confere a
+configuração de novo se ela tinha caído na cópia deste computador. Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
 
 ## Checagens
 

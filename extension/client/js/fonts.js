@@ -91,7 +91,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	async function load(inteira, afterUpload) {
 		try {
 			var full = inteira !== false || !state.info || !state.info.chave || Date.now() - state.infoAt > FULL_MS;
-			var info = await poll('fontsProject', full ? {} : { chave: state.info.chave });
+			var info = await (inteira !== false ? call : poll)('fontsProject', full ? {} : { chave: state.info.chave }); // a pessoa (abrir, foco, resolver) pergunta; o relógio é o poll
 
 			if (info.igual) info = state.info;
 			else if (full) state.infoAt = Date.now();

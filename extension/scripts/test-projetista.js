@@ -87,6 +87,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     os tipos; a atração já escolhida não espera as pastas; usar a que existe mantém as pastas digitadas;
   - ED1 a ED4: no editor, o Enter só salva depois de a pessoa mexer e de a busca sozinha terminar; o projeto que troca
     sozinho não leva o foco nem o Enter, e o Enter a mais depois de criar não salva;
+  - NW1: o nome que o Windows não aceita (NUL, ponto no fim) não entra no caminho, e o aviso diz;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -3146,6 +3147,42 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}
 		});
 
+		await check('RD2: a pasta ainda não lida: o S.O.S. digitado vai como está (o host abre a que existe ou recusa), sem virar outra ao lado; a que existe não ganha o aviso', async () => {
+			for (const erro of ['ETIMEDOUT', 'ENOENT', '']) { // '': lida, e a S.O.S. existe
+				const page = await open(browser, 'projetista.html?mock', {
+					fn: () => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify({ tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROJETOS/PROGRAMAS/{atracao}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }] }))
+				});
+
+				await page.evaluate((e) => {
+					const falha = async () => { throw Object.assign(new Error(e), { code: e }); };
+
+					window.PAD_NODE.path = { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, '') };
+					window.PAD_NODE.fs = { promises: { stat: falha, readdir: e ? falha : async (d) => (/TESTE$/.test(d) ? [{ name: 'S.O.S.', isDirectory: () => true, isFile: () => false }] : []) } };
+				}, erro);
+				await page.click('#claq');
+				await page.type('#claq', 'retrospectiva teste', { delay: 15 });
+				await page.waitForTimeout(1400);
+				await page.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+				await page.waitForTimeout(1200);
+
+				const digita = async (texto) => {
+					await page.click('#claq');
+					await page.press('#claq', 'End');
+					await page.type('#claq', texto, { delay: 15 });
+					await page.waitForTimeout(1200);
+
+					return page.evaluate(() => document.getElementById('claq-path').textContent);
+				};
+
+				// ENOENT: a de cima não existe, e a S.O.S. é nova: sem o ponto do fim
+				assert.strictEqual(/S\.O\.S\./i.test(await digita('/s.o.s.')), erro !== 'ENOENT', erro);
+				assert.strictEqual(/ficou de fora/.test(await page.$eval('#proj-status', (e) => e.textContent)), erro === 'ENOENT', erro + ': o aviso só quando algo saiu');
+				assert.strictEqual(/AUX/i.test(await digita('/aux/x')), erro === 'ETIMEDOUT', erro + ': o nível do meio');
+				assert.ok(!/\.\.(\/|$)/.test(await digita('/../y')), erro + ': o .. nunca entra');
+				await page.context().close();
+			}
+		});
+
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
 			const page = await open(browser, 'projetista.html?mock');
 
@@ -3360,6 +3397,41 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.locator('#ed-atr-list .combo-item').first().click();
 			await page.waitForTimeout(300);
 			assert.ok(!/PAD_090/.test(await aviso()), 'escolhida na lista: o aviso ficou: ' + (await aviso()));
+			await page.context().close();
+		});
+
+		await check('NW1: o nome que o Windows não aceita não entra no caminho, e o aviso diz; a recusa do host sai com o plano bom', async () => {
+			const page = await festaAnual(browser, new Date().getFullYear());
+			const tela = () => page.evaluate(() => [document.getElementById('claq-path').textContent, document.getElementById('proj-status').textContent]);
+
+			await page.click('#claq');
+			await page.press('#claq', 'End');
+			await page.type('#claq', '/nul', { delay: 15 });
+			await page.waitForTimeout(900);
+			assert.ok(!/NUL/.test((await tela())[0]) && /o Windows reserva/.test((await tela())[1]), (await tela()).join(' | '));
+
+			await page.type('#claq', 'o x.', { delay: 15 });
+			await page.waitForTimeout(900);
+			assert.ok(/NULO X(?!\.)/.test((await tela())[0]) && /nem ponto no fim/.test((await tela())[1]), (await tela()).join(' | '));
+			await page.press('#claq', 'Backspace');
+			await page.waitForTimeout(900);
+			assert.strictEqual((await tela())[1], '');
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = function (method, a) {
+					if (method === 'projectPlan' && /RUIM/.test(a.path)) return Promise.reject(new Error('#PAD_193 - projeto: a pasta "CON" não pode ser criada.'));
+
+					return real.apply(this, arguments);
+				};
+			});
+			await page.type('#claq', ' ruim', { delay: 15 });
+			await page.waitForTimeout(1200);
+			assert.ok(/a pasta "CON"/.test((await tela())[1]), 'sem a recusa: ' + (await tela()).join(' | '));
+			for (let i = 0; i < 5; i++) await page.press('#claq', 'Backspace');
+			await page.waitForTimeout(1200);
+			assert.strictEqual((await tela())[1], '', 'a recusa ficou');
 			await page.context().close();
 		});
 	} finally {

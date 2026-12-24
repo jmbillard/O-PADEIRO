@@ -98,12 +98,6 @@ function padPathOnDisk(path) {
 	return padLiteralPath(path) == String(path) ? path : padFolderFromText(path).fsName;
 }
 
-// O caminho para um fluxo que o relê em texto a cada passo (o projeto novo): a leitura do new Folder, a mesma do
-// começo ao fim. sem %XX no texto, ele mesmo
-function padDecodedPath(path) {
-	return padLiteralPath(path) == String(path) ? path : new Folder(path).fsName;
-}
-
 // A pasta do caminho ou, se ela ainda não existir, a pasta pai mais próxima que existe.
 // Retorna null se nada no caminho existir (ex: volume não montado).
 function nearestExistingFolder(path) {

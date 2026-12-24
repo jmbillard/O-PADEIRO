@@ -20,7 +20,13 @@ function padDecodedName(ref) {
 // O caminho no formato deste sistema, para File e Folder (regras/caminhos.js: a letra do mapa de drives vira o caminho
 // de rede; no Mac, /Volumes/share e o volume que existe de fato, VFX-1 … VFX-5).
 function padPath(pathStr) {
-	if (appOs == 'Mac') return resolveMacVolumePath(PAD_CAMINHOS.paraMac(pathStr, padMapaDeDrives()));
+	return padResolvedPath(padPathSemDisco(pathStr));
+}
+
+// O mesmo, sem procurar em que volume ele está (cada procura no Mac são até 15 perguntas à rede): para mostrar e comparar,
+// que tiram o sufixo do volume de todo jeito. para abrir e gravar, o padPath
+function padPathSemDisco(pathStr) {
+	if (appOs == 'Mac') return PAD_CAMINHOS.paraMac(pathStr, padMapaDeDrives());
 
 	return PAD_CAMINHOS.paraWin(pathStr, padMapaDeDrives());
 }
@@ -31,11 +37,12 @@ function padPath(pathStr) {
 function padDisplayPath(pathStr) {
 	if (!pathStr) return pathStr || '';
 
-	var path = padPath(pathStr) || String(pathStr);
+	var path = padPathSemDisco(pathStr) || String(pathStr);
 	var shown;
 
 	try {
-		// com um %XX no texto, o nome que está no disco: a pasta ou o arquivo
+		// com um %XX no texto, o nome que está no disco: a pasta ou o arquivo. sem ele, nenhuma ida ao disco
+		if (padLiteralPath(path) != path) path = padResolvedPath(path);
 		if (padLiteralPath(path) != path && new File(padLiteralPath(path)).exists) shown = new File(padLiteralPath(path)).fsName;
 		else shown = padFolderFromText(path).fsName;
 	} catch (err) {
@@ -338,6 +345,51 @@ function padExiste(path) {
 	}
 
 	return false;
+}
+
+// Os relógios das janelas e o servidor que não responde com o volume ainda montado: cada pergunta pode parar o After por
+// segundos, e eles perguntam sem parar. a regra: um relógio só repete a pergunta que demorou depois de 10 vezes o que ela
+// levou, até 2 min. a rede boa não espera nada, e a pessoa (o clique, abrir, o foco na janela) pergunta sempre
+var PAD_DO_RELOGIO = false; // a chamada em curso é a de um relógio? (o painel diz: poll, PADX_call)
+var PAD_DEMOROU_MS = 300;
+var PAD_ESPERA_MAX = 120000;
+var PAD_RESPOSTAS_LENTAS = {}; // { pergunta: { desde, espera, valor } }: só as que demoraram
+
+// ainda não passou 'ms' desde então? com o relógio do computador atrasado no meio, já passou
+function padAindaVale(desde, ms) {
+	var idade = new Date().getTime() - desde;
+
+	return idade >= 0 && idade < ms;
+}
+
+function padEsperaDepoisDe(ms) {
+	return ms < PAD_DEMOROU_MS ? 0 : Math.min(ms * 10, PAD_ESPERA_MAX);
+}
+
+// pergunta: o nome dela, com o caminho (outro projeto é outra pergunta) → o que 'fn' devolve, ou o que devolveu há pouco
+function padSemInsistir(pergunta, fn) {
+	var seen = PAD_RESPOSTAS_LENTAS.hasOwnProperty(pergunta) ? PAD_RESPOSTAS_LENTAS[pergunta] : null;
+
+	if (seen && PAD_DO_RELOGIO && padAindaVale(seen.desde, seen.espera)) return seen.valor;
+
+	var start = new Date().getTime();
+	var valor = fn();
+	var end = new Date().getTime();
+	var espera = padEsperaDepoisDe(end - start);
+
+	if (espera) PAD_RESPOSTAS_LENTAS[pergunta] = { desde: end, espera: espera, valor: valor };
+	else if (seen) delete PAD_RESPOSTAS_LENTAS[pergunta];
+
+	return valor;
+}
+
+// A data do .aep aberto, para os relógios. agora: pergunta sem aproveitar a resposta guardada. → 0 sem o arquivo
+function padDataDoProjeto(file, agora) {
+	if (agora) delete PAD_RESPOSTAS_LENTAS['data|' + file.fsName];
+
+	return padSemInsistir('data|' + file.fsName, function () {
+		return padDataDoArquivo(file);
+	});
 }
 
 // → 0 sem o arquivo (o 'modified' vem nulo: ele pode sair do lugar logo depois de um "existe")
@@ -1032,6 +1084,17 @@ function padCopiarInteiro(src, dest) {
 	}
 
 	return { ok: false, gravando: gravando };
+}
+
+// O maior caminho que o Windows abre ou cria (MAX_PATH: 260, com o fim do texto)
+var PAD_CAMINHO_MAX = 259;
+
+// No Windows, o caminho passa do limite? conferido antes de copiar ou mover, para dizer qual arquivo ficou e por quê.
+// → '' ou o motivo (no Mac, sempre '')
+function padLongoDemais(path) {
+	var size = String(path).length;
+
+	return appOs == 'Win' && size > PAD_CAMINHO_MAX ? 'o caminho ficaria com ' + size + ' caracteres, e o Windows aceita até ' + PAD_CAMINHO_MAX : '';
 }
 
 function padSlash(path) {

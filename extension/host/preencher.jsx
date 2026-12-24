@@ -96,7 +96,7 @@ PADX.fillBegin = function (a) {
 
 	var snapshot = padProjectSnapshot(); // para o "voltar e desfazer" da fila de render (PADX.fillUndo)
 
-	return padFillTudoOuNada(snapshot, function () {
+	var out = padFillTudoOuNada(snapshot, function () {
 		// as configurações do projeto da PROMO, só num projeto novo (vazio): num projeto que já tem coisa (em 16 ou
 		// 32 bits, com outra engine de expressão), nada muda
 		if (snapshot.items.length == 0) {
@@ -178,12 +178,17 @@ PADX.fillBegin = function (a) {
 			precompsDaVersao: ignore ? [] : padPrecompsReadingMain(templateComp),
 			count: 0
 		};
+		PADX_run.citam = ignore ? null : padQuemCita(templateComp, PADX_run.precompsDaVersao);
 
 		padExposeRunToTemplateScript(PADX_run);
 		padNoteCreatedItems(PADX_run);
 
 		return { total: jobs.length, jobs: jobs, templateName: projectFile.displayName };
 	});
+
+	PADX_run.revisao = app.project.revision;
+
+	return out;
 };
 
 // O fillBegin num grupo de desfazer: se der erro no meio, o que a importação trouxe sai e as configurações voltam
@@ -222,6 +227,9 @@ function padFillConferir(run) {
 	for (var i = 0; run.created && i < news.length; i++) {
 		if (!run.created[news[i].id]) run.snapshot.ids[news[i].id] = true;
 	}
+
+	// o designer editou o projeto desde o passo de antes: uma expressão nova pode citar as comps, e todas são lidas
+	if (typeof app.project.revision != 'number' || run.revisao !== app.project.revision) run.citam = null;
 }
 
 // Algum item que o preenchimento criou ainda está no projeto? pela referência viva, não só pelo id: os ids se repetem
@@ -361,8 +369,9 @@ function padPrecompsReadingMain(main) {
 // A versão ganha as suas precomps (as de 'precomps', padPrecompsReadingMain): cada uma duplicada com o nome
 // "PRECOMP (VERSÃO)", as layers da versão e das precomps dela passam a usar as novas (replaceSource) e as expressões
 // que citam a principal ou essas precomps passam a citar a versão e as dela. made: a lista que recebe cada precomp assim
-// que ela nasce (com um erro no meio, quem chamou tira as que já existem)
-function padSplitPrecomps(versao, main, precomps, made) {
+// que ela nasce (com um erro no meio, quem chamou tira as que já existem). citam: { id: a comp cita a principal ou uma das
+// precomps? } (padQuemCita): a cópia de uma que não cita não tem o que reescrever, e entra na lista como a de origem
+function padSplitPrecomps(versao, main, precomps, made, citam) {
 	var map = {};
 	var byId = {};
 	var i;
@@ -384,6 +393,7 @@ function padSplitPrecomps(versao, main, precomps, made) {
 	}
 
 	var comps = [versao].concat(made);
+	var origins = [main].concat(precomps);
 
 	for (i = 0; i < comps.length; i++) {
 		for (var l = 1; l <= comps[i].numLayers; l++) {
@@ -393,15 +403,32 @@ function padSplitPrecomps(versao, main, precomps, made) {
 			if (src && byId[src.id]) layer.replaceSource(byId[src.id], false); // as expressões, aqui embaixo
 		}
 
-		padRewriteCompRefs(comps[i], map);
+		if (citam) citam[comps[i].id] = citam[origins[i].id];
+		if (!citam || citam[comps[i].id]) padRewriteCompRefs(comps[i], map);
 	}
 }
 
+// As comps do template que citam, em comp("…"), a principal ou uma das precomps da versão: lidas uma vez, no começo (cada
+// versão é uma cópia delas, e ler as propriedades de cada cópia para o After). → { id: true | false }
+function padQuemCita(main, precomps) {
+	var comps = [main].concat(precomps);
+	var names = [];
+	var citam = {};
+	var i;
+
+	for (i = 0; i < comps.length; i++) names.push(comps[i].name);
+	for (i = 0; i < comps.length; i++) citam[comps[i].id] = padCitesComps(comps[i], names);
+
+	return citam;
+}
+
 // No fim do preenchimento: as precomps de antes (as que cada versão ganhou as suas) saem quando ninguém mais as usa
-// (nenhuma layer e nenhuma expressão das comps que entraram na rodada). Elas leem a comp principal, que saiu.
-function padRemoveUnusedPrecomps(precomps, snapshot) {
+// (nenhuma layer e nenhuma expressão das comps que entraram na rodada). Elas leem a comp principal, que saiu. as expressões
+// são lidas uma vez só, e não as das versões que não citam nenhuma (citam: padSplitPrecomps)
+function padRemoveUnusedPrecomps(precomps, snapshot, citam) {
 	var gone = {};
 	var changed = true;
+	var read = null; // [{ id, texts }]
 
 	while (changed) {
 		changed = false;
@@ -412,11 +439,13 @@ function padRemoveUnusedPrecomps(precomps, snapshot) {
 			if (gone[pre.id]) continue;
 			if (pre.usedIn.length > 0) continue;
 
-			var cited = false;
-			var news = padNewItems(snapshot);
+			if (!read) read = padExpressoesDasComps(padNewItems(snapshot), citam);
 
-			for (var n = 0; n < news.length && !cited; n++) {
-				if (news[n] instanceof CompItem && news[n].id != pre.id && padCitesComps(news[n], [pre.name])) cited = true;
+			var cited = false;
+
+			for (var n = 0; n < read.length && !cited; n++) {
+				if (gone[read[n].id] || read[n].id == pre.id) continue;
+				for (var t = 0; t < read[n].texts.length && !cited; t++) cited = PAD_REFERENCIAS_DE_COMP.cites(read[n].texts[t], pre.name);
 			}
 
 			if (cited) continue;
@@ -426,6 +455,24 @@ function padRemoveUnusedPrecomps(precomps, snapshot) {
 			changed = true;
 		}
 	}
+}
+
+// As expressões das comps da lista, menos as que se sabe que não citam nenhuma. → [{ id, texts }]
+function padExpressoesDasComps(items, citam) {
+	var out = [];
+
+	for (var i = 0; i < items.length; i++) {
+		if (!(items[i] instanceof CompItem) || (citam && citam[items[i].id] === false)) continue;
+
+		var rec = { id: items[i].id, texts: [] };
+
+		padEachExpression(items[i], function (prop, text) {
+			rec.texts.push(text);
+		});
+		out.push(rec);
+	}
+
+	return out;
 }
 
 // os nomes de comp que o projeto já tem, em maiúsculas (menos os ids de 'skip': a versão em criação e a comp do
@@ -526,7 +573,7 @@ PADX.fillStep = function (a) {
 	var template = null;
 	var made = [];
 
-	return padGroup('O PADEIRO: preencher template', function () {
+	var out = padGroup('O PADEIRO: preencher template', function () {
 		try {
 			if (run.ignore) {
 				run.newComps.push(run.templateComp);
@@ -578,7 +625,7 @@ PADX.fillStep = function (a) {
 			template.name = padUniqueName(template.name, padFillTaken([template.id, run.templateComp.id]));
 
 			// as precomps que leem a principal pelo nome: a versão ganha as suas, lendo a versão
-			padSplitPrecomps(template, run.templateComp, run.precompsDaVersao || [], made);
+			padSplitPrecomps(template, run.templateComp, run.precompsDaVersao || [], made, run.citam);
 
 			template.openInViewer(); // Abre a composição preenchida
 			template.time = templateData.refTime; // move a agulha da timeline para o tempo de referência
@@ -596,6 +643,10 @@ PADX.fillStep = function (a) {
 			throw err;
 		}
 	});
+
+	run.revisao = app.project.revision; // com o grupo do desfazer já fechado: a deste passo
+
+	return out;
 };
 
 // Passo 3: remove o template original, organiza o projeto, grava o registro de uso e os metadados.
@@ -617,7 +668,7 @@ PADX.fillFinish = function () {
 
 			// as precomps que cada versão ganhou: as de antes, sem uso, saem com a principal
 			try {
-				padRemoveUnusedPrecomps(run.precompsDaVersao || [], run.snapshot);
+				padRemoveUnusedPrecomps(run.precompsDaVersao || [], run.snapshot, run.citam);
 			} catch (err) { }
 		}
 

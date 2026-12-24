@@ -203,15 +203,23 @@ projetos com o nome certo).
 	}
 
 	// o nome da pasta nova: sem acento e em maiúsculas (a pasta que já existe com acento é achada pelo aepName e fica
-	// como está), sem os caracteres que o Windows recusa e nunca . ou .. ('' : o nível não entra no caminho).
+	// como está), sem os caracteres que o Windows recusa sem ponto no fim e nunca .., CON, NUL… ('' : o nível não entra no caminho).
 	// regras/nome-de-pasta.js
 	function folderName(text) {
 		return PAD_NOME_DE_PASTA.limpar(text).nome;
 	}
 
-	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem pode ser só . ou ..: o que não vale ficou de fora';
+	// o nome de um nível do caminho. slow: a pasta de cima ainda não foi lida, e a de nome que não vale (S.O.S., AUX) pode
+	// existir: vai como foi digitado, e o host abre a que existe ou recusa. limpo, criaria outra ao lado
+	function levelName(text, slow) {
+		var r = PAD_NOME_DE_PASTA.limpar(text);
 
-	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: . e ..); sem nenhum, o aviso sai
+		return slow && (r.tirados || r.recusado) && !/^[. ]*$/.test(text) ? String(text).trim() : r.nome;
+	}
+
+	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem ponto no fim, e o Windows reserva CON, NUL, COM1…: o que não vale ficou de fora';
+
+	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: .., CON…); sem nenhum, o aviso sai
 	function folderNameNote(texts) {
 		var bad = texts.some(function (t) {
 			var r = PAD_NOME_DE_PASTA.limpar(t);
@@ -347,6 +355,7 @@ projetos com o nome certo).
 		var here = info.root || base;
 		var hereName = info.rootName || here.split(/[\\\/]/).pop();
 		var segs = [];
+		var novos = []; // os nomes digitados que não são de uma pasta que existe (nem que pode existir)
 
 		for (var i = 0; i < parts.length; i++) {
 			var name = parts[i].trim();
@@ -354,29 +363,35 @@ projetos com o nome certo).
 			if (!name) continue;
 
 			var hit = info ? exactFolder(info.folders, name) : null;
+			var slow = !!(info && info.slow);
+			var novo = levelName(name, slow);
 
+			if (!hit && !slow) novos.push(name);
 			if (hit) {
 				here = hit.path;
 				segs.push({ name: hit.name, isNew: false });
 				info = await listFolders(here, plain);
 			} else {
-				if (!folderName(name)) continue; // . ou .., ou só caracteres que não valem: o nível não entra
-				here = joinPath(here, folderName(name));
+				if (!novo) continue; // .., CON…, ou só caracteres que não valem: o nível não entra
+				here = joinPath(here, novo);
 				// a pasta de cima não pôde ser lida: não se sabe se esta é nova, nem as de dentro dela
-				segs.push({ name: folderName(name), isNew: !(info && info.slow) });
-				if (info && info.slow) info = { root: here, rootName: folderName(name), exists: false, folders: [], slow: true };
+				segs.push({ name: novo, isNew: !slow });
+				if (slow) info = { root: here, rootName: novo, exists: false, folders: [], slow: true };
 				else info = null;
 			}
 			hereName = segs[segs.length - 1].name;
 		}
 
 		var lastHit = last && info ? exactFolder(info.folders, last) : null;
+		var lastSlow = !!(info && info.slow);
+		var lastName = levelName(last || '', lastSlow);
 
-		folderNameNote(parts.concat([last || '']));
-		if (!lastHit && !folderName(last)) last = '';
+		if (!lastHit && !lastSlow) novos.push(last || '');
+		folderNameNote(novos);
+		if (!lastHit && !lastName) last = '';
 
-		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, folderName(last));
-		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit && !(info && info.slow) }]);
+		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);
+		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
 		return { base: info && !segs.length ? info.root || base : base, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
 	}
@@ -385,6 +400,7 @@ projetos com o nome certo).
 	function levelRows(list, walk, last, onPick, onNew) {
 		var info = walk.info;
 		var hereName = (walk.hereName || '').toUpperCase();
+		var novo = levelName(last, !!(info && info.slow));
 
 		// o nível dos quadros (logo abaixo da atração, com os exemplos de outros anos): sem falar de ano nem de pasta
 		// vazia; os quadros que já existem e, embaixo, os exemplos (escolher cria o quadro com o mesmo nome)
@@ -415,8 +431,8 @@ projetos com o nome certo).
 				});
 			}
 			list.appendChild(ATR.sep());
-			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
-				if (folderName(last)) onNew(folderName(last));
+			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', novo || 'digite depois da /', false, function () {
+				if (novo) onNew(novo);
 			}));
 
 			var rest = walk.shown.length + examples.length - (LEVEL_MAX + 2);
@@ -432,8 +448,8 @@ projetos com o nome certo).
 			}, f.path));
 		});
 		if (walk.shown.length) list.appendChild(ATR.sep());
-		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
-			if (folderName(last)) onNew(folderName(last));
+		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', novo || 'digite depois da /', false, function () {
+			if (novo) onNew(novo);
 		}));
 
 		var more = walk.shown.length - LEVEL_MAX;
@@ -3360,13 +3376,18 @@ projetos com o nome certo).
 				var plan = await call('projectPlan', planArgs({ list: !node }));
 
 				if (stale()) return;
+				// a recusa do plano de antes (a pasta de nome inválido) sai com o plano que deu certo
+				if (state.planErro && $('proj-status').textContent === state.planErro) status('');
+				state.planErro = '';
 				if (node && plan.listed === false && plan.projectsFs) {
 					await readExisting(fs, plan, stale, function () {
 						applyPlan(plan);
 					});
 				} else applyPlan(plan);
 			} catch (err) {
-				if (!stale()) status(err.message, 'error');
+				if (stale()) return;
+				status(err.message, 'error');
+				state.planErro = $('proj-status').textContent;
 			}
 		}, state.plan ? 140 : 0);
 	}

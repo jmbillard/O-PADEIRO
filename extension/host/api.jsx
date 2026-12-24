@@ -15,7 +15,9 @@ painel mostrar o progresso e o status de cada item.
 
 */
 
-function PADX_call(method, argsJson) {
+// doRelogio (PAD_BRIDGE.poll): true, a volta de um relógio da janela, que não insiste com a rede sem responder
+// (padSemInsistir); false, a leitura de quando a pessoa abre a janela ou volta a ela; sem ele, uma ação (PAD_BRIDGE.call)
+function PADX_call(method, argsJson, doRelogio) {
 	var res;
 	var notes = [];
 	var outerAlert = $.global.alert;
@@ -36,6 +38,8 @@ function PADX_call(method, argsJson) {
 		PAD_OPERACAO = String(method).replace(/(Begin|Step|End|Finish)$/, '');
 		if (!/(Step|End|Finish)$/.test(method) && PAD_PASTA_RECUSADA.operation == PAD_OPERACAO) PAD_PASTA_RECUSADA.above = null;
 
+		PAD_DO_RELOGIO = doRelogio === true;
+		if (typeof doRelogio != 'boolean') padConfigDaAcao();
 		padApplyConfig(); // drives e renomear vêm da configuração compartilhada (relida quando o arquivo muda)
 
 		res = { ok: true, data: PADX[method](args) };
@@ -45,6 +49,7 @@ function PADX_call(method, argsJson) {
 		// todo erro chega ao painel com um código: os sem código são inesperados
 		res = { ok: false, error: /^#PAD_/.test(msg) ? msg : '#PAD_099 - erro inesperado: ' + msg };
 	} finally {
+		PAD_DO_RELOGIO = false;
 		padUndoClose(); // nenhum grupo de desfazer fica aberto entre uma chamada e outra
 		PADX_alerts = null;
 		$.global.alert = outerAlert;

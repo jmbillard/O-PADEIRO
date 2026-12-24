@@ -97,7 +97,7 @@ function page(files, opt) {
 		__adobe_cep__: { evalScript: (code, cb) => { sent.push({ code: code, cb: cb }); const out = opt.host(code); if (out !== undefined) setTimeout(cb, 0, out); } }
 	});
 
-	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
+	vm.runInContext('var window = this; var onFocus = []; window.addEventListener = function (t, f) { if (t === "focus") onFocus.push(f); }; window.focus = function () { onFocus.forEach(function (f) { f(); }); };', ctx);
 	files.forEach((f) => vm.runInContext(read(f), ctx, { filename: f }));
 	ctx.sent = sent;
 	ctx.methods = () => sent.map((s) => (/^PADX_call\("(\w+)"/.exec(s.code) || [])[1]).filter(Boolean);
@@ -156,6 +156,19 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 (async function () {
 	console.log('\na ponte (bridge.js: poll)');
 	{
+		await test('o host sabe quando é o relógio: ao abrir e depois do foco, a primeira pergunta de cada método é da pessoa; o call é uma ação', async () => {
+			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? '{"ok":true,"data":1}' : 'ok') });
+			const B = ctx.PAD_BRIDGE;
+			const seen = async (fn) => { ctx.sent.length = 0; await fn(); return ctx.sent.map((s) => /^PADX_call/.test(s.code) && (/,true\)$/.test(s.code) ? 'relogio' : /,false\)$/.test(s.code) ? 'pessoa' : 'acao')).filter(Boolean).join(); };
+			const turn = async () => { await B.poll('a'); await B.poll('b', { x: 1 }); };
+
+			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'ao abrir');
+			assert.strictEqual(await seen(turn), 'relogio,relogio', 'as voltas');
+			assert.strictEqual(await seen(() => B.call('a')), 'acao', 'o call');
+			ctx.focus();
+			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'o foco');
+			assert.strictEqual(await seen(turn), 'relogio,relogio', 'depois do foco');
+		});
 		const okHost = (code) => (/PADX_call/.test(code) ? undefined : 'ok');
 		const open = () => page(['client/js/bridge.js'], { root: EXT, host: okHost });
 
@@ -944,6 +957,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const project = { numItems: 3, file: null, item: () => ({ id: project.first, name: 'COMP' }), first: 1, get usedFonts() { reads.fonts++; return fonts; } };
 		const ctx = vm.createContext({ PADX: {}, app: { project: project }, appOs: 'Mac', system: { machineName: 'M' }, File: function () { }, Folder: function () { }, cfg: { bank: '/b', copyToBank: true }, padDecodedName: (f) => f.name, padSigla: () => 'JM', padResolvedPath: (p) => p, padPath: (p) => p });
 
+		vm.runInContext(read('host/lib/projeto-aberto.js'), ctx);
 		vm.runInContext(src, ctx);
 		vm.runInContext('padLerSecao = function (s) { return s == "bancoDeFontes" ? JSON.parse(JSON.stringify(cfg)) : true; }; padFontsSupported = function () { return true; }; padProjectFontsPlace = function () { return null; };', ctx);
 
@@ -1361,6 +1375,49 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await p.context().close();
 		});
 
+		await test('O CATADOR: o relógio manda a chave e, com "igual", nada é refeito nem conferido; no foco, a lista inteira', async () => {
+			const p = await open('catador.html?mock', 'const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 4000 ? 30 : ms, ...a);');
+
+			await p.waitForSelector('.cw-row');
+
+			const r = await p.evaluate(async () => {
+				const c = PAD_MOCK_HOST.call;
+				const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+				const asked = [];
+				let same = false;
+
+				PAD_MOCK_HOST.call = async (m, a) => {
+					if (m === 'coletarList' || m === 'migrateState') asked.push(m + ':' + ((a && a.chave) || ''));
+
+					const d = await c(m, a);
+
+					return m !== 'coletarList' ? d : same && a.chave === 'c1' ? { igual: true } : Object.assign({}, d, { chave: 'c1' });
+				};
+				window.dispatchEvent(new Event('focus'));
+				await wait(300);
+				same = true;
+				await wait(100);
+				asked.length = 0;
+
+				const before = [...document.querySelectorAll('.cw-row')];
+
+				await wait(300);
+
+				const clock = asked.slice();
+				const after = [...document.querySelectorAll('.cw-row')];
+
+				asked.length = 0;
+				window.dispatchEvent(new Event('focus'));
+				await wait(200); // uma volta do relógio pode estar em curso
+
+				return { turns: clock.length, only: [...new Set(clock)], rows: before.length > 0 && before.every((x, i) => x === after[i]), focus: asked.indexOf('coletarList:') >= 0 };
+			});
+
+			assert.ok(r.turns >= 2, 'o relógio parou');
+			assert.deepStrictEqual([r.only, r.rows, r.focus], [['coletarList:c1'], true, true]);
+			await p.context().close();
+		});
+
 		// a ponte (ou o Node) da página, com um pedaço trocado antes de os scripts da janela a guardarem
 		const swap = (name, src) => 'let v; Object.defineProperty(window, ' + JSON.stringify(name) + ', { configurable: true, get: () => v, set: (o) => { v = o; (' + src + ')(o); } });';
 
@@ -1451,7 +1508,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s no lugar de 60 s; PRESO = o After num render
 		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
-			var m = /^PADX_call\\("(\\w+)",(.*)\\)$/.exec(code);
+			var m = /^PADX_call\\("(\\w+)",(.*?)(?:,true|,false)?\\)$/.exec(code);
 			var run = function () {
 				if (!m) return cb('ok');
 				(window.ASKED = window.ASKED || []).push(m[1]);

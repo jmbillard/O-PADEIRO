@@ -104,14 +104,19 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 	}
 
-	async function load() {
+	// inteira: confere cada arquivo no disco (abrir, foco, depois de uma ação). o relógio manda a chave da última leitura, e
+	// o host só lê de novo se algo mudou ou se ela venceu
+	async function load(inteira) {
 		if (state.mig) return; // a migração está na tela: a lista espera
 
 		try {
-			state.data = await poll('coletarList');
+			var data = await (inteira ? call : poll)('coletarList', !inteira && state.data ? { chave: state.data.chave } : {});
+
 			state.leituraFalhou = false;
 			if (state.erroDaLeitura && $('fw-status').textContent === state.erroDaLeitura) status(''); // a leitura voltou: o erro dela sai do rodapé
 			state.erroDaLeitura = '';
+			if (data.igual) return;
+			state.data = data;
 			render();
 		} catch (err) {
 			status(err.message, 'error');
@@ -408,7 +413,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 	}
 
 	// resolver arquivos faltando, em dois passos: o triângulo procura (no volume certo, montando o share se
@@ -466,7 +471,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 		voltarFoco();
 	}
 
@@ -504,7 +509,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		state.finds = null;
 		state.busy = false;
 		state.key = '';
-		await load();
+		await load(true);
 		voltarFoco();
 	}
 
@@ -845,6 +850,11 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		if (plan.loose && !plan.blocked && !plan.undo) warn('warn', 'o projeto não está numa pasta de projetos (01_PROJETOS): a migração vai arrumar a pasta inteira onde ele está salvo. confira o caminho acima.');
 		if (plan.others && !plan.undo && !plan.blocked && !state.mig.all) warn('warn', (plan.others === 1 ? 'o outro projeto desta pasta vai' : 'os outros ' + plan.others + ' projetos desta pasta vão') + ' para a pasta nova sem religar: quem abrir vai encontrar os arquivos faltando, e o que só ' + (plan.others === 1 ? 'ele usa' : 'eles usam') + ' vai para os arquivos externos. ligue a chave abaixo para religar também.');
 
+		// os que não cabem no lugar novo (o limite do Windows): 'arquivo (motivo)'
+		var longos = (!plan.undo && !plan.blocked && plan.longos) || [];
+
+		if (longos.length) warn('warn', plural(longos.length, 'arquivo fica onde está', 'arquivos ficam onde estão') + ': ' + longos[0] + (longos.length > 1 ? ' e mais ' + (longos.length - 1) : '') + '.');
+
 		// com outros projetos na pasta: religar todos (o After abre cada um) ou só o aberto (o padrão)
 		if (plan.others && !plan.undo) {
 			var all = el('label', 'cfg-switch mg-all');
@@ -913,7 +923,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		parts.push(plan.name);
 		if (state.mig.done) parts.push(plural(plan.total, 'arquivo migrado', 'arquivos migrados'));
-		else parts.push(plan.total ? plural(plan.total, 'arquivo para mover', 'arquivos para mover') : 'nada para mover');
+		else parts.push(plan.total ? plural(plan.total, 'arquivo para mover', 'arquivos para mover') : longos.length ? 'nenhum arquivo cabe no lugar novo' : 'nada para mover');
 		if (plan.stay && !state.mig.done) parts.push(plan.stay + ' já no lugar');
 		if (plan.kept && !state.mig.done) parts.push(plural(plan.kept, 'fica como está', 'ficam como estão'));
 		$('fw-file').innerHTML = FILE_SVG;
@@ -1019,7 +1029,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		PAD_BRIDGE.resizeWindow(LIST_SIZE[0], LIST_SIZE[1]);
 		status('');
 
-		return load();
+		return load(true);
 	}
 
 	// todos os projetos: o After abre cada outro projeto da pasta para ler o que ele usa (o plano passa a contar
@@ -1294,7 +1304,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		});
 
 		var watch = PAD_UTIL.vigiar(function (force) {
-			if (force === true || (!document.hidden && !state.busy)) return load();
+			if (force === true || (!document.hidden && !state.busy)) return load(force === true);
 		}, 4000);
 
 		window.addEventListener('focus', function () {
