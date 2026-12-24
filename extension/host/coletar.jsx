@@ -21,12 +21,12 @@ A árvore de pastas e as grafias ficam em estrutura.jsx.
 
 */
 
-// O que esta coleta já fez: { pastas: { a origem: onde ela ficou }, trabalho: a sequência no meio, comparando: a
+// O que esta coleta já fez: { destinos: { a pasta do tipo na árvore: onde ela é no disco }, pastas: { a origem: onde ela ficou }, trabalho: a sequência no meio, comparando: a
 // comparação no meio ({ key, dest, src (as marcas de quando começou), at, whole }), diferentes: { cópia>origem: as marcas
 // dos que já se viu que não são o mesmo }, mudou: { a origem: quantas vezes uma comparação dela recomeçou } }. a origem é o caminho
 // exato, não a chave: num disco que diferencia, logo.png e LOGO.png são dois arquivos
 function padColetarMemoria() {
-	return { pastas: {}, trabalho: null, comparando: null, diferentes: {}, mudou: {} };
+	return { destinos: {}, pastas: {}, trabalho: null, comparando: null, diferentes: {}, mudou: {} };
 }
 
 // As cópias que o padeiro fez ou já comparou desde que o After abriu: { a cópia: [origem, marca dela, marca da origem] }.
@@ -280,11 +280,24 @@ function padColetarPulado(item, copy) {
 	return item.name + (copy.gravando ? ' (o arquivo ainda está sendo gravado: espere o render terminar e colete de novo)' : '');
 }
 
+// A pasta do tipo no disco: achada uma vez por coleta (padColetarResolve lista cada pasta do caminho) e, a cada arquivo, só
+// conferida. se saiu do lugar no meio (outra pessoa trocou o nome dela), é achada de novo
+function padColetarDestino(root, relPath, memo) {
+	if (!memo.destinos) memo.destinos = {}; // a coleta começada pelo host de antes
+
+	var key = padSlash(root) + '>' + relPath;
+	var known = memo.destinos[key];
+
+	if (!known || !new Folder(padLiteralPath(known)).exists) memo.destinos[key] = known = padColetarResolve(root, relPath, false);
+
+	return known;
+}
+
 // Copia um item para a pasta do tipo dele e troca o caminho no projeto. soma em res. until: até quando trabalhar (a
 // sequência e a comparação de um arquivo grande param no meio; a cópia de um arquivo é um passo só). → false se falta terminar
 function padColetarItem(item, root, paths, res, memo, until) {
 	var kind = padColetarKind(item);
-	var folderPath = padColetarResolve(root.fsName, paths[kind], false);
+	var folderPath = padColetarDestino(root.fsName, paths[kind], memo);
 
 	try {
 		if (kind == 'sequencias') {

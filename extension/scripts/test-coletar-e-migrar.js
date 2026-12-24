@@ -3777,6 +3777,49 @@ test('O CATADOR com o servidor sem responder: não pergunta por arquivo nenhum d
 	ok(n <= 6, n + ' idas');
 });
 
+// 40 vídeos de fora, para coletar no projeto da rede → o coletarBegin
+function coletaNaRede() {
+	const p = projetoNaRede(0);
+
+	for (let i = 0; i < 40; i++) {
+		put('/Users/d/v' + i + '.mov', 'vídeo ' + i);
+		p.add('v' + i + '.mov', '/Users/d/v' + i + '.mov');
+	}
+
+	return does('coletarBegin');
+}
+
+const DESTINO = NA_REDE + '/02_ARQUIVOS/VIDEOS';
+
+test('coletar 40 arquivos: a pasta de destino é achada uma vez, e não a cada arquivo', function () {
+	const c = coletaNaRede();
+
+	idas(function () { eq(does('coletarStep', { coleta: c.coleta, ids: c.ids }).files, 40); });
+	eq(rede.lista.filter(function (l) { return /^getFiles/.test(l); }).length <= 2, true, 'as listagens');
+	eq(app.project.items.filter(function (it) { return it.file.fsName.indexOf(DESTINO + '/') !== 0; }), [], 'fora do destino');
+});
+
+test('coletar com a pasta de destino renomeada ou apagada no meio: os arquivos vão para a de agora', function () {
+	const c = coletaNaRede();
+
+	does('coletarStep', { coleta: c.coleta, ids: c.ids.slice(0, 10) });
+
+	// outra pessoa trocou 02_ARQUIVOS por 02 ARQUIVOS (a mesma pasta para a estrutura)
+	const nova = function (p) { return p.replace('/02_ARQUIVOS', '/02 ARQUIVOS'); };
+
+	[disk.files, disk.folders].forEach(function (d) {
+		Object.keys(d).filter(function (f) { return f.indexOf(NA_REDE + '/02_ARQUIVOS') === 0; }).forEach(function (f) { d[nova(f)] = d[f]; delete d[f]; });
+	});
+	eq(does('coletarStep', { coleta: c.coleta, ids: c.ids.slice(10, 20) }).files, 10);
+	eq([!!disk.folders[NA_REDE + '/02_ARQUIVOS'], has(nova(DESTINO) + '/v15.mov')], [false, true], 'a pasta antiga nasceu de novo');
+
+	// apagada: criada de novo
+	Object.keys(disk.files).filter(function (f) { return f.indexOf(nova(DESTINO)) === 0; }).forEach(function (f) { delete disk.files[f]; });
+	delete disk.folders[nova(DESTINO)];
+	eq(does('coletarStep', { coleta: c.coleta, ids: c.ids.slice(20) }).files, 20);
+	eq(has(nova(DESTINO) + '/v30.mov'), true);
+});
+
 console.log('');
 
 if (failed) {
