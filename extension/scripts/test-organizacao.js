@@ -668,6 +668,32 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.strictEqual(await page.evaluate(() => window.CLIQUES), 1, 'o Enter preso abriu várias vezes');
 			await page.context().close();
 		});
+
+		await check('A11 (TIPÓGRAFO): o mouse parado não rouba a marca das setas e nunca há duas linhas realçadas', async () => {
+			const page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 520 });
+
+			await page.waitForSelector('.fw-head');
+			await page.locator('.fw-head').first().click();
+			await page.waitForSelector('.fw-swap input');
+			await page.locator('.fw-swap input').first().click();
+			await page.waitForSelector('.fw-items button');
+
+			const caixa = await page.locator('.fw-items button').nth(4).boundingBox();
+			const realcadas = () => page.$$eval('.fw-items button', (l) => l.map((x, i) => (x.classList.contains('is-hover') ? i : -1)).filter((i) => i >= 0));
+			const fundoDoMouse = () => page.evaluate(() => { const e = [...document.querySelectorAll('.fw-items button')].filter((b) => b.matches(':hover'))[0]; return e ? [e.classList.contains('is-hover'), getComputedStyle(e).backgroundColor] : null; });
+
+			await page.mouse.move(caixa.x + 20, caixa.y + 6);
+			await page.mouse.move(caixa.x + 30, caixa.y + 8, { steps: 4 });
+			assert.deepStrictEqual(await realcadas(), [4], 'o mouse que se mexeu não marcou a linha');
+			await page.keyboard.press('ArrowUp');
+			await page.keyboard.press('ArrowUp');
+			await page.waitForTimeout(400); // a linha marcada rola para a vista, por baixo do mouse parado
+			assert.deepStrictEqual(await realcadas(), [2], 'o mouse parado roubou a marca: ' + JSON.stringify(await realcadas()));
+			const sob = await fundoDoMouse();
+
+			assert.ok(!sob || sob[0] || sob[1] === 'rgba(0, 0, 0, 0)', 'a linha sob o mouse parado também está realçada: ' + JSON.stringify(sob));
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}

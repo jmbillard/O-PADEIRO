@@ -113,3 +113,8 @@
 #fw-copy:hover:not(:disabled) .fw-t {
   transform: translateY(-1.6px);
 }
+
+/* a lista andada pelas setas: o mouse parado por cima de uma linha não a realça (só uma linha marcada) */
+.fw-items.is-teclado .combo-item:hover:not(.is-hover):not(.is-on) {
+  background: transparent;
+}

@@ -50,7 +50,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		return node;
 	}
 
-	var status = PAD_UTIL.statusLine('fw-status');
+	var status = PAD_UTIL.statusLine('fw-status', { title: true }); // a linha corta com reticências na janela mínima: o texto inteiro vai na dica
 
 	function norm(text) {
 		return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -438,6 +438,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			var first = null;
 
 			rows = [];
+			items.classList.remove('is-teclado');
 			ATR.resize(panel, function () {
 				panel.textContent = '';
 				items.textContent = '';
@@ -449,9 +450,13 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 						pick(f);
 					});
 
-					it.addEventListener('mouseenter', function () {
-						mark(f);
-						realcar(null); // o mouse manda: o realce do teclado sai
+					// só o mouse que se mexe de verdade marca: a lista que rola por baixo dele (as setas) não rouba a marca do teclado
+					it.addEventListener('mousemove', function (e) {
+						if (!e.movementX && !e.movementY) return;
+
+						items.classList.remove('is-teclado');
+						if (marked !== f) mark(f);
+						realcar(f);
 					});
 					rows.push({ f: f, node: it });
 					if (!first) first = f;
@@ -524,6 +529,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			mark: function (at) {
 				mark(rows[at].f);
 				realcar(rows[at].f);
+				items.classList.add('is-teclado'); // o :hover do mouse parado não realça uma segunda linha
 				rows[at].node.scrollIntoView({ block: 'nearest' });
 			},
 			enter: function (at, e) {
