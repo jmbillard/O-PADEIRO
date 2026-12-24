@@ -21,7 +21,7 @@ mock-host.js (não é o After de verdade):
 
 const assert = require('assert');
 const { chromium } = require('playwright');
-const { CLIENT, prepareContext } = require('./ui-states');
+const { CLIENT, prepareContext, discoEmMemoria } = require('./ui-states');
 
 let passed = 0;
 let failed = 0;
@@ -100,47 +100,6 @@ const falhaUmaVez = `(() => {
 
 const texto = (page, sel) => page.evaluate((s) => (document.querySelector(s) || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(), sel);
 
-
-// O VERSIONADOR com um disco em memória e o aepversion.js de verdade: o Node de mentira entra no lugar do PAD_NODE assim que o
-// bridge.js o cria. window.ARQ(caminho, versão) põe um .aep; window.DISCO guarda os bytes; window.ERROS[caminho] = código faz o
-// statSync falhar; window.GANCHO.link roda antes de o arquivo entrar (alguém grava no meio)
-const discoEmMemoria = `(() => {
-	const arquivos = {};
-	const pastas = { '/vfx/PROJ': true, '/vfx/COPIAS': true };
-	const erro = (code, p) => Object.assign(new Error(code + ': ' + p), { code });
-	const mk = (u8) => { u8.toString = (enc, a, b) => String.fromCharCode.apply(null, Array.from(u8.slice(a || 0, b == null ? u8.length : b))); return u8; };
-	const confere = (p) => { if (window.ERROS[p]) throw erro(window.ERROS[p], p); };
-
-	window.DISCO = arquivos; window.ERROS = {}; window.GANCHO = {}; window.GRAVADAS = [];
-	window.Buffer = { alloc: (n) => mk(new Uint8Array(n)) };
-	window.ARQ = (p, major, marca) => { const u = new Uint8Array(64); 'RIFX'.split('').forEach((c, i) => { u[i] = c.charCodeAt(0); }); u[33] = 0x5b + major - 20; u[40] = marca || 0; arquivos[p] = u; };
-
-	const fs = {
-		constants: { COPYFILE_EXCL: 1 },
-		statSync: (p) => { confere(p); if (!(p in arquivos) && !pastas[p]) throw erro('ENOENT', p); return {}; },
-		openSync: (p) => ({ p }),
-		readSync: (fd, buf, o, len) => { buf.set(arquivos[fd.p].slice(0, len), o); return len; },
-		closeSync: () => { },
-		promises: {
-			mkdir: async () => { },
-			readFile: async (p) => mk(new Uint8Array(arquivos[p])),
-			writeFile: async (p, d) => { window.GRAVADAS.push(p); arquivos[p] = mk(new Uint8Array(d)); },
-			rename: async (a, b) => { window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; delete arquivos[a]; },
-			link: async (a, b) => { if (window.GANCHO.link) window.GANCHO.link(b); if (b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
-			copyFile: async (a, b, flag) => { if (flag === 1 && b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
-			unlink: async (p) => { delete arquivos[p]; }
-		}
-	};
-	const path = {
-		join: (...a) => a.join('/').replace(/\\/+/g, '/'),
-		extname: (p) => { const m = /\\.[^./]*$/.exec(p); return m ? m[0] : ''; },
-		basename: (p, e) => { const b = p.split('/').pop(); return e && b.slice(-e.length) === e ? b.slice(0, -e.length) : b; },
-		dirname: (p) => p.split('/').slice(0, -1).join('/') || '/'
-	};
-	let v;
-
-	Object.defineProperty(window, 'PAD_NODE', { configurable: true, get: () => v, set: (x) => { x.fs = fs; x.path = path; x.os = { tmpdir: () => '/tmp' }; v = x; } });
-})()`;
 
 async function versionador(browser, { projeto, versoes, antes } = {}) {
 	const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 }, discoEmMemoria);

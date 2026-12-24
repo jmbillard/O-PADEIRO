@@ -25,13 +25,20 @@ const CLIENT = 'file://' + path.resolve(__dirname, '../client') + '/';
 const MANIFEST = fs.readFileSync(path.resolve(__dirname, '../CSXS/manifest.xml'), 'utf8');
 const SIZES = {};
 
+// o menor tamanho que o After deixa (MinSize do manifest) por página: com MINIMO=1 as checagens medem a janela assim
+const MINIMOS = {};
+
+MANIFEST.replace(/<MainPath>\.\/client\/([^<]+)<\/MainPath>[\s\S]*?<MinSize>\s*<Width>(\d+)<\/Width>\s*<Height>(\d+)<\/Height>/g, (all, page, w, h) => {
+	MINIMOS[page] = { width: +w, height: +h };
+});
+
 MANIFEST.replace(/<MainPath>\.\/client\/([^<]+)<\/MainPath>[\s\S]*?<Size>\s*<Width>(\d+)<\/Width>\s*<Height>(\d+)<\/Height>/g, (all, page, w, h) => {
 	SIZES[page] = { width: +w, height: +h };
 });
 
 // url ('projetista.html?mock=created') → { width, height } do manifest
 function windowSize(url) {
-	const size = SIZES[url.split('?')[0]];
+	const size = (process.env.MINIMO ? MINIMOS : SIZES)[url.split('?')[0]];
 
 	if (!size) throw new Error('a página ' + url + ' não está no manifest');
 
@@ -247,6 +254,87 @@ async function clickOne(page, selector) {
 
 	if (count !== 1) throw new Error((count ? count + ' botões' : 'nenhum botão') + ' para "' + selector + '"');
 	await button.click();
+}
+
+// O VERSIONADOR com um disco em memória e o aepversion.js de verdade: o Node de mentira entra no lugar do PAD_NODE assim que o
+// bridge.js o cria. window.ARQ(caminho, versão) põe um .aep; window.DISCO guarda os bytes; window.ERROS[caminho] = código faz o
+// statSync falhar; window.GANCHO.link roda antes de o arquivo entrar (alguém grava no meio)
+const discoEmMemoria = `(() => {
+	const arquivos = {};
+	const pastas = { '/vfx/PROJ': true, '/vfx/COPIAS': true };
+	const erro = (code, p) => Object.assign(new Error(code + ': ' + p), { code });
+	const mk = (u8) => { u8.toString = (enc, a, b) => String.fromCharCode.apply(null, Array.from(u8.slice(a || 0, b == null ? u8.length : b))); return u8; };
+	const confere = (p) => { if (window.ERROS[p]) throw erro(window.ERROS[p], p); };
+
+	window.DISCO = arquivos; window.ERROS = {}; window.GANCHO = {}; window.GRAVADAS = [];
+	window.Buffer = { alloc: (n) => mk(new Uint8Array(n)) };
+	window.ARQ = (p, major, marca) => { const u = new Uint8Array(64); 'RIFX'.split('').forEach((c, i) => { u[i] = c.charCodeAt(0); }); u[33] = 0x5b + major - 20; u[40] = marca || 0; arquivos[p] = u; };
+
+	const fs = {
+		constants: { COPYFILE_EXCL: 1 },
+		statSync: (p) => { confere(p); if (!(p in arquivos) && !pastas[p]) throw erro('ENOENT', p); return {}; },
+		openSync: (p) => ({ p }),
+		readSync: (fd, buf, o, len) => { buf.set(arquivos[fd.p].slice(0, len), o); return len; },
+		closeSync: () => { },
+		promises: {
+			mkdir: async () => { },
+			readFile: async (p) => mk(new Uint8Array(arquivos[p])),
+			writeFile: async (p, d) => { window.GRAVADAS.push(p); arquivos[p] = mk(new Uint8Array(d)); },
+			rename: async (a, b) => { window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; delete arquivos[a]; },
+			link: async (a, b) => { if (window.GANCHO.link) window.GANCHO.link(b); if (b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
+			copyFile: async (a, b, flag) => { if (flag === 1 && b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
+			unlink: async (p) => { delete arquivos[p]; }
+		}
+	};
+	const path = {
+		join: (...a) => a.join('/').replace(/\\/+/g, '/'),
+		extname: (p) => { const m = /\\.[^./]*$/.exec(p); return m ? m[0] : ''; },
+		basename: (p, e) => { const b = p.split('/').pop(); return e && b.slice(-e.length) === e ? b.slice(0, -e.length) : b; },
+		dirname: (p) => p.split('/').slice(0, -1).join('/') || '/'
+	};
+	let v;
+
+	Object.defineProperty(window, 'PAD_NODE', { configurable: true, get: () => v, set: (x) => { x.fs = fs; x.path = path; x.os = { tmpdir: () => '/tmp' }; v = x; } });
+})()`;
+
+// a pergunta do VERSIONADOR (a cópia AE24 já está na pasta): o disco em memória entra antes da página e o projeto aberto é o de /vfx/PROJ
+async function perguntaDoVersionador(p) {
+	await p.addInitScript(discoEmMemoria);
+	await p.reload();
+	await p.waitForTimeout(800);
+	await p.evaluate(() => {
+		const real = window.PAD_MOCK_HOST.call;
+
+		window.ARQ('/vfx/PROJ/X.aep', 25);
+		window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7);
+		window.PAD_MOCK_HOST.call = async function (m, a) {
+			if (m === 'versionInfo') return { major: 25, version: '25.2x45', path: '/vfx/PROJ/X.aep', name: 'X.aep', folder: '/vfx/PROJ', dirty: false };
+			if (m === 'versionSave') return { path: '/vfx/PROJ/X.aep' };
+
+			return real.call(this, m, a);
+		};
+		window.dispatchEvent(new Event('focus'));
+	});
+	await p.waitForTimeout(500);
+	await p.click('#vs-go');
+	await p.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+	await p.waitForTimeout(300);
+}
+
+// a primeira leitura do projeto que demora: a janela mostra "lendo…" (a leitura de mentira só responde depois de 20 s)
+async function leituraLenta(p) {
+	await p.addInitScript(`(() => {
+		let v;
+		const atrasa = (f) => async function (m, a) {
+			if (/^(fontsProject|coletarList)$/.test(m)) await new Promise((r) => setTimeout(r, 20000));
+
+			return f.call(this, m, a);
+		};
+
+		Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => v, set: (x) => { v = { call: atrasa(x.call), callComAvisos: atrasa(x.callComAvisos) }; } });
+	})()`);
+	await p.reload();
+	await p.waitForTimeout(700);
 }
 
 const CHECKS = [
@@ -531,6 +619,15 @@ const CHECKS = [
 	}],
 	['versionador', 'versioner.html?mock'],
 	['versionador: projeto não salvo', 'versioner.html?mock=unsaved'],
+	['versionador: a cópia já existe (pergunta)', 'versioner.html?mock', perguntaDoVersionador],
+	['fontes do projeto: lendo', 'fonts.html?mock', leituraLenta],
+	['coletar: lendo', 'catador.html?mock', leituraLenta],
+	['templates: produção sem templates', 'index.html?mock', async (p) => {
+		await p.waitForSelector('.tree-row');
+		await p.locator('.dropdown-trigger').first().click();
+		await p.locator('.dropdown-item', { hasText: 'TESTES' }).click();
+		await p.waitForSelector('.picker-state');
+	}],
 	['etiquetas', 'labels.html?mock'],
 	['forminha', 'light.html?mock'],
 	['forminha: sem seleção', 'light.html?mock=nolayers'],
@@ -757,9 +854,10 @@ async function prepareContext(context) {
 		// cada tela começa com as gavetas fechadas (a barra lembra a que ficou aberta: sem isto, a de uma tela
 		// viria aberta na seguinte)
 		localStorage.removeItem('pad.bar.drawer');
+		if (data.escuro) localStorage.setItem('pad.mock.appearance', JSON.stringify({ mode: 'dark', background: 'gradient', accent: '#5184f8', gradientStart: '#67b7ff', gradientEnd: '#5649e9', font: 'inter', logo: '' }));
 		localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify(data.tipos));
 		if (/[?&]lists/.test(location.search)) sessionStorage.setItem('mock.templateLists', JSON.stringify(data.lists));
-	}, { tipos: TIPOS_DE_PROJETO, lists: LISTS });
+	}, { tipos: TIPOS_DE_PROJETO, lists: LISTS, escuro: process.env.TEMA === 'escuro' });
 }
 
 // passa pelas telas (CHECKS) e mede cada uma: medir(page) roda na tela pronta e devolve a lista dos problemas dela.
@@ -772,7 +870,8 @@ async function rodarTelas(medir, opcoes) {
 	const excecoes = o.excecoes || {};
 	const browser = await chromium.launch();
 	const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-	const telas = CHECKS.filter((c) => !o.filtro || o.filtro.test(c[0]));
+	const filtro = o.filtro || (process.env.TELAS ? new RegExp(process.env.TELAS) : null); // TELAS=regex; TEMA=escuro; MINIMO=1
+	const telas = CHECKS.filter((c) => !filtro || filtro.test(c[0]));
 	let found = 0;
 	let known = 0;
 	let broken = 0;
@@ -841,4 +940,4 @@ async function rodarTelas(medir, opcoes) {
 	process.exit(found || broken ? 1 : 0);
 }
 
-module.exports = { CLIENT, TIPOS_DE_PROJETO, CHECKS, SIZES, windowSize, prepareContext, configTabs, rodarTelas };
+module.exports = { discoEmMemoria, CLIENT, TIPOS_DE_PROJETO, CHECKS, SIZES, windowSize, prepareContext, configTabs, rodarTelas };
