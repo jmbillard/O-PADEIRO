@@ -5639,6 +5639,7 @@ projetos com o nome certo).
 			});
 		});
 
+		$('criar-go').title = PAD_KEYS.modLabel + '+Enter'; // o atalho vale nos campos (onEnter): a dica como nas outras janelas
 		$('criar-go').addEventListener('click', function () {
 			if (state.openFile) openPicked();
 			else create();
@@ -5708,6 +5709,7 @@ projetos com o nome certo).
 
 	// o editor do projeto aberto
 	function bindEditor() {
+		$('ed-save').title = PAD_KEYS.modLabel + '+Enter'; // o Enter com Ctrl (ou Cmd) salva (enterSalva)
 		$('ed-save').addEventListener('click', editorSave);
 		$('ed-move').addEventListener('click', editorMove);
 		$('ed-output-pick').addEventListener('click', editorOutput);

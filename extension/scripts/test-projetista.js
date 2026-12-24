@@ -3287,6 +3287,16 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		await check('U7: o Criar projeto e o Salvar do editor mostram o atalho Ctrl+Enter', async () => {
+			let page = await open(browser, 'projetista.html?mock');
+
+			assert.strictEqual(await page.getAttribute('#criar-go', 'title'), 'Ctrl+Enter');
+			await page.context().close();
+			page = await open(browser, 'projetista.html?mock=created');
+			assert.strictEqual(await page.getAttribute('#ed-save', 'title'), 'Ctrl+Enter');
+			await page.context().close();
+		});
+
 		await check('PAD_090: o aviso "escolha a atração do projeto" sai quando a atração é escolhida (semente 9516)', async () => {
 			const page = await open(browser, 'projetista.html?mock');
 			const estado = () => page.evaluate(() => ({ st: document.getElementById('proj-status').textContent, desligado: document.getElementById('criar-go').disabled }));
