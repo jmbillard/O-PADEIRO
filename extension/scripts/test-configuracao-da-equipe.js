@@ -894,6 +894,41 @@ test('por seção, quem salvava caiu e a pasta não deixa trocar: uma espera só
 	eq([disk.files[TROCA].data === texto, !!disk.files[EQUIPE], sobras(REDE)], [true, false, [TROCA]]);
 });
 
+// a hora do host é a de agora() (os ms desde o começo)
+function comRelogio(agora, fn) {
+	ctx.__antes = agora;
+	vm.runInContext('var __Date = Date; Date = function (x) { return arguments.length ? new __Date(x) : new __Date(1.7e12 + __antes()); }; Date.prototype = __Date.prototype;', ctx);
+	try {
+		return fn();
+	} finally {
+		vm.runInContext('Date = __Date;', ctx);
+	}
+}
+
+test('por seção, numa rede lenta (a primeira tentativa passa do prazo) e com outra pessoa gravando no meio: tenta de novo e salva', function () {
+	const lido = abre();
+	const gravar = ctx.padGravarTrocando;
+	let ms = 0;
+	let n = 0;
+
+	disk.noPasso = function () { ms += 1000; };
+	ctx.padGravarTrocando = function (file) {
+		if (file.fsName === EQUIPE && !n++) put(EQUIPE, JSON.stringify(Object.assign(naRede(), { PROMEIRO: { url: 'https://p.exemplo.com' } })));
+
+		return gravar.apply(this, arguments);
+	};
+
+	let res;
+
+	try {
+		res = comRelogio(function () { return ms; }, function () { return salvaSecoes(lido, { links: links('minha') }); });
+	} finally {
+		ctx.padGravarTrocando = gravar;
+	}
+	ok(res.ok, res.error);
+	eq([n, naRede().LINKS[0].name, naRede().PROMEIRO.url], [2, 'minha', 'https://p.exemplo.com']);
+});
+
 test('por seção, uma pessoa atrás da outra salvando sem parar: o prazo é do salvar inteiro, não de cada espera', function () {
 	const lido = abre();
 	const texto = disk.files[EQUIPE].data;
@@ -911,16 +946,9 @@ test('por seção, uma pessoa atrás da outra salvando sem parar: o prazo é do 
 		n++;
 		put(outraTroca(), texto);
 	};
-	ctx.__antes = function () { return ms; };
-	vm.runInContext('var __Date = Date; Date = function (x) { return arguments.length ? new __Date(x) : new __Date(1.7e12 + __antes()); }; Date.prototype = __Date.prototype;', ctx);
 
-	let res;
+	const res = comRelogio(function () { return ms; }, function () { return salvaSecoes(lido, { links: links('minha') }); });
 
-	try {
-		res = salvaSecoes(lido, { links: links('minha') });
-	} finally {
-		vm.runInContext('Date = __Date;', ctx);
-	}
 	ok(/^#PAD_065/.test(res.error || ''), res.error);
 	ok(ms > 6000 && ms < 16000, 'o After ficou preso ' + ms + ' ms');
 });

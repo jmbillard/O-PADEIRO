@@ -123,7 +123,8 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 // Grava as seções que a pessoa mudou ({ campo do painel: valor }), cada uma só se a da rede ainda é a que ela leu (base):
 // a regra é a PAD_JUNTAR_SECOES. A que as duas mudaram não é gravada e volta em 'conflitos', com o valor da rede na
 // resposta. Outra pessoa gravou no meio desta gravação (o #PAD_065, de qualquer passo): lê de novo e junta outra vez, até 4
-// (e só enquanto não passou PAD_SALVAR_MAX_MS: o After fica preso, e cada volta pode esperar 6 s pela troca de alguém).
+// (a terceira e a quarta só enquanto não passou PAD_SALVAR_MAX_MS: o After fica preso, e cada volta pode esperar 6 s pela
+// troca de alguém. a segunda, sempre: numa rede lenta, a primeira sozinha já passa do prazo).
 // → as seções como estão na rede, mais { gravadas, conflitos, redeEm: a data do arquivo antes desta gravação }
 var PAD_SALVAR_MAX_MS = 8000;
 
@@ -132,7 +133,7 @@ function padSalvarPorSecao(minhas, base) {
 
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 
-	for (var tentativa = 0; tentativa < 4 && new Date().getTime() - start < PAD_SALVAR_MAX_MS; tentativa++) {
+	for (var tentativa = 0; tentativa < 4 && (tentativa < 2 || new Date().getTime() - start < PAD_SALVAR_MAX_MS); tentativa++) {
 		var r = null;
 
 		// a recusa de qualquer passo (a data ou o conteúdo na rede não é o que se leu): relê e junta de novo
