@@ -406,6 +406,73 @@ function fakeDoc(html) {
 			assert.strictEqual(enviadas(), 2);
 		});
 
+		// a rede com demora em cada ida (ou com a falha que o caso manda: falha(nome, caminho) → código)
+		const comRede = async (ms, falha, fn) => {
+			const real = {};
+
+			['readFile', 'writeFile', 'rename', 'unlink'].forEach((n) => {
+				real[n] = fs[n];
+				fs[n] = function (...a) {
+					const code = falha && falha(n, a[0]);
+
+					setTimeout(() => (code ? a.pop()(Object.assign(new Error(code), { code })) : real[n].apply(fs, a)), ms * (0.5 + Math.random()));
+				};
+			});
+			try {
+				return await fn();
+			} finally {
+				Object.assign(fs, real);
+			}
+		};
+
+		await test('a vez de quem caiu, com três pessoas esperando numa rede lenta: uma só a tira, e nenhuma versão some', async () => {
+			const bancos = [1, 2, 3, 4, 5, 6].map((n) => path.join(TMP, 'BANCO-CAIU-3-' + n));
+
+			bancos.forEach((b) => {
+				fs.mkdirSync(path.join(b, '_registro'), { recursive: true });
+				fs.writeFileSync(path.join(b, '_registro', 'Teste-Regular.json.vez'), 'de quem caiu');
+			});
+			await comRede(100, null, () => Promise.all(bancos.map((bank) => Promise.all([1, 2, 3].map(pessoa).map((x) => x.FB.upload(naRede, x.font, { bank: bank, bankOk: true, projectFonts: '' }))))));
+			bancos.forEach((b) => {
+				assert.strictEqual(JSON.parse(fs.readFileSync(path.join(b, '_registro', 'Teste-Regular.json'), 'utf8')).versions.length, 3, b);
+				assert.deepStrictEqual(fs.readdirSync(path.join(b, '_registro')), ['Teste-Regular.json']);
+			});
+		});
+
+		await test('a vez que muda de dono, sempre viva, não é tirada; e o registro só leitura espera uma vez só, não por fonte', async () => {
+			const bank = path.join(TMP, 'BANCO-VIVO');
+			const vez = path.join(bank, '_registro', 'Teste-Regular.json.vez');
+			let dono = 0;
+
+			fs.mkdirSync(path.dirname(vez), { recursive: true });
+			fs.writeFileSync(vez, 'dono 0');
+
+			// um dono depois do outro, cada um por 3 s; o último sai aos 9 s
+			const troca = setInterval(() => {
+				assert.strictEqual(fs.readFileSync(vez, 'utf8'), 'dono ' + dono, 'tirou a vez de um dono vivo');
+				if (++dono === 3) {
+					clearInterval(troca);
+					fs.unlinkSync(vez);
+				} else fs.writeFileSync(vez, 'dono ' + dono);
+			}, 3000);
+
+			await pessoa(1).FB.upload(naRede, pessoa(1).font, { bank: bank, bankOk: true, projectFonts: '' });
+			assert.strictEqual(dono, 3, 'não esperou os donos vivos');
+
+			const so = pessoa(2);
+			const tempos = [];
+
+			await comRede(0, (n, p) => (n === 'writeFile' && /\.(vez|part)$/.test(p) && /_registro/.test(p) ? 'EPERM' : ''), async () => {
+				for (const nome of ['F1', 'F2', 'F3']) {
+					const t = Date.now();
+
+					await so.FB.upload(naRede, Object.assign({}, so.font, { name: nome }), { bank: bank, bankOk: true, projectFonts: '' }).catch(() => {});
+					tempos.push(Date.now() - t);
+				}
+			});
+			assert.ok(tempos[1] < 1500 && tempos[2] < 1500, 'esperou de novo: ' + tempos);
+		});
+
 		fs.rmSync(TMP, { recursive: true, force: true });
 	}
 

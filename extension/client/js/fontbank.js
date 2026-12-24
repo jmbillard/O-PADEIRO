@@ -114,46 +114,88 @@ Estado de cada fonte (check):
 	}
 
 	// ler, juntar e gravar um registro, um computador por vez (dois ao mesmo tempo: o último gravaria por cima da versão do
-	// outro). a vez é um arquivo ao lado, que só um consegue criar. a de quem caiu fica para trás: passado VEZ_MS, sai. sem
-	// conseguir a vez (a rede não deixa criar), segue como antes: o envio nunca fica preso
+	// outro). a vez é um arquivo ao lado, que só um consegue criar, com o identificador de quem a pegou. só sai a de quem caiu:
+	// a mesma durante VEZ_MS inteiros (ou mais, se cada ida à rede demora). sem conseguir a vez, segue como antes: o envio
+	// nunca fica preso
 	var VEZ_MS = 5000;
+	var VEZ_MAX_MS = 30000; // com outros na frente, um depois do outro
+	var semVez = {}; // as pastas que recusaram a vez até o fim da espera (só leitura): a próxima fonte não espera de novo
 
 	async function naVez(file, fn) {
 		var turn = file + '.vez';
-		var mine = false;
+		var dir = nodePath.dirname(file);
+		var me = process.pid + '-' + Date.now() + '-' + Math.random();
 		var take = function () {
 			return p(function (cb) {
-				fs.writeFile(turn, '', { flag: 'wx' }, cb);
+				fs.writeFile(turn, me, { flag: 'wx' }, cb);
 			}).then(function () {
-				mine = true;
+				return '';
 			}, function (err) {
-				return err.code;
+				return err.code || 'ERRO';
 			});
 		};
-		var drop = function () {
+		var read = function (path) {
 			return p(function (cb) {
-				fs.unlink(turn, cb);
+				fs.readFile(path, 'utf8', cb);
+			}).catch(function () {
+				return null;
+			});
+		};
+		var remove = function (path) {
+			return p(function (cb) {
+				fs.unlink(path, cb);
 			}).catch(function () { });
 		};
-		var until = Date.now() + VEZ_MS;
-		var code = await take();
+		var rename = function (from, to) {
+			return p(function (cb) {
+				fs.rename(from, to, cb);
+			});
+		};
+		// tira a vez de quem caiu: o rename é de um só. a que outro acabou de pegar volta para o lugar
+		var expel = async function (owner) {
+			var side = turn + '-' + me;
 
-		// EPERM e EBUSY: no Windows, o arquivo da vez ainda está saindo
-		while (!mine && /^(EEXIST|EPERM|EBUSY)$/.test(code) && Date.now() < until) {
+			try {
+				await rename(turn, side);
+				if ((await read(side)) === owner) await remove(side);
+				else await rename(side, turn);
+			} catch (err) {
+				await remove(side);
+			}
+		};
+		var start = Date.now();
+		var code = await take();
+		var limit = Math.max(VEZ_MS, (Date.now() - start) * 15);
+		var owner = null;
+		var since = Date.now();
+
+		// EPERM e EBUSY: no Windows, o arquivo da vez ainda está saindo (ou a pasta é só leitura)
+		while (/^(EEXIST|EPERM|EBUSY)$/.test(code) && Date.now() - start < Math.max(VEZ_MAX_MS, limit * 2)) {
+			if (code !== 'EEXIST' && (semVez[dir] || Date.now() - since >= VEZ_MS)) {
+				semVez[dir] = true;
+				break;
+			}
+
+			var now = code === 'EEXIST' ? await read(turn) : owner;
+
+			if (now !== owner) {
+				owner = now;
+				since = Date.now();
+			} else if (code === 'EEXIST' && owner !== null && Date.now() - since >= limit) {
+				await expel(owner);
+				since = Date.now();
+			}
 			await new Promise(function (resolve) {
 				setTimeout(resolve, 100 + Math.random() * 100);
 			});
 			code = await take();
 		}
-		if (!mine && code === 'EEXIST') {
-			await drop();
-			await take();
-		}
+		if (!code) semVez[dir] = false;
 
 		try {
 			return await fn();
 		} finally {
-			if (mine) await drop();
+			if (!code && (await read(turn)) === me) await remove(turn);
 		}
 	}
 
