@@ -3147,8 +3147,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}
 		});
 
-		await check('RD2: a pasta ainda não lida: o S.O.S. digitado vai como está (o host abre a que existe ou recusa), sem virar outra ao lado', async () => {
-			for (const erro of ['ETIMEDOUT', 'ENOENT']) {
+		await check('RD2: a pasta ainda não lida: o S.O.S. digitado vai como está (o host abre a que existe ou recusa), sem virar outra ao lado; a que existe não ganha o aviso', async () => {
+			for (const erro of ['ETIMEDOUT', 'ENOENT', '']) { // '': lida, e a S.O.S. existe
 				const page = await open(browser, 'projetista.html?mock', {
 					fn: () => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify({ tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROJETOS/PROGRAMAS/{atracao}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }] }))
 				});
@@ -3157,7 +3157,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 					const falha = async () => { throw Object.assign(new Error(e), { code: e }); };
 
 					window.PAD_NODE.path = { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, '') };
-					window.PAD_NODE.fs = { promises: { stat: falha, readdir: falha } };
+					window.PAD_NODE.fs = { promises: { stat: falha, readdir: e ? falha : async (d) => (/TESTE$/.test(d) ? [{ name: 'S.O.S.', isDirectory: () => true, isFile: () => false }] : []) } };
 				}, erro);
 				await page.click('#claq');
 				await page.type('#claq', 'retrospectiva teste', { delay: 15 });
@@ -3175,7 +3175,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				};
 
 				// ENOENT: a de cima não existe, e a S.O.S. é nova: sem o ponto do fim
-				assert.strictEqual(/S\.O\.S\./i.test(await digita('/s.o.s.')), erro === 'ETIMEDOUT', erro);
+				assert.strictEqual(/S\.O\.S\./i.test(await digita('/s.o.s.')), erro !== 'ENOENT', erro);
+				assert.strictEqual(/ficou de fora/.test(await page.$eval('#proj-status', (e) => e.textContent)), erro === 'ENOENT', erro + ': o aviso só quando algo saiu');
 				assert.strictEqual(/AUX/i.test(await digita('/aux/x')), erro === 'ETIMEDOUT', erro + ': o nível do meio');
 				assert.ok(!/\.\.(\/|$)/.test(await digita('/../y')), erro + ': o .. nunca entra');
 				await page.context().close();

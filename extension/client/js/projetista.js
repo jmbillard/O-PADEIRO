@@ -355,6 +355,7 @@ projetos com o nome certo).
 		var here = info.root || base;
 		var hereName = info.rootName || here.split(/[\\\/]/).pop();
 		var segs = [];
+		var novos = []; // os nomes digitados que não são de uma pasta que existe (nem que pode existir)
 
 		for (var i = 0; i < parts.length; i++) {
 			var name = parts[i].trim();
@@ -365,6 +366,7 @@ projetos com o nome certo).
 			var slow = !!(info && info.slow);
 			var novo = levelName(name, slow);
 
+			if (!hit && !slow) novos.push(name);
 			if (hit) {
 				here = hit.path;
 				segs.push({ name: hit.name, isNew: false });
@@ -384,7 +386,8 @@ projetos com o nome certo).
 		var lastSlow = !!(info && info.slow);
 		var lastName = levelName(last || '', lastSlow);
 
-		folderNameNote(lastSlow ? [] : parts.concat([last || '']));
+		if (!lastHit && !lastSlow) novos.push(last || '');
+		folderNameNote(novos);
 		if (!lastHit && !lastName) last = '';
 
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);

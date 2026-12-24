@@ -1383,6 +1383,13 @@ SISTEMAS.forEach((sistema) => test(sistema + ': EM MASSA: o item volta ao nome q
 	assert.strictEqual(troca('E', 'S.O.S.', 'C'), '');
 	host.eval('padFilesFeitas = [];');
 	assert.strictEqual(troca('E', 'C', 'S.O.S.'), '');
+
+	// o nome que o desfazer tirou (dado pela versão de antes, sem a regra): também era dele
+	host.eval('var RECUSA = PAD_NOME_DE_PASTA.recusa; PAD_NOME_DE_PASTA.recusa = function () { return ""; };');
+	assert.strictEqual(troca('E', 'OUTRA', 'FIM.'), '');
+	host.eval('PAD_NOME_DE_PASTA.recusa = RECUSA; padFilesFeitas = [];');
+	assert.ok(host.run('filesUndo').ok);
+	assert.strictEqual(troca('E', 'OUTRA', 'FIM.'), '');
 }));
 
 test('Mac: com a rede fora, a pasta que pode existir não recebe "não pode ser criada"; e o criar não pergunta pelo .aep antes de a pasta dele existir', () => {

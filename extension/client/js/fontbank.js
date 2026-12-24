@@ -115,19 +115,18 @@ Estado de cada fonte (check):
 
 	// ler, juntar e gravar um registro, um computador por vez (dois ao mesmo tempo: o último gravaria por cima da versão do
 	// outro). a vez é um arquivo ao lado, que só um consegue criar, com o identificador de quem a pegou. só sai a de quem caiu:
-	// a mesma durante VEZ_MS inteiros (ou mais, se cada ida à rede demora). sem conseguir a vez, segue como antes: o envio
-	// nunca fica preso
+	// a mesma durante VEZ_MS inteiros (até 15 s, se cada ida à rede demora). sem conseguir a vez, segue como antes: o envio
+	// nunca fica preso. lote: o objeto do envio, com quanto ele já esperou e se a vez não se lê nem se cria (só leitura): o
+	// teto e a espera inútil são de todas as fontes juntas
 	var VEZ_MS = 5000;
-	var VEZ_MAX_MS = 30000; // com outros na frente, um depois do outro
-	var semVez = {}; // as pastas que recusaram a vez até o fim da espera (só leitura): a próxima fonte não espera de novo
+	var VEZ_MAX_MS = 30000;
 
-	async function naVez(file, fn) {
+	async function naVez(file, lote, fn) {
 		var turn = file + '.vez';
-		var dir = nodePath.dirname(file);
 		var me = process.pid + '-' + Date.now() + '-' + Math.random();
-		var take = function () {
+		var take = function (id) {
 			return p(function (cb) {
-				fs.writeFile(turn, me, { flag: 'wx' }, cb);
+				fs.writeFile(turn, id, { flag: 'wx' }, cb);
 			}).then(function () {
 				return '';
 			}, function (err) {
@@ -146,51 +145,51 @@ Estado de cada fonte (check):
 				fs.unlink(path, cb);
 			}).catch(function () { });
 		};
-		var rename = function (from, to) {
-			return p(function (cb) {
-				fs.rename(from, to, cb);
-			});
-		};
-		// tira a vez de quem caiu: o rename é de um só. a que outro acabou de pegar volta para o lugar
+		// tira a vez de quem caiu: o rename é de um só. a que outro acabou de pegar volta, se o lugar ainda está vago; a que não
+		// se leu fica ao lado
 		var expel = async function (owner) {
 			var side = turn + '-' + me;
+			var text = await p(function (cb) {
+				fs.rename(turn, side, cb);
+			}).then(function () {
+				return read(side);
+			}, function () {
+				return null;
+			});
 
-			try {
-				await rename(turn, side);
-				if ((await read(side)) === owner) await remove(side);
-				else await rename(side, turn);
-			} catch (err) {
-				await remove(side);
-			}
+			if (text === null) return;
+			if (text !== owner) await take(text);
+			await remove(side);
 		};
 		var start = Date.now();
-		var code = await take();
-		var limit = Math.max(VEZ_MS, (Date.now() - start) * 15);
+		var code = await take(me);
+		var limit = Math.min(15000, Math.max(VEZ_MS, (Date.now() - start) * 15));
+		var spent = lote.espera || 0;
 		var owner = null;
 		var since = Date.now();
 
+		start = since;
 		// EPERM e EBUSY: no Windows, o arquivo da vez ainda está saindo (ou a pasta é só leitura)
-		while (/^(EEXIST|EPERM|EBUSY)$/.test(code) && Date.now() - start < Math.max(VEZ_MAX_MS, limit * 2)) {
-			if (code !== 'EEXIST' && (semVez[dir] || Date.now() - since >= VEZ_MS)) {
-				semVez[dir] = true;
-				break;
-			}
+		while (/^(EEXIST|EPERM|EBUSY)$/.test(code) && spent + Date.now() - start < VEZ_MAX_MS) {
+			var now = code === 'EEXIST' ? await read(turn) : null;
 
-			var now = code === 'EEXIST' ? await read(turn) : owner;
-
+			if (now === null && lote.semVez) break;
 			if (now !== owner) {
 				owner = now;
 				since = Date.now();
-			} else if (code === 'EEXIST' && owner !== null && Date.now() - since >= limit) {
+			} else if (owner === null && Date.now() - since >= VEZ_MS) {
+				lote.semVez = true;
+				break;
+			} else if (owner !== null && Date.now() - since >= limit) {
 				await expel(owner);
 				since = Date.now();
 			}
 			await new Promise(function (resolve) {
 				setTimeout(resolve, 100 + Math.random() * 100);
 			});
-			code = await take();
+			code = await take(me);
 		}
-		if (!code) semVez[dir] = false;
+		lote.espera = spent + Date.now() - start;
 
 		try {
 			return await fn();
@@ -720,7 +719,7 @@ Estado de cada fonte (check):
 			var name = await copyNew(font.location, bank, names);
 
 			await mkdirs(nodePath.join(bank, REGISTRY));
-			await naVez(file, async function () {
+			await naVez(file, checked, async function () {
 				// relê antes de gravar (outra pessoa pode ter enviado outra versão no meio)
 				entry = (await readEntry(bank, font.name)) || entry;
 				if (has(entry)) {
@@ -819,7 +818,7 @@ Estado de cada fonte (check):
 
 		try {
 			await mkdirs(nodePath.join(expand(bank), REGISTRY));
-			await naVez(swapsFile(bank), async function () {
+			await naVez(swapsFile(bank), {}, async function () {
 				var data = await readSwaps(bank);
 
 				swaps.forEach(function (s) {
