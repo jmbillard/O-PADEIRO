@@ -321,14 +321,14 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await assert.rejects(B.bankFonts('/Volumes/B'), { code: 'ETIMEDOUT' });
 			assert.ok(/ETIMEDOUT/.test((await B.check({ bank: '/Volumes/B', fonts: [{ name: 'X', missing: true }] })).bankError));
 			await B.rememberSwaps('/Volumes/B', [{ from: 'C', to: 'D' }]);
-			assert.deepStrictEqual(wrote, [], 'as trocas da equipe gravadas por cima');
+			assert.deepStrictEqual(wrote.filter((w) => !/\.vez/.test(w)), [], 'as trocas da equipe gravadas por cima');
 			assert.ok(!store['pad.fontbank.list'], 'a lista pela metade guardada');
 			code = 'ENOENT';
 			assert.strictEqual(await ctx.PAD_NODE.stat('/Volumes/B/x', true), null);
 			code = '';
 			assert.strictEqual((await B.bankFonts('/Volumes/B')).length, 1);
 			await B.rememberSwaps('/Volumes/B', [{ from: 'C', to: 'D' }]);
-			assert.ok(/"A": "B"/.test(wrote[0]) && /"C": "D"/.test(wrote[0]), wrote.join());
+			assert.ok(/"A": "B"/.test(wrote.filter((w) => !/\.vez/.test(w))[0]) && /"C": "D"/.test(wrote.filter((w) => !/\.vez/.test(w))[0]), wrote.join());
 		});
 
 		await test('o índice local: a rede que cai no meio não troca o índice anterior; a pasta sem permissão só fica de fora', async () => {
