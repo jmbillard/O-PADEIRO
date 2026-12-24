@@ -401,6 +401,11 @@ function loadHost() {
 
 	// os dados do padeiro: um JSON no lugar do XMPMeta do After
 	vm.runInContext("padMetaRead = function () { return JSON.parse(app.project.xmpPacket || '{}'); }; padMetaWrite = function (f) { var c = padMetaRead(); for (var k in f) if (f[k] != null) c[k] = f[k]; app.project.xmpPacket = JSON.stringify(c); }; padEditorsNote = function () { return false; };", ctx);
+
+	// como a ponte do painel: a chamada passa pelo embrulho do loader.jsx
+	ctx.$.global = ctx;
+	vm.runInContext(readSource(path.join(HOST, 'loader.jsx')), ctx, { filename: 'loader.jsx' });
+	eq(vm.runInContext('PADX_hostLoaded()', ctx), 'loaded');
 }
 
 function run(method, args) {
@@ -3646,7 +3651,7 @@ test('sem nenhum clique, os relógios notam a volta da rede em até 10 vezes o q
 	rede.lenta = 0;
 	rede.agora += 10 * demorou - 1000;
 	eq(idas(function () { eq(relogio('barLinks').localMode, true); }), 0, 'antes da hora');
-	rede.agora += 1000;
+	rede.agora += 2500; // com folga: o tempo de verdade do teste também conta, 10 vezes
 	eq(relogio('barLinks').localMode, false);
 
 	// por mais que tenha demorado, no máximo 2 min
@@ -3698,6 +3703,81 @@ test('com o relógio do computador atrasado no meio, o que estava guardado não 
 	eq(relogio('coletarList', { chave: agora.chave }).items[1].state, 'missing', 'a lista inteira de antes');
 });
 
+test('o render logo depois de uma volta do relógio que falhou, com a rede já de volta, vai para o output do projeto', function () {
+	const OUTPUT = '/Volumes/VFX/OUTPUT/ATR';
+	const outputLocal = ctx.padOutputLocal;
+
+	ctx.padOutputLocal = function () { return '/Users/d/OUT'; };
+
+	// o relógio e a leitura do foco acabam de falhar; prepara: a ação, com a rede como 'volta' a deixou
+	const depoisDaQueda = function (volta) {
+		const p = projetoNaRede(1);
+		const c = p.add('ATR - CARTELA');
+
+		mk(OUTPUT);
+		mk('/Users/d/OUT');
+		p.xmpPacket = JSON.stringify({ atracao: 'ATR', pasta: NA_REDE, output: OUTPUT });
+		c.numLayers = 0;
+		p.selection = [c];
+		p.renderQueue.items.add = function () { return { outputModule() { return { templates: [], applyTemplate() {} }; } }; };
+		relogio('barLinks');
+		rede.agora += 20000;
+		rede.fora = true;
+		rede.lenta = 5000;
+		eq(relogio('barLinks').localMode, true, 'o relógio');
+		eq(JSON.parse(ctx.PADX_call('barLinks', '{}', false)).data.localMode, true, 'o foco');
+		rede.agora += 20;
+		volta();
+	};
+	const boa = function () { rede.fora = false; rede.lenta = 0; };
+	const fila = function () {
+		vm.runInContext("PADX_run = { templateData: { outputPath: ['" + OUTPUT + "'] }, newComps: [] };", ctx);
+
+		return does('queueBegin', { outputTemplate: 'H.264' }).outputs;
+	};
+
+	try {
+		depoisDaQueda(boa);
+
+		const render = does('renderQueue');
+
+		eq([render.local, render.folder], [false, OUTPUT], 'o render final');
+		depoisDaQueda(boa);
+		eq(fila(), [OUTPUT], 'a fila d\'A FORMA');
+
+		// a rede ainda fora: a configuração é conferida uma vez, no começo da ação, por mais que ela pergunte
+		depoisDaQueda(function () {});
+		idas(function () { eq(fila(), ['/Users/d/OUT'], 'sem a rede, o output local'); });
+		eq(rede.lista.filter(function (l) { return l === 'exists ' + EQUIPE; }).length, 1, 'as conferências');
+
+		// a leitura do foco não insiste: aproveita a conferência que acabou agora
+		depoisDaQueda(function () {});
+		eq(idas(function () { ctx.PADX_call('appearance', '{}', false); }), 0, 'o foco seguinte');
+	} finally {
+		ctx.padOutputLocal = outputLocal;
+	}
+});
+
+test('o painel novo com o host e o carregador de antes ainda na memória do After: nada quebra, e o carregador novo põe o relógio', function () {
+	projetoNaRede(1);
+
+	// o embrulho de antes (dois argumentos), numa sessão em que o código ainda não foi recarregado (um fluxo no meio)
+	const atual = ctx.PADX_call;
+
+	ctx.PADX_call = function (method, argsJson) { return atual(method, argsJson); };
+	eq([relogio('barLinks').localMode, does('barLinks').localMode], [false, false]);
+
+	// a janela seguinte avalia o loader.jsx de novo e, com a assinatura mudada, o index.jsx
+	vm.runInContext(readSource(path.join(HOST, 'loader.jsx')), ctx, { filename: 'loader.jsx' });
+	eq(vm.runInContext('PADX_hostState("/x", "node|outra")', ctx), 'load');
+	loadHost();
+	rede.fora = true;
+	rede.lenta = 5000;
+	relogio('barLinks');
+	rede.agora += 2000;
+	eq(idas(function () { relogio('barLinks'); }), 0, 'o relógio chegou ao host');
+});
+
 test('a configuração que demora: a troca de outra pessoa e o segundo lugar são olhados; só a pasta que falta pula o resto', function () {
 	projetoNaRede(1);
 
@@ -3724,14 +3804,16 @@ test('a configuração que demora: a troca de outra pessoa e o segundo lugar sã
 test('o arquivo da equipe que some por um instante, com os relógios esperando a rede lenta: não entra em modo local', function () {
 	projetoNaRede(1);
 	rede.lenta = 1500;
-	relogio('barLinks');
+
+	const demorou = 1500 * idas(function () { relogio('barLinks'); });
+
 	// a hora de perguntar chega depois dos 10 s de tolerância; nela, outra pessoa está salvando
-	rede.agora += 10 * 3 * 1500;
+	rede.agora += 10 * demorou + 2000;
 
 	const doc = disk.files[EQUIPE];
 
 	delete disk.files[EQUIPE];
-	eq(relogio('barLinks').localMode, false);
+	eq(idas(function () { eq(relogio('barLinks').localMode, false); }) > 0, true, 'não perguntou');
 	disk.files[EQUIPE] = doc;
 });
 

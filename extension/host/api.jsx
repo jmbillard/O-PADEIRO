@@ -15,8 +15,8 @@ painel mostrar o progresso e o status de cada item.
 
 */
 
-// doRelogio: a volta de um relógio da janela, e não um pedido da pessoa (PAD_BRIDGE.poll): com a rede sem responder, ela
-// não insiste (padSemInsistir)
+// doRelogio (PAD_BRIDGE.poll): true, a volta de um relógio da janela, que não insiste com a rede sem responder
+// (padSemInsistir); false, a leitura de quando a pessoa abre a janela ou volta a ela; sem ele, uma ação (PAD_BRIDGE.call)
 function PADX_call(method, argsJson, doRelogio) {
 	var res;
 	var notes = [];
@@ -39,6 +39,7 @@ function PADX_call(method, argsJson, doRelogio) {
 		if (!/(Step|End|Finish)$/.test(method) && PAD_PASTA_RECUSADA.operation == PAD_OPERACAO) PAD_PASTA_RECUSADA.above = null;
 
 		PAD_DO_RELOGIO = doRelogio === true;
+		if (typeof doRelogio != 'boolean') padConfigDaAcao();
 		padApplyConfig(); // drives e renomear vêm da configuração compartilhada (relida quando o arquivo muda)
 
 		res = { ok: true, data: PADX[method](args) };

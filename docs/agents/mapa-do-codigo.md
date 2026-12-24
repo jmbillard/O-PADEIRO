@@ -266,7 +266,8 @@ As janelas também releem ao ganhar o foco.
 Com o servidor sem responder e o volume ainda montado, cada ida à rede para o After por segundos. Um relógio só repete a pergunta que
 demorou depois de 10 vezes o que ela levou, até 2 min (`padSemInsistir`, `lib/disco.js`; a configuração, `padConfigData`); a
 pessoa pergunta sempre. Quem diz que é o relógio é o `poll` (o terceiro argumento do `PADX_call`): a primeira pergunta de cada
-método ao abrir ou depois do foco, e todo `call`, são da pessoa. Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
+método ao abrir ou depois do foco, e todo `call`, são da pessoa. O `call` (a ação) também confere a
+configuração de novo se ela tinha caído na cópia deste computador. Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
 
 ## Checagens
 

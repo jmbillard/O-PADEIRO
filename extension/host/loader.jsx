@@ -151,12 +151,12 @@ function PADX_hostLoaded() {
 	// a hora da última chamada de cada fluxo (PADX_inFlow): anotada no fim, porque um passo pode demorar minutos
 	var original = PADX_call;
 
-	$.global.PADX_call = function (method, argsJson) {
+	$.global.PADX_call = function (method, argsJson, doRelogio) {
 		var flow = PADX_flowOf(String(method));
 		var answer = '';
 
 		try {
-			answer = original(method, argsJson);
+			answer = original(method, argsJson, doRelogio);
 
 			return answer;
 		} finally {

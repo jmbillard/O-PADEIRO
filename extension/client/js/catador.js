@@ -108,10 +108,8 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	async function load(inteira) {
 		if (state.mig) return; // a migração está na tela: a lista espera
 
-		var ask = inteira ? call : poll;
-
 		try {
-			var data = await ask('coletarList', !inteira && state.data ? { chave: state.data.chave } : {});
+			var data = await (inteira ? call : poll)('coletarList', !inteira && state.data ? { chave: state.data.chave } : {});
 
 			if (data.igual) return;
 			state.data = data;
@@ -124,7 +122,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		// uma migração desta pasta parou no meio (a janela fechou, o After travou, a rede caiu): avisa aqui, onde a
 		// pessoa chega, e diz onde desfazer
 		try {
-			var mig = await ask('migrateState');
+			var mig = await poll('migrateState');
 
 			if (mig && mig.interrupted && !state.mig) status('uma migração desta pasta parou no meio: abra ⋯ > Migrar a pasta… para desfazer e voltar o que foi movido.', '');
 		} catch (err) { }

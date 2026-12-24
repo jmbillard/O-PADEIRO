@@ -156,15 +156,15 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 (async function () {
 	console.log('\na ponte (bridge.js: poll)');
 	{
-		await test('o host sabe quando é o relógio: ao abrir e depois do foco, a primeira pergunta de cada método é da pessoa; o call, sempre', async () => {
+		await test('o host sabe quando é o relógio: ao abrir e depois do foco, a primeira pergunta de cada método é da pessoa; o call é uma ação', async () => {
 			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? '{"ok":true,"data":1}' : 'ok') });
 			const B = ctx.PAD_BRIDGE;
-			const seen = async (fn) => { ctx.sent.length = 0; await fn(); return ctx.sent.map((s) => /^PADX_call/.test(s.code) && (/,true\)$/.test(s.code) ? 'relogio' : 'pessoa')).filter(Boolean).join(); };
+			const seen = async (fn) => { ctx.sent.length = 0; await fn(); return ctx.sent.map((s) => /^PADX_call/.test(s.code) && (/,true\)$/.test(s.code) ? 'relogio' : /,false\)$/.test(s.code) ? 'pessoa' : 'acao')).filter(Boolean).join(); };
 			const turn = async () => { await B.poll('a'); await B.poll('b', { x: 1 }); };
 
 			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'ao abrir');
 			assert.strictEqual(await seen(turn), 'relogio,relogio', 'as voltas');
-			assert.strictEqual(await seen(() => B.call('a')), 'pessoa', 'o call');
+			assert.strictEqual(await seen(() => B.call('a')), 'acao', 'o call');
 			ctx.focus();
 			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'o foco');
 			assert.strictEqual(await seen(turn), 'relogio,relogio', 'depois do foco');
@@ -1508,7 +1508,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s no lugar de 60 s; PRESO = o After num render
 		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
-			var m = /^PADX_call\\("(\\w+)",(.*?)(?:,true)?\\)$/.exec(code);
+			var m = /^PADX_call\\("(\\w+)",(.*?)(?:,true|,false)?\\)$/.exec(code);
 			var run = function () {
 				if (!m) return cb('ok');
 				(window.ASKED = window.ASKED || []).push(m[1]);

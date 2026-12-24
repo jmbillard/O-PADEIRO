@@ -471,6 +471,13 @@ function padConfigSumiuAgora(file, now) {
 	return padLiteralFile(c.path).parent.exists;
 }
 
+// Antes de uma ação: se a última conferência caiu na cópia deste computador, confere de novo, uma vez, no começo. Sem isso,
+// o clique logo depois de uma conferência que falhou herdava o modo local com a rede já de volta (o render ia para o
+// output local)
+function padConfigDaAcao() {
+	if (PAD_CONFIG_CACHE.path == padConfigCopyFile().fsName) PAD_CONFIG_CACHE.checked = 0;
+}
+
 // Depois de gravar: a próxima leitura vai ao arquivo (a data pode não mudar em menos de 1 s na rede).
 function padConfigInvalidate() {
 	PAD_CONFIG_CACHE.stamp = -1;

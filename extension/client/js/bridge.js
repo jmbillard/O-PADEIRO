@@ -190,7 +190,7 @@ painel não sabe se está no teste.
 	async function callHost(method, args, doRelogio) {
 		await ensureHost();
 
-		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + (doRelogio ? ',true' : '') + ')');
+		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + (typeof doRelogio === 'boolean' ? ',' + doRelogio : '') + ')');
 		var res;
 
 		try {
