@@ -283,7 +283,7 @@ const discoEmMemoria = `(() => {
 			rename: async (a, b) => { window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; delete arquivos[a]; },
 			link: async (a, b) => { if (window.GANCHO.link) window.GANCHO.link(b); if (b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
 			copyFile: async (a, b, flag) => { if (flag === 1 && b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
-			unlink: async (p) => { delete arquivos[p]; }
+			unlink: async (p) => { if (window.ERROS_UNLINK) throw erro('EPERM', p); delete arquivos[p]; }
 		}
 	};
 	const path = {

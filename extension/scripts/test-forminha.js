@@ -503,6 +503,19 @@ const duplica = async (page, t) => {
 		assert.ok(await p.isHidden('#lt-back') === false, 'a tela do fim saiu');
 	});
 
+	await check('U4: o Enter por reflexo nos primeiros 700 ms depois do fim não abre a comp; depois da pausa, abre', null, async (p) => {
+		await digita(p, TRES);
+		await p.click('#lt-go');
+		await p.waitForFunction(() => document.getElementById('duplicar').classList.contains('is-done'));
+		await p.keyboard.press('Enter');
+		await p.waitForTimeout(200);
+		assert.strictEqual((await chamadas(p, 'duplicarOpen')).length, 0, 'o Enter logo depois do fim abriu a comp');
+		await p.waitForTimeout(700);
+		await p.keyboard.press('Enter');
+		await p.waitForTimeout(200);
+		assert.strictEqual((await chamadas(p, 'duplicarOpen')).length, 1, 'depois da pausa o Enter não abriu');
+	});
+
 	await check('U4: a duplicação que termina logo (o clique e o fim quase juntos) também deixa o foco num lugar seguro', null, async (p) => {
 		await digita(p, TRES);
 		await p.click('#lt-go');

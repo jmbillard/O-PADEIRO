@@ -699,6 +699,90 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.strictEqual(await perguntando(), true, 'o relógio antigo desfez a pergunta nova');
 			await page.context().close();
 		});
+
+		await check('A4 (TIPÓGRAFO): o After sem o banco de fontes (abaixo do 2024) não deixa o topo em "lendo o projeto…"', async () => {
+			const page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 620 }, `(() => {
+				let v;
+				const troca = (f) => async function (m, a) { const r = await f.call(this, m, a); return m === 'fontsProject' && r && !r.igual ? Object.assign({}, r, { supported: false }) : r; };
+
+				Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => v, set: (x) => { v = { call: troca(x.call), callComAvisos: troca(x.callComAvisos) }; } });
+			})()`);
+
+			await page.waitForTimeout(1200);
+			assert.ok(!/lendo o projeto/.test(await texto(page, '#fw-file')), await texto(page, '#fw-file'));
+			assert.ok(/2024 ou mais novo/.test(await texto(page, '#fw-empty')), await texto(page, '#fw-empty'));
+			await page.context().close();
+		});
+
+		await check('A11 (TIPÓGRAFO): girar a roda com o mouse parado marca a linha de baixo do mouse (uma só realçada)', async () => {
+			const page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 520 });
+
+			await page.waitForSelector('.fw-head');
+			await page.locator('.fw-head').first().click();
+			await page.waitForSelector('.fw-swap input');
+			await page.locator('.fw-swap input').first().click();
+			await page.waitForSelector('.fw-items button');
+
+			const caixa = await page.locator('.fw-items button').nth(1).boundingBox();
+
+			await page.mouse.move(caixa.x + 20, caixa.y + 6);
+			await page.mouse.move(caixa.x + 30, caixa.y + 8, { steps: 3 });
+			await page.keyboard.press('ArrowDown');
+			await page.keyboard.press('ArrowDown');
+			await page.mouse.wheel(0, 60);
+			await page.waitForTimeout(500);
+
+			const r = await page.evaluate(() => {
+				const l = [...document.querySelectorAll('.fw-items button')];
+				const marcadas = l.filter((x) => x.classList.contains('is-hover'));
+				const sob = l.find((x) => x.matches(':hover'));
+
+				return { n: marcadas.length, igual: !sob || marcadas[0] === sob };
+			});
+
+			assert.strictEqual(r.n, 1, 'há ' + r.n + ' linhas realçadas');
+			assert.ok(r.igual, 'a linha realçada não é a de baixo do mouse');
+			await page.context().close();
+		});
+
+		await check('A7 (aepversion): o link que falha (EPERM, comum em SMB) cai na cópia exclusiva; e o arquivo que aparece nesse meio tempo não é substituído', async () => {
+			let page = await versionador(browser, { antes: () => { window.GANCHO.link = () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); }; } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep']);
+			assert.deepStrictEqual(await page.evaluate(() => Object.keys(window.DISCO).filter((k) => /\.tmp$/.test(k))), [], 'sobrou .tmp');
+			await page.context().close();
+			page = await versionador(browser, { antes: () => { window.GANCHO.link = (b) => { window.ARQ(b, 24, 6); throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); }; } });
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40]), 6, 'a cópia do colega foi substituída');
+			assert.deepStrictEqual(await page.evaluate(() => Object.keys(window.DISCO).filter((k) => /\.tmp$/.test(k))), [], 'sobrou .tmp');
+			await page.context().close();
+		});
+
+		await check('A7 (aepversion): o unlink que falha não deixa o .tmp ligado à cópia: o nome é único por gravação', async () => {
+			const page = await versionador(browser, { antes: () => { window.ERROS_UNLINK = true; } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep']);
+			const nomes = await page.evaluate(() => window.GRAVADAS.concat(Object.keys(window.DISCO)).filter((k) => /\.tmp$/.test(k)));
+
+			assert.ok(nomes.every((n) => n !== '/vfx/PROJ/X_AE24.aep.tmp'), 'o .tmp tem o nome fixo: ' + nomes);
+			await page.context().close();
+		});
+
+		await check('A7: o foco volta ao botão depois da pergunta (o segundo Enter confirma)', async () => {
+			const page = await versionador(browser, { antes: () => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7) });
+
+			await page.focus('#vs-go');
+			await page.keyboard.press('Enter');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'vs-go');
+			await page.waitForTimeout(800);
+			await page.keyboard.press('Enter');
+			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40] === 0);
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}

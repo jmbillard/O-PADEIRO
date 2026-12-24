@@ -585,6 +585,7 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 		else if (feitas) label.textContent = plural(feitas, 'versão criada', 'versões criadas') + ' · ' + plural(faltam, 'não foi criada', 'não foram criadas');
 		else label.textContent = plural(faltam, 'versão não foi criada', 'versões não foram criadas');
 
+		if (!state.fimEm || state.fimDe !== run) { state.fimEm = Date.now(); state.fimDe = run; }
 		mostrarDica(dicaDoFim(run), run.erro || faltam ? 'err' : 'warn');
 		// o Duplicar que tinha o foco saiu da tela: o foco vai para o abrir da primeira comp criada, que não apaga nada. nunca para o voltar nem
 		// o Desfazer: o Enter por reflexo apagaria o texto, a lista do que falhou e as comps
@@ -846,6 +847,8 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 		// o Enter que continua apertado depois de o foco mudar de lugar (Desfazer e voltar levam ao input) não vale lá: ele
 		// encheria o texto de linhas vazias
 		document.addEventListener('keydown', function (e) {
+			// o Enter por reflexo logo depois do fim não abre (nem troca a comp à vista) no "abrir" que acabou de receber o foco
+			if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('lt-open') && Date.now() - state.fimEm < 700) return e.preventDefault();
 			if (e.key !== 'Enter') return;
 			if (!e.repeat) enterEm = e.target;
 			else if (e.target !== enterEm) e.preventDefault();

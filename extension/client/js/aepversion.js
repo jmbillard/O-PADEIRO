@@ -80,21 +80,28 @@ arquivo fica igual, então efeitos ou recursos que só existem na versão nova p
 		var data = await fs.promises.readFile(path);
 
 		data[OFFSET] = BASE + major - FIRST;
-		await fs.promises.writeFile(out + '.tmp', data);
+		var tmp = out + '.' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.tmp'; // um nome por gravação: o resto de uma anterior não se liga à cópia
+
+		await fs.promises.writeFile(tmp, data);
 
 		if (substituir || !dest) {
-			await fs.promises.rename(out + '.tmp', out);
+			try {
+				await fs.promises.rename(tmp, out);
+			} catch (err) {
+				await fs.promises.unlink(tmp).catch(function () { });
+				throw err;
+			}
 		} else {
 			// sem substituir: a cópia só entra se o nome está livre (EEXIST), mesmo que apareça agora, de outra pessoa
 			try {
 				try {
-					await fs.promises.link(out + '.tmp', out);
+					await fs.promises.link(tmp, out);
 				} catch (err) {
 					if (err && err.code === 'EEXIST') throw err;
-					await fs.promises.copyFile(out + '.tmp', out, fs.constants.COPYFILE_EXCL); // a rede sem link
+					await fs.promises.copyFile(tmp, out, fs.constants.COPYFILE_EXCL); // a rede sem link
 				}
 			} finally {
-				await fs.promises.unlink(out + '.tmp').catch(function () { });
+				await fs.promises.unlink(tmp).catch(function () { });
 			}
 		}
 

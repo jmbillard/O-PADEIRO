@@ -238,6 +238,7 @@ para trás", e valem em qualquer versão do After.
 	async function save(e) {
 		var info = state.info;
 		var rows = Array.prototype.slice.call(document.querySelectorAll('.vs-row.is-on'));
+		var tinhaFoco = document.activeElement === $('vs-go'); // o botão desabilita enquanto grava: no Chromium 88 ele perde o foco
 		var aprovadas = []; // as cópias que a pessoa viu na pergunta e confirmou
 
 		if (!rows.length || !info || state.busy) return;
@@ -345,6 +346,7 @@ para trás", e valem em qualquer versão do After.
 			if (pergunta) {
 				state.busy = false;
 				render();
+				if (tinhaFoco) $('vs-go').focus(); // o segundo Enter (depois da pausa) confirma
 
 				return;
 			}

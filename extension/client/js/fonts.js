@@ -99,6 +99,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 			if (!info.supported) {
 				state.fonts = [];
+				state.lido = true; // a leitura veio: o topo não fica em "lendo o projeto…" (o aviso abaixo fica)
 				render('o banco de fontes precisa do After Effects 2024 ou mais novo.');
 				return;
 			}
@@ -365,6 +366,23 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		var input = el('input', 'cfg-input');
 		var panel = el('div', 'combo-panel fw-panel');
 		var items = el('div', 'fw-items');
+
+		// a roda com o mouse parado sobre a lista: depois da rolagem, a linha que ficou embaixo do mouse é a marcada (nunca duas realçadas)
+		items.addEventListener('wheel', function (e) {
+			var x = e.clientX;
+			var y = e.clientY;
+
+			setTimeout(function () {
+				var under = document.elementFromPoint(x, y);
+
+				rows.forEach(function (r) {
+					if (under && r.node.contains(under) && marked !== r.f) {
+						mark(r.f);
+						realcar(r.f);
+					}
+				});
+			}, 60);
+		}, { passive: true });
 		var preview = el('p', 'fw-preview');
 		var marked = null;
 		var rows = []; // as linhas da lista aberta, na ordem da tela: [{ f, node }] (as setas andam por elas)
