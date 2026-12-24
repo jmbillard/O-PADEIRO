@@ -18,6 +18,7 @@ um deles dá erro, como no After). Roda os fluxos pelo PADX_call, um passo por v
 - as duas versões do padeiro na mesma pasta: o registro desta lido com as regras da de antes, e o da de antes por esta;
 - a leitura que volta vazia, o arquivo que só não respondeu e o disco que diferencia maiúsculas e acentos;
 - os itens que o After não religou aparecem na resposta;
+- as idas à rede (contadas, nunca o tempo): o que os relógios das janelas perguntam, e que a informação não fica velha;
 - o host recarregado no meio não perde o fluxo em andamento;
 - as quedas: em cenas sorteadas (as sementes são fixas), o After cai numa escrita qualquer do migrar ou do desfazer, e o
   desfazer de depois devolve tudo, sem perder nenhum conteúdo nem deixar item sem arquivo.
@@ -74,6 +75,27 @@ function readSource(file) {
 // queda: a escrita número tal derruba o After (nada mais vai ao disco até o reabrir); bytes: quantos foram lidos;
 // vazia: a leitura destes volta vazia, com o tamanho certo; some: estes não respondem ao exists (a pasta ainda os mostra)
 const disk = { files: {}, folders: {}, clock: 0, refuse: null, queda: 0, escritas: 0, caiu: false, bytes: 0, corta: null, vazia: null, some: null };
+
+// as idas à rede (/Volumes/…): lista: cada uma; lenta: quanto cada uma demora, em ms (o relógio do host anda); fora: o
+// servidor que não responde; agora: quanto o relógio do host já andou
+const rede = { lista: [], lenta: 0, fora: false, agora: 0 };
+
+// → o servidor respondeu?
+function ida(op, p) {
+	if (!/^\/Volumes\//.test(p)) return true;
+	rede.lista.push(op + ' ' + p);
+	rede.agora += rede.lenta;
+
+	return !rede.fora;
+}
+
+// as idas de uma função
+function idas(fn) {
+	rede.lista = [];
+	fn();
+
+	return rede.lista.length;
+}
 
 // cada escrita no disco passa por aqui
 function escrita() {
@@ -133,10 +155,10 @@ function File(p) {
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
-Object.defineProperty(File.prototype, 'exists', { get() { return has(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
+Object.defineProperty(File.prototype, 'exists', { get() { return ida('exists', this.fsName) && has(this.fsName) && !(disk.some && disk.some.test(this.fsName)); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder({ fsName: this.path }); } });
-Object.defineProperty(File.prototype, 'modified', { get() { return new Date(has(this.fsName) ? disk.files[real(this.fsName)].mtime : 0); } });
-Object.defineProperty(File.prototype, 'length', { configurable: true, get() { return (read(this.fsName) || '').length; } });
+Object.defineProperty(File.prototype, 'modified', { get() { return ida('modified', this.fsName) ? new Date(has(this.fsName) ? disk.files[real(this.fsName)].mtime : 0) : null; } });
+Object.defineProperty(File.prototype, 'length', { configurable: true, get() { ida('length', this.fsName); return (read(this.fsName) || '').length; } });
 File.prototype.open = function (mode) {
 	this.mode = null;
 	this.pos = 0;
@@ -204,7 +226,7 @@ function Folder(p) {
 	this.displayName = decodeURIComponent(this.name);
 	this.path = parentOf(this.fsName);
 }
-Object.defineProperty(Folder.prototype, 'exists', { get() { return !!disk.folders[real(this.fsName)]; } });
+Object.defineProperty(Folder.prototype, 'exists', { get() { return ida('exists', this.fsName) && !!disk.folders[real(this.fsName)]; } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return this.fsName === '/' ? null : new Folder({ fsName: this.path }); } });
 Folder.prototype.create = function () { if (!this.exists) escrita(); mk(this.fsName); return true; };
 Folder.prototype.remove = function () {
@@ -215,6 +237,8 @@ Folder.prototype.remove = function () {
 	return true;
 };
 Folder.prototype.getFiles = function () {
+	if (!ida('getFiles', this.fsName)) return [];
+
 	const me = real(this.fsName);
 	const shown = this.fsName;
 	const out = [];
@@ -349,6 +373,8 @@ const ctx = vm.createContext({
 	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 0, sleep() {}, getenv() { return ''; } },
 	app, system: { userName: 'designer', machineName: 'mac', callSystem }, alert() {}, console
 });
+ctx.__agora = function () { return Date.now() + rede.agora; };
+vm.runInContext('Date = (function (D) { return class extends D { constructor(...a) { if (a.length) super(...a); else super(__agora()); } }; })(Date);', ctx);
 ['userData', 'temp', 'desktop', 'myDocuments'].forEach(function (k) { ctx.Folder[k] = new Folder('/' + k); });
 vm.runInContext("String.prototype.toSource = function () { return '(new String(' + JSON.stringify(String(this)) + '))'; };", ctx);
 app.project = new Project('vazio');
@@ -419,6 +445,8 @@ function reset() {
 	disk.corta = null;
 	disk.vazia = null;
 	disk.some = null;
+	rede.lenta = 0;
+	rede.fora = false;
 	after.closed = [];
 	after.saved = {};
 	app.project = new Project('vazio');
@@ -3495,6 +3523,69 @@ test('quedas: em 400 cenas sorteadas, nada se perde, e o desfazer devolve tudo',
 			throw new Error('semente ' + seed + ': ' + err.stack.split('\n').slice(0, 3).join(' | '));
 		}
 	}
+});
+
+// ---------------------------------------------------------------
+// as idas à rede
+// ---------------------------------------------------------------
+
+const EQUIPE = '/Volumes/VFX/PADEIRO/O_PADEIRO_GLOBAL_config.json';
+const NA_REDE = '/Volumes/VFX/PROGRAMAS/ATR';
+
+// a configuração da equipe e um projeto na rede, com n vídeos dentro da pasta dele
+function projetoNaRede(n) {
+	put(EQUIPE, JSON.stringify({ DRIVES: { drives: [{ letter: 'L', path: '//srv/VFX' }], shares: [{ share: 'VFX', server: 'srv' }], defaultServer: 'srv' } }));
+	put('/userData/O PADEIRO script/shared_config.txt', EQUIPE);
+	put(NA_REDE + '/01_PROJETOS/ATR.aep', 'AEP');
+	ctx.padConfigInvalidate();
+
+	const p = new Project('ATR', NA_REDE + '/01_PROJETOS/ATR.aep');
+
+	p.xmpPacket = JSON.stringify({ atracao: 'ATR', pasta: NA_REDE });
+	p.revision = 1;
+	for (let i = 0; i < n; i++) {
+		put(NA_REDE + '/02_ARQUIVOS/VIDEOS/v' + i + '.mov', 'vídeo ' + i);
+		p.add('v' + i + '.mov', NA_REDE + '/02_ARQUIVOS/VIDEOS/v' + i + '.mov');
+	}
+
+	return show(p);
+}
+
+test('mostrar um caminho não vai à rede, e o texto é o do volume que tem o arquivo, sem o sufixo', function () {
+	projetoNaRede(0);
+	does('appearance');
+	mk('/Volumes/OUT/SAIDA');
+
+	const mostra = {
+		'/Volumes/VFX/PROGRAMAS/ATR/01_PROJETOS/ATR.aep': '/Volumes/VFX/PROGRAMAS/ATR/01_PROJETOS/ATR.aep',
+		'/Volumes/VFX-2/PROGRAMAS/ATR/': '/Volumes/VFX/PROGRAMAS/ATR',
+		'/Volumes/VFX/NAO/EXISTE': '/Volumes/VFX/NAO/EXISTE',
+		'\\\\srv\\VFX\\PROGRAMAS\\ATR': '/Volumes/VFX/PROGRAMAS/ATR',
+		'L:\\PROGRAMAS\\ATR\\01_PROJETOS\\ATR.aep': '/Volumes/VFX/PROGRAMAS/ATR/01_PROJETOS/ATR.aep',
+		'/Users/d/a.mov': '/Users/d/a.mov'
+	};
+
+	Object.keys(mostra).forEach(function (p) {
+		eq(idas(function () { eq(ctx.padDisplayPath(p), mostra[p], p); }), 0, p + ': as idas');
+		eq(ctx.padNoVolumeSuffix(new Folder(ctx.padPath(p)).fsName), mostra[p], p + ': o do padPath, que procura');
+	});
+	// com um %XX no nome, só o disco diz qual é a pasta: aí pergunta
+	mk('/Volumes/VFX/A%20B');
+	eq(ctx.padDisplayPath('/Volumes/VFX/A%20B'), '/Volumes/VFX/A%20B', 'a pasta com % no nome');
+});
+
+test('os relógios da barra e d\'O PROJETISTA: só a data do .aep, e o projeto salvo em outro lugar muda na volta seguinte', function () {
+	const p = projetoNaRede(3);
+
+	does('appearance');
+	eq(idas(function () { eq(does('projectStatus').state, 'ok'); }) <= 2, true, 'projectStatus: ' + rede.lista);
+	eq(idas(function () { eq(does('projectCurrent').created, true); }) <= 2, true, 'projectCurrent: ' + rede.lista);
+
+	// com o volume montado de novo (VFX-1), é a mesma pasta
+	p.file = new File({ fsName: '/Volumes/VFX-1/PROGRAMAS/ATR/01_PROJETOS/ATR.aep' });
+	eq([does('projectStatus').state, does('projectCurrent').file], ['ok', NA_REDE + '/01_PROJETOS/ATR.aep']);
+	p.save('/Users/d/Desktop/ATR.aep');
+	eq([does('projectStatus').state, does('projectCurrent').outside], ['out', true]);
 });
 
 console.log('');

@@ -20,7 +20,13 @@ function padDecodedName(ref) {
 // O caminho no formato deste sistema, para File e Folder (regras/caminhos.js: a letra do mapa de drives vira o caminho
 // de rede; no Mac, /Volumes/share e o volume que existe de fato, VFX-1 … VFX-5).
 function padPath(pathStr) {
-	if (appOs == 'Mac') return resolveMacVolumePath(PAD_CAMINHOS.paraMac(pathStr, padMapaDeDrives()));
+	return padResolvedPath(padPathSemDisco(pathStr));
+}
+
+// O mesmo, sem procurar em que volume ele está (cada procura no Mac são até 15 perguntas à rede): para mostrar e comparar,
+// que tiram o sufixo do volume de todo jeito. para abrir e gravar, o padPath
+function padPathSemDisco(pathStr) {
+	if (appOs == 'Mac') return PAD_CAMINHOS.paraMac(pathStr, padMapaDeDrives());
 
 	return PAD_CAMINHOS.paraWin(pathStr, padMapaDeDrives());
 }
@@ -31,11 +37,12 @@ function padPath(pathStr) {
 function padDisplayPath(pathStr) {
 	if (!pathStr) return pathStr || '';
 
-	var path = padPath(pathStr) || String(pathStr);
+	var path = padPathSemDisco(pathStr) || String(pathStr);
 	var shown;
 
 	try {
-		// com um %XX no texto, o nome que está no disco: a pasta ou o arquivo
+		// com um %XX no texto, o nome que está no disco: a pasta ou o arquivo. sem ele, nenhuma ida ao disco
+		if (padLiteralPath(path) != path) path = padResolvedPath(path);
 		if (padLiteralPath(path) != path && new File(padLiteralPath(path)).exists) shown = new File(padLiteralPath(path)).fsName;
 		else shown = padFolderFromText(path).fsName;
 	} catch (err) {

@@ -753,13 +753,13 @@ function padInRoot(file) {
 		return padDisplayPath(path).replace(/\\/g, '/').replace(/^(\/Volumes\/[^\/]+?)-[1-5](?=\/|$)/i, '$1').replace(/\/+$/, '').toLowerCase() + '/';
 	};
 
-	if (key(file.fsName).indexOf(key(padPath(root))) == 0) return true;
+	if (key(file.fsName).indexOf(key(root)) == 0) return true;
 
 	// o mesmo lugar escrito de outro jeito (\\servidor\… x /Volumes/…, a letra do drive): a chave da rede do coletar
 	try {
 		var here = PAD_CAMINHOS.chave(file.fsName, mapa);
 
-		return here.indexOf(PAD_CAMINHOS.chave(root, mapa)) == 0 || here.indexOf(PAD_CAMINHOS.chave(padPath(root) || root, mapa)) == 0;
+		return here.indexOf(PAD_CAMINHOS.chave(root, mapa)) == 0 || here.indexOf(PAD_CAMINHOS.chave(padPathSemDisco(root) || root, mapa)) == 0;
 	} catch (err) {
 		return false;
 	}
