@@ -362,6 +362,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		var items = el('div', 'fw-items');
 		var preview = el('p', 'fw-preview');
 		var marked = null;
+		var rows = []; // as linhas da lista aberta, na ordem da tela: [{ f, node }] (as setas andam por elas)
 		var sugg = suggestions(font);
 		var choice = state.choices[font.name];
 
@@ -382,6 +383,13 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		function mark(f) {
 			marked = f;
 			showPreview(preview, f);
+		}
+
+		// a marcada do teclado (as setas) ou do mouse (a prévia): só uma linha com o realce
+		function realcar(f) {
+			rows.forEach(function (r) {
+				r.node.classList.toggle('is-hover', r.f === f);
+			});
 		}
 
 		function pick(f) {
@@ -424,6 +432,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			});
 			var first = null;
 
+			rows = [];
 			ATR.resize(panel, function () {
 				panel.textContent = '';
 				items.textContent = '';
@@ -437,7 +446,9 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 					it.addEventListener('mouseenter', function () {
 						mark(f);
+						realcar(null); // o mouse manda: o realce do teclado sai
 					});
+					rows.push({ f: f, node: it });
 					if (!first) first = f;
 					items.appendChild(it);
 				}
@@ -469,6 +480,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			});
 
 			mark(first);
+			realcar(first);
 			panel.hidden = false;
 			combo.classList.add('is-open');
 			setTimeout(function () {
@@ -484,11 +496,6 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		input.addEventListener('mousedown', function () {
 			if (document.activeElement === input && panel.hidden) fill();
 		});
-		input.addEventListener('keydown', function (e) {
-			if (e.key !== 'ArrowDown' || !panel.hidden) return;
-			e.preventDefault();
-			fill();
-		});
 		input.addEventListener('input', function () {
 			if (!input.value.trim() && state.choices[font.name]) {
 				state.choices[font.name] = null; // apagou: sem troca
@@ -496,16 +503,23 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			}
 			fill();
 		});
-		// a fonte é marcada pelo mouse (a prévia): as setas não andam pela lista
+		// as setas andam pela lista aberta (a prévia acompanha); a fonte também pode ser marcada pelo mouse
 		PAD_COMBO.keys(input, {
 			isOpen: function () {
-				return true;
+				return !panel.hidden;
 			},
 			count: function () {
-				return 0;
+				return rows.length;
 			},
 			current: function () {
-				return -1;
+				return rows.map(function (r) {
+					return r.f;
+				}).indexOf(marked);
+			},
+			mark: function (at) {
+				mark(rows[at].f);
+				realcar(rows[at].f);
+				rows[at].node.scrollIntoView({ block: 'nearest' });
 			},
 			enter: function (at, e) {
 				if (!marked || panel.hidden || (e && e.repeat)) return; // só com a lista à vista
@@ -513,6 +527,12 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 				pick(marked);
 			},
 			escape: close
+		});
+		// com o foco no campo e a lista fechada (acabou de escolher), a seta para baixo abre (depois do PAD_COMBO: com a lista aberta, ele anda)
+		input.addEventListener('keydown', function (e) {
+			if (e.key !== 'ArrowDown' || !panel.hidden) return;
+			e.preventDefault();
+			fill();
 		});
 		combo.addEventListener('focusout', function () {
 			setTimeout(function () {
@@ -683,7 +703,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 				var rep = await call('fontsReplace', { swaps: p.swaps });
 
-				if (rep.done.length) parts.push(rep.done.length + (rep.done.length === 1 ? ' fonte trocada' : ' fontes trocadas'));
+				if (rep.done.length) parts.push(rep.done.length + (rep.done.length === 1 ? ' fonte trocada' : ' fontes trocadas') + ' · ' + PAD_UTIL.undoKey + ' desfaz');
 				rep.failed.forEach(function (f) {
 					parts.push(f.from + ': ' + f.reason);
 				});

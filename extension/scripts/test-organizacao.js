@@ -353,6 +353,36 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.ok(/lendo as etiquetas/.test(await texto(page, '#fw-status')), 'o CONTRARREGRA ficou em branco');
 			await page.context().close();
 		});
+
+		await check('A11 (TIPÓGRAFO): as setas andam pela lista de troca, o Enter escolhe a marcada e a troca diz o desfazer', async () => {
+			const page = await abrir(browser, 'fonts.html?mock', { width: 460, height: 520 });
+
+			await page.waitForSelector('.fw-head');
+			await page.locator('.fw-head').first().click();
+			await page.waitForSelector('.fw-swap input');
+
+			const campo = page.locator('.fw-swap input').first();
+
+			await campo.click();
+			await page.waitForSelector('.fw-items button');
+
+			const nomes = await page.$$eval('.fw-items button .combo-title', (l) => l.map((x) => x.textContent));
+			const realcada = () => page.$$eval('.fw-items button', (l) => l.map((x, i) => (x.classList.contains('is-hover') ? i : -1)).filter((i) => i >= 0));
+
+			assert.deepStrictEqual(await realcada(), [0], 'a primeira não está realçada');
+			await page.keyboard.press('ArrowDown');
+			await page.keyboard.press('ArrowDown');
+			assert.deepStrictEqual(await realcada(), [2], 'as setas não andaram');
+			await page.keyboard.press('ArrowUp');
+			assert.deepStrictEqual(await realcada(), [1], 'a seta para cima não voltou');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(300);
+			assert.strictEqual(await campo.inputValue(), nomes[1], 'o Enter não escolheu a marcada pelas setas');
+			await page.click('#fw-go');
+			await page.waitForFunction(() => /fonte.? trocada/.test(document.getElementById('fw-status').textContent), null, { timeout: 5000 });
+			assert.ok(/ · (Cmd|Ctrl)\+Z desfaz/.test(await page.textContent('#fw-status')), 'a troca não diz o desfazer: ' + (await page.textContent('#fw-status')));
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
