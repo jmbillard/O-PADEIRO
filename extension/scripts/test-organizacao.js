@@ -383,6 +383,37 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.ok(/ · (Cmd|Ctrl)\+Z desfaz/.test(await page.textContent('#fw-status')), 'a troca não diz o desfazer: ' + (await page.textContent('#fw-status')));
 			await page.context().close();
 		});
+
+		await check('A12 (CONTRARREGRA): aplicar uma etiqueta diz o desfazer', async () => {
+			const page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 });
+
+			await page.waitForSelector('.lb-tag');
+			await page.locator('.lb-tag').first().click();
+			await page.waitForFunction(() => /desfaz/.test(document.getElementById('fw-status').textContent), null, { timeout: 4000 });
+			await page.context().close();
+		});
+
+		await check('A12 (CATADOR): na migração a dica do botão não promete o Ctrl+Enter, que lá não vale', async () => {
+			const page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 });
+
+			assert.ok(/Ctrl\+Enter/.test(await page.getAttribute('#cw-go', 'title')), 'a dica do atalho sumiu da lista');
+			await page.click('#app-menu > summary');
+			await page.click('[data-action="migrate"]');
+			await page.waitForFunction(() => /^Migrar: \d+/.test(document.getElementById('cw-go').textContent));
+			assert.ok(!/Ctrl\+Enter/.test(await page.getAttribute('#cw-go', 'title')), 'a migração promete o atalho');
+			await page.click('#mg-back');
+			assert.ok(/Ctrl\+Enter/.test(await page.getAttribute('#cw-go', 'title')), 'a lista voltou sem a dica');
+			await page.context().close();
+		});
+
+		await check('A12 (VERSIONADOR): sem projeto salvo, o ano do After e o nome da cópia não são inventados', async () => {
+			const page = await abrir(browser, 'versioner.html?mock=unsaved', { width: 560, height: 580 });
+
+			await page.waitForSelector('.vs-row');
+			assert.ok(/AE 25 \(2025\)/.test(await texto(page, '#vs-file')), await texto(page, '#vs-file'));
+			assert.ok(/^<projeto>_AE24\.aep$/.test(await texto(page, '.vs-out')), await texto(page, '.vs-out'));
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}

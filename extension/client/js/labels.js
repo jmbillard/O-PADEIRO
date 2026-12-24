@@ -205,7 +205,7 @@ After (Cmd+Z no Mac, Ctrl+Z no Windows).
 			var res = await call('tagsApply', { text: text });
 
 			if (button) replay(button, 'is-done');
-			status(text ? text.toUpperCase() + ' em ' + plural(res.count, 'item', 'itens') + '.' : 'etiqueta limpa em ' + plural(res.count, 'item', 'itens') + '.', 'success');
+			status((text ? text.toUpperCase() + ' em ' + plural(res.count, 'item', 'itens') : 'etiqueta limpa em ' + plural(res.count, 'item', 'itens')) + ' · ' + PAD_UTIL.undoKey + ' desfaz.', 'success');
 			await load();
 		});
 	}

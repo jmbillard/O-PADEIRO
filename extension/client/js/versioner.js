@@ -97,7 +97,8 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 			span.appendChild(document.createTextNode(info.name + ' · aberto no '));
 			span.appendChild(el('b', null, 'AE ' + info.major + ' (20' + info.major + ')'));
 		} else {
-			span.textContent = 'projeto ainda não salvo · aberto no AE ' + (info ? info.major : '');
+			span.appendChild(document.createTextNode('projeto ainda não salvo · aberto no '));
+			if (info) span.appendChild(el('b', null, 'AE ' + info.major + ' (20' + info.major + ')'));
 		}
 
 		file.appendChild(span);
@@ -118,7 +119,7 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 			head.title = on ? 'salvar nesta versão (clique para desmarcar)' : 'clique para salvar também nesta versão';
 			head.appendChild(el('span', 'cw-thumb vs-badge', String(v.major)));
 			text.appendChild(el('b', 'cw-name', 'After Effects 20' + v.major));
-			text.appendChild(el('span', 'fw-name vs-out', baseName() + '_AE' + v.major + extName()));
+			text.appendChild(el('span', 'fw-name vs-out', (info && info.name ? baseName() : '<projeto>') + '_AE' + v.major + extName())); // sem projeto salvo, o nome do projeto ainda não existe
 			head.appendChild(text);
 			check.appendChild(el('i', null, '✓'));
 			head.appendChild(check);

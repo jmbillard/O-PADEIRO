@@ -44,6 +44,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	// religar ou eles deixarem de faltar
 	// filter: as situações que aparecem na lista (e que o Coletar e a busca dos faltando levam em conta). a janela
 	// abre mostrando só o que precisa de atenção; o que já está no lugar fica escondido
+	var goTip = ''; // a dica do atalho no botão principal (PAD_KEYS.primary)
 	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false }, leituraFalhou: false };
 	// o sinal de cada estado; o do arquivo que falta é o triângulo de atenção (um X pareceria "excluir")
 	var WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.6a2 2 0 0 1 3.4 0l7.1 12.3a2 2 0 0 1-1.7 3H4.9a2 2 0 0 1-1.7-3z" /><path d="M12 9.5v4.2M12 16.9v.1" /></svg>';
@@ -925,6 +926,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		go.classList.toggle('button-primary', !plan.undo);
 		go.setAttribute('data-no-shortcut', ''); // migrar e desfazer mexem nos arquivos da rede: só no clique, nunca no atalho
+		go.title = '';
 		go.disabled = state.busy || held || (!plan.undo && (!plan.total || plan.partial || !!plan.blocked));
 		go.textContent = plan.undo ? 'Desfazer a migração' : plan.total ? 'Migrar: ' + plan.total : 'Migrar';
 		go.classList.toggle('is-confirm', !!state.confirm);
@@ -998,6 +1000,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		state.confirm = null;
 		$('cw-go').classList.remove('is-confirm');
 		$('cw-go').removeAttribute('data-no-shortcut');
+		$('cw-go').title = goTip;
 		$('mg').hidden = true;
 		$('mg').textContent = '';
 		$('mg-back').hidden = true;
@@ -1222,6 +1225,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	function init() {
 		$('cw-religar').addEventListener('click', findMissing);
 		PAD_KEYS.primary($('cw-go')); // Cmd/Ctrl+Enter faz o botão principal
+		goTip = $('cw-go').title; // a dica do atalho: na migração o botão não responde a ele, e ela sai
 		$('cw-go').addEventListener('click', function (e) {
 			if (state.mig) {
 				if (state.busy || (state.mig.holdUntil && Date.now() < state.mig.holdUntil)) return;
