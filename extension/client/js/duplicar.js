@@ -586,8 +586,15 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 		else label.textContent = plural(faltam, 'versão não foi criada', 'versões não foram criadas');
 
 		mostrarDica(dicaDoFim(run), run.erro || faltam ? 'err' : 'warn');
-		// o Duplicar que tinha o foco saiu da tela: o foco vai para o voltar (o passo seguinte), não para o Desfazer, que o Enter desfaria por reflexo
-		if (!document.activeElement || document.activeElement === document.body || !document.activeElement.getClientRects().length) $('lt-back').focus();
+		// o Duplicar que tinha o foco saiu da tela: o foco vai para o abrir da primeira comp criada, que não apaga nada. nunca para o voltar nem
+		// o Desfazer: o Enter por reflexo apagaria o texto, a lista do que falhou e as comps
+		var ativo = document.activeElement;
+
+		if (!ativo || ativo === document.body || ativo === $('lt-go') || ativo.disabled || !ativo.getClientRects().length) {
+			var seguro = document.querySelector('#lt-rows .lt-open');
+
+			if (seguro) seguro.focus();
+		}
 		status(feitas && !run.erro ? PAD_UTIL.undoKey + (feitas === 1 ? ' desfaz' : ' desfaz uma por vez') : '');
 	}
 

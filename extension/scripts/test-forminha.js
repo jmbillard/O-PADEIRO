@@ -493,9 +493,23 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'lt-input');
 	});
 
-	await check('U4: no fim o foco vai para o voltar (Enter começa de novo), não para o Desfazer', null, async (p) => {
+	await check('U4: no fim o foco não cai no BODY nem em quem apaga trabalho: o Enter por reflexo não desfaz nem limpa o texto', null, async (p) => {
 		await duplica(p);
-		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'lt-back');
+		assert.strictEqual(await p.evaluate(() => document.activeElement.className), 'lt-open');
+		await p.keyboard.press('Enter');
+		await p.waitForTimeout(400);
+		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 0);
+		assert.strictEqual(await p.inputValue('#lt-input'), TRES, 'o Enter limpou o texto');
+		assert.ok(await p.isHidden('#lt-back') === false, 'a tela do fim saiu');
+	});
+
+	await check('U4: a duplicação que termina logo (o clique e o fim quase juntos) também deixa o foco num lugar seguro', null, async (p) => {
+		await digita(p, TRES);
+		await p.click('#lt-go');
+		await p.waitForFunction(() => document.getElementById('duplicar').classList.contains('is-done'));
+		await p.waitForTimeout(100);
+		assert.notStrictEqual(await p.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.tagName), 'BODY');
+		assert.ok(!['lt-back', 'lt-undo'].includes(await p.evaluate(() => document.activeElement.id)));
 	});
 
 	/* ---------- A FORMA: o mesmo fim e a produção sem templates ---------- */
