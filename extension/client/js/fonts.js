@@ -35,7 +35,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 	var BANK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>';
 
-	var state = { info: null, infoAt: 0, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false, leituraFalhou: false };
+	var state = { info: null, infoAt: 0, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false, leituraFalhou: false, lido: false, erroDaLeitura: '' };
 
 	function $(id) {
 		return document.getElementById(id);
@@ -106,6 +106,10 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			var checked = FB.available() ? await FB.check(info) : { fonts: info.fonts }; // no navegador de teste, o estado vem pronto
 
 			state.fonts = checked.fonts;
+			state.lido = true; // só agora o vazio vale: a conferência do banco (lenta ou com erro) não mostra "0 fontes"
+			state.leituraFalhou = false;
+			if (state.erroDaLeitura && $('fw-status').textContent === state.erroDaLeitura) status(''); // a leitura voltou: o erro dela sai do rodapé
+			state.erroDaLeitura = '';
 			preselect();
 
 			if (FB.available() && info.bank) {
@@ -135,7 +139,8 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			if (!afterUpload) uploadPending(checked); // o que faltou vai na próxima conferência
 		} catch (err) {
 			status(err.message, 'error');
-			if (!state.info) {
+			state.erroDaLeitura = $('fw-status').textContent;
+			if (!state.lido) {
 				state.leituraFalhou = true; // sem nenhuma leitura, o vazio não afirma "0 fontes"
 				render();
 			}
@@ -224,9 +229,9 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		}, 0);
 
 		$('fw-file').innerHTML = FILE_SVG;
-		$('fw-file').appendChild(el('span', null, state.info ? (info.project || 'projeto sem nome') + ' · ' + state.fonts.length + (state.fonts.length === 1 ? ' fonte' : ' fontes') + (layers ? ' em ' + layers + (layers === 1 ? ' layer' : ' layers') : '') : state.leituraFalhou ? 'projeto sem leitura' : 'lendo o projeto…'));
+		$('fw-file').appendChild(el('span', null, state.lido ? (info.project || 'projeto sem nome') + ' · ' + state.fonts.length + (state.fonts.length === 1 ? ' fonte' : ' fontes') + (layers ? ' em ' + layers + (layers === 1 ? ' layer' : ' layers') : '') : state.leituraFalhou ? 'projeto sem leitura' : 'lendo o projeto…'));
 		$('fw-empty').hidden = !!state.fonts.length;
-		$('fw-empty').textContent = emptyText || (state.info ? 'o projeto não usa nenhuma fonte.' : state.leituraFalhou ? 'não deu para ler as fontes do projeto: tenta de novo em 5 s.' : 'lendo as fontes do projeto…');
+		if (!state.fonts.length) $('fw-empty').textContent = emptyText || (state.lido ? 'o projeto não usa nenhuma fonte.' : state.leituraFalhou ? 'não deu para ler as fontes · tenta de novo em 5\u00a0s' : 'lendo as fontes do projeto…'); // o texto só muda com a lista mesmo vazia
 		updateGo();
 
 		// a lista só é refeita quando algo muda (a busca aberta não perde o que está sendo digitado)

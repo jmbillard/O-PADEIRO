@@ -109,9 +109,13 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		try {
 			state.data = await poll('coletarList');
+			state.leituraFalhou = false;
+			if (state.erroDaLeitura && $('fw-status').textContent === state.erroDaLeitura) status(''); // a leitura voltou: o erro dela sai do rodapé
+			state.erroDaLeitura = '';
 			render();
 		} catch (err) {
 			status(err.message, 'error');
+			state.erroDaLeitura = $('fw-status').textContent;
 			if (!state.data) {
 				state.leituraFalhou = true; // sem nenhuma leitura, a lista vazia não afirma "o projeto não tem arquivos"
 				render();
@@ -191,10 +195,13 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		$('fw-empty').hidden = !!visible.length;
 
 		// sem nada na lista: ainda não leu, o projeto não tem arquivos, está tudo certo, ou o filtro escondeu tudo
-		if (!state.data) $('fw-empty').textContent = state.leituraFalhou ? 'não deu para ler os arquivos do projeto: tenta de novo em 4 s.' : 'lendo os arquivos do projeto…';
-		else if (!items.length) $('fw-empty').textContent = 'o projeto não tem arquivos (só comps, sólidos ou textos).';
-		else if (!count.missing && !count.local && !count.net) $('fw-empty').textContent = 'tudo no lugar: nada faltando nem fora da pasta do projeto.';
-		else $('fw-empty').textContent = 'nada para mostrar: ligue uma das situações em cima.';
+		// o texto só muda com a lista mesmo vazia: com arquivos à mostra, a linha está saindo (a animação) e não pisca outro
+		if (!visible.length) {
+			if (!state.data) $('fw-empty').textContent = state.leituraFalhou ? 'não deu para ler o projeto · tenta de novo em 4\u00a0s' : 'lendo os arquivos do projeto…';
+			else if (!items.length) $('fw-empty').textContent = 'o projeto não tem arquivos (só comps, sólidos ou textos).';
+			else if (!count.missing && !count.local && !count.net) $('fw-empty').textContent = 'tudo no lugar: nada faltando nem fora da pasta do projeto.';
+			else $('fw-empty').textContent = 'nada para mostrar: ligue uma das situações em cima.';
+		}
 
 		renderFilter(count);
 

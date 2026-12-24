@@ -78,6 +78,26 @@ const hostAssim = (modo) => `(() => {
 		v = { call: embrulha(x.call), callComAvisos: embrulha(x.callComAvisos) };
 	} });
 })()`;
+// a primeira leitura (fontsProject, coletarList) falha uma vez e a seguinte dá certo; e o texto do #fw-empty de cada instante fica em window.VISTOS
+const falhaUmaVez = `(() => {
+	let v;
+
+	window.VISTOS = [];
+	document.addEventListener('DOMContentLoaded', () => {
+		new MutationObserver(() => { const e = document.getElementById('fw-empty'); if (e) window.VISTOS.push(e.textContent); }).observe(document.body, { childList: true, characterData: true, subtree: true });
+	});
+	Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => v, set: (x) => {
+		let falhou = false;
+		const embrulha = (f) => async function (m, a) {
+			if (/^(fontsProject|coletarList)$/.test(m) && !falhou) { falhou = true; await new Promise((r) => setTimeout(r, 100)); throw new Error('#PAD_058 - falhou'); }
+
+			return f.call(this, m, a);
+		};
+
+		v = { call: embrulha(x.call), callComAvisos: embrulha(x.callComAvisos) };
+	} });
+})()`;
+
 const texto = (page, sel) => page.evaluate((s) => (document.querySelector(s) || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(), sel);
 
 
@@ -620,6 +640,19 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40]), 6);
 			assert.deepStrictEqual(await gravadas(page), []);
 			await page.context().close();
+		});
+
+		await check('A4 (CATADOR e TIPÓGRAFO): o texto de vazio não pisca sobre dados bons, e o erro da leitura sai quando ela volta', async () => {
+			for (const url of ['catador.html?mock', 'fonts.html?mock']) {
+				const page = await abrir(browser, url, { width: 460, height: 620 }, falhaUmaVez);
+
+				assert.ok(/PAD_058/.test(await texto(page, '#fw-status')), url + ': o erro não apareceu');
+				await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // a leitura volta
+				await page.waitForTimeout(1500);
+				assert.ok(!/PAD_058/.test(await texto(page, '#fw-status')), url + ': o erro ficou no rodapé com a leitura certa: ' + (await texto(page, '#fw-status')));
+				assert.deepStrictEqual(await page.evaluate(() => window.VISTOS.filter((t) => /nada para mostrar|não tem arquivos|nenhuma fonte|tudo no lugar/.test(t))), [], url + ': a linha de vazio piscou sobre dados bons');
+				await page.context().close();
+			}
 		});
 	} finally {
 		await browser.close();
