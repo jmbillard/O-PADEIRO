@@ -685,8 +685,9 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 
 			crumb.type = 'button';
 			crumb.title = 'abrir ' + target;
-			crumb.addEventListener('click', function () {
-				openPath(null, target, group);
+			crumb.addEventListener('click', function (e) {
+				if (e.detail > 1 || crumb.classList.contains('is-busy')) return; // o clique duplo abre uma vez (no Mac, montaria duas)
+				openPath(crumb, target, group);
 			});
 
 			if (i > 0) nav.appendChild(el('span', 'crumb-sep', '›'));

@@ -414,6 +414,27 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.ok(/^<projeto>_AE24\.aep$/.test(await texto(page, '.vs-out')), await texto(page, '.vs-out'));
 			await page.context().close();
 		});
+
+		await check('A15 (ACESSORISTA): o clique duplo numa pasta do caminho abre uma vez', async () => {
+			const page = await abrir(browser, 'finder.html?mock', { width: 720, height: 480 });
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.callComAvisos; // o openPath passa pelo callComAvisos
+
+				window.PAD_MOCK_HOST.callComAvisos = async function (method, args) {
+					window.CHAMADAS.push({ method, args: JSON.parse(JSON.stringify(args || {})) });
+
+					return real.call(this, method, args);
+				};
+			});
+			await page.fill('#q-paths', 'globo reporter');
+			await page.waitForSelector('.crumb:visible', { timeout: 6000 });
+			await page.waitForTimeout(2500); // a janela se ajusta aos caminhos e as pastas assentam
+			await page.locator('.crumb:visible').first().dblclick();
+			await page.waitForTimeout(600);
+			assert.strictEqual((await chamadas(page, 'openPath')).length, 1, 'abriu mais de uma vez');
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
