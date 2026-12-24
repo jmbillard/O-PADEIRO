@@ -10,7 +10,8 @@ No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no A
   - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar;
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
   - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, as duas linhas dos cliques
-    aparecem inteiras nos passos das ferramentas, o Esc sai (como o "pular" de cada passo) e a
+    aparecem inteiras nos passos das ferramentas (e, em pé, com
+    vão entre elas), o Esc sai (como o "pular" de cada passo) e a
     ferramenta acesa fica à vista.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-barra.js
@@ -173,6 +174,59 @@ async function open(browser, url, width, height, opcoes) {
 			assert.deepStrictEqual(ruins, []);
 			await page.context().close();
 		});
+
+		// em pé sobra altura: os apertos do balão deitado não valem
+		for (const w of [86, 200]) {
+			await check('tour ' + w + ' × 900, em pé: nos passos com dois cliques, há vão entre os textos, o mouse fica na primeira linha e as 14 bolinhas inteiras', async () => {
+				const page = await open(browser, 'bar.html?mock=localfiles', w, 900, { movimento: 'reduce' });
+				const ruins = [];
+				let comDois = 0;
+
+				await page.evaluate(() => PAD_TOUR.start({}));
+				await page.waitForTimeout(600);
+				await page.click('[data-go="tool"]');
+
+				for (let i = 0; i < 20; i++) {
+					await page.waitForTimeout(600);
+					if (!(await page.$('.tour-lines'))) break;
+
+					const r = await page.evaluate(() => {
+						const q = (e) => e.getBoundingClientRect();
+						const c = q(document.querySelector('.tour-card'));
+						const title = document.querySelector('.tour-title');
+						const linhas = [...document.querySelectorAll('.tour-lines > span')];
+						const dots = [...document.querySelectorAll('.tour-dots b')].map(q);
+
+						return {
+							titulo: title.textContent,
+							linhas: linhas.length,
+							vao: linhas[1] ? q(linhas[1].querySelector('em')).top - q(linhas[0].querySelector('em')).bottom : null,
+							// o meio do mouse, medido do começo do texto: dentro da primeira linha
+							mouse: linhas.filter((l) => {
+								const m = q(l.querySelector('svg'));
+								const t = l.querySelector('em');
+
+								return m.top + m.height / 2 - q(t).top > parseFloat(getComputedStyle(t).lineHeight);
+							}).length,
+							bolinhas: dots.filter((d) => d.left >= c.left && d.right <= c.right).length,
+							ateOTitulo: q(title).top - Math.max(...dots.map((d) => d.bottom))
+						};
+					});
+
+					if (r.linhas === 2) {
+						comDois++;
+						if (r.vao < 5.5) ruins.push(r.titulo + ': ' + r.vao.toFixed(1) + ' px entre os dois textos');
+					}
+					if (r.mouse) ruins.push(r.titulo + ': o mouse saiu da primeira linha');
+					if (r.bolinhas !== 14 || r.ateOTitulo < 3) ruins.push(r.titulo + ': ' + r.bolinhas + ' bolinhas inteiras, a ' + r.ateOTitulo.toFixed(1) + ' px do título');
+					await page.click('[data-go="next"]');
+				}
+
+				assert.ok(comDois >= 10, 'poucos passos com dois cliques: ' + comDois);
+				assert.deepStrictEqual(ruins, []);
+				await page.context().close();
+			});
+		}
 
 		await check('tour: o Esc sai, como o "pular" de cada passo (agora não, pular, sair e o fim)', async () => {
 			const fim = async (page) => page.evaluate(() => { const l = document.querySelector('.tour'); return !l || l.hidden; });
