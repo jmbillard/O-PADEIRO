@@ -348,6 +348,64 @@ function fakeDoc(html) {
 			assert.deepStrictEqual(fs.readdirSync(bank).filter((f) => /\.part$/.test(f)), [], 'sobrou o .part');
 		});
 
+		// vários computadores: cada um com o seu fontbank.js e o seu processo, na mesma pasta de rede
+		const pessoa = (n) => {
+			const FBn = page(['regras/texto.js', 'regras/fontes-do-projeto.js', 'client/js/fontbank.js'], { process: { pid: 1000 + n, platform: process.platform } }).PAD_FONTBANK;
+			const file = path.join(TMP, 'pessoa' + n + '.otf');
+
+			fs.writeFileSync(file, 'a versão da pessoa ' + n);
+
+			return { FB: FBn, font: Object.assign({}, font, { location: file, md5: 'md5-' + n }) };
+		};
+		const naRede = { copyToProject: false, copyToBank: true, sigla: 'T', machine: 'M', project: 'P' };
+
+		await test('várias pessoas enviando a mesma fonte ao mesmo tempo: nenhuma versão some do registro, e nada sobra', async () => {
+			for (let volta = 0; volta < 10; volta++) {
+				const bank = path.join(TMP, 'BANCO-JUNTOS-' + volta);
+				const todas = [1, 2, 3, 4].map(pessoa);
+
+				fs.mkdirSync(bank);
+				await Promise.all(todas.map((x) => x.FB.upload(naRede, x.font, { bank: bank, bankOk: true, projectFonts: '' })));
+				await Promise.all(todas.map((x, i) => x.FB.rememberSwaps(bank, [{ from: 'F' + i, to: 'T' + i }])));
+
+				const entry = JSON.parse(fs.readFileSync(path.join(bank, '_registro', 'Teste-Regular.json'), 'utf8'));
+
+				assert.deepStrictEqual(entry.versions.map((v) => v.md5).sort(), ['md5-1', 'md5-2', 'md5-3', 'md5-4']);
+				entry.versions.forEach((v) => assert.ok(fs.existsSync(path.join(bank, v.file)), v.file));
+				assert.strictEqual(Object.keys(await todas[0].FB.readSwaps(bank)).length, 4, 'as trocas');
+				assert.deepStrictEqual(fs.readdirSync(path.join(bank, '_registro')).sort(), ['Teste-Regular.json', '_trocas.json']);
+			}
+		});
+
+		await test('a vez que ficou de quem caiu (ou que a rede não deixa criar) não prende o envio', async () => {
+			const bank = path.join(TMP, 'BANCO-CAIU');
+			const enviadas = () => JSON.parse(fs.readFileSync(path.join(bank, '_registro', 'Teste-Regular.json'), 'utf8')).versions.length;
+			const vez = path.join(bank, '_registro', 'Teste-Regular.json.vez');
+
+			fs.mkdirSync(path.dirname(vez), { recursive: true });
+			fs.writeFileSync(vez, '');
+
+			const antes = Date.now();
+
+			await pessoa(1).FB.upload(naRede, pessoa(1).font, { bank: bank, bankOk: true, projectFonts: '' });
+			assert.ok(Date.now() - antes < 7000, 'esperou ' + (Date.now() - antes) + ' ms');
+			assert.deepStrictEqual([enviadas(), fs.existsSync(vez)], [1, false]);
+
+			const writeFile = fs.writeFile;
+
+			fs.writeFile = function (file, data, opts, cb) {
+				if (/\.vez$/.test(file)) return cb(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+				return writeFile.apply(fs, arguments);
+			};
+			try {
+				await pessoa(2).FB.upload(naRede, pessoa(2).font, { bank: bank, bankOk: true, projectFonts: '' });
+			} finally {
+				fs.writeFile = writeFile;
+			}
+			assert.strictEqual(enviadas(), 2);
+		});
+
 		fs.rmSync(TMP, { recursive: true, force: true });
 	}
 
