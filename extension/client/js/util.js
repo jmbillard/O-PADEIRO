@@ -773,17 +773,17 @@
 	// tour: false, o tour pula a ferramenta; tourExtra { l, r } e configExtra: a explicação que só o tour ou a configuração dá
 	var BAR_TOOLS = [
 		{ key: 'preencher', label: 'Preencher', icon: 'fill', name: 'A FORMA', win: 'left', leftTip: 'preencher um template e criar a fila de render' },
-		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp aberta e preencher os layers de texto selecionados' },
+		{ key: 'duplicar', label: 'Duplicar', icon: 'duplicate', name: 'A FORMINHA', win: 'left', leftTip: 'duplicar a comp e preencher os textos selecionados' },
 		{ key: 'criar-template', label: 'Criar', icon: 'template-new', name: 'O CONFEITEIRO', win: 'left', leftTip: 'criar um template a partir da comp aberta' },
 		{ key: 'fontes', label: 'Fontes', icon: 'fonts', name: 'O TIPÓGRAFO', win: 'right', leftTip: 'instalar as fontes que faltam no projeto', rightTip: 'ver as fontes do projeto: trocar e copiar para uma pasta' },
 		{ key: 'projeto', label: 'Projetos', icon: 'form', name: 'O PROJETISTA', win: 'left', leftTip: 'projeto novo pela atração ou um projeto recente', rightTip: 'alterar os dados do projeto aberto', nameBoth: true, configExtra: 'salvar o projeto' },
 		{ key: 'coletar', label: 'Coletar', icon: 'coletar', name: 'O CATADOR', win: 'right', leftTip: 'coletar os arquivos do projeto na pasta dele', rightTip: 'ver os arquivos do projeto e resolver os que faltam' },
 		{ key: 'render', label: 'Render', icon: 'render', name: 'O FORNO', leftTip: 'pôr o render final das comps na fila, na pasta de output', rightTip: 'pôr um preview das comps na fila, na pasta de previews' },
 		{ key: 'importar', label: 'Importar AEP', icon: 'import', name: 'O VERSIONADOR', win: 'right', leftTip: 'importar um projeto do After de qualquer versão', rightTip: 'salvar o projeto em versões mais velhas do After',
-			tourExtra: { l: ' (o mais novo é convertido)' } },
+			tourExtra: { l: ' (converte o mais novo)' } },
 		// o conversor de caminhos (a janela d'O ADAPTADOR) fica sem botão por enquanto
 		{ key: 'pastas', label: 'Pastas', icon: 'folders', name: 'O ADAPTADOR', leftTip: 'abrir a pasta do output (a do último item da fila de render)', rightTip: 'abrir a pasta do projeto' },
-		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar o texto dos renders dos últimos 5 minutos da fila: os dados e os caminhos (Mac e Windows)', rightTip: 'copiar a imagem dos renders dos últimos 5 minutos da fila (a janela do Finder ou do Explorer)',
+		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar dados e caminhos dos renders dos últimos 5 minutos', rightTip: 'copiar a imagem dos renders dos últimos 5 minutos',
 			tourExtra: { r: ', para colar no Teams' } },
 		{ key: 'renomear', label: 'Renomear', icon: 'rename', name: 'O ETIQUETADOR', leftTip: 'renomear as comps selecionadas', rightTip: 'renomear todos os outputs da fila de render' },
 		{ key: 'organizar', label: 'Organizar', icon: 'organize', name: 'O CONTRARREGRA', win: 'right', leftTip: 'organizar o projeto (selecione antes as comps que vão para o render)', rightTip: 'aplicar etiquetas nos itens do projeto' },

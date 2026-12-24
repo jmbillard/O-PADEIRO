@@ -9,7 +9,8 @@ No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no A
   - o manifest: a barra abre em 1400 × 86, com o mínimo de 86 × 86 (o guia manda 86 px no menor lado);
   - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar;
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
-  - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, o Esc sai (como o "pular" de cada passo) e a
+  - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, as duas linhas dos cliques
+    aparecem inteiras nos passos das ferramentas, o Esc sai (como o "pular" de cada passo) e a
     ferramenta acesa fica à vista.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-barra.js
@@ -131,6 +132,47 @@ async function open(browser, url, width, height, opcoes) {
 				await page.context().close();
 			});
 		}
+
+		await check('tour 1400 × 86: nos 14 passos das ferramentas, as duas linhas dos cliques aparecem inteiras', async () => {
+			const page = await open(browser, 'bar.html?mock=localfiles', 1400, 86, { movimento: 'reduce' });
+			const ruins = [];
+			let passos = 0;
+
+			await page.evaluate(() => PAD_TOUR.start({}));
+			await page.waitForTimeout(600);
+			await page.click('[data-go="tool"]');
+
+			while (passos < 20) {
+				await page.waitForTimeout(600);
+				if (!(await page.$('.tour-lines'))) break;
+				passos++;
+
+				const r = await page.evaluate(() => {
+					const c = document.querySelector('.tour-card').getBoundingClientRect();
+					const linhas = [...document.querySelectorAll('.tour-lines > span')];
+					const tool = PAD_UTIL.barTool(document.querySelector('.is-spot').id.replace(/^btn-/, ''));
+
+					return {
+						titulo: document.querySelector('.tour-title').textContent,
+						linhas: linhas.length,
+						esperadas: !tool || tool.rightTip ? 2 : 1, // sem ferramenta no catálogo: o pãozinho, com os dois cliques
+						cortadas: linhas.filter((l) => {
+							const q = l.getBoundingClientRect();
+							const t = l.querySelector('em');
+
+							return q.top < c.top + 0.5 || q.bottom > c.bottom - 0.5 || q.right > c.right || t.scrollWidth > t.clientWidth;
+						}).map((l) => l.textContent)
+					};
+				});
+
+				if (r.linhas !== r.esperadas || r.cortadas.length) ruins.push(r.titulo + ': ' + r.linhas + ' de ' + r.esperadas + ' linhas, cortadas ' + JSON.stringify(r.cortadas));
+				await page.click('[data-go="next"]');
+			}
+
+			assert.strictEqual(passos, 14, 'passos das ferramentas');
+			assert.deepStrictEqual(ruins, []);
+			await page.context().close();
+		});
 
 		await check('tour: o Esc sai, como o "pular" de cada passo (agora não, pular, sair e o fim)', async () => {
 			const fim = async (page) => page.evaluate(() => { const l = document.querySelector('.tour'); return !l || l.hidden; });
