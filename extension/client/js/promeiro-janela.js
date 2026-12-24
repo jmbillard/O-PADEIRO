@@ -389,9 +389,9 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		var top = rolar ? rolar.scrollTop : 0;
 		var folhaRolar = document.querySelector('.pr-folha-rolar');
 		var folhaTop = folhaRolar && !anima ? folhaRolar.scrollTop : 0;
-		// o foco num botão da Produção (a arte, o fogo) volta para ele depois de redesenhar
-		var foco = document.activeElement && document.activeElement.closest ? document.activeElement.closest('#pr-folha [data-acao], #pr-caixa [data-acao]') : null;
-		var focoSel = foco ? '[data-acao="' + foco.getAttribute('data-acao') + '"]' + (foco.hasAttribute('data-k') ? '[data-k="' + foco.getAttribute('data-k') + '"]' : '') : '';
+		// o foco num botão da Produção (a arte, o fogo) ou num card da lista volta para ele depois de redesenhar
+		var foco = document.activeElement && document.activeElement.closest ? document.activeElement.closest('#pr-folha [data-acao], #pr-caixa [data-acao], #pr-col [data-abrir]') : null;
+		var focoSel = foco ? (foco.hasAttribute('data-abrir') ? '#pr-col [data-abrir="' + foco.getAttribute('data-abrir') + '"]' : '[data-acao="' + foco.getAttribute('data-acao') + '"]' + (foco.hasAttribute('data-k') ? '[data-k="' + foco.getAttribute('data-k') + '"]' : '')) : '';
 
 		app.classList.toggle('so-aviso', S.estado !== 'ligada');
 		app.setAttribute('aria-busy', S.estado === 'lendo' ? 'true' : 'false');

@@ -286,6 +286,23 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			assert.ok(/^Salvar/.test(await page.textContent('#vs-go')), 'a pasta nova manteve a confirmação da outra');
 			await page.context().close();
 		});
+
+		await check('A3 (PROMeiro): a releitura da lista não derruba o foco do card', async () => {
+			const page = await abrir(browser, 'promeiro.html?mock=janela', { width: 900, height: 680 });
+
+			await page.focus('.prod-card');
+
+			const antes = await page.evaluate(() => document.activeElement.getAttribute('data-abrir'));
+
+			assert.ok(antes, 'o card não pegou o foco');
+			await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // a janela volta a ter o foco: lê de novo
+			await page.waitForTimeout(900);
+			assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('data-abrir')), antes, 'o foco foi para o ' + (await foco(page)));
+			await page.keyboard.press('Enter'); // abre a Produção ao lado: o card continua com o foco
+			await page.waitForTimeout(600);
+			assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('data-abrir')), antes, 'depois do Enter o foco foi para o ' + (await foco(page)));
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
