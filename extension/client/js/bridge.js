@@ -115,17 +115,23 @@ painel não sabe se está no teste.
 	// A primeira pergunta de cada método ao abrir a janela, ou depois do foco nela, é da pessoa; as outras são do relógio, e
 	// o host não insiste com o servidor que não responde (padSemInsistir)
 	// daPessoa: a leitura inteira que ela pediu (abrir, o foco, depois de uma ação): não aproveita a que já esperava, e o host
-	// confere tudo de novo, como no call; mas, por ser só leitura, a resposta que se perde é pedida de novo
+	// confere tudo de novo, como no call; mas, por ser só leitura, a resposta que se perde é pedida de novo. o relógio também
+	// não aproveita esta: a que se perde não o prende
 	function poll(method, args, daPessoa) {
 		// no modo de teste, o call é o do host de mentira (mock-host.js): vai por ele, sem aproveitar
 		if (window.PAD_BRIDGE.call !== call) return window.PAD_BRIDGE.call(method, args);
 
-		if (daPessoa) pending = {};
+		if (daPessoa) {
+			pending = {};
+			asked[method] = true;
+
+			return askAgain(method, args);
+		}
 
 		var key = method + '\n' + JSON.stringify(args || {});
 
 		if (!pending[key]) {
-			var p = askAgain(method, args, daPessoa ? undefined : asked[method] === true);
+			var p = askAgain(method, args, asked[method] === true);
 
 			asked[method] = true;
 			var done = function () {

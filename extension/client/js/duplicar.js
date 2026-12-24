@@ -42,9 +42,10 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 
 	// info: o que o host leu (a comp e os layers); plan: os nomes sugeridos; edits: os nomes digitados, pelo texto
 	// da versão (apagar uma versão do meio não leva o nome digitado para a seguinte)
-	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null };
+	var state = { info: null, infoKey: '', plan: { names: [], existing: [] }, edits: {}, busy: false, note: '', noteKind: '', run: null, turn: 0, shown: 0, reler: false, erroDaLeitura: '' };
 	// run: duplicando ou feito → { lote, layers: quantos, unit, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
 	// done, finished, erro (do Desfazer) }
+	// turn: a última leitura pedida; shown: a que está na tela; reler: a próxima resposta refaz a tela, mesmo igual
 	var planTimer = null;
 	var dicaTimer = null;
 	var digitandoTimer = null;
@@ -666,19 +667,39 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 	async function read(force) {
 		if (state.busy) return;
 
+		var turn = ++state.turn;
+
+		if (force) {
+			state.reler = true;
+			state.note = '';
+			state.noteKind = '';
+		}
+
 		try {
-			var info = force ? await call('duplicarRead') : await poll('duplicarRead');
+			var info = await poll('duplicarRead', {}, force);
 			var key = JSON.stringify(info);
 
-			if (!force && key === state.infoKey) return;
+			// a resposta atrasada de uma leitura anterior à que está na tela, ou a que chegou com o Duplicar em curso
+			if (turn < state.shown || state.busy) return;
 
-			state.info = info;
-			state.infoKey = key;
-			if (force) {
+			state.shown = turn;
+
+			// a leitura voltou: o erro dela sai do rodapé (a nota de outra coisa fica)
+			var voltou = !!state.erroDaLeitura && state.note === state.erroDaLeitura;
+
+			state.erroDaLeitura = '';
+			if (voltou) {
 				state.note = '';
 				state.noteKind = '';
 			}
+			if (!state.reler && !voltou && key === state.infoKey) return;
+
+			state.reler = false;
+			state.info = info;
+			state.infoKey = key;
 		} catch (err) {
+			if (turn < state.shown || state.busy) return;
+			state.erroDaLeitura = err.message;
 			state.note = err.message;
 			state.noteKind = 'error';
 		}

@@ -1357,7 +1357,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		clearTimeout(fontsSync.timer);
 
 		try {
-			var info = await call('fontsProject');
+			var info = await poll('fontsProject', {}, true);
 
 			if (!info.supported || !info.fonts.length) {
 				paintFontsDot('', '');

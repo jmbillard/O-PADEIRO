@@ -268,7 +268,7 @@ demorou depois de 10 vezes o que ela levou, até 2 min (`padSemInsistir`, `lib/d
 pessoa pergunta sempre. Quem diz que é o relógio é o `poll` (o terceiro argumento do `PADX_call`): a primeira pergunta de cada
 método ao abrir ou depois do foco, e todo `call`, são da pessoa. O `call` (a ação) também confere a
 configuração de novo se ela tinha caído na cópia deste computador. A leitura inteira que a pessoa pede vai pelo
-`poll(método, args, true)`: vale como o `call`, mas é pedida de novo se a resposta se perde (a ação, nunca). Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
+`poll(método, args, true)`: vale como o `call`, mas é pedida de novo se a resposta se perde (a ação, nunca), e não prende o relógio. Mostrar ou comparar um caminho usa o `padPathSemDisco`; o `padPath` procura o volume na rede.
 
 ## Checagens
 

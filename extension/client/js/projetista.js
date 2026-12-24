@@ -55,7 +55,7 @@ projetos com o nome certo).
 	};
 	// card: o card do Trello escolhido (só aponta a atração: ADR 0001); cardNova: o card sem atração (a atração nova
 	// com o nome tirado da claquete, { name, base }); yearBy: 'card' quando o ano do projeto veio da claquete do card
-	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {} };
+	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
 
 	function $(id) {
 		return document.getElementById(id);
@@ -5154,6 +5154,7 @@ projetos com o nome certo).
 			delete cur.envio;
 			state.editorKey = null;
 			state.current = cur;
+			state.shown = ++state.turn; // a leitura pedida antes do Salvar, com atraso, não traz o projeto de antes
 			renderEditor(cur);
 			// salvo com outro nome ou em outro lugar: o arquivo antigo continua lá (a janela fica aberta para avisar)
 			if (moved) status(moved, 'success');
@@ -5252,14 +5253,28 @@ projetos com o nome certo).
 	async function refresh(force, foco) {
 		if (state.busy && !force) return;
 
+		var turn = ++state.turn;
 		var cur;
 
 		try {
-			// forçada (depois de uma ação, ou de um pedido): a leitura de agora, nunca uma que já estava esperando
-			cur = force ? await call('projectCurrent') : await poll('projectCurrent');
+			// forçada (depois de uma ação, ou de um pedido): a leitura de agora, nunca uma que já estava esperando. se a
+			// resposta dela se perde, a do relógio, pedida depois e já na tela, serve: quem pediu não fica esperando
+			cur = force ? await Promise.race([poll('projectCurrent', {}, true), new Promise(function (resolve) {
+				state.waiting.push({ turn: turn, resolve: resolve });
+			})]) : await poll('projectCurrent');
 		} catch (err) {
 			return;
 		}
+
+		// a resposta atrasada de uma leitura anterior à que está na tela, ou a do relógio que chegou no meio de uma ação
+		if (!cur || turn < state.shown || (state.busy && !force)) return;
+
+		state.shown = turn;
+		state.waiting = state.waiting.filter(function (w) {
+			if (w.turn < turn) w.resolve(null);
+
+			return w.turn > turn;
+		});
 
 		var key = cur.created ? 'c|' + cur.file : (cur.unsaved ? 'u|' + cur.atracao + '|' + (cur.aberto || '') : 'n|' + cur.file);
 		var changed = !state.current || state.currentKey !== key;
@@ -5339,6 +5354,7 @@ projetos com o nome certo).
 		if (req.now - req.stamp > MODO_TTL) return false;
 
 		var modo = req.dados && req.dados.modo;
+		var typed = $('claq').value;
 
 		// o clique direito sempre abre o editor do projeto aberto, até o nunca salvo (refresh: editorSemArquivo)
 		if (modo === 'alterar') state.alterarPedido = true;
@@ -5351,7 +5367,8 @@ projetos com o nome certo).
 		}
 		// no meio do fluxo (escolhendo a pasta, o nome…), o clique esquerdo não apaga o que já foi feito
 		if (modo === 'fluxo' && (!state.screen || state.screen === 'editor' || state.screen === 'dados')) startManualNew('');
-		if (modo === 'alterar' && (state.manualNew || state.screen !== 'editor')) leaveManualNew();
+		// o que a pessoa digitou no projeto novo enquanto a leitura não vinha fica
+		if (modo === 'alterar' && (!$('claq').value || $('claq').value === typed) && (state.manualNew || state.screen !== 'editor')) leaveManualNew();
 
 		return true;
 	}

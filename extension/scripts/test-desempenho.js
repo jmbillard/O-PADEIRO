@@ -245,6 +245,17 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(acts(), 1, 'a ação foi repetida');
 		});
 
+		await test('a leitura da pessoa que se perde não prende o relógio: ele faz a pergunta dele', async () => {
+			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? undefined : 'ok') });
+
+			ctx.PAD_BRIDGE.poll('lista', {}, true);
+			await until(() => ctx.methods().length === 1, 'a da pessoa');
+			ctx.PAD_BRIDGE.poll('lista');
+			await until(() => ctx.methods().length === 2, 'a do relógio');
+			// e, com a pessoa já tendo perguntado, ela vai como do relógio: o host não insiste com o servidor que não responde
+			assert.ok(/,true\)$/.test(ctx.sent.filter((s) => /^PADX_call/.test(s.code))[1].code));
+		});
+
 		await test('num render longo, a consulta espera sem erro e quase sem encher a fila; o erro de verdade do host chega', async () => {
 			const waits = [];
 			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? undefined : 'ok') });
@@ -587,7 +598,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		});
 
 		await test('só leituras são pedidas pelo poll (a lista é declarada aqui)', () => {
-			const READS = ['fillSignal', 'appearance', 'barLinks', 'coletarList', 'coletarStatus', 'duplicarRead', 'fontsProject', 'migrateState', 'projectCurrent', 'projectStatus', 'promeiroPedido', 'selectedProducao', 'tagsSelection', 'versionInfo'];
+			const READS = ['fillSignal', 'appearance', 'barLinks', 'coletarList', 'coletarStatus', 'duplicarRead', 'fontsProject', 'migrateState', 'projectCurrent', 'projectStatus', 'promeiroPedido', 'searchInfo', 'selectedProducao', 'tagsSelection', 'versionInfo'];
 			const used = {};
 
 			fs.readdirSync(path.join(EXT, 'client/js')).filter((f) => /\.js$/.test(f)).forEach((f) => {
@@ -1452,7 +1463,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 		const swap = (name, src) => 'let v; Object.defineProperty(window, ' + JSON.stringify(name) + ', { configurable: true, get: () => v, set: (o) => { v = o; (' + src + ')(o); } });';
 
 		await test('O PROJETISTA: a leitura forçada (o clique em Projetos) não espera a do relógio', async () => {
-			const p = await open('projetista.html?mock', swap('PAD_BRIDGE', '(o) => { const real = o.poll; o.poll = (m, a) => (window.STUCK && m === "projectCurrent" ? new Promise(() => {}) : real(m, a)); }'));
+			const p = await open('projetista.html?mock', swap('PAD_BRIDGE', '(o) => { const real = o.poll; o.poll = (m, a, person) => (window.STUCK && !person && m === "projectCurrent" ? new Promise(() => {}) : real(m, a, person)); }'));
 
 			await p.waitForTimeout(800);
 
@@ -1536,8 +1547,8 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await p.context().close();
 		});
 
-		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s no lugar de 60 s; PRESO = o After num render
-		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
+		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s (ou ESPERA) no lugar de 60 s; PRESO = o After num render
+		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = window.ESPERA || 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
 			var m = /^PADX_call\\("(\\w+)",(.*?)(?:,true|,false)?\\)$/.exec(code);
 			var run = function () {
 				if (!m) return cb('ok');
@@ -1582,12 +1593,12 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			}
 		});
 
-		// a janela com a ponte de verdade: SEGURA(método, args) → a resposta fica presa em PRESAS; MUDA: a resposta de agora
+		// a janela com a ponte de verdade: SEGURA(método, args, daPessoa) → a resposta fica presa em PRESAS; MUDA: a resposta de agora
 		const openReal = async (f) => {
 			const p = await browser.newPage({ viewport: { width: 700, height: 700 } });
 
 			await p.route(/^https?:/, (r) => r.abort());
-			await p.route(/js\/bridge\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: BRIDGE.replace('if (window.PRESO)', 'var a = m && JSON.parse(JSON.parse(m[2]));\n if (m && window.SEGURA && window.SEGURA(m[1], a)) return window.PRESAS.push(cb);\n if (m && window.MUDA && window.MUDA[m[1]]) return setTimeout(cb, 5, JSON.stringify({ ok: true, data: window.MUDA[m[1]] }));\n if (window.PRESO)') }));
+			await p.route(/js\/bridge\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: BRIDGE.replace('if (window.PRESO)', 'var a = m && JSON.parse(JSON.parse(m[2]));\n if (m && window.SEGURA && window.SEGURA(m[1], a, !/,(true|false)\\)$/.test(code))) return window.PRESAS.push(cb);\n var d = m && window.MUDA && window.MUDA[m[1]];\n if (d) return setTimeout(cb, 5, JSON.stringify({ ok: true, data: typeof d === "function" ? d(a) : d }));\n if (window.PRESO)') }));
 			await p.addInitScript('window.PRESAS = []; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 1000 && ms <= 10000 ? 100 : ms, ...a);'
 				+ 'let b; Object.defineProperty(window, "PAD_BRIDGE", { get: () => b, set: (v) => { b = v; ["call", "callComAvisos"].forEach((k) => { const o = v[k]; Object.defineProperty(v, k, { get: () => o, set: () => {} }); }); } });');
 			await p.addInitScript(() => {
@@ -1674,6 +1685,282 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				await p.close();
 			});
 		}
+
+		// O PROJETISTA e A FORMINHA: projeto(nome) e comp(nome) são as respostas do host
+		const openRead = async (f, init) => {
+			const p = await openReal(f);
+
+			await p.addInitScript(() => {
+				window.projeto = (n) => ({ created: true, atracao: n, quadro: '', oQueE: '', designer: 'X', editores: [], salvo: null, sigla: 'X', siglaDoLogin: 'X', output: '', root: '/v/' + n, file: '/v/' + n + '/01_PROJETOS/' + n + '.aep', fileName: n + '.aep', hasItems: true, aberto: n.length });
+				window.comp = (n) => ({ comp: n, id: n.length, layers: [{ index: 1, name: 'a', text: 'A' }], parts: [{ text: n }], nameLayer: false, separator: ' - ' });
+				window.MUDA = { projectCurrent: window.projeto('UM'), duplicarRead: window.comp('UM') };
+				window.PEDIDO = { stamp: 0, dados: {} };
+				window.MUDA.promeiroPedido = (a) => (a.para === 'projetista' ? Object.assign({ now: Date.now() }, window.PEDIDO) : { stamp: 0, dados: {}, now: Date.now() });
+				window.pede = (modo) => { window.PEDIDO = { stamp: Date.now(), dados: { modo: modo } }; };
+				window.solta = (d) => { const q = window.PRESAS; window.PRESAS = []; q.forEach((cb) => cb(JSON.stringify({ ok: true, data: d }))); };
+				window.erra = (cb, texto) => cb(JSON.stringify({ ok: false, error: '#PAD_099 - ' + texto }));
+			});
+			if (init) await p.addInitScript(init);
+			await p.goto(CLIENT + f + '?mock');
+
+			return p;
+		};
+		const attr = (p, v) => p.waitForFunction((x) => !document.getElementById('sc-editor').hidden && document.getElementById('ed-atracao').value === x, v, { timeout: 4000 });
+		const compIs = (p, v) => p.waitForFunction((x) => document.getElementById('duplicar').textContent.indexOf(x) >= 0, v, { timeout: 4000 });
+		const held = (p) => p.waitForFunction(() => window.PRESAS.length > 0, null, { timeout: 4000 });
+
+		await test('O PROJETISTA: a leitura do clique direito em Projetos que se perde não prende o clique, nem o seguinte', async () => {
+			const p = await openRead('projetista.html', () => { window.ESPERA = 60000; }); // sem a repetição: quem libera o clique é o relógio
+
+			await attr(p, 'UM');
+			for (let i = 0; i < 2; i++) {
+				await p.evaluate(() => { document.querySelector('#app-menu [data-action="new"]').click(); window.SEGURA = (m, a, person) => m === 'projectCurrent' && person && !window.PRESAS.length; window.PRESAS = []; window.pede('alterar'); });
+				await held(p);
+				await attr(p, 'UM');
+			}
+			await p.close();
+		});
+
+		await test('O PROJETISTA: ao abrir com o pedido da barra, a leitura que se perde é pedida de novo, até com o relógio parado', async () => {
+			const p = await openRead('projetista.html', () => {
+				let n = 0;
+
+				window.pede('alterar');
+				Object.defineProperty(document, 'hidden', { get: () => true });
+				window.SEGURA = (m) => m === 'projectCurrent' && ++n === 1;
+			});
+
+			await attr(p, 'UM');
+			await p.close();
+		});
+
+		await test('O PROJETISTA: a resposta atrasada de um projeto não passa por cima do outro, nem do que a pessoa digita', async () => {
+			const p = await openRead('projetista.html');
+
+			await attr(p, 'UM');
+			await p.evaluate(() => { window.SEGURA = (m, a, person) => m === 'projectCurrent' && person; window.pede('alterar'); });
+			await held(p);
+			await p.evaluate(() => { window.MUDA.projectCurrent = window.projeto('DOIS'); });
+			await attr(p, 'DOIS');
+			await p.fill('#ed-what', 'CHAMADA');
+
+			const seen = await p.evaluate(async () => {
+				const v = [];
+
+				window.SEGURA = null;
+				window.solta(window.projeto('UM'));
+				for (let i = 0; i < 30; i++) { v.push(document.getElementById('ed-atracao').value + ' ' + document.getElementById('ed-what').value); await new Promise((r) => setTimeout(r, 5)); }
+
+				return [...new Set(v)];
+			});
+
+			assert.deepStrictEqual(seen, ['DOIS CHAMADA']);
+			await p.close();
+		});
+
+		await test('O PROJETISTA: a leitura pedida antes do Salvar, com atraso, não traz de volta o projeto de antes', async () => {
+			const p = await openRead('projetista.html');
+
+			await attr(p, 'UM');
+			await p.evaluate(() => { window.SEGURA = (m) => m === 'projectCurrent'; window.PRESAS = []; window.MUDA.projectSave = window.projeto('SALVO'); });
+			await held(p);
+			await p.fill('#ed-what', 'CHAMADA');
+			await p.click('#ed-save');
+			await attr(p, 'SALVO');
+			await p.evaluate(() => window.solta(window.projeto('UM')));
+			await p.waitForTimeout(50);
+			assert.strictEqual(await p.evaluate(() => document.getElementById('ed-atracao').value), 'SALVO');
+			// e o relógio continua: outro projeto aberto aparece
+			await p.evaluate(() => { window.SEGURA = null; window.MUDA.projectCurrent = window.projeto('DOIS'); });
+			await attr(p, 'DOIS');
+			await p.close();
+		});
+
+		await test('O PROJETISTA: o clique direito que só é respondido depois não apaga o projeto novo que a pessoa começou a digitar', async () => {
+			const p = await openRead('projetista.html');
+
+			await attr(p, 'UM');
+			await p.evaluate(() => { document.querySelector('#app-menu [data-action="new"]').click(); window.SEGURA = (m) => m === 'projectCurrent'; window.PRESAS = []; window.pede('alterar'); });
+			await held(p);
+			await p.waitForTimeout(150);
+			await p.fill('#claq', 'novo');
+			await p.evaluate(() => { window.SEGURA = null; window.solta(window.projeto('UM')); });
+			await p.waitForTimeout(400);
+			assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('sc-claquete').hidden, document.getElementById('claq').value]), [false, 'novo']);
+			await p.close();
+		});
+
+		await test('O PROJETISTA: a volta do relógio que chega no meio do Criar não troca a tela', async () => {
+			const p = await openRead('projetista.html', () => { window.ESPERA = 60000; window.MUDA.projectCurrent = Object.assign(window.projeto(''), { created: false, root: '', file: '', fileName: '', aberto: 1 }); });
+
+			await p.waitForTimeout(800); // a primeira leitura começa a tela vazia
+			await p.fill('#claq', 'domingao');
+			await p.waitForTimeout(1300);
+			await p.press('#claq', 'Enter'); // marca a atração
+			await p.waitForTimeout(300);
+			await p.press('#claq', 'Enter'); // e entra nela
+			await p.waitForFunction(() => !document.getElementById('criar-go').disabled, null, { timeout: 4000 });
+			await p.evaluate(() => { window.SEGURA = (m) => m === 'projectCurrent' || m === 'projectCreate'; window.PRESAS = []; });
+			await held(p);
+			await p.evaluate(() => { document.getElementById('criar-go').click(); });
+			await p.waitForFunction(() => window.PRESAS.length === 2, null, { timeout: 4000 }); // a do relógio e o Criar
+			assert.deepStrictEqual(await p.evaluate(async () => {
+				window.PRESAS[0](JSON.stringify({ ok: true, data: window.projeto('DOIS') }));
+				await new Promise((r) => setTimeout(r, 50));
+
+				return [document.getElementById('sc-editor').hidden, document.getElementById('criar-go').disabled];
+			}), [true, true]);
+			await p.close();
+		});
+
+		await test('O PROJETISTA: a leitura que se perde não para a volta dos projetos recentes', async () => {
+			const p = await openRead('projetista.html', () => { let n = 0; window.SEGURA = (m) => m === 'searchInfo' && ++n === 1; });
+
+			await p.waitForFunction(() => window.PAD_ATTRACTIONS.recentProjectsNow() !== undefined, null, { timeout: 4000 });
+			await p.close();
+		});
+
+		await test('A FORMINHA: o reler que se perde não prende a janela, e a resposta atrasada não troca a comp', async () => {
+			const p = await openRead('light.html');
+
+			await compIs(p, 'UM');
+			await p.evaluate(() => { window.SEGURA = (m, a, person) => m === 'duplicarRead' && person; document.getElementById('lt-reread').click(); });
+			await held(p);
+			await p.fill('#lt-input', 'ana');
+			await p.evaluate(() => { window.MUDA.duplicarRead = window.comp('DOIS'); });
+			await compIs(p, 'DOIS');
+
+			const seen = await p.evaluate(async () => {
+				let old = false;
+
+				window.SEGURA = null;
+				window.solta(window.comp('VELHA'));
+				for (let i = 0; i < 30; i++) { old = old || /VELHA/.test(document.getElementById('duplicar').textContent); await new Promise((r) => setTimeout(r, 5)); }
+
+				return [old, document.getElementById('lt-input').value];
+			});
+
+			assert.deepStrictEqual(seen, [false, 'ana']);
+			await p.close();
+		});
+
+		const foot = (p) => p.evaluate(() => document.getElementById('fw-status').textContent);
+
+		await test('A FORMINHA: o erro de uma leitura sai do rodapé com a leitura boa, a do relógio ou a que se atrasou', async () => {
+			for (const kind of ['relogio', 'dois reler', 'igual']) {
+				const p = await openRead('light.html', () => { window.ESPERA = 60000; });
+
+				await compIs(p, 'UM');
+				await p.evaluate((k) => {
+					window.SEGURA = (m) => m === 'duplicarRead';
+					window.PRESAS = [];
+					if (k !== 'igual') document.getElementById('lt-reread').click();
+				}, kind);
+				await held(p);
+				if (kind === 'dois reler') await p.evaluate(() => document.getElementById('lt-reread').click());
+				if (kind !== 'igual') await p.waitForFunction(() => window.PRESAS.length >= 2);
+				await p.evaluate(() => { window.VELHAS = window.PRESAS; window.PRESAS = []; window.erra(window.VELHAS.pop(), 'caiu'); });
+				assert.ok(/caiu/.test(await foot(p)), kind);
+				// a comp de antes ou, no reler que se atrasou, outra
+				if (kind === 'igual') await p.evaluate(() => { window.SEGURA = null; });
+				else await p.evaluate(() => window.VELHAS[0](JSON.stringify({ ok: true, data: window.comp('DOIS') })));
+				await p.waitForFunction(() => !/caiu/.test(document.getElementById('fw-status').textContent), null, { timeout: 2000 });
+				if (kind !== 'igual') await compIs(p, 'DOIS');
+				await p.close();
+			}
+		});
+
+		await test('A FORMINHA: a leitura boa não apaga a nota do Desfazer', async () => {
+			const p = await openRead('light.html');
+
+			await compIs(p, 'UM');
+			await p.evaluate(() => { window.MUDA.duplicar = { names: ['x'], ids: [9], errors: [] }; window.MUDA.duplicarDesfazer = { desfeitas: 1, falhas: [] }; window.SEGURA = (m) => m === 'duplicarRead'; });
+			await held(p);
+			await p.evaluate(() => window.erra(window.PRESAS.shift(), 'caiu')); // um erro de leitura, de antes do Duplicar
+			await held(p);
+			await p.fill('#lt-input', 'ana');
+			await p.click('#lt-go');
+			await p.waitForSelector('#lt-undo:not([hidden])');
+			await p.waitForTimeout(750); // o segundo clique de um clique duplo não vale
+			await p.click('#lt-undo');
+			await p.waitForFunction(() => /1 desfeita/.test(document.getElementById('fw-status').textContent));
+			await p.evaluate(() => { window.SEGURA = null; window.MUDA.duplicarRead = window.comp('DOIS'); window.solta(window.comp('DOIS')); });
+			await compIs(p, 'DOIS');
+			assert.ok(/1 desfeita/.test(await foot(p)));
+			await p.close();
+		});
+
+		await test('A FORMINHA: o erro atrasado de um reler não aparece por cima da leitura feita depois', async () => {
+			const p = await openRead('light.html', () => { window.ESPERA = 60000; });
+
+			await compIs(p, 'UM');
+			await p.evaluate(() => { window.SEGURA = (m, a, person) => m === 'duplicarRead' && person; document.getElementById('lt-reread').click(); });
+			await held(p);
+			await p.evaluate(() => { window.MUDA.duplicarRead = window.comp('DOIS'); });
+			await compIs(p, 'DOIS');
+			assert.strictEqual(await p.evaluate(async () => {
+				let seen = false;
+
+				window.erra(window.PRESAS[0], 'atrasado');
+				for (let i = 0; i < 20; i++) { seen = seen || /atrasado/.test(document.getElementById('fw-status').textContent); await new Promise((r) => setTimeout(r, 2)); }
+
+				return seen;
+			}), false);
+			await p.close();
+		});
+
+		await test('A FORMINHA: o reler que se perde é feito pela volta do relógio, mesmo com a comp igual, e uma vez só', async () => {
+			const p = await openRead('light.html', () => { window.ESPERA = 60000; });
+
+			await compIs(p, 'UM');
+			await p.fill('#lt-input', 'ana');
+			await p.evaluate(() => { window.PLANS = 0; window.MUDA.duplicarPlan = () => { window.PLANS++; return { names: [], existing: [] }; }; });
+			await p.waitForFunction(() => window.PLANS === 1);
+			await p.waitForTimeout(400);
+
+			const before = await p.evaluate(() => window.PLANS);
+
+			await p.evaluate(() => { window.SEGURA = (m, a, person) => m === 'duplicarRead' && person; document.getElementById('lt-reread').click(); });
+			await p.waitForFunction((n) => window.PLANS > n, before, { timeout: 2000 });
+			await p.waitForTimeout(400);
+			assert.strictEqual(await p.evaluate(() => window.PLANS), before + 1);
+			await p.close();
+		});
+
+		await test('A FORMINHA: a leitura que chega no meio do Duplicar não troca a comp das versões que faltam', async () => {
+			const p = await openRead('light.html');
+
+			await compIs(p, 'UM');
+			await p.fill('#lt-input', 'ana\n\nbia\n\nleo');
+			await p.evaluate(() => {
+				window.IDS = [];
+				window.MUDA.duplicar = (a) => { window.IDS.push(a.id); if (window.IDS.length === 1) window.solta(window.comp('OUTRA')); return { names: ['x'], ids: [9], errors: [] }; };
+				window.SEGURA = (m) => m === 'duplicarRead';
+				document.getElementById('lt-reread').click();
+			});
+			await held(p);
+			await p.click('#lt-go');
+			await p.waitForFunction(() => window.IDS.length === 3, null, { timeout: 4000 });
+			assert.deepStrictEqual(await p.evaluate(() => window.IDS), [2, 2, 2]);
+			await p.close();
+		});
+
+		await test('a barra: a leitura das fontes que se perde não para a conferência', async () => {
+			const p = await openRead('bar.html');
+
+			await p.evaluate(() => {
+				let n = 0;
+
+				window.CHECKS = 0;
+				window.PAD_FONTBANK.available = () => true;
+				window.PAD_FONTBANK.check = (info) => { window.CHECKS++; return Promise.resolve({ fonts: info.fonts, bankOk: true }); };
+				window.MUDA.fontsProject = window.FONTES(2);
+				window.SEGURA = (m) => m === 'fontsProject' && ++n === 1;
+				window.dispatchEvent(new Event('focus'));
+			});
+			await p.waitForFunction(() => window.CHECKS > 0, null, { timeout: 4000 });
+			await p.close();
+		});
 
 		await test('O TIPÓGRAFO no After de antes do 2024: só o aviso, sem trocar com "não usa nenhuma fonte"', async () => {
 			const p = await openReal('fonts.html');
