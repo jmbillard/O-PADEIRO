@@ -1640,6 +1640,41 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			await p.close();
 		});
 
+		// o que se atrasa na volta do relógio: a resposta do host, o erro dela ou a conferência do banco
+		for (const late of ['a resposta', 'o erro', 'a conferência do banco']) {
+			await test('O TIPÓGRAFO: ' + late + ' da volta do relógio, com atraso, não passa por cima da leitura feita depois de uma ação', async () => {
+				const p = await openReal('fonts.html');
+				const rows = (n) => p.waitForFunction((k) => document.querySelectorAll('.fw-row').length === k, n, { timeout: 5000 });
+
+				await p.addInitScript(() => {
+					const fontes = window.FONTES;
+
+					// faltando: o Resolver liga
+					window.FONTES = (n) => { const d = fontes(n); d.fonts.forEach((f) => { f.missing = true; f.state = 'missing'; }); return d; };
+					window.MUDA.fontsProject = window.FONTES(2);
+					window.MUDA.fontsInstall = { none: true, installed: 0, already: 0, unconfirmed: [] };
+				});
+				await p.goto(CLIENT + 'fonts.html?mock');
+				await rows(2);
+				await p.evaluate((l) => {
+					const hold = (m, a) => m === 'fontsProject' && !!a.chave;
+
+					if (l !== 'a conferência do banco') { window.SEGURA = hold; return; }
+					window.PAD_FONTBANK.available = () => true;
+					window.PAD_FONTBANK.check = (info) => (info.fonts.length === 3 ? new Promise((r) => { window.SEGURA = hold; window.PRESAS.push(() => r({ fonts: info.fonts })); }) : Promise.resolve({ fonts: info.fonts }));
+					window.MUDA.fontsProject = window.FONTES(3);
+				}, late);
+				await p.waitForFunction(() => window.PRESAS.length > 0);
+				await p.evaluate(() => { window.MUDA.fontsProject = window.FONTES(5); });
+				await p.click('#fw-go');
+				await rows(5);
+				await p.evaluate((l) => { const q = window.PRESAS; window.PRESAS = []; q.forEach((cb) => cb(JSON.stringify(l === 'o erro' ? { ok: false, error: '#PAD_058 - atrasado' } : { ok: true, data: window.FONTES(1) }))); }, late);
+				await p.waitForTimeout(50);
+				assert.deepStrictEqual(await p.evaluate(() => [document.querySelectorAll('.fw-row').length, /atrasado|PAD_058/.test(document.getElementById('fw-status').textContent)]), [5, false]);
+				await p.close();
+			});
+		}
+
 		await test('O TIPÓGRAFO no After de antes do 2024: só o aviso, sem trocar com "não usa nenhuma fonte"', async () => {
 			const p = await openReal('fonts.html');
 
