@@ -2993,6 +2993,11 @@ projetos com o nome certo).
 		var pick = currentPick();
 		var key = pick ? [pick.name, pick.path, pick.quadro || ''].join('|') : '';
 
+		// a atração já está escolhida: o "escolha a atração do projeto" que ficou no rodapé não vale mais
+		if (pick && /PAD_090/.test($('proj-status').textContent)) {
+			status('');
+			state.avisoDaBusca = '';
+		}
 		$('criar-go').disabled = !pick || !!(key === state.pickKey && state.plan && state.plan.unread);
 		if (key === state.pickKey) return renderDest();
 

@@ -3286,6 +3286,51 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#pd-body .pd-person')].map((l) => l.childNodes[1].textContent).join('|')), 'ZECA|TÂNIA MOTA|J M BILLARD');
 			await page.context().close();
 		});
+
+		await check('PAD_090: o aviso "escolha a atração do projeto" sai quando a atração é escolhida (semente 9516)', async () => {
+			const page = await open(browser, 'projetista.html?mock');
+			const estado = () => page.evaluate(() => ({ st: document.getElementById('proj-status').textContent, desligado: document.getElementById('criar-go').disabled }));
+
+			// a pasta do projeto lida pelo disco e a leitura dos planos sem a lista (como a rede do estúdio)
+			await page.evaluate(() => {
+				const host = PAD_MOCK_HOST.call;
+
+				PAD_MOCK_HOST.call = async (m, a) => {
+					const r = await host(m, a);
+
+					if (m !== 'projectPlan' || a.list) return r;
+
+					return Object.assign(r, { listed: false, projectsFs: (a.path || '') + '/01_PROJETOS', existing: [] });
+				};
+				PAD_NODE.path = { join: (...a) => a.join('/') };
+
+				const FS = { promises: { readdir: () => Promise.resolve([{ name: 'Outro Vt.aep', isFile: () => true, isDirectory: () => false }]), stat: async () => ({ mtimeMs: Date.now() }) } };
+
+				Object.defineProperty(PAD_NODE, 'fs', { configurable: true, get: () => (/attractions\.js/.test(new Error().stack) ? null : FS) });
+			});
+			await page.click('#claq');
+			await page.keyboard.type('domingao com huck');
+			if (await page.isVisible('#arq-what')) {
+				await page.click('#arq-what');
+				await page.keyboard.type('vt');
+			}
+			await page.waitForTimeout(400);
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(150);
+			await page.keyboard.press('Enter'); // o Enter no "o que é" ainda sem atração escolhida: pede a atração
+			await page.waitForTimeout(150);
+			assert.ok(/PAD_090/.test((await estado()).st), 'o aviso não apareceu: o caso não chegou ao estado do achado');
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(30);
+			await page.keyboard.press('Escape'); // a atração é escolhida
+			await page.waitForTimeout(800);
+
+			const fim = await estado();
+
+			assert.strictEqual(fim.desligado, false, 'a atração não foi escolhida');
+			assert.ok(!/PAD_090/.test(fim.st), 'o aviso ficou no rodapé com a atração escolhida: ' + fim.st);
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
