@@ -209,6 +209,14 @@ projetos com o nome certo).
 		return PAD_NOME_DE_PASTA.limpar(text).nome;
 	}
 
+	// o nome de um nível do caminho. slow: a pasta de cima ainda não foi lida, e a de nome que não vale (S.O.S., AUX) pode
+	// existir: vai como foi digitado, e o host abre a que existe ou recusa. limpo, criaria outra ao lado
+	function levelName(text, slow) {
+		var r = PAD_NOME_DE_PASTA.limpar(text);
+
+		return slow && (r.tirados || r.recusado) && !/^[. ]*$/.test(text) ? String(text).trim() : r.nome;
+	}
+
 	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem ponto no fim, e o Windows reserva CON, NUL, COM1…: o que não vale ficou de fora';
 
 	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: .., CON…); sem nenhum, o aviso sai
@@ -354,29 +362,33 @@ projetos com o nome certo).
 			if (!name) continue;
 
 			var hit = info ? exactFolder(info.folders, name) : null;
+			var slow = !!(info && info.slow);
+			var novo = levelName(name, slow);
 
 			if (hit) {
 				here = hit.path;
 				segs.push({ name: hit.name, isNew: false });
 				info = await listFolders(here, plain);
 			} else {
-				if (!folderName(name)) continue; // .., CON…, ou só caracteres que não valem: o nível não entra
-				here = joinPath(here, folderName(name));
+				if (!novo) continue; // .., CON…, ou só caracteres que não valem: o nível não entra
+				here = joinPath(here, novo);
 				// a pasta de cima não pôde ser lida: não se sabe se esta é nova, nem as de dentro dela
-				segs.push({ name: folderName(name), isNew: !(info && info.slow) });
-				if (info && info.slow) info = { root: here, rootName: folderName(name), exists: false, folders: [], slow: true };
+				segs.push({ name: novo, isNew: !slow });
+				if (slow) info = { root: here, rootName: novo, exists: false, folders: [], slow: true };
 				else info = null;
 			}
 			hereName = segs[segs.length - 1].name;
 		}
 
 		var lastHit = last && info ? exactFolder(info.folders, last) : null;
+		var lastSlow = !!(info && info.slow);
+		var lastName = levelName(last || '', lastSlow);
 
-		folderNameNote(parts.concat([last || '']));
-		if (!lastHit && !folderName(last)) last = '';
+		folderNameNote(lastSlow ? [] : parts.concat([last || '']));
+		if (!lastHit && !lastName) last = '';
 
-		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, folderName(last));
-		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : folderName(last), isNew: !lastHit && !(info && info.slow) }]);
+		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);
+		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
 		return { base: info && !segs.length ? info.root || base : base, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
 	}
@@ -385,6 +397,7 @@ projetos com o nome certo).
 	function levelRows(list, walk, last, onPick, onNew) {
 		var info = walk.info;
 		var hereName = (walk.hereName || '').toUpperCase();
+		var novo = levelName(last, !!(info && info.slow));
 
 		// o nível dos quadros (logo abaixo da atração, com os exemplos de outros anos): sem falar de ano nem de pasta
 		// vazia; os quadros que já existem e, embaixo, os exemplos (escolher cria o quadro com o mesmo nome)
@@ -415,8 +428,8 @@ projetos com o nome certo).
 				});
 			}
 			list.appendChild(ATR.sep());
-			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
-				if (folderName(last)) onNew(folderName(last));
+			list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', novo || 'digite depois da /', false, function () {
+				if (novo) onNew(novo);
 			}));
 
 			var rest = walk.shown.length + examples.length - (LEVEL_MAX + 2);
@@ -432,8 +445,8 @@ projetos com o nome certo).
 			}, f.path));
 		});
 		if (walk.shown.length) list.appendChild(ATR.sep());
-		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', folderName(last) || 'digite depois da /', false, function () {
-			if (folderName(last)) onNew(folderName(last));
+		list.appendChild(ATR.row(PLUS_SVG, 'nova pasta', novo || 'digite depois da /', false, function () {
+			if (novo) onNew(novo);
 		}));
 
 		var more = walk.shown.length - LEVEL_MAX;

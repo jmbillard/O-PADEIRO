@@ -1340,6 +1340,102 @@ SISTEMAS.forEach((sistema) => test(sistema + ': EM MASSA: o nome reservado (e o 
 	assert.ok(host.has(top + '/a.png') && host.has(top + '/FINAL..png') && host.has(top + '/d'), host.files().join('\n'));
 }));
 
+test('Windows: EM MASSA: a sequência com um quadro que não cabe fica inteira, com o motivo', () => {
+	const top = '//srv/VFX/ARTE';
+	const host = novoHost({ os: 'Win' });
+	const seq = (to) => host.run('filesRename', { path: top, items: [{ id: 's', dir: '', name: 'S', ext: 'png', kind: 'seq', sep: '_', pad: 3, to }] }).data;
+	const cabe = 'L'.repeat(259 - (top + '/_001.png').length);
+
+	['001', '002'].forEach((n) => host.addFile(top + '/S_' + n + '.png'));
+
+	const res = seq(cabe + 'L');
+
+	assert.deepStrictEqual([res.count, res.errors.length], [0, 1]);
+	assert.ok(/260 caracteres/.test(res.errors[0].error) && host.has(top + '/S_001.png') && host.has(top + '/S_002.png'), res.errors[0].error);
+	assert.strictEqual(seq(cabe).count, 1);
+});
+
+SISTEMAS.forEach((sistema) => test(sistema + ': EM MASSA: o item volta ao nome que já tinha (S.O.S., CON, AUX.png), também duas renomeações depois e com a pasta de cima renomeada', () => {
+	const base = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/ARTE';
+	const host = novoHost({ os: sistema });
+	let vez = 0;
+	const troca = (dir, name, to, ext) => {
+		const res = host.run('filesRename', { path: base, vez: String(++vez), items: [{ id: 1, dir, name, ext: ext || '', kind: ext ? 'file' : 'folder', to }] });
+
+		assert.ok(res.ok, res.error);
+
+		return res.data.errors.map((e) => e.error).join();
+	};
+
+	host.addFolder(base + '/D/S.O.S.');
+	host.addFolder(base + '/D/OUTRA');
+	host.addFile(base + '/D/AUX.png');
+	assert.strictEqual(troca('D', 'S.O.S.', 'A'), '');
+	assert.strictEqual(troca('D', 'AUX', 'X', 'png'), '');
+	assert.strictEqual(troca('D', 'A', 'B'), '');
+	assert.strictEqual(troca('', 'D', 'E'), '');
+	assert.ok(/ponto/.test(troca('E', 'OUTRA', 'S.O.S.')), 'a que nunca teve o nome');
+	assert.strictEqual(troca('E', 'B', 'S.O.S.'), '');
+	assert.strictEqual(troca('E', 'X', 'AUX', 'png'), '');
+	assert.ok(host.has(base + '/E/S.O.S.') && host.has(base + '/E/AUX.png'), host.files().join('\n'));
+
+	// o After reiniciado: vale o registro da última renomeação
+	assert.strictEqual(troca('E', 'S.O.S.', 'C'), '');
+	host.eval('padFilesFeitas = [];');
+	assert.strictEqual(troca('E', 'C', 'S.O.S.'), '');
+}));
+
+test('Mac: com a rede fora, a pasta que pode existir não recebe "não pode ser criada"; e o criar não pergunta pelo .aep antes de a pasta dele existir', () => {
+	const fora = novoHost({ os: 'Mac' });
+	const plan = fora.run('projectPlan', { atracao: 'F', what: 'X', path: '/Volumes/VFX/PROG/S.O.S./2026' });
+
+	assert.ok(plan.ok && !plan.data.rootExists, plan.error);
+
+	const root = '/Volumes/VFX/PROG/FESTA';
+
+	['projectCreate', 'projectSave'].forEach((method) => {
+		const host = novoHost({ os: 'Mac' });
+		const perguntas = [];
+
+		host.addFolder(root);
+		comDados(host);
+
+		const proto = Object.getPrototypeOf(Object.getPrototypeOf(new host.ctx.File('/a')));
+		const exists = Object.getOwnPropertyDescriptor(proto, 'exists').get;
+
+		Object.defineProperty(proto, 'exists', { configurable: true, get() {
+			if (/\/01_PROJETOS\//.test(this.fsName) && !host.has(root + '/01_PROJETOS')) perguntas.push(this.fsName);
+
+			return exists.call(this);
+		} });
+
+		const res = host.run(method, { atracao: 'FESTA', what: 'X', path: root, root });
+
+		assert.ok(res.ok, method + ': ' + res.error);
+		assert.deepStrictEqual(perguntas, [], method);
+	});
+});
+
+SISTEMAS.forEach((sistema) => test(sistema + ': o … 2 (mode: increment) na pasta "A%20B" fica nela, não na "A B" ao lado', () => {
+	const top = (sistema === 'Win' ? '//srv/VFX' : '/Volumes/VFX') + '/PROG';
+	const host = novoHost({ os: sistema });
+	const novo = { atracao: 'FESTA', what: 'X', path: top + '/A%20B', mode: 'increment' };
+
+	host.addFolder(top + '/A%20B');
+	host.addFolder(top + '/A B/01_PROJETOS');
+	comDados(host);
+
+	const nomes = [1, 2, 3].map(() => {
+		const res = host.run('projectCreate', novo);
+
+		assert.ok(res.ok, res.error);
+
+		return res.data.file.replace(/\\/g, '/').replace(top, '');
+	});
+
+	assert.deepStrictEqual(nomes, ['', ' 2', ' 3'].map((n) => '/A%20B/01_PROJETOS/FESTA X' + n + '.aep'));
+}));
+
 test('O TIPÓGRAFO: copiar as fontes para uma pasta com % ou %20 no nome', () => {
 	['/Volumes/VFX/100% FLU', '/Volumes/VFX/A%20B'].forEach((folder) => {
 		const host = novoHost({ os: 'Mac' });

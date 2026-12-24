@@ -3147,6 +3147,41 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}
 		});
 
+		await check('RD2: a pasta ainda não lida: o S.O.S. digitado vai como está (o host abre a que existe ou recusa), sem virar outra ao lado', async () => {
+			for (const erro of ['ETIMEDOUT', 'ENOENT']) {
+				const page = await open(browser, 'projetista.html?mock', {
+					fn: () => localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify({ tipos: [{ name: 'PROGRAMAS', path: '/Volumes/VFX/PROJETOS/PROGRAMAS/{atracao}', output: '/Volumes/OUT/PROGRAMAS/{atracao}', icon: 'tv' }] }))
+				});
+
+				await page.evaluate((e) => {
+					const falha = async () => { throw Object.assign(new Error(e), { code: e }); };
+
+					window.PAD_NODE.path = { join: (...a) => a.join('/'), dirname: (p) => p.replace(/\/[^/]*$/, '') };
+					window.PAD_NODE.fs = { promises: { stat: falha, readdir: falha } };
+				}, erro);
+				await page.click('#claq');
+				await page.type('#claq', 'retrospectiva teste', { delay: 15 });
+				await page.waitForTimeout(1400);
+				await page.locator('#atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).click();
+				await page.waitForTimeout(1200);
+
+				const digita = async (texto) => {
+					await page.click('#claq');
+					await page.press('#claq', 'End');
+					await page.type('#claq', texto, { delay: 15 });
+					await page.waitForTimeout(1200);
+
+					return page.evaluate(() => document.getElementById('claq-path').textContent);
+				};
+
+				// ENOENT: a de cima não existe, e a S.O.S. é nova: sem o ponto do fim
+				assert.strictEqual(/S\.O\.S\./i.test(await digita('/s.o.s.')), erro === 'ETIMEDOUT', erro);
+				assert.strictEqual(/AUX/i.test(await digita('/aux/x')), erro === 'ETIMEDOUT', erro + ': o nível do meio');
+				assert.ok(!/\.\.(\/|$)/.test(await digita('/../y')), erro + ': o .. nunca entra');
+				await page.context().close();
+			}
+		});
+
 		await check('R12: fechar a janela no meio do pedido responde cancelado', async () => {
 			const page = await open(browser, 'projetista.html?mock');
 

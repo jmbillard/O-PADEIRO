@@ -310,28 +310,36 @@ function padNewProjectPlan(a, mount) {
 	return { settings: settings, root: root, rootExists: rootExists, projectsSub: sub, projects: projects, projectsExists: found, fileBase: fileBase };
 }
 
+// O compartilhamento (ou o volume, a letra) do caminho responde? sem ele, não se sabe o que existe lá dentro
+function padLugarResponde(path) {
+	var top = padSlash(path).match(/^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:)(?=\/|$)/);
+
+	return !top || new Folder(padLiteralPath(/:$/.test(top[0]) ? top[0] + '/' : top[0])).exists;
+}
+
 // A pasta nova do caminho tem um nome que o Windows não aceita (regras/nome-de-pasta.js)? lança. a que já existe no disco
-// vale como está; o disco só é lido se algum nome não vale
+// vale como está, e a que não se sabe (a rede fora), também; o disco só é lido se algum nome não vale
 function padConferirPastaNova(path) {
 	var parts = padSlash(path).split('/');
 
 	for (var i = 0; i < parts.length; i++) {
 		var why = /^[A-Za-z]:$/.test(parts[i]) ? '' : PAD_NOME_DE_PASTA.recusa(parts[i]);
 
-		if (why && !padListedFolder(padLiteralPath(parts.slice(0, i + 1).join('/')))) throw new Error('#PAD_193 - projeto: a pasta "' + parts[i] + '" não pode ser criada: ' + why + '. mude o nome.');
+		if (why && !padListedFolder(padLiteralPath(parts.slice(0, i + 1).join('/'))) && padLugarResponde(path)) throw new Error('#PAD_193 - projeto: a pasta "' + parts[i] + '" não pode ser criada: ' + why + '. mude o nome.');
 	}
 }
 
 // Antes de criar qualquer pasta: o .aep novo e a pasta de output nova (a.outputCreate) têm nome e tamanho que o Windows aceita?
-// file: o .aep aberto (no lugar em que já está, vale)
+// file: o .aep aberto (no lugar em que já está, vale). o disco só é lido se o destino não vale: perguntar pelo .aep antes de a
+// pasta dele existir faz o Mac lembrar do "não existe" (padListedFolder)
 function padConferirDestino(plan, a, file) {
 	var name = plan.fileBase + '.aep';
 	var path = plan.projects + '/' + name;
 
-	if (!(file && padSamePath(file.fsName, padLiteralFile(path).fsName)) && !padLiteralFile(path).exists) {
-		var why = PAD_NOME_DE_PASTA.recusa(name) || padLongoDemais(path);
+	var why = PAD_NOME_DE_PASTA.recusa(name) || padLongoDemais(path);
 
-		if (why) throw new Error('#PAD_193 - projeto: ' + name + ' não pode ser salvo: ' + why + '. mude o nome do projeto ou da pasta.');
+	if (why && !(file && padSamePath(file.fsName, padLiteralFile(path).fsName)) && !padLiteralFile(path).exists) {
+		throw new Error('#PAD_193 - projeto: ' + name + ' não pode ser salvo: ' + why + '. mude o nome do projeto ou da pasta.');
 	}
 
 	if (a.output && a.outputCreate) padConferirPastaNova(padPathOnDisk(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))));
