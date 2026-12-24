@@ -4759,6 +4759,7 @@ projetos com o nome certo).
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
+		if (name && /PAD_090/.test($('proj-status').textContent)) status(''); // a atração foi digitada ou escolhida: o "escolha a atração" não vale mais
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
 		span.appendChild(document.createTextNode('.aep'));

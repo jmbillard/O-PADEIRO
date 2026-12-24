@@ -3341,6 +3341,27 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.ok(!/PAD_090/.test(fim.st), 'o aviso ficou no rodapé com a atração escolhida: ' + fim.st);
 			await page.context().close();
 		});
+
+		await check('PAD_090 (editor): o aviso "escolha a atração" sai quando a atração é digitada ou escolhida', async () => {
+			const page = await open(browser, 'projetista.html?mock=created');
+			const aviso = () => page.evaluate(() => document.getElementById('proj-status').textContent);
+
+			await page.fill('#ed-atracao', '');
+			await page.click('#ed-save');
+			await page.waitForFunction(() => /PAD_090/.test(document.getElementById('proj-status').textContent));
+			await page.fill('#ed-atracao', 'domingao');
+			await page.waitForTimeout(300);
+			assert.ok(!/PAD_090/.test(await aviso()), 'digitada: o aviso ficou: ' + (await aviso()));
+			await page.fill('#ed-atracao', '');
+			await page.click('#ed-save');
+			await page.waitForFunction(() => /PAD_090/.test(document.getElementById('proj-status').textContent));
+			await page.fill('#ed-atracao', 'domingao com');
+			await page.waitForSelector('#ed-atr-list .combo-item');
+			await page.locator('#ed-atr-list .combo-item').first().click();
+			await page.waitForTimeout(300);
+			assert.ok(!/PAD_090/.test(await aviso()), 'escolhida na lista: o aviso ficou: ' + (await aviso()));
+			await page.context().close();
+		});
 	} finally {
 		await browser.close();
 	}
