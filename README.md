@@ -531,7 +531,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_050` | o projeto está vazio |
 | `#PAD_051` | lista de produções: dado inválido |
 | `#PAD_052` `#PAD_053` `#PAD_054` | lista de produções: produção sem nome, sem pasta de templates ou com o nome repetido |
-| `#PAD_055` | lista de produções: não foi possível gravar o arquivo (a lista de antes continua valendo), ou não deu para confirmar se ela foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto (use "recarregar" e confira) |
+| `#PAD_055` | lista de produções: não foi possível gravar o arquivo (a lista de antes continua valendo); alguém caiu no meio de um salvar e o arquivo da equipe não pôde voltar ao lugar (arquivo em uso, ou a pasta sem permissão para trocar); ou não deu para confirmar se ela foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto (use "recarregar" e confira) |
 | `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
 | `#PAD_146` | configuração da equipe incompleta: o arquivo da equipe na rede não tem uma seção que só existe nele (`DRIVES`, `SEARCH`, `REGISTRO_DE_USO`, `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES`, `WEBHOOKS_DO_PROJETISTA`, `SERVIDOR_POR_PASTA`), e o que depende dela fica desligado (os três webhooks d'O PROJETISTA saem do endereço do `SEARCH` quando ele termina em `/buscar`); o aviso sai uma vez por sessão do After |
 | `#PAD_147` | configuração > telemetria: o endereço da leitura dos projetos recentes inválido (sem http(s):// ou com espaços/aspas) |
@@ -553,6 +553,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_190` | arquivos: a renomeação parou no meio (a rede caiu, a janela fechou) e itens do projeto ficaram por religar: ainda apontam para o nome de antes. releia a pasta n'O ARQUIVISTA quando ela voltar a responder, com o projeto aberto |
 | `#PAD_191` | arquivos: outro projeto ficou por religar depois de renomear ou desfazer: abra o `.aep` que a mensagem diz e leia a pasta n'O ARQUIVISTA |
 | `#PAD_192` | arquivos: algum item não mudou de nome ao renomear ou desfazer (aberto em outro programa, sem permissão, não está mais na pasta); os outros mudaram. resolva o que a mensagem diz e tente de novo |
+| `#PAD_193` | projeto: a pasta ou o `.aep` novo tem um nome que o Windows não aceita (`CON`, `NUL`, `COM1`…, ponto ou espaço no fim, `? : *`…) ou um caminho com mais de 259 caracteres no Windows. mude o nome; o que já existe no disco continua abrindo |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |
@@ -580,7 +581,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_090` | projeto: sem atração, sem título do filme ou sem ID e nome |
 | `#PAD_091` | projeto: sem pasta de destino, projeto ainda não salvo, nome do arquivo vazio ou pasta que não pôde ser criada (o padeiro tenta três jeitos: criar direto, pelo sistema e, por último, criar neste computador e levar para a rede) |
 | `#PAD_092` | projeto: já existe um `.aep` com esse nome na pasta |
-| `#PAD_093` | coletar: itens que não puderam ser coletados (sem permissão, arquivo ausente, arquivo ainda sendo gravado por um render: espere terminar e colete de novo) |
+| `#PAD_093` | coletar: itens que não puderam ser coletados (sem permissão, arquivo ausente, arquivo ainda sendo gravado por um render: espere terminar e colete de novo; no Windows, caminho com mais de 259 caracteres) |
 | `#PAD_094` | configuração: árvore do coletar inválida (nome vazio, repetido ou com `\ / : * ? " < > \|`, pasta pai inexistente, ciclo, tipo em duas pastas) ou sem nenhum tipo |
 | `#PAD_095` | coletar: projeto não salvo (use o clique direito para escolher a pasta) |
 | `#PAD_096` | modo local (ligado ou sem a rede): sem cópia da configuração neste computador, ou tentativa de editar a configuração da equipe |

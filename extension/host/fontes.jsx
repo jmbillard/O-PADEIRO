@@ -68,8 +68,9 @@ function padProjectFontsPlace(mount) {
 
 	if (!root || !sub) return null;
 
-	var roots = [new Folder(root).fsName];
-	var up = new Folder(root).parent;
+	var folder = padFolderFromText(root);
+	var roots = [folder.fsName];
+	var up = folder.parent;
 
 	// o .aep fora da pasta de projetos (01PROJETOS/2026/x.aep): a raiz vira a pasta dele, e a de arquivos fica acima
 	for (var i = 0; i < 2 && up && up.parent; i++) {
@@ -89,10 +90,10 @@ function padProjectFontsFolder(mount) {
 	var place = padProjectFontsPlace(mount);
 
 	if (!place) return '';
-	if (!mount) return new Folder(place.roots[0] + '/' + place.sub).fsName;
+	if (!mount) return new Folder(padLiteralPath(place.roots[0] + '/' + place.sub)).fsName;
 
 	var found = PAD_FONTES_DO_PROJETO.ondeProcurar(place.roots, place.sub, function (path) {
-		var folder = new Folder(path);
+		var folder = new Folder(padLiteralPath(path));
 		var items = folder.exists ? folder.getFiles() || [] : [];
 		var names = [];
 
@@ -103,7 +104,7 @@ function padProjectFontsFolder(mount) {
 		return names;
 	});
 
-	return found.fontes ? new Folder(found.fontes).fsName : '';
+	return found.fontes ? new Folder(padLiteralPath(found.fontes)).fsName : '';
 }
 
 // O que muda a resposta do fontsProject: o projeto e a configuração. '' onde o After não diz a revisão: a leitura é sempre inteira
@@ -151,7 +152,7 @@ PADX.fontsProject = function (a) {
 		var place = padProjectFontsPlace(false);
 
 		if (place) {
-			out.projectFonts = new Folder(place.roots[0] + '/' + place.sub).fsName;
+			out.projectFonts = new Folder(padLiteralPath(place.roots[0] + '/' + place.sub)).fsName;
 			out.projectRoots = place.roots;
 			out.projectFontsSub = place.sub;
 		}
@@ -283,7 +284,7 @@ function padExistingFiles(paths) {
 
 function padInstallProjectFolderFonts() {
 	var path = padProjectFontsFolder(true);
-	var folder = path ? new Folder(path) : null;
+	var folder = path ? new Folder(padLiteralPath(path)) : null;
 	var files = folder && folder.exists ? getFontFiles(folder, []) : [];
 
 	if (!files.length) return { installed: 0, already: 0, errors: [], others: [], unconfirmed: [], none: true };
@@ -504,7 +505,7 @@ function padInstallProjectFonts() {
 PADX.copyFonts = function (a) {
 	if (app.project.numItems == 0) throw new Error('#PAD_050 - o projeto está vazio.');
 
-	var fontsPath = fontCopyTo(padPath(decodeURI(a.path)) + '/FONTS');
+	var fontsPath = fontCopyTo(padPath(a.path) + '/FONTS');
 
 	if (fontsPath != '') openFolder(fontsPath);
 

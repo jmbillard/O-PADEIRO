@@ -527,16 +527,49 @@ function padFilesMove(ref, parentPath, newName, isFolder) {
 	return { why: PAD_FILES_SEM_RESPOSTA + ' e ele ficou com o nome provisório ' + tmp + ': o desfazer volta o de antes', name: tmp };
 }
 
-// as trocas de um item da lista, antes de mexer no disco → { why, ops: [{ from, to, dir }] }
-function padFilesPlanejar(base, it) {
+// as trocas feitas por esta janela do After, na ordem, com as dos desfazeres: o registro só guarda a última renomeação
+var padFilesFeitas = padFilesFeitas || [];
+
+// o item que está em path já teve este nome? (as trocas de trás para a frente, também quando a pasta de cima mudou)
+function padFilesJaTeve(path, name, ops) {
+	var p = path;
+
+	for (var i = ops.length - 1; i >= 0; i--) {
+		if (p == ops[i].to) {
+			p = ops[i].from;
+			if (padNomeDoCaminho(p) == name) return true;
+		} else if (p.indexOf(ops[i].to + '/') == 0) p = ops[i].from + p.slice(ops[i].to.length);
+	}
+
+	return false;
+}
+
+// por que o Windows não aceita o nome novo, ou ''. voltar ao nome que o item já teve sempre pode
+function padFilesRecusa(op, soTamanho, feitas) {
+	var name = padNomeDoCaminho(op.to);
+	var why = (soTamanho ? '' : PAD_NOME_DE_PASTA.recusa(name)) || padLongoDemais(op.to);
+
+	return why && (padFilesJaTeve(op.from, name, padFilesFeitas) || padFilesJaTeve(op.from, name, feitas)) ? '' : why;
+}
+
+// as trocas de um item da lista, antes de mexer no disco. feitas: as do registro → { why, ops: [{ from, to, dir }] }
+function padFilesPlanejar(base, it, feitas) {
 	var ext = it.ext ? '.' + it.ext : '';
 	var to = PAD_REGRA_DO_RENOMEAR.fileName(String(it.to == null ? '' : it.to));
 	var folder = base + (it.dir ? '/' + it.dir : '');
 	var parent = folder + '/';
 
 	if (!to) return { why: 'sem nome', ops: [] };
-	if (it.kind == 'folder') return { why: '', ops: [{ from: parent + it.name, to: parent + to, dir: true }] };
-	if (it.kind != 'seq') return { why: '', ops: [{ from: parent + it.name + ext, to: parent + to + ext }] };
+
+	var ruim = '';
+
+	if (it.kind != 'seq') {
+		var op = it.kind == 'folder' ? { from: parent + it.name, to: parent + to, dir: true } : { from: parent + it.name + ext, to: parent + to + ext };
+
+		ruim = padFilesRecusa(op, false, feitas);
+
+		return { why: ruim, ops: ruim ? [] : [op] };
+	}
 
 	// os quadros: o mesmo prefixo, separador, quantidade de dígitos e extensão
 	var frames = padFilesRef(folder, true).getFiles() || [];
@@ -552,9 +585,10 @@ function padFilesPlanejar(base, it) {
 		if (!fm || fm[1] != it.name || fm[2] != (it.sep || '') || fm[3].length != it.pad || fp.ext.toLowerCase() != String(it.ext || '').toLowerCase()) continue;
 
 		ops.push({ from: parent + fname, to: parent + to + fm[2] + fm[3] + '.' + fp.ext });
+		ruim = ruim || padFilesRecusa(ops[ops.length - 1], true, feitas);
 	}
 
-	return { why: ops.length ? '' : 'não está mais na pasta', ops: ops };
+	return { why: ruim || (ops.length ? '' : 'não está mais na pasta'), ops: ruim ? [] : ops };
 }
 
 // faz as trocas de um item; as que aconteceram entram em feitas. a sequência com um quadro que não muda volta inteira ao nome
@@ -634,7 +668,7 @@ PADX.filesRename = function (a) {
 
 	data.previstas = [];
 	for (i = 0; i < list.length; i++) {
-		plans.push(padFilesPlanejar(base, list[i]));
+		plans.push(padFilesPlanejar(base, list[i], antes.ops));
 		data.previstas = data.previstas.concat(plans[i].ops);
 	}
 	data.when = new Date().getTime();
@@ -655,6 +689,7 @@ PADX.filesRename = function (a) {
 
 	data.previstas = null;
 	padFilesSomar(data, ops);
+	padFilesFeitas = padFilesFeitas.concat(ops);
 	data.count += feitos.length;
 	try {
 		padFilesGravar(data.ops.length ? data : antes); // nada mudou: o registro continua o de antes
@@ -751,6 +786,7 @@ PADX.filesUndo = function () {
 	data.count = left.length;
 	data.religar = data.religar.concat(back);
 	data.voltando = false;
+	padFilesFeitas = padFilesFeitas.concat(back);
 
 	var feito = padFilesReligarDoRegistro(data, PAD_FILES_RELIGAR_LABEL + ' (desfazer)', agora);
 	var aviso = padFilesAviso(data, feito);

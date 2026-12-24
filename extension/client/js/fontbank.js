@@ -113,6 +113,91 @@ Estado de cada fonte (check):
 		});
 	}
 
+	// ler, juntar e gravar um registro, um computador por vez (dois ao mesmo tempo: o último gravaria por cima da versão do
+	// outro). a vez é um arquivo ao lado, que só um consegue criar, com o identificador de quem a pegou. só sai a de quem caiu:
+	// a mesma durante VEZ_MS inteiros (até 15 s, se cada ida à rede demora). sem conseguir a vez, segue como antes: o envio
+	// nunca fica preso. lote: o objeto do envio, com quanto ele já esperou e se a vez não se lê nem se cria (só leitura): o
+	// teto e a espera inútil são de todas as fontes juntas
+	var VEZ_MS = 5000;
+	var VEZ_MAX_MS = 30000;
+
+	async function naVez(file, lote, fn) {
+		var turn = file + '.vez';
+		var me = process.pid + '-' + Date.now() + '-' + Math.random();
+		var take = function (id) {
+			return p(function (cb) {
+				fs.writeFile(turn, id, { flag: 'wx' }, cb);
+			}).then(function () {
+				return '';
+			}, function (err) {
+				return err.code || 'ERRO';
+			});
+		};
+		var read = function (path) {
+			return p(function (cb) {
+				fs.readFile(path, 'utf8', cb);
+			}).catch(function () {
+				return null;
+			});
+		};
+		var remove = function (path) {
+			return p(function (cb) {
+				fs.unlink(path, cb);
+			}).catch(function () { });
+		};
+		// tira a vez de quem caiu: o rename é de um só. a que outro acabou de pegar volta, se o lugar ainda está vago; a que não
+		// se leu fica ao lado
+		var expel = async function (owner) {
+			var side = turn + '-' + me;
+			var text = await p(function (cb) {
+				fs.rename(turn, side, cb);
+			}).then(function () {
+				return read(side);
+			}, function () {
+				return null;
+			});
+
+			if (text === null) return;
+			if (text !== owner) await take(text);
+			await remove(side);
+		};
+		var start = Date.now();
+		var code = await take(me);
+		var limit = Math.min(15000, Math.max(VEZ_MS, (Date.now() - start) * 15));
+		var spent = lote.espera || 0;
+		var owner = null;
+		var since = Date.now();
+
+		start = since;
+		// EPERM e EBUSY: no Windows, o arquivo da vez ainda está saindo (ou a pasta é só leitura)
+		while (/^(EEXIST|EPERM|EBUSY)$/.test(code) && spent + Date.now() - start < VEZ_MAX_MS) {
+			var now = code === 'EEXIST' ? await read(turn) : null;
+
+			if (now === null && lote.semVez) break;
+			if (now !== owner) {
+				owner = now;
+				since = Date.now();
+			} else if (owner === null && Date.now() - since >= VEZ_MS) {
+				lote.semVez = true;
+				break;
+			} else if (owner !== null && Date.now() - since >= limit) {
+				await expel(owner);
+				since = Date.now();
+			}
+			await new Promise(function (resolve) {
+				setTimeout(resolve, 100 + Math.random() * 100);
+			});
+			code = await take(me);
+		}
+		lote.espera = spent + Date.now() - start;
+
+		try {
+			return await fn();
+		} finally {
+			if (!code && (await read(turn)) === me) await remove(turn);
+		}
+	}
+
 	function copy(src, dest) {
 		var part = dest + '.' + process.pid + '.part';
 
@@ -633,19 +718,21 @@ Estado de cada fonte (check):
 
 			var name = await copyNew(font.location, bank, names);
 
-			// relê antes de gravar (outra pessoa pode ter enviado outra versão no meio)
-			entry = (await readEntry(bank, font.name)) || entry;
-			if (has(entry)) {
-				fs.unlink(nodePath.join(bank, name), function () { }); // a mesma chegou antes: a cópia sobra
-				return;
-			}
-			entry.family = font.family || entry.family;
-			entry.style = font.style || entry.style;
-			entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.sigla, machine: info.machine, project: info.project }]);
 			await mkdirs(nodePath.join(bank, REGISTRY));
-			await writeJson(file, entry);
-			// o registro de antes, ao lado da fonte, sai (agora ele está na subpasta)
-			fs.unlink(legacyEntryFile(bank, font.name), function () { });
+			await naVez(file, checked, async function () {
+				// relê antes de gravar (outra pessoa pode ter enviado outra versão no meio)
+				entry = (await readEntry(bank, font.name)) || entry;
+				if (has(entry)) {
+					fs.unlink(nodePath.join(bank, name), function () { }); // a mesma chegou antes: a cópia sobra
+					return;
+				}
+				entry.family = font.family || entry.family;
+				entry.style = font.style || entry.style;
+				entry.versions = (entry.versions || []).concat([{ file: name, md5: font.md5, size: (md5Cache[font.location] || {}).size || 0, date: now.toISOString(), user: info.sigla, machine: info.machine, project: info.project }]);
+				await writeJson(file, entry);
+				// o registro de antes, ao lado da fonte, sai (agora ele está na subpasta)
+				fs.unlink(legacyEntryFile(bank, font.name), function () { });
+			});
 		}
 	}
 
@@ -730,13 +817,15 @@ Estado de cada fonte (check):
 		if (!bank || !swaps.length) return;
 
 		try {
-			var data = await readSwaps(bank);
-
-			swaps.forEach(function (s) {
-				data[s.from] = s.to;
-			});
 			await mkdirs(nodePath.join(expand(bank), REGISTRY));
-			await writeJson(swapsFile(bank), data);
+			await naVez(swapsFile(bank), {}, async function () {
+				var data = await readSwaps(bank);
+
+				swaps.forEach(function (s) {
+					data[s.from] = s.to;
+				});
+				await writeJson(swapsFile(bank), data);
+			});
 			fs.unlink(nodePath.join(expand(bank), '_trocas.json'), function () { });
 		} catch (err) { }
 	}

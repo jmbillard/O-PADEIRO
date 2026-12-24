@@ -836,6 +836,11 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 		if (plan.loose && !plan.blocked && !plan.undo) warn('warn', 'o projeto não está numa pasta de projetos (01_PROJETOS): a migração vai arrumar a pasta inteira onde ele está salvo. confira o caminho acima.');
 		if (plan.others && !plan.undo && !plan.blocked && !state.mig.all) warn('warn', (plan.others === 1 ? 'o outro projeto desta pasta vai' : 'os outros ' + plan.others + ' projetos desta pasta vão') + ' para a pasta nova sem religar: quem abrir vai encontrar os arquivos faltando, e o que só ' + (plan.others === 1 ? 'ele usa' : 'eles usam') + ' vai para os arquivos externos. ligue a chave abaixo para religar também.');
 
+		// os que não cabem no lugar novo (o limite do Windows): 'arquivo (motivo)'
+		var longos = (!plan.undo && !plan.blocked && plan.longos) || [];
+
+		if (longos.length) warn('warn', plural(longos.length, 'arquivo fica onde está', 'arquivos ficam onde estão') + ': ' + longos[0] + (longos.length > 1 ? ' e mais ' + (longos.length - 1) : '') + '.');
+
 		// com outros projetos na pasta: religar todos (o After abre cada um) ou só o aberto (o padrão)
 		if (plan.others && !plan.undo) {
 			var all = el('label', 'cfg-switch mg-all');
@@ -904,7 +909,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 
 		parts.push(plan.name);
 		if (state.mig.done) parts.push(plural(plan.total, 'arquivo migrado', 'arquivos migrados'));
-		else parts.push(plan.total ? plural(plan.total, 'arquivo para mover', 'arquivos para mover') : 'nada para mover');
+		else parts.push(plan.total ? plural(plan.total, 'arquivo para mover', 'arquivos para mover') : longos.length ? 'nenhum arquivo cabe no lugar novo' : 'nada para mover');
 		if (plan.stay && !state.mig.done) parts.push(plan.stay + ' já no lugar');
 		if (plan.kept && !state.mig.done) parts.push(plural(plan.kept, 'fica como está', 'ficam como estão'));
 		$('fw-file').innerHTML = FILE_SVG;

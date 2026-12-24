@@ -34,7 +34,7 @@ PADX.projectTypes = function () {
 	for (var i = 0; i < list.length; i++) {
 		var fixed = list[i].path.split('{')[0].replace(/\/[^\/]*$/, '');
 
-		if (checked[fixed] == null) checked[fixed] = !local && fixed != '' && new Folder(resolveMacVolumePath(padPath(fixed))).exists; // VFX-1… também vale
+		if (checked[fixed] == null) checked[fixed] = !local && fixed != '' && padFolderFromText(resolveMacVolumePath(padPath(fixed))).exists; // VFX-1… também vale
 
 		out.push({ name: list[i].name, path: list[i].path, output: list[i].output, file: list[i].file || '', icon: list[i].icon, reachable: checked[fixed] });
 	}
@@ -54,7 +54,7 @@ PADX.projectOpenFolder = function () {
 	var file = app.project.file;
 	var path = padMountedPath(padPath(padMetaRead().pasta)) || (file ? padColetarRoot(file, padLerSecao('coletar')) : '');
 
-	if (!path || !new Folder(path).exists) throw new Error('#PAD_091 - o projeto ainda não foi salvo.');
+	if (!path || !padFolderFromText(path).exists) throw new Error('#PAD_091 - o projeto ainda não foi salvo.');
 
 	openFolder(path);
 
@@ -161,7 +161,7 @@ PADX.projectFilmsParents = function (a) {
 
 		try {
 			p = padResolvedPath(padPath(parents[i] || '')) || ''; // sem montar: só lista (o volume fora fica sem a pasta)
-			if (p) p = new Folder(p).fsName;
+			if (p) p = padFolderFromText(p).fsName;
 		} catch (err) { p = ''; }
 
 		paths.push(p);
@@ -182,7 +182,7 @@ PADX.projectFilmsDone = function (a) {
 	var paths = [];
 
 	for (var i = 0; i < items.length; i++) {
-		var parent = padResolvedPath(padPath(items[i].parent || '')); // sem montar: só confere
+		var parent = padLiteralPath(padPathOnDisk(padResolvedPath(padPath(items[i].parent || '')))); // sem montar: só confere
 		var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(String(items[i].title || '').replace(/\(\d{4}\)/g, ' '));
 		var year = String(items[i].year || '');
 		var found = '';
@@ -267,13 +267,15 @@ function padNewProjectPlan(a, mount) {
 	var root;
 
 	if (!fileBase) throw new Error('#PAD_090 - escolha a atração.');
-	root = padDecodedPath(mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path)));
+	root = padPathOnDisk(mount ? padMountedPath(padPath(a.path)) : padResolvedPath(padPath(a.path)));
 
 	if (!root) throw new Error('#PAD_091 - sem pasta de destino: escolha a pasta.');
 
+	padConferirPastaNova(root);
+
 	// a pasta da atração já é a de projetos (…/01PROJETOS): a estrutura fica na de cima
-	var rootFolder = new Folder(root);
-	var rootExists = padListedFolder(root);
+	var rootFolder = new Folder(padLiteralPath(root)); // o caminho do disco, daqui em diante ao pé da letra
+	var rootExists = padListedFolder(padLiteralPath(root));
 
 	if (padIsProjectsFolderName(padDecodedName(rootFolder))) {
 		// a de projetos pedida não existe, mas há outra com outra grafia ao lado (pediu …/PROJETOS e existe
@@ -281,7 +283,7 @@ function padNewProjectPlan(a, mount) {
 		// pasta de cima, se nenhuma existir (nada de criar uma segunda pasta de projetos)
 		if (!rootExists) {
 			var top = rootFolder.parent.fsName;
-			var topExists = padListedFolder(top);
+			var topExists = padListedFolder(padLiteralPath(top));
 			var other = topExists ? padExistingProjectsFolder(top, sub) : null;
 
 			if (other) return { settings: settings, root: top, rootExists: true, projectsSub: '', projects: other.fsName, projectsExists: true, fileBase: fileBase };
@@ -308,15 +310,50 @@ function padNewProjectPlan(a, mount) {
 	return { settings: settings, root: root, rootExists: rootExists, projectsSub: sub, projects: projects, projectsExists: found, fileBase: fileBase };
 }
 
+// O compartilhamento (ou o volume, a letra) do caminho responde? sem ele, não se sabe o que existe lá dentro
+function padLugarResponde(path) {
+	var top = padSlash(path).match(/^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:)(?=\/|$)/);
+
+	return !top || new Folder(padLiteralPath(/:$/.test(top[0]) ? top[0] + '/' : top[0])).exists;
+}
+
+// A pasta nova do caminho tem um nome que o Windows não aceita (regras/nome-de-pasta.js)? lança. a que já existe no disco
+// vale como está, e a que não se sabe (a rede fora), também; o disco só é lido se algum nome não vale
+function padConferirPastaNova(path) {
+	var parts = padSlash(path).split('/');
+
+	for (var i = 0; i < parts.length; i++) {
+		var why = /^[A-Za-z]:$/.test(parts[i]) ? '' : PAD_NOME_DE_PASTA.recusa(parts[i]);
+
+		if (why && !padListedFolder(padLiteralPath(parts.slice(0, i + 1).join('/'))) && padLugarResponde(path)) throw new Error('#PAD_193 - projeto: a pasta "' + parts[i] + '" não pode ser criada: ' + why + '. mude o nome.');
+	}
+}
+
+// Antes de criar qualquer pasta: o .aep novo e a pasta de output nova (a.outputCreate) têm nome e tamanho que o Windows aceita?
+// file: o .aep aberto (no lugar em que já está, vale). o disco só é lido se o destino não vale: perguntar pelo .aep antes de a
+// pasta dele existir faz o Mac lembrar do "não existe" (padListedFolder)
+function padConferirDestino(plan, a, file) {
+	var name = plan.fileBase + '.aep';
+	var path = plan.projects + '/' + name;
+
+	var why = PAD_NOME_DE_PASTA.recusa(name) || padLongoDemais(path);
+
+	if (why && !(file && padSamePath(file.fsName, padLiteralFile(path).fsName)) && !padLiteralFile(path).exists) {
+		throw new Error('#PAD_193 - projeto: ' + name + ' não pode ser salvo: ' + why + '. mude o nome do projeto ou da pasta.');
+	}
+
+	if (a.output && a.outputCreate) padConferirPastaNova(padPathOnDisk(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))));
+}
+
 // A pasta de projetos que já existe dentro de root, em qualquer grafia (01_PROJETOS, 01 PROJETOS, PROJETOS…): pela
 // lista da pasta e, se a lista não achou, pelas grafias comuns, direto pelo caminho (a sub, o nome da árvore, fica
 // de fora: perguntar por ela, se não existir, faz o macOS lembrar que "não existe"). → Folder ou null
 function padExistingProjectsFolder(root, sub) {
-	var items = new Folder(root).getFiles() || [];
+	var items = new Folder(padLiteralPath(root)).getFiles() || [];
 	var found = null;
 
 	for (var i = 0; i < items.length; i++) {
-		if (padIsProjectsFolderName(padDecodedName(items[i])) && (items[i] instanceof Folder || new Folder(items[i].fsName).exists)) found = new Folder(items[i].fsName);
+		if (padIsProjectsFolderName(padDecodedName(items[i])) && (items[i] instanceof Folder || new Folder(padLiteralPath(items[i].fsName)).exists)) found = new Folder(padLiteralPath(items[i].fsName));
 	}
 
 	return found || padProjectsVariant(root, sub);
@@ -328,7 +365,7 @@ function padExistingProjectsFolder(root, sub) {
 function padAepList(folderPath, depth) {
 	var out = [];
 
-	padAepListInto(new Folder(folderPath), '', depth || 0, out);
+	padAepListInto(new Folder(padLiteralPath(folderPath)), '', depth || 0, out);
 
 	return out.sort(function (a, b) {
 		return b.modified - a.modified;
@@ -416,7 +453,7 @@ PADX.projectFolders = function (a) {
 
 	if (!root) return { root: '', rootName: '', exists: false, folders: [], rootFs: '', listed: a.list !== false };
 
-	var folder = new Folder(root);
+	var folder = padFolderFromText(root);
 
 	if (!a.plain && padIsProjectsFolderName(padDecodedName(folder))) folder = folder.parent;
 	if (a.list === false) return { root: padDisplayPath(folder.fsName), rootName: padDecodedName(folder), exists: null, folders: [], rootFs: folder.fsName, listed: false };
@@ -440,7 +477,7 @@ PADX.projectFolders = function (a) {
 			if (!padFolderUseful(name, !!a.plain, skip)) continue;
 			// o atalho de pasta vem do getFiles como File: só o nome sem extensão pergunta ao disco (como no coletar), e uma
 			// pasta com milhares de arquivos não prende o After
-			if (!(items[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(items[i].fsName).exists))) continue;
+			if (!(items[i] instanceof Folder || (!/\.[A-Za-z0-9]{1,5}$/.test(name) && new Folder(padLiteralPath(items[i].fsName)).exists))) continue;
 
 			folders.push({ name: name, path: padDisplayPath(items[i].fsName) });
 		}
@@ -462,12 +499,12 @@ PADX.projectQuadros = function (a) {
 	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
 	var sub = padColetarFolderPath(settings, 'projeto') || '01_PROJETOS';
-	var level = [new Folder(padResolvedPath(padPath(a.root)))]; // listar nunca monta
+	var level = [padFolderFromText(padResolvedPath(padPath(a.root)))]; // listar nunca monta
 	var depth = Math.max(1, Math.min(3, a.depth || 1));
 
-	if (a.list === false) return { rootFs: level[0].fsName, hereFs: a.here ? new Folder(padResolvedPath(padPath(a.here))).fsName : '', sub: sub, depth: depth, listed: false };
+	if (a.list === false) return { rootFs: level[0].fsName, hereFs: a.here ? padFolderFromText(padResolvedPath(padPath(a.here))).fsName : '', sub: sub, depth: depth, listed: false };
 
-	var hereKey = a.here ? PAD_CAMINHOS.chave(new Folder(padResolvedPath(padPath(a.here))).fsName, mapa) : '';
+	var hereKey = a.here ? PAD_CAMINHOS.chave(padFolderFromText(padResolvedPath(padPath(a.here))).fsName, mapa) : '';
 	var names = [];
 	var seen = {};
 	var reads = 0;
@@ -509,7 +546,7 @@ PADX.projectQuadros = function (a) {
 			var name = padDecodedName(kids[j]);
 			var key = PAD_TOKENS_DO_CAMINHO.nomeDoAep(name);
 
-			if (!key || seen[key] || !new Folder(kids[j].fsName + '/' + sub).exists) continue;
+			if (!key || seen[key] || !new Folder(padLiteralPath(kids[j].fsName + '/' + sub)).exists) continue;
 			seen[key] = true;
 			names.push(name);
 		}
@@ -536,7 +573,7 @@ PADX.projectShape = function () {
 PADX.projectPlan = function (a) {
 	var plan = padNewProjectPlan(a);
 	var existing = plan.projectsExists && a.list !== false ? padAepList(plan.projects, 1) : [];
-	var rootFolder = new Folder(plan.root);
+	var rootFolder = new Folder(padLiteralPath(plan.root));
 	var exists = false;
 
 	// o mesmo nome em outra caixa de letras também é ele (o macOS e o Windows não diferenciam)
@@ -549,9 +586,9 @@ PADX.projectPlan = function (a) {
 		rootName: padDecodedName(rootFolder),
 		rootExists: plan.rootExists,
 		projects: padDisplayPath(plan.projects),
-		projectsName: padDecodedName(new Folder(plan.projects)),
+		projectsName: padDecodedName(new Folder(padLiteralPath(plan.projects))),
 		projectsExists: plan.projectsExists,
-		projectsFs: plan.projectsExists ? new Folder(plan.projects).fsName : '',
+		projectsFs: plan.projectsExists ? new Folder(padLiteralPath(plan.projects)).fsName : '',
 		listed: a.list !== false,
 		fileBase: plan.fileBase,
 		fileName: plan.fileBase + '.aep',
@@ -566,9 +603,9 @@ PADX.projectPlan = function (a) {
 // não existe, a mais próxima que existe subindo pelo caminho (regras/pasta-mais-proxima.js). nunca monta; cada pasta
 // é conferida pela lista da mãe (padListedFolder). a: { path } → { path } ('' se nada do caminho existe)
 PADX.pastaMaisProxima = function (a) {
-	var path = a.path ? padResolvedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.path))) : '';
+	var path = a.path ? padPathOnDisk(padResolvedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.path)))) : '';
 	var found = PAD_PASTA_MAIS_PROXIMA.achar(path, function (p) {
-		return /^(\/|[A-Za-z]:\/|\/\/[^\/]+\/[^\/]+)$/.test(p) ? new Folder(p).exists : padListedFolder(p);
+		return /^(\/|[A-Za-z]:\/|\/\/[^\/]+\/[^\/]+)$/.test(p) ? new Folder(p).exists : padListedFolder(padLiteralPath(p));
 	});
 
 	return { path: found ? padDisplayPath(found) : '' };
@@ -597,7 +634,7 @@ PADX.projectAepsExistem = function (a) {
 
 	for (var i = 0; i < paths.length; i++) {
 		var resolved = padResolvedPath(padPath(String(paths[i])));
-		var file = resolved ? new File(resolved) : null;
+		var file = resolved ? padFileFromText(resolved) : null;
 
 		fs.push(file ? file.fsName : '');
 		existem.push(!!(file && a.list !== false && file.exists));
@@ -614,7 +651,7 @@ PADX.projectAepsExistem = function (a) {
 // dados do padeiro, a que a janela escolheu. o card só vai no envio, nunca no projeto (ADR 0001). sem abrir (o
 // designer cancelou no "salvar o projeto aberto?" do After), nada é enviado
 PADX.projectOpenFile = function (a) {
-	var file = new File(padMountedPath(padPath(a.path)));
+	var file = padFileFromText(padMountedPath(padPath(a.path)));
 
 	if (!file.exists) throw new Error('#PAD_112 - o projeto não foi encontrado: ' + padDisplayPath(file.fsName));
 
@@ -687,24 +724,25 @@ PADX.projectCreate = function (a) {
 
 	var plan = padNewProjectPlan(a, true);
 
+	padConferirDestino(plan, a, null);
 	padColetarStructure(plan.root, plan.settings, PAD_PROJECT_KINDS);
 
 	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : plan.projects;
 	var base = plan.fileBase;
-	var file = new File(projects + '/' + base + '.aep');
+	var file = padLiteralFile(projects + '/' + base + '.aep');
 
 	padCheckWritable(projects);
 
 	if (file.exists && a.mode == 'increment') {
-		for (var n = 2; file.exists && n < 100; n++) file = new File(projects + '/' + base + ' ' + n + '.aep');
+		for (var n = 2; file.exists && n < 100; n++) file = padLiteralFile(projects + '/' + base + ' ' + n + '.aep');
 	} else if (file.exists) {
-		throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + padDecodedName(new Folder(projects)) + '.');
+		throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + padDecodedName(new Folder(padLiteralPath(projects))) + '.');
 	}
 
 	// a pasta de output: criada se pedido (outputCreate); vai para os metadados só a que existir (pular: não grava)
-	var output = a.output ? new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null; // a mesma leitura da pasta do projeto
+	var output = a.output ? padFolderFromText(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output)))) : null; // a mesma leitura da pasta do projeto
 
-	if (output && !output.exists && a.outputCreate) output = padEnsureFolder(output.fsName);
+	if (output && !output.exists && a.outputCreate) output = padCreateFolder(output);
 
 	// os dados só ficam no projeto se ele for salvo na pasta: se salvar falhar, voltam os de antes
 	var packet = app.project.xmpPacket;
@@ -885,10 +923,11 @@ PADX.projectSave = function (a) {
 	var plan = padNewProjectPlan({ atracao: a.atracao, quadro: a.quadro, what: a.what, path: a.root, fileName: a.fileName }, true);
 
 	if (a.fileBase) plan.fileBase = String(a.fileBase);
+	padConferirDestino(plan, a, file);
 
 	// só a pasta de projetos (para o .aep): as outras da estrutura o coletar cria quando precisar
-	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padEnsureFolder(plan.projects).fsName;
-	var dest = new File(projects + '/' + plan.fileBase + '.aep');
+	var projects = plan.projectsSub ? padColetarResolve(plan.root, plan.projectsSub, true) : padCreateFolder(new Folder(padLiteralPath(plan.projects))).fsName;
+	var dest = padLiteralFile(projects + '/' + plan.fileBase + '.aep');
 	var same = !!file && padSamePath(file.fsName, dest.fsName);
 
 	padCheckWritable(projects);
@@ -916,9 +955,9 @@ PADX.projectSave = function (a) {
 
 	// o output que veio da atração com a subpasta nova (outputCreate): criado depois de salvar, como no projeto novo
 	if (a.output && a.outputCreate) {
-		var output = new Folder(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))));
+		var output = padFolderFromText(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))));
 
-		if (!output.exists) padEnsureFolder(output.fsName);
+		if (!output.exists) padCreateFolder(output);
 	}
 
 	var cur = PADX.projectCurrent();

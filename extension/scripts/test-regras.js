@@ -2534,7 +2534,7 @@ REGRAS.push({
 REGRAS.push({
 	arquivo: 'nome-de-pasta.js',
 	global: 'PAD_NOME_DE_PASTA',
-	titulo: "o nome da pasta nova (O PROJETISTA: um nível do caminho do projeto ou do output)",
+	titulo: "o nome que o Windows aceita (a pasta nova d'O PROJETISTA, o arquivo novo)",
 	casos: function (api) {
 		test('sem acento, em maiúsculas e com os espaços juntos (como antes)', function () {
 			eq(api.limpar('  festa   anual  são joão '), { nome: 'FESTA ANUAL SAO JOAO', tirados: false, recusado: false });
@@ -2548,12 +2548,42 @@ REGRAS.push({
 		test('. e .. não viram pasta (o caminho sairia da pasta da atração)', function () {
 			eq(api.limpar('..'), { nome: '', tirados: false, recusado: true });
 			eq(api.limpar(' . '), { nome: '', tirados: false, recusado: true });
-			eq(api.limpar('...').nome, '...');
+			eq(api.limpar('...'), { nome: '', tirados: false, recusado: true });
 			eq(api.limpar('.oculta').nome, '.OCULTA');
+		});
+
+		test('o ponto do fim sai: o Windows o tira calado, e a pasta seria outra', function () {
+			eq(api.limpar('s.o.s.'), { nome: 'S.O.S', tirados: true, recusado: false });
+			eq(api.limpar('fim . .'), { nome: 'FIM', tirados: true, recusado: false });
+			eq(api.limpar('fim '), { nome: 'FIM', tirados: false, recusado: false });
+		});
+
+		test('os nomes que o Windows reserva não viram pasta; os parecidos, sim', function () {
+			['con', 'PRN', 'aux', 'NUL', 'com1', 'LPT9', 'com¹', 'nul.', 'CON.X', 'c:on'].forEach(function (n) {
+				eq([n, api.limpar(n).nome, api.limpar(n).recusado], [n, '', true]);
+			});
+			['CONTRA', 'COM', 'COM10', 'COM0', 'NULO', 'CON 2', 'MEU CON', 'AUXILIAR', 'QUEM AMA 17/11'].forEach(function (n) {
+				eq(api.limpar(n), { nome: n, tirados: false, recusado: false });
+			});
+		});
+
+		test('o nome longo demais (255 cabem)', function () {
+			eq(api.limpar(new Array(256).join('a')).nome.length, 255);
+			eq(api.limpar(new Array(257).join('a')).recusado, true);
+		});
+
+		test('recusa: o nome como está, com o motivo; nada é tirado', function () {
+			['FESTA', 'CON 2.aep', '.oculta', 'AÇÃO (2)', '', null].forEach(function (n) {
+				eq([n, api.recusa(n)], [n, '']);
+			});
+			[['nul.aep', /reserva/], ['CON', /reserva/], ['O QUE?', /caractere/], ['A/B', /caractere/], ['A\tB', /caractere/], ['S.O.S.', /ponto/], ['FIM ', /espaço/], [new Array(257).join('a'), /256 caracteres/]].forEach(function (c) {
+				eq([c[0], c[1].test(api.recusa(c[0]))], [c[0], true]);
+			});
 		});
 	},
 	es3: function (g) {
-		eq(g.limpar('a:..').nome, 'A..');
+		eq(g.limpar('a:..').nome, 'A');
+		eq(g.recusa('nul.aep') != '', true);
 		eq(g.limpar('..').recusado, true);
 	}
 });

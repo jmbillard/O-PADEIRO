@@ -1086,6 +1086,17 @@ function padCopiarInteiro(src, dest) {
 	return { ok: false, gravando: gravando };
 }
 
+// O maior caminho que o Windows abre ou cria (MAX_PATH: 260, com o fim do texto)
+var PAD_CAMINHO_MAX = 259;
+
+// No Windows, o caminho passa do limite? conferido antes de copiar ou mover, para dizer qual arquivo ficou e por quê.
+// → '' ou o motivo (no Mac, sempre '')
+function padLongoDemais(path) {
+	var size = String(path).length;
+
+	return appOs == 'Win' && size > PAD_CAMINHO_MAX ? 'o caminho ficaria com ' + size + ' caracteres, e o Windows aceita até ' + PAD_CAMINHO_MAX : '';
+}
+
 function padSlash(path) {
 	return String(path).replace(/\\/g, '/');
 }

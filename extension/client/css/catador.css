@@ -311,6 +311,11 @@
   line-height: 1.4;
 }
 
+.mg-warn > span {
+  min-width: 0;
+  overflow-wrap: anywhere; /* o nome de arquivo longo, sem espaço */
+}
+
 .mg-warn.is-block {
   border-color: var(--danger-border);
   background: var(--danger-bg);

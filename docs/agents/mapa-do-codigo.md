@@ -118,7 +118,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `texto` | as pontas, o acento e os símbolos do texto | as outras regras e o host |
 | `tokens-do-caminho` | os tokens do caminho (`{atracao}`, `{ano}`…) e o nome do `.aep` | O PROJETISTA, O CONFEITEIRO, o preencher |
 | `busca-da-atracao` | achar a atração pela claquete digitada | O PROJETISTA, O CONFEITEIRO |
-| `nome-de-pasta` | o nome da pasta nova (sem acento, em maiúsculas, sem os símbolos que a rede recusa) | O PROJETISTA |
+| `nome-de-pasta` | o nome da pasta nova (sem acento, em maiúsculas) e o que o Windows não aceita num nome (símbolos, ponto no fim, `CON`, `NUL`…) | O PROJETISTA, O ARQUIVISTA |
 | `pasta-lixo` | a pasta que não entra nas listas (autosave, OLD, `Thumbs.db`…) | `coletar.jsx`, `templates.jsx`, `project.jsx`, a árvore de templates |
 | `destino-na-migracao` | o destino de cada arquivo na migração da pasta | `migrate.jsx`, `desfazer-a-migracao.jsx` |
 | `curl` | a linha do `curl` (o plano B do host sem Node) | `web lib.js`, `webhook-do-projeto.jsx` |
