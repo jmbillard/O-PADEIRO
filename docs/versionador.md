@@ -29,7 +29,7 @@ a ferramenta **importar** da barra: traz um projeto do After de qualquer versão
 | ❹ | **salvar antes** | as cópias saem do arquivo salvo: ligado, o projeto é salvo antes (com as mudanças que estiverem abertas). |
 | ❺ | **Salvar** | cria as cópias e conta quantas são. |
 
-- **o nome** → o do projeto com o sufixo da versão: `DOMINGAO COM HUCK SERVICO_AE24.aep` (um `.aet` continua `.aet`). já existindo, a cópia é substituída, mas só depois de um segundo clique: o botão vira "Confirmar: substituir N" e o aviso diz qual cópia já está na pasta.
+- **o nome** → o do projeto com o sufixo da versão: `DOMINGAO COM HUCK SERVICO_AE24.aep` (um `.aet` continua `.aet`). já existindo, a cópia é substituída, mas só depois de um segundo clique: o botão vira "Substituir: N" e o aviso diz qual cópia já está na pasta. a conferência vale a de depois de salvar o projeto, antes de cada cópia: a que apareceu depois (de um colega), a que não deu para ler e a que seria o próprio projeto aberto não são substituídas, e a gravação só entra se o nome está livre.
 - **as versões marcadas** ficam guardadas neste computador como "1, 2 ou 3 para trás": abrindo o After de outra versão, a escolha acompanha.
 - **projeto nunca salvo** → salve uma vez (Arquivo > Salvar) antes de criar as cópias.
 - **⋯** (rodapé) → abrir a pasta das cópias, ajuda (esta página) e recarregar.

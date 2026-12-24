@@ -22,8 +22,8 @@ para trás", e valem em qualquer versão do After.
 	var BACK = 3; // quantas versões para trás
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 
-	var state = { info: null, busy: false, folderFor: '', saved: readStore(), substituir: null }; // substituir: as cópias que já existem, à espera do segundo clique
-var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele vai substituir cópias
+	var state = { info: null, busy: false, folderFor: '', saved: readStore(), substituir: null }; // substituir: { chaves, nomes, projeto } as cópias que já existem, à espera do segundo clique
+	var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele vai substituir cópias
 	var goTip = ''; // a dica do atalho no Salvar (PAD_KEYS.primary)
 
 	function $(id) {
@@ -56,7 +56,7 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 		} catch (err) { }
 	}
 
-	var status = PAD_UTIL.statusLine('fw-status');
+	var status = PAD_UTIL.statusLine('fw-status', { title: true }); // a linha corta com reticências: o texto inteiro vai na dica
 
 	function plural(n, one, many) {
 		return n + ' ' + (n === 1 ? one : many);
@@ -156,7 +156,7 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 		var go = $('vs-go');
 
 		if (state.substituir && !count) state.substituir = null;
-		go.textContent = state.substituir ? 'Confirmar: substituir ' + state.substituir.length : count ? 'Salvar: ' + count : 'Salvar';
+		go.textContent = state.substituir ? 'Substituir: ' + state.substituir.nomes.length : count ? 'Salvar: ' + count : 'Salvar';
 		go.disabled = state.busy || !count || !(info && info.path);
 		go.title = info && !info.path ? 'salve o projeto uma vez antes (Arquivo > Salvar)' : goTip;
 		if (info && !info.path && !state.busy) status('salve o projeto uma vez (Arquivo > Salvar) para criar as cópias.');
@@ -181,6 +181,7 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 			var changed = !state.info || info.path !== state.info.path || info.major !== state.info.major;
 
 			state.info = info;
+			if (changed && state.substituir) desconfirmar(); // outro projeto: a pergunta era de outras cópias
 			if (changed) render();
 		} catch (err) {
 			status(err.message, 'error');
@@ -201,45 +202,50 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 		return typed || (state.info && state.info.folder) || ''; // a pasta como está (a que não existe dá erro, não vira outra)
 	}
 
-	// as cópias que já estão na pasta (o Salvar escreve por cima delas): os nomes, ou vazio sem Node ou sem a pasta
-	function copiasQueJaExistem(rows, folder) {
-		var fs = PAD_NODE.fs;
+	// a chave de comparar caminhos: sem caixa, com a barra do Mac e sem a diferença do acento do Mac (NFD) e do Windows (NFC)
+	function chave(path) {
+		return String(path).normalize('NFC').toLowerCase().replace(/\\/g, '/');
+	}
 
-		if (!PAD_AEPVERSION.available() || !fs || !folder) return [];
-
+	// o destino existe? só ENOENT e ENOTDIR são "não existe": outro erro (a rede que caiu) não vira "livre" e nada é gravado
+	function existe(path) {
 		try {
-			if (!fs.existsSync(folder)) return [];
+			PAD_NODE.fs.statSync(path);
 
-			return rows.map(function (r) {
-				return baseName() + '_AE' + r.dataset.major + extName();
-			}).filter(function (name) {
-				return fs.existsSync(folder.replace(/[\\\/]+$/, '') + '/' + name);
-			});
+			return true;
 		} catch (err) {
-			return [];
+			if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) return false;
+
+			throw new Error('#PAD_102 - versionador: não deu para ler ' + path + ' (' + ((err && err.code) || (err && err.message) || 'erro') + '): nada foi gravado por cima.');
 		}
+	}
+
+	// a pergunta de substituir: o nome primeiro (a linha corta), o texto inteiro na dica, o botão vira Substituir: N
+	function perguntar(destinos, jaAprovadas) {
+		var nomes = destinos.map(function (d) {
+			return d.nome;
+		});
+
+		state.substituir = { chaves: (jaAprovadas || []).concat(destinos.map(function (d) {
+			return chave(d.out);
+		})), nomes: nomes, projeto: state.info && state.info.path };
+		segundo.armar();
+		status(nomes.length === 1 ? nomes[0] + ' já existe · clique de novo' : nomes.length + ' cópias já existem · clique de novo', 'warn');
+		$('fw-status').title = (nomes.length === 1 ? nomes[0] + ' já está na pasta e será substituída.' : nomes.join(', ') + ' já estão na pasta e serão substituídas.') + ' Clique de novo em Substituir para confirmar; mudar a pasta ou as versões cancela.';
+		render();
 	}
 
 	async function save(e) {
 		var info = state.info;
 		var rows = Array.prototype.slice.call(document.querySelectorAll('.vs-row.is-on'));
+		var aprovadas = []; // as cópias que a pessoa viu na pergunta e confirmou
 
 		if (!rows.length || !info || state.busy) return;
 
 		if (state.substituir) {
 			if (!segundo.vale(e)) return; // o segundo do clique duplo, ou o Ctrl+Enter logo atrás do primeiro: não confirma
+			aprovadas = state.substituir.chaves;
 			state.substituir = null;
-		} else {
-			var existentes = copiasQueJaExistem(rows, targetFolder());
-
-			if (existentes.length) {
-				state.substituir = existentes;
-				segundo.armar();
-				status(existentes.length === 1 ? existentes[0] + ' já existe na pasta e será substituída. clique de novo para confirmar.' : existentes.length + ' cópias já existem na pasta e serão substituídas (' + existentes.join(', ') + '). clique de novo para confirmar.');
-				render();
-
-				return;
-			}
 		}
 
 		state.busy = true;
@@ -260,7 +266,38 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 				source = (await call('versionSave')).path || source;
 			}
 
-			for (var i = 0; i < rows.length; i++) {
+			var pergunta = false;
+			var plano = rows.map(function (row) {
+				return { row: row, major: parseInt(row.dataset.major, 10) };
+			});
+
+			if (PAD_AEPVERSION.available()) {
+				if (!existe(folder)) throw new Error('#PAD_102 - versionador: a pasta não existe: ' + folder);
+
+				// a conferência que vale é a de agora, com o arquivo salvo (source) e antes de cada cópia: o projeto trocado, a cópia que
+				// um colega acabou de salvar ou que apareceu depois da pergunta não são substituídas sem a pessoa ver
+				var from = PAD_AEPVERSION.read(source).major;
+
+				plano = plano.filter(function (it) {
+					return from > it.major; // a mesma versão ou mais velha não gera cópia
+				});
+				plano.forEach(function (it) {
+					it.out = PAD_AEPVERSION.outPath(source, it.major, folder);
+					it.nome = PAD_NODE.path.basename(it.out);
+					if (chave(it.out) === chave(source)) throw new Error('#PAD_102 - versionador: ' + it.nome + ' é o próprio projeto aberto: não dá para salvar a cópia por cima dele. salve o projeto com outro nome.');
+				});
+
+				var existentes = plano.filter(function (it) {
+					return existe(it.out) && aprovadas.indexOf(chave(it.out)) < 0;
+				});
+
+				if (existentes.length) {
+					perguntar(existentes, aprovadas);
+					pergunta = true;
+				}
+			}
+
+			for (var i = 0; i < rows.length && !pergunta; i++) {
 				var row = rows[i];
 				var major = parseInt(row.dataset.major, 10);
 
@@ -268,10 +305,32 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 				status('salvando no AE ' + major + '…');
 
 				if (PAD_AEPVERSION.available()) {
-					var fs = PAD_NODE.fs;
+					var it = plano.filter(function (x) {
+						return x.row === row;
+					})[0];
 
-					if (!fs.existsSync(folder)) throw new Error('#PAD_102 - versionador: a pasta não existe: ' + folder);
-					await PAD_AEPVERSION.convert(source, major, folder);
+					if (it) {
+						var aprovada = aprovadas.indexOf(chave(it.out)) >= 0;
+
+						// de novo, logo antes de gravar: o que apareceu depois da primeira conferência também pergunta
+						if (!aprovada && existe(it.out)) {
+							row.classList.remove('is-working');
+							perguntar([it], aprovadas);
+							pergunta = true;
+							break;
+						}
+
+						try {
+							await PAD_AEPVERSION.convert(source, major, folder, aprovada);
+						} catch (err) {
+							if (!err || err.code !== 'EEXIST') throw err;
+
+							row.classList.remove('is-working');
+							perguntar([it], aprovadas); // apareceu entre a conferência e a gravação: o arquivo exclusivo não foi gravado
+							pergunta = true;
+							break;
+						}
+					}
 				} else if (PAD_BRIDGE.inCep()) {
 					throw new Error('#PAD_100 - versionador: este painel não tem acesso aos arquivos (Node).');
 				} else {
@@ -281,6 +340,13 @@ var segundo = PAD_UTIL.segundoClique(); // o segundo clique do Salvar quando ele
 				row.classList.remove('is-working');
 				row.classList.add('is-done');
 				done++;
+			}
+
+			if (pergunta) {
+				state.busy = false;
+				render();
+
+				return;
 			}
 
 			status('✓ ' + plural(done, 'cópia salva', 'cópias salvas') + '.', 'success');

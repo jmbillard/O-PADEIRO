@@ -12,11 +12,12 @@ arquivo fica igual, então efeitos ou recursos que só existem na versão nova p
 
   PAD_AEPVERSION.available()                 → há Node (no navegador de teste, não)
   PAD_AEPVERSION.read(path)                  → { major } (a versão do arquivo)
-  PAD_AEPVERSION.convert(path, major, dest)  → Promise { path, from, to, converted } (dest: a pasta da cópia;
+  PAD_AEPVERSION.outPath(path, major, dest)  → o caminho da cópia (a pasta, ou a temporária, com o nome e o sufixo _AE<versão>)
+  PAD_AEPVERSION.convert(path, major, dest, substituir)  → Promise { path, from, to, converted } (dest: a pasta da cópia;
                                                sem ela, a pasta temporária. arquivo da mesma versão ou mais velho
                                                não é copiado: path é o original). vale para .aep e .aet: a cópia
-                                               fica com a mesma extensão e o sufixo _AE<versão>; já existindo, é
-                                               substituída. O VERSIONADOR usa o mesmo para salvar o projeto aberto
+                                               fica com a mesma extensão e o sufixo _AE<versão>; já existindo, só
+                                               é substituída com substituir = true (senão a gravação falha com EEXIST). O VERSIONADOR usa o mesmo para salvar o projeto aberto
                                                em versões mais velhas (a partir do AE 20)
 
 */
@@ -59,26 +60,46 @@ arquivo fica igual, então efeitos ou recursos que só existem na versão nova p
 		return { major: major };
 	}
 
-	async function convert(path, major, dest) {
-		var from = read(path).major;
+	// onde a cópia da versão fica: a pasta (ou a temporária) com o nome do projeto sem o sufixo de uma conversão anterior
+	function outPath(path, major, dest) {
 		var ext = (nodePath.extname(path) || '.aep').toLowerCase();
-		var name = nodePath.basename(path, nodePath.extname(path)).replace(/_AE\d+$/i, ''); // sem o sufixo de uma conversão anterior
+		var name = nodePath.basename(path, nodePath.extname(path)).replace(/_AE\d+$/i, '');
+
+		return nodePath.join(dest || nodePath.join(os.tmpdir(), 'padeiro-aep'), name + '_AE' + major + ext);
+	}
+
+	async function convert(path, major, dest, substituir) {
+		var from = read(path).major;
 
 		if (from <= major) return { path: path, from: from, to: from, converted: false };
 
-		var folder = dest || nodePath.join(os.tmpdir(), 'padeiro-aep');
+		var out = outPath(path, major, dest);
 
-		await fs.promises.mkdir(folder, { recursive: true });
+		await fs.promises.mkdir(nodePath.dirname(out), { recursive: true });
 
-		var out = nodePath.join(folder, name + '_AE' + major + ext);
 		var data = await fs.promises.readFile(path);
 
 		data[OFFSET] = BASE + major - FIRST;
 		await fs.promises.writeFile(out + '.tmp', data);
-		await fs.promises.rename(out + '.tmp', out);
+
+		if (substituir || !dest) {
+			await fs.promises.rename(out + '.tmp', out);
+		} else {
+			// sem substituir: a cópia só entra se o nome está livre (EEXIST), mesmo que apareça agora, de outra pessoa
+			try {
+				try {
+					await fs.promises.link(out + '.tmp', out);
+				} catch (err) {
+					if (err && err.code === 'EEXIST') throw err;
+					await fs.promises.copyFile(out + '.tmp', out, fs.constants.COPYFILE_EXCL); // a rede sem link
+				}
+			} finally {
+				await fs.promises.unlink(out + '.tmp').catch(function () { });
+			}
+		}
 
 		return { path: out, from: from, to: major, converted: true };
 	}
 
-	window.PAD_AEPVERSION = { available: available, read: read, convert: convert, FIRST: FIRST };
+	window.PAD_AEPVERSION = { available: available, read: read, convert: convert, outPath: outPath, FIRST: FIRST };
 })();

@@ -80,6 +80,86 @@ const hostAssim = (modo) => `(() => {
 })()`;
 const texto = (page, sel) => page.evaluate((s) => (document.querySelector(s) || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(), sel);
 
+
+// O VERSIONADOR com um disco em memória e o aepversion.js de verdade: o Node de mentira entra no lugar do PAD_NODE assim que o
+// bridge.js o cria. window.ARQ(caminho, versão) põe um .aep; window.DISCO guarda os bytes; window.ERROS[caminho] = código faz o
+// statSync falhar; window.GANCHO.link roda antes de o arquivo entrar (alguém grava no meio)
+const discoEmMemoria = `(() => {
+	const arquivos = {};
+	const pastas = { '/vfx/PROJ': true, '/vfx/COPIAS': true };
+	const erro = (code, p) => Object.assign(new Error(code + ': ' + p), { code });
+	const mk = (u8) => { u8.toString = (enc, a, b) => String.fromCharCode.apply(null, Array.from(u8.slice(a || 0, b == null ? u8.length : b))); return u8; };
+	const confere = (p) => { if (window.ERROS[p]) throw erro(window.ERROS[p], p); };
+
+	window.DISCO = arquivos; window.ERROS = {}; window.GANCHO = {}; window.GRAVADAS = [];
+	window.Buffer = { alloc: (n) => mk(new Uint8Array(n)) };
+	window.ARQ = (p, major, marca) => { const u = new Uint8Array(64); 'RIFX'.split('').forEach((c, i) => { u[i] = c.charCodeAt(0); }); u[33] = 0x5b + major - 20; u[40] = marca || 0; arquivos[p] = u; };
+
+	const fs = {
+		constants: { COPYFILE_EXCL: 1 },
+		statSync: (p) => { confere(p); if (!(p in arquivos) && !pastas[p]) throw erro('ENOENT', p); return {}; },
+		openSync: (p) => ({ p }),
+		readSync: (fd, buf, o, len) => { buf.set(arquivos[fd.p].slice(0, len), o); return len; },
+		closeSync: () => { },
+		promises: {
+			mkdir: async () => { },
+			readFile: async (p) => mk(new Uint8Array(arquivos[p])),
+			writeFile: async (p, d) => { window.GRAVADAS.push(p); arquivos[p] = mk(new Uint8Array(d)); },
+			rename: async (a, b) => { window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; delete arquivos[a]; },
+			link: async (a, b) => { if (window.GANCHO.link) window.GANCHO.link(b); if (b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
+			copyFile: async (a, b, flag) => { if (flag === 1 && b in arquivos) throw erro('EEXIST', b); window.GRAVADAS.push(b); arquivos[b] = arquivos[a]; },
+			unlink: async (p) => { delete arquivos[p]; }
+		}
+	};
+	const path = {
+		join: (...a) => a.join('/').replace(/\\/+/g, '/'),
+		extname: (p) => { const m = /\\.[^./]*$/.exec(p); return m ? m[0] : ''; },
+		basename: (p, e) => { const b = p.split('/').pop(); return e && b.slice(-e.length) === e ? b.slice(0, -e.length) : b; },
+		dirname: (p) => p.split('/').slice(0, -1).join('/') || '/'
+	};
+	let v;
+
+	Object.defineProperty(window, 'PAD_NODE', { configurable: true, get: () => v, set: (x) => { x.fs = fs; x.path = path; x.os = { tmpdir: () => '/tmp' }; v = x; } });
+})()`;
+
+async function versionador(browser, { projeto, versoes, antes } = {}) {
+	const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 }, discoEmMemoria);
+	const aberto = projeto || '/vfx/PROJ/X.aep';
+
+	await page.evaluate((p) => {
+		window.ARQ(p, 25);
+		window.PROJETO = p;
+		window.SALVO = null;
+
+		const real = window.PAD_MOCK_HOST.call;
+
+		window.PAD_MOCK_HOST.call = async function (m, a) {
+			if (m === 'versionInfo') return { major: 25, version: '25.2x45', path: window.PROJETO, name: window.PROJETO.split('/').pop(), folder: window.PROJETO.split('/').slice(0, -1).join('/'), dirty: false };
+			if (m === 'versionSave') { if (window.GANCHO.salvar) window.GANCHO.salvar(); return { path: window.SALVO || window.PROJETO }; }
+
+			return real.call(this, m, a);
+		};
+		window.dispatchEvent(new Event('focus')); // lê de novo: o projeto de agora
+	}, aberto);
+	await page.waitForTimeout(400);
+	await page.waitForSelector('.vs-row.is-on');
+	if (versoes) {
+		for (const major of versoes) {
+			const marcada = await page.$eval('.vs-row[data-major="' + major + '"]', (r) => r.classList.contains('is-on'));
+
+			if (!marcada) await page.click('.vs-row[data-major="' + major + '"] .fw-head');
+		}
+	}
+	if (antes) await page.evaluate(antes);
+
+	return page;
+}
+
+const disco = (page, p) => page.evaluate((x) => (window.DISCO[x] ? Array.from(window.DISCO[x]).slice(32, 42).join(',') : null), p);
+const botao = (page) => page.$eval('#vs-go', (e) => e.textContent);
+const gravadas = (page) => page.evaluate(() => window.GRAVADAS.filter((p) => !/\.tmp$/.test(p)));
+const COLEGA = '/vfx/PROJ/X_AE24.aep';
+
 const chamadas = (page, method) => page.evaluate((m) => window.CHAMADAS.filter((c) => c.method === m), method);
 const foco = (page) => page.evaluate(() => (document.activeElement && document.activeElement !== document.body ? document.activeElement.id || document.activeElement.getAttribute('aria-label') || document.activeElement.tagName : 'BODY'));
 
@@ -116,24 +196,6 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.click('#lb-clear');
 			await page.waitForFunction(() => window.CHAMADAS.some((c) => c.method === 'tagsClearAll'));
 			assert.strictEqual((await chamadas(page, 'tagsClearAll')).length, 1);
-			await page.context().close();
-		});
-
-		await check('A6 (VERSIONADOR): a pasta das cópias colada com aspas vale sem elas', async () => {
-			const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 });
-
-			await page.evaluate(() => {
-				window.PASTAS = [];
-				PAD_AEPVERSION.available = () => true;
-				PAD_AEPVERSION.convert = async (source, major, folder) => { window.PASTAS.push(['convert', folder]); };
-				PAD_NODE.fs = { existsSync: (p) => { if (!/_AE\d+\.aep$/.test(p) && !window.PASTAS.length) window.PASTAS.push(['existe', p]); return !/_AE\d+\.aep$/.test(p); } }; // a pasta existe, as cópias ainda não
-			});
-			await page.fill('#vs-folder', '"/Volumes/VFX/COPIAS DO PROJETO"');
-			await page.waitForSelector('.vs-row.is-on');
-			await page.click('#vs-go');
-			await page.waitForFunction(() => window.PASTAS.length > 0);
-			await page.waitForTimeout(300);
-			assert.deepStrictEqual(await page.evaluate(() => window.PASTAS), [['existe', '/Volumes/VFX/COPIAS DO PROJETO'], ['convert', '/Volumes/VFX/COPIAS DO PROJETO']]);
 			await page.context().close();
 		});
 
@@ -256,51 +318,6 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.waitForTimeout(800);
 			await page.click('#btn-reset');
 			assert.strictEqual(await perguntando(), false, 'depois da pausa, o segundo clique não limpou');
-			await page.context().close();
-		});
-
-		await check('A7 (VERSIONADOR): a cópia que já existe só é substituída no segundo clique', async () => {
-			const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 });
-
-			await page.evaluate(() => {
-				window.COPIAS = [];
-				window.EXISTE = { '/Volumes/VFX/COPIAS/DOMINGAO COM HUCK SERVICO_AE24.aep': true };
-				PAD_AEPVERSION.available = () => true;
-				PAD_AEPVERSION.convert = async (source, major, folder) => { window.COPIAS.push(major); };
-				PAD_NODE.fs = { existsSync: (p) => p === '/Volumes/VFX/COPIAS' || !!window.EXISTE[p] };
-			});
-			await page.fill('#vs-folder', '/Volumes/VFX/COPIAS');
-			await page.waitForSelector('.vs-row.is-on');
-			await page.click('#vs-go');
-			await page.waitForTimeout(300);
-			assert.deepStrictEqual(await page.evaluate(() => window.COPIAS), [], 'substituiu a cópia sem avisar');
-			assert.ok(/^Confirmar: substituir 1/.test(await page.textContent('#vs-go')), 'o botão não pergunta');
-			assert.ok(/_AE24\.aep já existe/.test(await page.textContent('#fw-status')), 'o aviso não diz qual cópia');
-			await page.waitForTimeout(800);
-			await page.click('#vs-go');
-			await page.waitForFunction(() => window.COPIAS.length === 1);
-			// outra pasta (sem a cópia): não pergunta mais
-			await page.waitForTimeout(300);
-			await page.fill('#vs-folder', '/Volumes/VFX/COPIAS');
-			await page.evaluate(() => { window.COPIAS = []; window.EXISTE = {}; });
-			await page.click('#vs-go');
-			await page.waitForFunction(() => window.COPIAS.length === 1);
-			await page.context().close();
-		});
-
-		await check('A7 (VERSIONADOR): trocar a pasta ou as versões cancela a pergunta', async () => {
-			const page = await abrir(browser, 'versioner.html?mock', { width: 560, height: 580 });
-
-			await page.evaluate(() => {
-				PAD_AEPVERSION.available = () => true;
-				PAD_AEPVERSION.convert = async () => { window.COPIAS = (window.COPIAS || 0) + 1; };
-				PAD_NODE.fs = { existsSync: () => true };
-			});
-			await page.waitForSelector('.vs-row.is-on');
-			await page.click('#vs-go');
-			assert.ok(/^Confirmar/.test(await page.textContent('#vs-go')));
-			await page.fill('#vs-folder', '/Volumes/VFX/OUTRA');
-			assert.ok(/^Salvar/.test(await page.textContent('#vs-go')), 'a pasta nova manteve a confirmação da outra');
 			await page.context().close();
 		});
 
@@ -448,6 +465,160 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.waitForTimeout(800);
 			await page.click('#lb-clear'); // pergunta de novo: o Esc não deixou nada armado
 			assert.strictEqual((await chamadas(page, 'tagsClearAll')).length, 0, 'limpou sem confirmar');
+			await page.context().close();
+		});
+
+		await check('A6 (VERSIONADOR): a pasta das cópias colada com aspas vale sem elas', async () => {
+			const page = await versionador(browser);
+
+			await page.fill('#vs-folder', '"/vfx/COPIAS"');
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.DISCO['/vfx/COPIAS/X_AE24.aep']);
+			await page.context().close();
+		});
+
+		await check('A7: sem cópia na pasta, Salvar grava direto (a versão do cabeçalho trocada)', async () => {
+			const page = await versionador(browser);
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.DISCO[window.PROJETO.replace('.aep', '_AE24.aep')]);
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][33]), 0x5b + 4);
+			await page.context().close();
+		});
+
+		await check('A7: a cópia que já existe pergunta (Substituir: 1, o botão não muda de altura) e só o segundo clique, depois da pausa, substitui', async () => {
+			const page = await versionador(browser, { antes: () => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7) });
+			const altura = await page.$eval('#vs-go', (e) => e.getBoundingClientRect().height);
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			assert.deepStrictEqual(await gravadas(page), [], 'substituiu sem perguntar');
+			assert.ok(/^X_AE24\.aep já existe/.test(await texto(page, '#fw-status')), await texto(page, '#fw-status'));
+			assert.ok(/será substituída/.test(await page.getAttribute('#fw-status', 'title')), 'o texto inteiro não está na dica');
+			assert.strictEqual(await page.$eval('#vs-go', (e) => e.getBoundingClientRect().height), altura, 'o botão mudou de altura');
+			await page.dblclick('#vs-go'); // o reflexo: o clique duplo não confirma (a pausa)
+			await page.waitForTimeout(300);
+			assert.deepStrictEqual(await gravadas(page), [], 'o clique duplo substituiu');
+			await page.waitForTimeout(800);
+			await page.click('#vs-go');
+			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40] === 0);
+			await page.context().close();
+		});
+
+		await check('A7: o clique logo depois da pergunta (sem a pausa) não confirma', async () => {
+			const page = await versionador(browser, { antes: () => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7) });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			await page.click('#vs-go');
+			await page.waitForTimeout(300);
+			assert.deepStrictEqual(await gravadas(page), []);
+			await page.context().close();
+		});
+
+		await check('A7: trocar a pasta ou as versões cancela a pergunta', async () => {
+			const page = await versionador(browser, { antes: () => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7) });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			await page.click('.vs-row[data-major="23"] .fw-head'); // marca outra versão
+			assert.ok(/^Salvar: 2/.test(await botao(page)), 'as versões novas mantiveram a pergunta: ' + (await botao(page)));
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			await page.fill('#vs-folder', '/vfx/COPIAS');
+			assert.ok(/^Salvar/.test(await botao(page)), 'a pasta nova manteve a pergunta');
+			await page.context().close();
+		});
+
+		await check('A7: com duas versões, a que existe é só a segunda: a pergunta vem (não só a primeira é conferida)', async () => {
+			const page = await versionador(browser, { versoes: [24, 23], antes: () => window.ARQ('/vfx/PROJ/X_AE23.aep', 23, 7) });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			assert.deepStrictEqual(await gravadas(page), [], 'gravou a AE24 antes de perguntar da AE23');
+			await page.context().close();
+		});
+
+		await check('A7 (a): o projeto trocado com a pergunta na tela cancela a pergunta; a de Y é outra', async () => {
+			const page = await versionador(browser, { antes: () => { window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7); window.ARQ('/vfx/PROJ/Y.aep', 25); window.ARQ('/vfx/PROJ/Y_AE24.aep', 24, 9); } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			await page.evaluate(() => { window.PROJETO = '/vfx/PROJ/Y.aep'; window.dispatchEvent(new Event('focus')); });
+			await page.waitForFunction(() => /^Salvar/.test(document.getElementById('vs-go').textContent));
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			assert.ok(/^Y_AE24\.aep já existe/.test(await texto(page, '#fw-status')), await texto(page, '#fw-status'));
+			assert.deepStrictEqual(await gravadas(page), []);
+			await page.context().close();
+		});
+
+		await check('A7 (b): o projeto trocado e o clique antes da releitura: a cópia do outro projeto também pergunta', async () => {
+			const page = await versionador(browser, { antes: () => { window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 7); window.ARQ('/vfx/PROJ/Y.aep', 25); window.ARQ('/vfx/PROJ/Y_AE24.aep', 24, 9); } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir/.test(document.getElementById('vs-go').textContent));
+			await page.waitForTimeout(800);
+			await page.evaluate(() => { window.PROJETO = '/vfx/PROJ/Y.aep'; }); // o After já está em Y; a janela ainda mostra X
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Y_AE24\.aep já existe/.test(document.getElementById('fw-status').textContent));
+			assert.deepStrictEqual(await gravadas(page), [], 'substituiu Y_AE24 com a confirmação de X_AE24');
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/Y_AE24.aep'][40]), 9);
+			await page.context().close();
+		});
+
+		await check('A7 (c): a cópia de um colega que aparece enquanto o projeto é salvo não é substituída', async () => {
+			const page = await versionador(browser, { antes: () => { window.GANCHO.salvar = () => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 5); } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			assert.deepStrictEqual(await gravadas(page), []);
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40]), 5);
+			await page.context().close();
+		});
+
+		await check('A7 (d): duas versões, a segunda existia; a primeira aparece antes do Confirmar e pergunta de novo', async () => {
+			const page = await versionador(browser, { versoes: [24, 23], antes: () => window.ARQ('/vfx/PROJ/X_AE23.aep', 23, 7) });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			await page.evaluate(() => window.ARQ('/vfx/PROJ/X_AE24.aep', 24, 5)); // o colega salvou a AE24 agora
+			await page.waitForTimeout(800);
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^X_AE24\.aep já existe/.test(document.getElementById('fw-status').textContent));
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40]), 5, 'a cópia nova do colega foi substituída');
+			assert.deepStrictEqual(await gravadas(page), [], 'gravou alguma antes de a pessoa ver a pergunta nova');
+			await page.waitForTimeout(800);
+			await page.click('#vs-go'); // a AE23 já estava confirmada: só a AE24 foi perguntada de novo
+			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40] === 0 && window.DISCO['/vfx/PROJ/X_AE23.aep'][40] === 0);
+			await page.context().close();
+		});
+
+		await check('A7 (e): o disco que não responde não vira "não existe": nada é gravado e o aviso diz que não deu para ler', async () => {
+			const page = await versionador(browser, { antes: () => { window.ERROS['/vfx/PROJ/X_AE24.aep'] = 'EACCES'; } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /não deu para ler/.test(document.getElementById('fw-status').textContent));
+			assert.deepStrictEqual(await gravadas(page), []);
+			await page.context().close();
+		});
+
+		await check('A7 (f): o projeto aberto é o próprio X_AE24.aep: a cópia não o substitui', async () => {
+			const page = await versionador(browser, { projeto: '/vfx/PROJ/X_AE24.aep' });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /próprio projeto aberto/.test(document.getElementById('fw-status').textContent));
+			assert.deepStrictEqual(await gravadas(page), []);
+			await page.context().close();
+		});
+
+		await check('A7: o arquivo que aparece entre a conferência e a gravação não é substituído (gravação exclusiva)', async () => {
+			const page = await versionador(browser, { antes: () => { window.GANCHO.link = (b) => { if (!window.DISCO[b]) window.ARQ(b, 24, 6); }; } });
+
+			await page.click('#vs-go');
+			await page.waitForFunction(() => /^Substituir: 1$/.test(document.getElementById('vs-go').textContent));
+			assert.strictEqual(await page.evaluate(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40]), 6);
+			assert.deepStrictEqual(await gravadas(page), []);
 			await page.context().close();
 		});
 	} finally {
