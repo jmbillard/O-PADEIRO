@@ -215,6 +215,36 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(lost, 0);
 		});
 
+		await test('a leitura da pessoa que se perde é pedida de novo, sem aproveitar a do relógio; a ação, nunca', async () => {
+			const held = [];
+			const ctx = page(['client/js/bridge.js'], { root: EXT, fast: true, host: (c) => (/PADX_call/.test(c) ? undefined : 'ok') });
+			const B = ctx.PAD_BRIDGE;
+			const codes = () => ctx.sent.filter((s) => /^PADX_call/.test(s.code));
+			const answer = (i, d) => codes()[i].cb(JSON.stringify({ ok: true, data: d }));
+
+			B.poll('lista').then((d) => held.push(['relogio', d]));
+			await until(() => codes().length === 1, 'a do relógio');
+
+			const n = codes().length;
+
+			B.poll('lista', {}, true).then((d) => held.push(['pessoa', d]));
+			await until(() => codes().filter((s) => /"\)$/.test(s.code)).length >= 2, 'a da pessoa pedida duas vezes');
+
+			const mine = codes().map((s, i) => (/"\)$/.test(s.code) ? i : -1)).filter((i) => i >= n);
+
+			answer(mine[1], 'nova');
+			await until(() => held.length === 1, 'a resposta');
+			answer(mine[0], 'velha');
+			await tick(5);
+			assert.deepStrictEqual(held, [['pessoa', 'nova']], 'a resposta atrasada não vale');
+
+			const acts = () => ctx.methods().filter((m) => m === 'acao').length;
+
+			B.call('acao');
+			await tick(200);
+			assert.strictEqual(acts(), 1, 'a ação foi repetida');
+		});
+
 		await test('num render longo, a consulta espera sem erro e quase sem encher a fila; o erro de verdade do host chega', async () => {
 			const waits = [];
 			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? undefined : 'ok') });
@@ -1550,6 +1580,82 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				assert.ok(await p.evaluate((n) => window.ASKED.length > n, queue), f + ': os relógios não voltaram');
 				await p.close();
 			}
+		});
+
+		// a janela com a ponte de verdade: SEGURA(método, args) → a resposta fica presa em PRESAS; MUDA: a resposta de agora
+		const openReal = async (f) => {
+			const p = await browser.newPage({ viewport: { width: 700, height: 700 } });
+
+			await p.route(/^https?:/, (r) => r.abort());
+			await p.route(/js\/bridge\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: BRIDGE.replace('if (window.PRESO)', 'var a = m && JSON.parse(JSON.parse(m[2]));\n if (m && window.SEGURA && window.SEGURA(m[1], a)) return window.PRESAS.push(cb);\n if (m && window.MUDA && window.MUDA[m[1]]) return setTimeout(cb, 5, JSON.stringify({ ok: true, data: window.MUDA[m[1]] }));\n if (window.PRESO)') }));
+			await p.addInitScript('window.PRESAS = []; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 1000 && ms <= 10000 ? 100 : ms, ...a);'
+				+ 'let b; Object.defineProperty(window, "PAD_BRIDGE", { get: () => b, set: (v) => { b = v; ["call", "callComAvisos"].forEach((k) => { const o = v[k]; Object.defineProperty(v, k, { get: () => o, set: () => {} }); }); } });');
+			await p.addInitScript(() => {
+				const item = (i) => ({ id: i, name: 'A' + i + '.psd', file: '/x/A' + i + '.psd', kind: 'imagens', state: 'missing', layers: 1 });
+
+				window.LISTA = (n) => ({ chave: 'k' + n, project: 'P.aep', root: '/x', dests: {}, migrated: false, items: Array.from({ length: n }, (x, i) => item(i + 1)) });
+				window.FONTES = (n) => ({ chave: 'k' + n, supported: true, project: 'P.aep', bank: '', fonts: Array.from({ length: n }, (x, i) => ({ name: 'F' + i, family: 'F' + i, style: 'Bold', layers: 1, missing: false, location: '' })) });
+				window.MUDA = { coletarList: window.LISTA(2), fontsProject: window.FONTES(2), migrateState: { interrupted: false }, coletarReligarFind: { found: [], still: [] } };
+			});
+			p.file = f;
+
+			return p;
+		};
+
+		for (const [f, method, row] of [['catador.html', 'coletarList', '.cw-row'], ['fonts.html', 'fontsProject', '.fw-row']]) {
+			await test(f + ': a leitura de abrir ou do foco que se perde é pedida de novo, e a janela não fica parada', async () => {
+				const p = await openReal(f);
+				const rows = (n) => p.waitForFunction(([s, k]) => document.querySelectorAll(s).length === k, [row, n], { timeout: 5000 });
+				const lose = (m) => { let n = 0; window.SEGURA = (x) => x === m && ++n === 1; };
+
+				await p.addInitScript(lose, method);
+				await p.goto(CLIENT + f + '?mock');
+				await rows(2);
+
+				// a do foco também se perde: a repetição traz a lista nova
+				await p.evaluate(([m]) => { let n = 0; window.PRESAS = []; window.SEGURA = (x, a) => x === m && !a.chave && ++n === 1; window.MUDA[m] = m === 'coletarList' ? window.LISTA(5) : window.FONTES(5); window.dispatchEvent(new Event('focus')); }, [method]);
+				await rows(5);
+				// a resposta atrasada da que se perdeu não muda a tela
+				await p.evaluate((m) => window.PRESAS.forEach((cb) => cb(JSON.stringify({ ok: true, data: m === 'coletarList' ? window.LISTA(1) : window.FONTES(1) }))), method);
+				await p.waitForTimeout(60);
+				await rows(5);
+				await p.close();
+			});
+		}
+
+		await test('O CATADOR: a resposta atrasada do relógio não passa por cima da leitura feita depois de uma ação', async () => {
+			const p = await openReal('catador.html');
+			const rows = () => p.evaluate(() => document.querySelectorAll('.cw-row').length);
+
+			await p.goto(CLIENT + 'catador.html?mock');
+			await p.waitForFunction(() => document.querySelectorAll('.cw-row').length === 2);
+			await p.evaluate(() => { window.SEGURA = (m, a) => m === 'coletarList' && !!a.chave; });
+			await p.waitForFunction(() => window.PRESAS.length > 0);
+			await p.evaluate(() => { window.MUDA.coletarList = window.LISTA(5); });
+			await p.click('#cw-religar');
+			await p.waitForFunction(() => document.querySelectorAll('.cw-row').length === 5, null, { timeout: 5000 });
+			await p.evaluate(() => { const q = window.PRESAS; window.PRESAS = []; q.forEach((cb) => cb(JSON.stringify({ ok: true, data: window.LISTA(1) }))); });
+			await p.waitForTimeout(50);
+			assert.strictEqual(await rows(), 5);
+			await p.close();
+		});
+
+		await test('O TIPÓGRAFO no After de antes do 2024: só o aviso, sem trocar com "não usa nenhuma fonte"', async () => {
+			const p = await openReal('fonts.html');
+
+			await p.addInitScript(() => {
+				window.MUDA.fontsProject = { chave: 'a', supported: false, project: 'P.aep', bank: '', fonts: [] };
+				window.VISTOS = {};
+				addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const e = document.getElementById('fw-empty'); if (e && !e.hidden) window.VISTOS[e.textContent] = true; }).observe(document.body, { childList: true, subtree: true, characterData: true }));
+			});
+			await p.goto(CLIENT + 'fonts.html?mock');
+			await p.waitForTimeout(900);
+
+			const seen = await p.evaluate(() => Object.keys(window.VISTOS));
+
+			assert.ok(seen.some((t) => /2024/.test(t)), seen.join(' | '));
+			assert.ok(!seen.some((t) => /nenhuma fonte/.test(t)), seen.join(' | '));
+			await p.close();
 		});
 
 		await test('A FORMA: o clique que vem depois do cancelado vale; no preenchimento aberto, ela dá sinal, com a mesma janela do começo', async () => {

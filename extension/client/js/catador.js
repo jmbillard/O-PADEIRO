@@ -45,7 +45,7 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	// filter: as situações que aparecem na lista (e que o Coletar e a busca dos faltando levam em conta). a janela
 	// abre mostrando só o que precisa de atenção; o que já está no lugar fica escondido
 	var goTip = ''; // a dica do atalho no botão principal (PAD_KEYS.primary)
-	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false }, leituraFalhou: false };
+	var state = { data: null, busy: false, key: '', rows: {}, finds: null, mig: null, filter: { missing: true, local: true, net: true, ok: false }, leituraFalhou: false, turn: 0, shown: 0 }; // turn: a última leitura pedida; shown: a que está na tela
 	// o sinal de cada estado; o do arquivo que falta é o triângulo de atenção (um X pareceria "excluir")
 	var WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.6a2 2 0 0 1 3.4 0l7.1 12.3a2 2 0 0 1-1.7 3H4.9a2 2 0 0 1-1.7-3z" /><path d="M12 9.5v4.2M12 16.9v.1" /></svg>';
 
@@ -109,16 +109,22 @@ num volume não montado ou com outro sufixo (VFX-1 …): cata o caminho certo e 
 	async function load(inteira) {
 		if (state.mig) return; // a migração está na tela: a lista espera
 
+		var turn = ++state.turn;
+
 		try {
-			var data = await (inteira ? call : poll)('coletarList', !inteira && state.data ? { chave: state.data.chave } : {});
+			var data = await poll('coletarList', !inteira && state.data ? { chave: state.data.chave } : {}, inteira);
+
+			if (turn < state.shown) return; // a resposta atrasada de uma leitura anterior à que está na tela
 
 			state.leituraFalhou = false;
 			if (state.erroDaLeitura && $('fw-status').textContent === state.erroDaLeitura) status(''); // a leitura voltou: o erro dela sai do rodapé
 			state.erroDaLeitura = '';
 			if (data.igual) return;
+			state.shown = turn;
 			state.data = data;
 			render();
 		} catch (err) {
+			if (turn < state.shown) return;
 			status(err.message, 'error');
 			state.erroDaLeitura = $('fw-status').textContent;
 			if (!state.data) {

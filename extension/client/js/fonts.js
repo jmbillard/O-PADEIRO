@@ -35,7 +35,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	var FILE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" /><path d="M13.5 3.5V8H18" /></svg>';
 	var BANK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>';
 
-	var state = { info: null, infoAt: 0, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false, leituraFalhou: false, lido: false, erroDaLeitura: '' };
+	var state = { info: null, infoAt: 0, fonts: [], open: {}, choices: {}, installed: null, bank: [], swaps: {}, busy: false, key: '', uploading: false, leituraFalhou: false, lido: false, erroDaLeitura: '', turn: 0, shown: 0 }; // turn: a última leitura pedida; shown: a que está na tela
 
 	function $(id) {
 		return document.getElementById(id);
@@ -89,22 +89,30 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	// fonte instalada por fora não conta como edição). o relógio pergunta com a chave da última leitura, e o host só responde
 	// que nada mudou; o banco e a pasta do projeto são conferidos sempre, pelo Node
 	async function load(inteira, afterUpload) {
+		var turn = ++state.turn;
+
 		try {
 			var full = inteira !== false || !state.info || !state.info.chave || Date.now() - state.infoAt > FULL_MS;
-			var info = await (inteira !== false ? call : poll)('fontsProject', full ? {} : { chave: state.info.chave }); // a pessoa (abrir, foco, resolver) pergunta; o relógio é o poll
+			var info = await poll('fontsProject', full ? {} : { chave: state.info.chave }, inteira !== false); // da pessoa: abrir, foco, resolver
 
+			if (turn < state.shown) return; // a resposta atrasada de uma leitura anterior à que está na tela
 			if (info.igual) info = state.info;
-			else if (full) state.infoAt = Date.now();
+			else {
+				state.shown = turn;
+				if (full) state.infoAt = Date.now();
+			}
 			state.info = info;
 
 			if (!info.supported) {
 				state.fonts = [];
 				state.lido = true; // a leitura veio: o topo não fica em "lendo o projeto…" (o aviso abaixo fica)
-				render('o banco de fontes precisa do After Effects 2024 ou mais novo.');
+				render();
 				return;
 			}
 
 			var checked = FB.available() ? await FB.check(info) : { fonts: info.fonts }; // no navegador de teste, o estado vem pronto
+
+			if (turn < state.shown) return;
 
 			state.fonts = checked.fonts;
 			state.lido = true; // só agora o vazio vale: a conferência do banco (lenta ou com erro) não mostra "0 fontes"
@@ -139,6 +147,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			else if (state.notice && $('fw-status').textContent === state.notice && !state.fonts.some(isUp)) status('');
 			if (!afterUpload) uploadPending(checked); // o que faltou vai na próxima conferência
 		} catch (err) {
+			if (turn < state.shown) return;
 			status(err.message, 'error');
 			state.erroDaLeitura = $('fw-status').textContent;
 			if (!state.lido) {
@@ -216,7 +225,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 	   as linhas
 	   --------------------------------------------------------------- */
 
-	function render(emptyText) {
+	function render() {
 		var list = $('fw-list');
 		var info = state.info || {};
 		var key = state.fonts.map(function (f) {
@@ -232,7 +241,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 		$('fw-file').innerHTML = FILE_SVG;
 		$('fw-file').appendChild(el('span', null, state.lido ? (info.project || 'projeto sem nome') + ' · ' + state.fonts.length + (state.fonts.length === 1 ? ' fonte' : ' fontes') + (layers ? ' em ' + layers + (layers === 1 ? ' layer' : ' layers') : '') : state.leituraFalhou ? 'projeto sem leitura' : 'lendo o projeto…'));
 		$('fw-empty').hidden = !!state.fonts.length;
-		if (!state.fonts.length) $('fw-empty').textContent = emptyText || (state.lido ? 'o projeto não usa nenhuma fonte.' : state.leituraFalhou ? 'não deu para ler as fontes · tenta de novo em 5\u00a0s' : 'lendo as fontes do projeto…'); // o texto só muda com a lista mesmo vazia
+		if (!state.fonts.length) $('fw-empty').textContent = state.info && !state.info.supported ? 'o banco de fontes precisa do After Effects 2024 ou mais novo.' : (state.lido ? 'o projeto não usa nenhuma fonte.' : state.leituraFalhou ? 'não deu para ler as fontes · tenta de novo em 5\u00a0s' : 'lendo as fontes do projeto…'); // o texto só muda com a lista mesmo vazia
 		updateGo();
 
 		// a lista só é refeita quando algo muda (a busca aberta não perde o que está sendo digitado)
