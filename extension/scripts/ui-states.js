@@ -337,6 +337,24 @@ async function leituraLenta(p) {
 	await p.waitForTimeout(700);
 }
 
+// abre o tour da turma e avança até o passo da ferramenta com esse apelido
+async function tourTool(p, name) {
+	await p.setViewportSize(SIZES['bar.html']);
+	await p.evaluate(() => PAD_TOUR.start({}));
+	await p.waitForTimeout(600);
+	await p.click('[data-go="tool"]');
+
+	for (let i = 0; i < 20; i++) {
+		await p.waitForTimeout(500);
+		if ((await p.textContent('.tour-title')).indexOf(name) >= 0) {
+			await p.waitForTimeout(1200); // a gaveta da ferramenta abre e ela volta à vista
+			return;
+		}
+		await p.click('[data-go="next"]');
+	}
+	throw new Error('o tour não chegou em ' + name);
+}
+
 const CHECKS = [
 	['barra', 'bar.html?mock'],
 	['tour', 'bar.html?mock=nosetup'],
@@ -354,6 +372,10 @@ const CHECKS = [
 		await p.keyboard.press('Enter');
 		await p.waitForTimeout(700);
 	}],
+	// os passos das ferramentas do tour, no tamanho do manifest (também com MINIMO=1: mais estreito, o balão corta e não
+	// há o que medir): as duas linhas mais longas (o VERSIONADOR) e o Copiar output
+	['tour: ferramenta, as duas linhas mais longas', 'bar.html?mock=localfiles', (p) => tourTool(p, 'O VERSIONADOR')],
+	['tour: ferramenta, Copiar output', 'bar.html?mock=localfiles', (p) => tourTool(p, 'O CONTINUÍSTA')],
 	// as gavetas abertas (Projeto e Templates), nos dois sentidos
 	['barra: gaveta projeto, horizontal 86 px', 'bar.html?mock=localfiles', async (p) => {
 		await p.setViewportSize({ width: 900, height: 86 });

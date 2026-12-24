@@ -16,7 +16,8 @@ em EXCECOES, abaixo, com a tela e o trecho: aparecem na saída como "(conhecido)
 a linha dela.
 
 Fica de fora o que flutua por cima de propósito: o rodapé grudado no fim da tela que rola (o que passa atrás dele
-some no degradê), menus, dicas e listas abertas por cima (position fixed ou absolute com z-index). Sai com código 1
+some no degradê), menus, dicas e listas abertas por cima (position fixed ou absolute com z-index). O balão do tour
+flutua, mas nos passos das ferramentas é medido à parte: nada fora dele nem em reticências. Sai com código 1
 quando acha alguma sobreposição fora das exceções ou quando uma tela não deu para medir (veja o rodarTelas, em
 ui-states.js).
 
@@ -125,6 +126,22 @@ function findOverlaps() {
 			if (hit(a, b)) out.push(name(t) + ' por cima de ' + name(o) + ': "' + t.textContent.trim().slice(0, 40) + '"');
 		});
 	});
+
+	// o passo de ferramenta do tour: o balão flutua (fica de fora acima) e corta o que passa dele. no tamanho do
+	// manifest, o texto e os botões aparecem inteiros: nada fora do balão, nada em reticências
+	const card = document.querySelector('.tour-card');
+
+	if (card && card.querySelector('.tour-lines') && innerWidth >= 1400) {
+		const c = card.getBoundingClientRect();
+
+		card.querySelectorAll('.tour-kicker, .tour-title, .tour-lines em, .tour-lines .tour-mouse, .tour-actions button').forEach(function (n) {
+			const r = n.getBoundingClientRect();
+			const fora = r.top < c.top + 0.5 || r.bottom > c.bottom - 0.5 || r.left < c.left || r.right > c.right;
+			const reticencias = !n.ownerSVGElement && n.tagName !== 'svg' && getComputedStyle(n).overflowX === 'hidden' && n.scrollWidth > n.clientWidth;
+
+			if (fora || reticencias) out.push(name(n) + (fora ? ' fora do balão do tour' : ' em reticências no tour') + ': "' + n.textContent.trim().slice(0, 40) + '"');
+		});
+	}
 
 	return Array.from(new Set(out));
 }
