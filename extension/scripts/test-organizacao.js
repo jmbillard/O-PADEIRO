@@ -464,6 +464,16 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 					return real.call(this, method, args);
 				};
 			});
+			// o host responde na hora: o botão já saiu do "ocupado" quando o segundo clique do duplo chega (só o e.detail > 1 o barra)
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.callComAvisos;
+
+				window.PAD_MOCK_HOST.callComAvisos = async function (method, args) {
+					if (method === 'openPath') { window.CHAMADAS.push({ method, args: {} }); return { messages: [] }; }
+
+					return real.call(this, method, args);
+				};
+			});
 			await page.fill('#q-paths', 'globo reporter');
 			await page.waitForSelector('.crumb:visible', { timeout: 6000 });
 			await page.waitForTimeout(2500); // a janela se ajusta aos caminhos e as pastas assentam
@@ -692,6 +702,42 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			const sob = await fundoDoMouse();
 
 			assert.ok(!sob || sob[0] || sob[1] === 'rgba(0, 0, 0, 0)', 'a linha sob o mouse parado também está realçada: ' + JSON.stringify(sob));
+			await page.context().close();
+		});
+
+		await check('A1 (pausa): o segundo clique logo depois da pergunta (dois cliques separados, sem ser clique duplo) não confirma, no CATADOR e na borracha', async () => {
+			let page = await abrir(browser, 'catador.html?mock', { width: 460, height: 620 });
+
+			await page.click('#app-menu > summary');
+			await page.click('[data-action="migrate"]');
+			await page.waitForFunction(() => /^Migrar: \d+/.test(document.getElementById('cw-go').textContent));
+			await page.waitForTimeout(2300);
+			await page.click('#cw-go');
+			await page.waitForTimeout(150);
+			await page.click('#cw-go');
+			await page.waitForTimeout(300);
+			assert.strictEqual((await chamadas(page, 'migrateBegin')).length, 0, 'o clique dentro da pausa migrou');
+			await page.context().close();
+			page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 });
+			await page.click('#lb-clear');
+			await page.waitForTimeout(150);
+			await page.click('#lb-clear');
+			await page.waitForTimeout(300);
+			assert.strictEqual((await chamadas(page, 'tagsClearAll')).length, 0, 'o clique dentro da pausa limpou tudo');
+			await page.context().close();
+		});
+
+		await check('A18 (relógio): o Esc da borracha leva o relógio de 4 s junto: a pergunta seguinte não é desfeita por ele', async () => {
+			const page = await abrir(browser, 'labels.html?mock', { width: 520, height: 680 });
+			const perguntando = () => page.$eval('#lb-clear', (e) => e.classList.contains('is-confirm'));
+
+			await page.click('#lb-clear'); // t0
+			await page.waitForTimeout(100);
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(400);
+			await page.click('#lb-clear'); // t0 + 0,5 s: a pergunta nova vai até t0 + 4,5 s
+			await page.waitForTimeout(3600); // t0 + 4,1 s: o relógio do primeiro clique (t0 + 4 s) já passou
+			assert.strictEqual(await perguntando(), true, 'o relógio antigo desfez a pergunta nova');
 			await page.context().close();
 		});
 	} finally {
