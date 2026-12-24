@@ -1036,7 +1036,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		}
 
 		if (state.treeStatus === 'empty' || !state.tree) {
-			list.appendChild(treeState('nenhum template encontrado', state.productions.length ? state.templatesPath : state.listError ? 'a lista de produções compartilhada está inacessível: o painel tenta de novo sozinho' : 'a lista de produções está vazia'));
+			list.appendChild(treeState('nenhum template encontrado', state.productions.length ? 'não há templates em ' + state.templatesPath + ' · crie um com O CONFEITEIRO ou confira a pasta de templates em O PRODUTOR' : state.listError ? 'a lista de produções compartilhada está inacessível: o painel tenta de novo sozinho' : 'a lista de produções está vazia'));
 			return;
 		}
 
@@ -2265,6 +2265,9 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		setProgress(run.total, run.total, run.queued ? 'Fila de render criada' : 'Concluído');
 		setStage('concluído', null, summary);
+
+		// o botão que tinha o foco (Preencher) saiu da tela: o foco vai para o passo seguinte, e o Enter já leva a um novo preenchimento
+		if (!document.activeElement || document.activeElement === document.body || !document.activeElement.getClientRects().length) $('btn-again').focus();
 
 		return scriptOk && failed === 0; // sem erros: o painel pode fechar
 	}

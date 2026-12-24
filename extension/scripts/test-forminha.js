@@ -10,7 +10,8 @@ Os casos da janela, no navegador com o mock-host.js (não é o After de verdade)
   - a dica quando sobra ou falta uma parte (ou uma linha, com o separador vazio);
   - o texto colado com espaço ou tab na linha vazia: o botão, a tabela e o que vai ao host batem, como n'A FORMA;
   - o foco no input ao abrir; a tabela à vista na janela mínima;
-  - o fim: a contagem, o Desfazer num clique, o que falhou por extenso e a recusa com outro projeto aberto.
+  - o fim: a contagem, o Desfazer num clique, o que falhou por extenso e a recusa com outro projeto aberto; o foco no fim
+    (A FORMINHA e A FORMA) e a produção sem templates d'A FORMA (U4, U13).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-forminha.js
 
@@ -490,6 +491,35 @@ const duplica = async (page, t) => {
 		assert.strictEqual(await p.inputValue('#lt-input'), '');
 		assert.strictEqual((await chamadas(p, 'duplicarDesfazer')).length, 0);
 		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'lt-input');
+	});
+
+	await check('U4: no fim o foco vai para o voltar (Enter começa de novo), não para o Desfazer', null, async (p) => {
+		await duplica(p);
+		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'lt-back');
+	});
+
+	/* ---------- A FORMA: o mesmo fim e a produção sem templates ---------- */
+
+	await check('U4 (A FORMA): no fim o foco vai para o Novo preenchimento', { url: 'index.html?mock', size: { width: 460, height: 760 } }, async (p) => {
+		await p.waitForSelector('.tree-row');
+		await p.locator('.tree-item .tree-row', { hasText: 'LETTERING SOLTO' }).click();
+		await p.waitForSelector('#input', { state: 'visible' });
+		await p.fill('#input', 'ANA\nDIRETORA');
+		await p.press('#input', 'Control+Enter');
+		await p.waitForFunction(() => !document.getElementById('run-footer').hidden, null, { timeout: 15000 });
+		await p.waitForTimeout(500);
+		assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'btn-again');
+	});
+
+	await check('U13 (A FORMA): produção sem templates diz o que fazer, não só o caminho', { url: 'index.html?mock', size: { width: 460, height: 760 } }, async (p) => {
+		await p.waitForSelector('.tree-row');
+		await p.locator('.dropdown-trigger').first().click();
+		await p.locator('.dropdown-item', { hasText: 'TESTES' }).click();
+		await p.waitForSelector('.picker-state');
+
+		const caixa = await p.$eval('.picker-state', (e) => e.innerText.replace(/\s+/g, ' '));
+
+		assert.ok(/nenhum template encontrado/.test(caixa) && /crie um com O CONFEITEIRO/.test(caixa), caixa);
 	});
 
 	await browser.close();

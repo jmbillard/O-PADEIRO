@@ -586,6 +586,8 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 		else label.textContent = plural(faltam, 'versão não foi criada', 'versões não foram criadas');
 
 		mostrarDica(dicaDoFim(run), run.erro || faltam ? 'err' : 'warn');
+		// o Duplicar que tinha o foco saiu da tela: o foco vai para o voltar (o passo seguinte), não para o Desfazer, que o Enter desfaria por reflexo
+		if (!document.activeElement || document.activeElement === document.body || !document.activeElement.getClientRects().length) $('lt-back').focus();
 		status(feitas && !run.erro ? PAD_UTIL.undoKey + (feitas === 1 ? ' desfaz' : ' desfaz uma por vez') : '');
 	}
 
