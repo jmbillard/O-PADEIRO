@@ -531,7 +531,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_050` | o projeto está vazio |
 | `#PAD_051` | lista de produções: dado inválido |
 | `#PAD_052` `#PAD_053` `#PAD_054` | lista de produções: produção sem nome, sem pasta de templates ou com o nome repetido |
-| `#PAD_055` | lista de produções: não foi possível gravar o arquivo (a lista de antes continua valendo), ou não deu para confirmar se ela foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto (use "recarregar" e confira) |
+| `#PAD_055` | lista de produções: não foi possível gravar o arquivo (a lista de antes continua valendo); alguém caiu no meio de um salvar e o arquivo da equipe não pôde voltar ao lugar (arquivo em uso, ou a pasta sem permissão para trocar); ou não deu para confirmar se ela foi gravada: a rede caiu logo depois da troca, ou outra pessoa salvou junto (use "recarregar" e confira) |
 | `#PAD_056` `#PAD_057` | carregar lista de produções: arquivo não encontrado / não é uma lista válida |
 | `#PAD_146` | configuração da equipe incompleta: o arquivo da equipe na rede não tem uma seção que só existe nele (`DRIVES`, `SEARCH`, `REGISTRO_DE_USO`, `WEBHOOK_DO_PROJETO`, `PROJETOS_RECENTES`, `WEBHOOKS_DO_PROJETISTA`, `SERVIDOR_POR_PASTA`), e o que depende dela fica desligado (os três webhooks d'O PROJETISTA saem do endereço do `SEARCH` quando ele termina em `/buscar`); o aviso sai uma vez por sessão do After |
 | `#PAD_147` | configuração > telemetria: o endereço da leitura dos projetos recentes inválido (sem http(s):// ou com espaços/aspas) |

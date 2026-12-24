@@ -122,12 +122,17 @@ PADX.saveConfiguracaoDaEquipe = function (a) {
 
 // Grava as seções que a pessoa mudou ({ campo do painel: valor }), cada uma só se a da rede ainda é a que ela leu (base):
 // a regra é a PAD_JUNTAR_SECOES. A que as duas mudaram não é gravada e volta em 'conflitos', com o valor da rede na
-// resposta. Outra pessoa gravou no meio desta gravação (o #PAD_065, de qualquer passo): lê de novo e junta outra vez, até 4.
+// resposta. Outra pessoa gravou no meio desta gravação (o #PAD_065, de qualquer passo): lê de novo e junta outra vez, até 4
+// (e só enquanto não passou PAD_SALVAR_MAX_MS: o After fica preso, e cada volta pode esperar 6 s pela troca de alguém).
 // → as seções como estão na rede, mais { gravadas, conflitos, redeEm: a data do arquivo antes desta gravação }
+var PAD_SALVAR_MAX_MS = 8000;
+
 function padSalvarPorSecao(minhas, base) {
+	var start = new Date().getTime();
+
 	if (padLocalForced()) throw new Error('#PAD_096 - modo local: a configuração da equipe fica na rede. desligue o modo local (configuração > DESTE COMPUTADOR) para editar.');
 
-	for (var tentativa = 0; tentativa < 4; tentativa++) {
+	for (var tentativa = 0; tentativa < 4 && new Date().getTime() - start < PAD_SALVAR_MAX_MS; tentativa++) {
 		var r = null;
 
 		// a recusa de qualquer passo (a data ou o conteúdo na rede não é o que se leu): relê e junta de novo
@@ -172,8 +177,14 @@ function padJuntarEGravar(minhas, base) {
 	adaptador = padConfigArquivo(file);
 
 	// no meio da troca de outra pessoa, espera ela acabar (se ela caiu, o arquivo de antes volta ao lugar)
+	var before = file.exists ? null : padArquivoDaTroca(file.fsName);
+
 	if (!padVoltarDaTroca(file.fsName)) {
-		if (padArquivoDaTroca(file.fsName)) return null;
+		var now = padArquivoDaTroca(file.fsName);
+
+		// a mesma troca, depois da espera: ela caiu e o arquivo não volta. esperar de novo não adianta
+		if (now && before && now.fsName == before.fsName) throw new Error('#PAD_055 - nada foi salvo: alguém caiu no meio de um salvar, e o arquivo da equipe não pôde voltar ao lugar (está em uso, ou a pasta não deixa trocar). tente de novo; se continuar, peça permissão para criar e apagar arquivos em ' + padDisplayPath(file.parent.fsName) + '.');
+		if (now) return null;
 
 		throw padErroSemARede();
 	}

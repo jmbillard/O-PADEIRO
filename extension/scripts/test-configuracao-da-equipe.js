@@ -173,7 +173,7 @@ function novoContexto() { return vm.createContext({
 	TextLayer: function () {}, CompItem: function () {}, FolderItem: function () {}, FootageItem: function () {}, LightLayer: function () {}, CameraLayer: function () {},
 	Shape: function () {}, KeyframeEase: function () {}, ExternalObject: function () {},
 	PREFType: { PREF_Type_MACHINE_INDEPENDENT: 0 },
-	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 1500000, sleep: function () { if (disk.noSleep) disk.noSleep(); }, getenv: function () { return ''; } },
+	$: { fileName: HOST + '/index.jsx', os: 'Macintosh OS 14', global: {}, hiresTimer: 1500000, sleep: function (ms) { if (disk.noSleep) disk.noSleep(ms); }, getenv: function () { return ''; } },
 	app: {
 		version: '24.0', buildName: '24.0x1',
 		project: { numItems: 0, selection: [], file: null, item: function () { return null; } },
@@ -874,6 +874,55 @@ test('por seção, no meio da troca de outra pessoa: espera ela acabar; se ela c
 
 	ok(res.ok, res.error);
 	eq([naRede().LINKS[0].name, nomes(disk.files[EQUIPE].data), sobras(REDE)], ['minha', 'UM,DOIS', []], 'na rede');
+});
+
+test('por seção, quem salvava caiu e a pasta não deixa trocar: uma espera só, e a mensagem diz o que houve; nada muda', function () {
+	const lido = abre();
+	const texto = disk.files[EQUIPE].data;
+	let ms = 0;
+
+	disk.files[TROCA] = disk.files[EQUIPE];
+	delete disk.files[EQUIPE];
+	disk.semTroca = function () { return true; };
+	disk.semApagar = /^\/Volumes\//;
+	disk.noSleep = function (x) { ms += x; };
+
+	const res = salvaSecoes(lido, { links: links('minha') });
+
+	ok(/^#PAD_055.*caiu no meio.*peça permissão/.test(res.error || ''), res.error);
+	ok(ms < 8000, 'o After ficou preso ' + ms + ' ms');
+	eq([disk.files[TROCA].data === texto, !!disk.files[EQUIPE], sobras(REDE)], [true, false, [TROCA]]);
+});
+
+test('por seção, uma pessoa atrás da outra salvando sem parar: o prazo é do salvar inteiro, não de cada espera', function () {
+	const lido = abre();
+	const texto = disk.files[EQUIPE].data;
+	let ms = 0;
+	let n = 1;
+	const outraTroca = function () { return TROCA.replace('-1.json', '-' + n + '.json'); };
+
+	delete disk.files[EQUIPE];
+	put(outraTroca(), texto);
+	disk.semTroca = function () { return true; };
+	// a cada espera, a troca de antes acabou e outra começou
+	disk.noSleep = function (x) {
+		ms += x;
+		delete disk.files[outraTroca()];
+		n++;
+		put(outraTroca(), texto);
+	};
+	ctx.__antes = function () { return ms; };
+	vm.runInContext('var __Date = Date; Date = function (x) { return arguments.length ? new __Date(x) : new __Date(1.7e12 + __antes()); }; Date.prototype = __Date.prototype;', ctx);
+
+	let res;
+
+	try {
+		res = salvaSecoes(lido, { links: links('minha') });
+	} finally {
+		vm.runInContext('Date = __Date;', ctx);
+	}
+	ok(/^#PAD_065/.test(res.error || ''), res.error);
+	ok(ms > 6000 && ms < 16000, 'o After ficou preso ' + ms + ' ms');
 });
 
 test('por seção, outra pessoa grava bem na hora da troca: tenta de novo e junta; gravando sem parar, #PAD_065 e nada sai', function () {
