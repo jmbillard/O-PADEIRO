@@ -649,13 +649,13 @@ function padMontados() {
 	return c;
 }
 
-// A última leitura inteira do coletarList: a chave, até quando vale e os volumes dos arquivos, { o volume: existia? }
-var PAD_COLETAR_LIDA = { chave: '', ate: 0, volumes: {} };
+// A última leitura inteira do coletarList: a chave, quando foi e quanto vale (ms), e os volumes dos arquivos, { o volume: existia? }
+var PAD_COLETAR_LIDA = { chave: '', desde: 0, vale: 0, volumes: {} };
 
-function padColetarListaVale(chave, now) {
+function padColetarListaVale(chave) {
 	var lida = PAD_COLETAR_LIDA;
 
-	if (lida.chave !== chave || now > lida.ate) return false;
+	if (lida.chave !== chave || !padAindaVale(lida.desde, lida.vale)) return false;
 
 	// o volume que saiu ou voltou muda todos os arquivos dele: uma pergunta por volume
 	for (var v in lida.volumes) {
@@ -695,7 +695,7 @@ PADX.coletarList = function (a) {
 	var chave = projeto ? JSON.stringify([projeto, PAD_CONFIG_CACHE.path, PAD_CONFIG_CACHE.stamp]) : '';
 	var start = new Date().getTime();
 
-	if (chave && a && a.chave === chave && padColetarListaVale(chave, start)) return { igual: true };
+	if (chave && a && a.chave === chave && padColetarListaVale(chave)) return { igual: true };
 
 	var mapa = padMapaDeDrives();
 	var settings = padLerSecao('coletar');
@@ -747,13 +747,14 @@ PADX.coletarList = function (a) {
 		if (dest != null) dests[kinds[k]] = dest;
 	}
 
+	// migrated: a pasta tem o registro de uma migração (migrate.jsx): dá para desfazer
+	var migrated = !!root && !padVolumeSemResposta(root, volumes) && padMigrationHasLog(new Folder(padLiteralPath(root)).fsName);
 	var now = new Date().getTime();
 
 	// vale 1 min; se ler demorou (muitos arquivos, a rede lenta), 20 vezes o que levou, até 5 min
-	PAD_COLETAR_LIDA = { chave: chave, ate: now + Math.max(60000, Math.min((now - start) * 20, 300000)), volumes: volumes };
+	PAD_COLETAR_LIDA = { chave: chave, desde: now, vale: Math.max(60000, Math.min((now - start) * 20, 300000)), volumes: volumes };
 
-	// migrated: a pasta tem o registro de uma migração (migrate.jsx): dá para desfazer
-	return { chave: chave, project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: !!root && padMigrationHasLog(new Folder(padLiteralPath(root)).fsName) };
+	return { chave: chave, project: file ? padDecodedName(file) : '', root: root ? padDisplayPath(root) : '', items: items, dests: dests, migrated: migrated };
 };
 
 // Os lugares onde o arquivo que falta pode estar hoje, do mais provável para o menos (regras/caminhos.js: a letra

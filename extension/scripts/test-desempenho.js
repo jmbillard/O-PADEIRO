@@ -97,7 +97,7 @@ function page(files, opt) {
 		__adobe_cep__: { evalScript: (code, cb) => { sent.push({ code: code, cb: cb }); const out = opt.host(code); if (out !== undefined) setTimeout(cb, 0, out); } }
 	});
 
-	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
+	vm.runInContext('var window = this; var onFocus = []; window.addEventListener = function (t, f) { if (t === "focus") onFocus.push(f); }; window.focus = function () { onFocus.forEach(function (f) { f(); }); };', ctx);
 	files.forEach((f) => vm.runInContext(read(f), ctx, { filename: f }));
 	ctx.sent = sent;
 	ctx.methods = () => sent.map((s) => (/^PADX_call\("(\w+)"/.exec(s.code) || [])[1]).filter(Boolean);
@@ -156,6 +156,19 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 (async function () {
 	console.log('\na ponte (bridge.js: poll)');
 	{
+		await test('o host sabe quando é o relógio: ao abrir e depois do foco, a primeira pergunta de cada método é da pessoa; o call, sempre', async () => {
+			const ctx = page(['client/js/bridge.js'], { root: EXT, host: (c) => (/PADX_call/.test(c) ? '{"ok":true,"data":1}' : 'ok') });
+			const B = ctx.PAD_BRIDGE;
+			const seen = async (fn) => { ctx.sent.length = 0; await fn(); return ctx.sent.map((s) => /^PADX_call/.test(s.code) && (/,true\)$/.test(s.code) ? 'relogio' : 'pessoa')).filter(Boolean).join(); };
+			const turn = async () => { await B.poll('a'); await B.poll('b', { x: 1 }); };
+
+			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'ao abrir');
+			assert.strictEqual(await seen(turn), 'relogio,relogio', 'as voltas');
+			assert.strictEqual(await seen(() => B.call('a')), 'pessoa', 'o call');
+			ctx.focus();
+			assert.strictEqual(await seen(turn), 'pessoa,pessoa', 'o foco');
+			assert.strictEqual(await seen(turn), 'relogio,relogio', 'depois do foco');
+		});
 		const okHost = (code) => (/PADX_call/.test(code) ? undefined : 'ok');
 		const open = () => page(['client/js/bridge.js'], { root: EXT, host: okHost });
 
@@ -552,8 +565,6 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			});
 			assert.deepStrictEqual(Object.keys(used).filter((m) => READS.indexOf(m) < 0), []);
 			assert.ok(Object.keys(used).length >= 10, 'os relógios não usam o poll');
-			// o host espera mais entre uma ida e outra nestes métodos, e só nestes, com a rede sem responder
-			assert.deepStrictEqual(/PADX_DOS_RELOGIOS = \/ \((.*?)\) \//.exec(read('host/api.jsx'))[1].split('|').sort(), READS.slice().sort());
 		});
 	}
 
@@ -1397,7 +1408,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 				asked.length = 0;
 				window.dispatchEvent(new Event('focus'));
-				await wait(20);
+				await wait(200); // uma volta do relógio pode estar em curso
 
 				return { turns: clock.length, only: [...new Set(clock)], rows: before.length > 0 && before.every((x, i) => x === after[i]), focus: asked.indexOf('coletarList:') >= 0 };
 			});
@@ -1497,7 +1508,7 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 		// a ponte de verdade sobre o host de mentira, com a pergunta repetida em 0,3 s no lugar de 60 s; PRESO = o After num render
 		const BRIDGE = read('client/js/bridge.js').replace('POLL_MS = 60000', 'POLL_MS = 300').replace('var cep = window.__adobe_cep__;', `var cep = { evalScript: function (code, cb) {
-			var m = /^PADX_call\\("(\\w+)",(.*)\\)$/.exec(code);
+			var m = /^PADX_call\\("(\\w+)",(.*?)(?:,true)?\\)$/.exec(code);
 			var run = function () {
 				if (!m) return cb('ok');
 				(window.ASKED = window.ASKED || []).push(m[1]);

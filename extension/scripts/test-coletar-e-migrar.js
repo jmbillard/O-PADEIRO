@@ -416,6 +416,15 @@ function does(method, args) {
 	return res.data;
 }
 
+// a volta de um relógio de uma janela (PAD_BRIDGE.poll), que tem de dar certo → os dados
+function relogio(method, args) {
+	const res = JSON.parse(ctx.PADX_call(method, JSON.stringify(args || {}), true));
+
+	if (!res.ok) throw new Error(method + ': ' + res.error);
+
+	return res.data;
+}
+
 function refuses(method, args, code) {
 	const res = run(method, args);
 
@@ -3609,34 +3618,178 @@ test('com o servidor sem responder, os relógios param de insistir; a rede de vo
 
 	// um minuto da barra: antes eram mais de 40 idas em cada volta
 	const n = idas(function () {
-		for (let t = rede.agora + 60000; rede.agora < t; rede.agora += 2000) BARRA.forEach(function (m) { does(m); });
+		for (let t = rede.agora + 60000; rede.agora < t; rede.agora += 2000) BARRA.forEach(function (m) { relogio(m); });
 	});
 
-	ok(n > 0 && n <= 5, n + ' idas: ' + rede.lista.join(', '));
-	eq(does('barLinks').localMode, true, 'sem a rede, o modo local');
+	eq(rede.lista.filter(function (l) { return l.indexOf('/Volumes/VFX/PADEIRO') >= 0; }).length, 2, 'as da configuração: o arquivo e a pasta dele');
+	ok(n > 0 && n <= 4, n + ' idas: ' + rede.lista.join(', '));
+	eq(relogio('barLinks').localMode, true, 'sem a rede, o modo local');
 
 	// a rede volta: o clique (não é um relógio) pergunta na hora, e a volta seguinte da barra já sabe
 	rede.fora = false;
 	rede.lenta = 0;
 	rede.agora += 2000;
 	eq(does('ping').localMode, false, 'o clique');
-	eq(does('barLinks').localMode, false, 'a barra depois dele');
+	eq(relogio('barLinks').localMode, false, 'a barra depois dele');
 });
 
 test('sem nenhum clique, os relógios notam a volta da rede em até 10 vezes o que a última pergunta demorou', function () {
 	projetoNaRede(1);
-	does('barLinks');
+	relogio('barLinks');
 	rede.agora += 60000;
 	rede.fora = true;
 	rede.lenta = 2000;
-	eq(does('barLinks').localMode, true);
 
-	const demorou = rede.lista.length * 2000;
+	const demorou = 2000 * idas(function () { eq(relogio('barLinks').localMode, true); });
 
 	rede.fora = false;
 	rede.lenta = 0;
-	rede.agora += 10 * demorou + 1;
-	eq(does('barLinks').localMode, false);
+	rede.agora += 10 * demorou - 1000;
+	eq(idas(function () { eq(relogio('barLinks').localMode, true); }), 0, 'antes da hora');
+	rede.agora += 1000;
+	eq(relogio('barLinks').localMode, false);
+
+	// por mais que tenha demorado, no máximo 2 min
+	rede.fora = true;
+	rede.lenta = 60000;
+	rede.agora += 1500;
+	eq(relogio('barLinks').localMode, true);
+	rede.fora = false;
+	rede.lenta = 0;
+	rede.agora += 120000;
+	eq(relogio('barLinks').localMode, false, '2 min');
+});
+
+test('a pessoa (abrir, o foco, depois de uma ação) nunca recebe a resposta guardada para o relógio', function () {
+	projetoNaRede(3);
+
+	const estados = function (l) { return l.items.map(function (i) { return i.state; }).join(); };
+
+	rede.fora = true;
+	rede.lenta = 30000;
+	eq(estados(relogio('coletarList')), 'missing,missing,missing');
+	rede.fora = false;
+	rede.lenta = 0;
+	rede.agora += 2000;
+	eq(estados(relogio('coletarList')), 'missing,missing,missing', 'o relógio ainda espera');
+	eq(estados(does('coletarList')), 'ok,ok,ok', 'a pessoa');
+	eq(estados(relogio('coletarList')), 'ok,ok,ok', 'o relógio, depois dela');
+});
+
+test('com o relógio do computador atrasado no meio, o que estava guardado não vale mais', function () {
+	projetoNaRede(3);
+	rede.fora = true;
+	rede.lenta = 5000;
+
+	const lista = relogio('coletarList');
+
+	relogio('projectStatus');
+	rede.fora = false;
+	rede.lenta = 0;
+	rede.agora -= 86400000;
+	eq(relogio('barLinks').localMode, false, 'a configuração');
+	ok(relogio('projectStatus').key.indexOf('|') > 0, 'a data do projeto');
+
+	const agora = relogio('coletarList', { chave: lista.chave });
+
+	eq(agora.items[0].state, 'ok', 'a lista');
+	delete disk.files[NA_REDE + '/02_ARQUIVOS/VIDEOS/v1.mov'];
+	rede.agora -= 86400000;
+	eq(relogio('coletarList', { chave: agora.chave }).items[1].state, 'missing', 'a lista inteira de antes');
+});
+
+test('a configuração que demora: a troca de outra pessoa e o segundo lugar são olhados; só a pasta que falta pula o resto', function () {
+	projetoNaRede(1);
+
+	const texto = read(EQUIPE);
+	const troca = EQUIPE.replace('.json', '.troca-' + disk.clock + '-1.json');
+
+	// o After acabou de abrir, com a troca no meio: nenhuma leitura de antes
+	put('/userData/O PADEIRO script/config_copy.json', texto);
+	rede.lenta = 600;
+	delete disk.files[EQUIPE];
+	put(troca, texto);
+	eq(relogio('barLinks').localMode, false, 'a troca no meio');
+	delete disk.files[troca];
+
+	// o caminho do instalador num servidor que não responde, e o arquivo ao lado da extensão
+	put(new Folder(vm.runInContext('PADX_HOST_PATH', ctx)).parent.parent.fsName + '/O_PADEIRO_GLOBAL_config.json', texto);
+	put('/userData/O PADEIRO script/shared_config.txt', '/Volumes/VELHO/x/O_PADEIRO_GLOBAL_config.json');
+	ctx.padConfigInvalidate();
+	eq(relogio('barLinks').localMode, false, 'o segundo lugar');
+	rede.agora += 1000;
+	eq(does('ping').localMode, false, 'o clique depois');
+});
+
+test('o arquivo da equipe que some por um instante, com os relógios esperando a rede lenta: não entra em modo local', function () {
+	projetoNaRede(1);
+	rede.lenta = 1500;
+	relogio('barLinks');
+	// a hora de perguntar chega depois dos 10 s de tolerância; nela, outra pessoa está salvando
+	rede.agora += 10 * 3 * 1500;
+
+	const doc = disk.files[EQUIPE];
+
+	delete disk.files[EQUIPE];
+	eq(relogio('barLinks').localMode, false);
+	disk.files[EQUIPE] = doc;
+});
+
+test('quem salvou: a data guardada de um projeto que volta, ou a que a rede não deu, não anota ninguém', function () {
+	const anota = ctx.padEditorsNote;
+	let notas = 0;
+
+	vm.runInContext("PAD_SAVE_SEEN = { path: '', time: 0 };", ctx);
+	ctx.padEditorsNote = function () { notas++; };
+	try {
+		projetoNaRede(1);
+		rede.lenta = 800;
+		relogio('projectStatus');
+		put(NA_REDE + '/01_PROJETOS/B.aep', 'AEP');
+		show(new Project('B', NA_REDE + '/01_PROJETOS/B.aep'));
+		relogio('projectStatus');
+
+		// um colega salva o primeiro enquanto o segundo está aberto
+		disk.clock += 60000;
+		put(NA_REDE + '/01_PROJETOS/ATR.aep', 'DO COLEGA');
+
+		const a = new Project('ATR', NA_REDE + '/01_PROJETOS/ATR.aep');
+
+		show(a);
+		for (let i = 0; i < 20; i++, rede.agora += 2000) relogio('projectStatus');
+		eq(notas, 0, 'o projeto que voltou');
+
+		// a rede cai e volta: nada; o salvar feito com ela fora é notado na volta
+		rede.agora += 120000;
+		rede.fora = true;
+		relogio('projectStatus');
+		rede.fora = false;
+		rede.agora += 120000;
+		relogio('projectStatus');
+		eq(notas, 0, 'a rede que voltou');
+
+		rede.fora = true;
+		rede.agora += 120000;
+		relogio('projectStatus');
+		rede.fora = false;
+		disk.clock += 60000;
+		a.save();
+		rede.agora += 120000;
+		relogio('projectStatus');
+		eq(notas, 1, 'o salvar com a rede fora');
+
+		// aberto com a rede fora: a primeira data que chega é a de partida
+		rede.fora = true;
+		show(new Project('B', NA_REDE + '/01_PROJETOS/B.aep'));
+		relogio('projectStatus');
+		eq(idas(function () { relogio('projectStatus'); }), 0, 'insistiu');
+		rede.fora = false;
+		rede.agora += 120000;
+		relogio('projectStatus');
+		eq(notas, 1, 'aberto com a rede fora');
+	} finally {
+		ctx.padEditorsNote = anota;
+	}
 });
 
 test('com a rede boa, a configuração mudada por outra pessoa e o projeto salvo aparecem como antes', function () {
@@ -3660,13 +3813,13 @@ test('com a rede lenta, outro projeto aberto não herda a data do que estava', f
 	projetoNaRede(1);
 	rede.lenta = 1000;
 
-	const um = does('projectStatus').key;
+	const um = relogio('projectStatus').key;
 
-	eq(idas(function () { eq(does('projectStatus').key, um); }), 0, 'a volta seguinte');
+	eq(idas(function () { eq(relogio('projectStatus').key, um); }), 0, 'a volta seguinte');
 	disk.clock += 5000;
 	put(NA_REDE + '/01_PROJETOS/B.aep', 'AEP');
 	show(new Project('B', NA_REDE + '/01_PROJETOS/B.aep'));
-	eq(does('projectStatus').key, NA_REDE + '/01_PROJETOS/B.aep|' + disk.clock);
+	eq(relogio('projectStatus').key, NA_REDE + '/01_PROJETOS/B.aep|' + disk.clock);
 });
 
 test('salvar a configuração com a rede lenta confere o que está nela agora: a mudança de outra pessoa não é apagada', function () {
@@ -3678,7 +3831,7 @@ test('salvar a configuração com a rede lenta confere o que está nela agora: a
 
 	rede.lenta = 1000;
 	rede.agora += 5000;
-	does('appearance'); // o relógio conferiu, e vai esperar
+	relogio('appearance'); // o relógio conferiu, e vai esperar
 	trocaAConfiguracao(function (c) { c.PRODUCTIONS = [{ name: 'B', templatesPath: '//srv/VFX/B' }]; });
 	refuses('saveConfiguracaoDaEquipe', { productions: [{ name: 'C', templatesPath: '//srv/VFX/C' }], stamp: aberta.stamp }, 'PAD_065');
 	eq(JSON.parse(read(EQUIPE)).PRODUCTIONS[0].name, 'B');

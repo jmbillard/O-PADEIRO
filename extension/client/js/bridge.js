@@ -97,6 +97,7 @@ painel não sabe se está no teste.
 
 	// as consultas dos relógios ainda sem resposta (poll): 'método + argumentos' → a promessa
 	var pending = {};
+	var asked = {}; // os métodos já perguntados pelo poll desde que a janela abriu ou ganhou o foco
 	var POLL_MS = 60000; // sem resposta até aqui, a consulta é mandada de novo (poll)
 
 	// Chama PADX[method](args) no host. Resolve com os dados ou rejeita com Error. Pode ser uma ação: a consulta pedida
@@ -111,6 +112,8 @@ painel não sabe se está no teste.
 	// import), a mesma consulta ainda sem resposta é aproveitada: a fila não cresce, e o After não volta com centenas de
 	// pedidos iguais para responder. Quem chama declara, uma a uma, que ela só lê: nunca uma ação, nem a leitura que
 	// confere o resultado de uma (essas vão pelo call)
+	// A primeira pergunta de cada método ao abrir a janela, ou depois do foco nela, é da pessoa; as outras são do relógio, e
+	// o host não insiste com o servidor que não responde (padSemInsistir)
 	function poll(method, args) {
 		// no modo de teste, o call é o do host de mentira (mock-host.js): vai por ele, sem aproveitar
 		if (window.PAD_BRIDGE.call !== call) return window.PAD_BRIDGE.call(method, args);
@@ -118,7 +121,9 @@ painel não sabe se está no teste.
 		var key = method + '\n' + JSON.stringify(args || {});
 
 		if (!pending[key]) {
-			var p = askAgain(method, args);
+			var p = askAgain(method, args, asked[method] === true);
+
+			asked[method] = true;
 			var done = function () {
 				if (pending[key] === p) delete pending[key];
 			};
@@ -133,7 +138,7 @@ painel não sabe se está no teste.
 	// A demora não é erro: num render longo, quem chamou o poll só espera (nenhuma janela precisa tratar isso). E uma
 	// resposta que se perde não para o relógio: a pergunta vai de novo depois de 1, 2, 4… minutos (cada vez mais espaçada,
 	// para não encher a fila do After ocupado), e vale a primeira resposta que chegar
-	function askAgain(method, args) {
+	function askAgain(method, args, doRelogio) {
 		return new Promise(function (resolve, reject) {
 			var wait = POLL_MS;
 			var timer = null;
@@ -141,7 +146,7 @@ painel não sabe se está no teste.
 			function ask() {
 				timer = setTimeout(ask, wait);
 				wait *= 2;
-				send(method, args).then(function (data) {
+				send(method, args, doRelogio).then(function (data) {
 					clearTimeout(timer);
 					resolve(data);
 				}, function (err) {
@@ -154,8 +159,12 @@ painel não sabe se está no teste.
 		});
 	}
 
-	async function send(method, args) {
-		var res = await callHost(method, args);
+	window.addEventListener('focus', function () {
+		asked = {};
+	});
+
+	async function send(method, args, doRelogio) {
+		var res = await callHost(method, args, doRelogio);
 
 		// o que as libs do host avisariam com alert() (a caixa nativa do After não aparece mais): num evento que a janela
 		// mostra (o aviso da barra, a linha do rodapé das outras janelas: util.js)
@@ -178,10 +187,10 @@ painel não sabe se está no teste.
 		return { messages: res.notes || [], data: res.data };
 	}
 
-	async function callHost(method, args) {
+	async function callHost(method, args, doRelogio) {
 		await ensureHost();
 
-		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + ')');
+		var raw = await evalScript('PADX_call(' + literal(method) + ',' + literal(JSON.stringify(args || {})) + (doRelogio ? ',true' : '') + ')');
 		var res;
 
 		try {

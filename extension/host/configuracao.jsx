@@ -222,11 +222,10 @@ function padSharedConfigFile() {
 
 	for (var i = 0; i < list.length; i++) {
 		var file = padLiteralFile(list[i]);
-		var start = new Date().getTime();
 
 		if (file.exists) return file;
-		// o servidor não respondeu a um relógio: as outras perguntas demorariam o mesmo
-		if (PAD_DO_RELOGIO && padEsperaDepoisDe(new Date().getTime() - start)) return null;
+		// sem a pasta (o servidor não responde), não há troca nem arquivo antigo nela: o próximo lugar
+		if (!file.parent.exists) continue;
 		file = padArquivoOuTroca(file); // alguém pode estar salvando agora, ou caiu no meio
 		if (file.exists) return file;
 
@@ -274,7 +273,8 @@ function padConfigIsCopy() {
 
 // Conteúdo da configuração compartilhada, já interpretado. O arquivo fica na rede e é lido por várias
 // seções e janelas o tempo todo: só é lido de novo quando a data dele muda, e a data é conferida no máximo
-// a cada 1,5 s, contado do fim da conferência. Com a rede sem responder, os relógios esperam mais (padEsperaDepoisDe). Quem usa não altera o objeto (as funções padClean* devolvem cópias).
+// a cada 1,5 s, contado do fim da conferência. Com a rede sem responder, os relógios esperam mais (padEsperaDepoisDe).
+// Quem usa não altera o objeto (as funções padClean* devolvem cópias).
 // O arquivo que não se lê (a gravação de outra pessoa no meio, a rede): vale a última leitura boa dele ou, sem ela, a
 // cópia deste computador, e a próxima conferência lê de novo, mesmo com a mesma data; o erro fica em 'error'.
 // Lança Error se não houver arquivo ou se ele não for um JSON válido e não houver nenhuma leitura boa.
@@ -287,7 +287,7 @@ function padConfigData() {
 	var c = PAD_CONFIG_CACHE;
 	var now = new Date().getTime();
 
-	if (now - c.checked < Math.max(1500, PAD_DO_RELOGIO && c.espera || 0) && c.stamp != -1) {
+	if (padAindaVale(c.checked, Math.max(1500, PAD_DO_RELOGIO && c.espera || 0)) && c.stamp != -1) {
 		if (c.error && !c.data) throw c.error;
 
 		return c.data;
@@ -323,7 +323,7 @@ function padConfigConferir(now) {
 
 	var copy = padConfigCopyFile();
 
-	if (file.fsName != copy.fsName) c.visto = now;
+	if (file.fsName != copy.fsName) c.visto = new Date().getTime();
 
 	if (file.fsName != c.path || stamp != c.stamp || c.error) {
 		var before = file.fsName == c.path ? c.data : null;
@@ -464,7 +464,8 @@ function padConfigSumiuAgora(file, now) {
 	var c = PAD_CONFIG_CACHE;
 	var copy = padConfigCopyFile().fsName;
 
-	if (!c.data || !c.path || c.path == copy || c.stamp == -1 || now - c.visto > PAD_CONFIG_SUMIU_MS + (c.espera || 0)) return false;
+	if (!c.data || !c.path || c.path == copy || c.stamp == -1) return false;
+	if (now < c.visto || now - c.visto > PAD_CONFIG_SUMIU_MS + (c.espera || 0)) return false; // mais o que os relógios esperaram
 	if ((file && file.fsName != copy) || padLocalForced()) return false;
 
 	return padLiteralFile(c.path).parent.exists;

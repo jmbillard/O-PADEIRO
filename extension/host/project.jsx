@@ -772,17 +772,17 @@ function padInRoot(file) {
 // confere as fontes só nessa hora (fontsCheck: a chave deste computador)
 PADX.projectStatus = function () {
 	var file = app.project.file;
-	var seenTime = file ? padDataDoProjeto(file) : 0;
+	var seenPath = file ? file.fsName : '';
+	var opened = seenPath != PAD_SAVE_SEEN.path; // outro projeto: a data de agora, e não a de quando ele esteve aberto antes
+	var seenTime = file ? padDataDoProjeto(file, opened) : 0;
 	var key = 'novo';
 
 	if (file) key = seenTime ? file.fsName + '|' + seenTime : '';
 
 	// o arquivo aberto foi salvo de novo desde a última conferência (o Ctrl+S, o salvar do render): anota quem salvou
 	try {
-		var seenPath = file ? file.fsName : '';
-
-		if (seenPath && seenTime && seenPath == PAD_SAVE_SEEN.path && seenTime != PAD_SAVE_SEEN.time) padEditorsNote();
-		if (!file || seenTime) PAD_SAVE_SEEN = { path: seenPath, time: seenTime }; // sem a data (a rede), fica a de antes
+		if (!opened && seenTime && PAD_SAVE_SEEN.time && seenTime != PAD_SAVE_SEEN.time) padEditorsNote();
+		if (opened || seenTime) PAD_SAVE_SEEN = { path: seenPath, time: seenTime }; // sem a data (a rede), fica a de antes
 	} catch (err2) { }
 
 	var meta = padMetaRead();

@@ -348,13 +348,19 @@ function padExiste(path) {
 }
 
 // Os relógios das janelas e o servidor que não responde com o volume ainda montado: cada pergunta pode parar o After por
-// segundos, e eles perguntam sem parar. o que demorou só é perguntado de novo depois de 10 vezes o que levou (até 5 min): a
-// volta da rede é notada nesse tempo. a rede boa não espera nada, e a chamada de um clique (não a de um relógio) pergunta
-// sempre
-var PAD_DO_RELOGIO = false; // a chamada em curso é a de um relógio? (PADX_call)
+// segundos, e eles perguntam sem parar. a regra: um relógio só repete a pergunta que demorou depois de 10 vezes o que ela
+// levou, até 2 min. a rede boa não espera nada, e a pessoa (o clique, abrir, o foco na janela) pergunta sempre
+var PAD_DO_RELOGIO = false; // a chamada em curso é a de um relógio? (o painel diz: poll, PADX_call)
 var PAD_DEMOROU_MS = 300;
-var PAD_ESPERA_MAX = 300000;
-var PAD_RESPOSTAS_LENTAS = {}; // { pergunta: { ate, valor } }: só as que demoraram
+var PAD_ESPERA_MAX = 120000;
+var PAD_RESPOSTAS_LENTAS = {}; // { pergunta: { desde, espera, valor } }: só as que demoraram
+
+// ainda não passou 'ms' desde então? com o relógio do computador atrasado no meio, já passou
+function padAindaVale(desde, ms) {
+	var idade = new Date().getTime() - desde;
+
+	return idade >= 0 && idade < ms;
+}
 
 function padEsperaDepoisDe(ms) {
 	return ms < PAD_DEMOROU_MS ? 0 : Math.min(ms * 10, PAD_ESPERA_MAX);
@@ -363,22 +369,24 @@ function padEsperaDepoisDe(ms) {
 // pergunta: o nome dela, com o caminho (outro projeto é outra pergunta) → o que 'fn' devolve, ou o que devolveu há pouco
 function padSemInsistir(pergunta, fn) {
 	var seen = PAD_RESPOSTAS_LENTAS.hasOwnProperty(pergunta) ? PAD_RESPOSTAS_LENTAS[pergunta] : null;
+
+	if (seen && PAD_DO_RELOGIO && padAindaVale(seen.desde, seen.espera)) return seen.valor;
+
 	var start = new Date().getTime();
-
-	if (seen && PAD_DO_RELOGIO && start < seen.ate) return seen.valor;
-
 	var valor = fn();
 	var end = new Date().getTime();
 	var espera = padEsperaDepoisDe(end - start);
 
-	if (espera) PAD_RESPOSTAS_LENTAS[pergunta] = { ate: end + espera, valor: valor };
+	if (espera) PAD_RESPOSTAS_LENTAS[pergunta] = { desde: end, espera: espera, valor: valor };
 	else if (seen) delete PAD_RESPOSTAS_LENTAS[pergunta];
 
 	return valor;
 }
 
-// A data do .aep aberto, para os relógios. → 0 sem o arquivo
-function padDataDoProjeto(file) {
+// A data do .aep aberto, para os relógios. agora: pergunta sem aproveitar a resposta guardada. → 0 sem o arquivo
+function padDataDoProjeto(file, agora) {
+	if (agora) delete PAD_RESPOSTAS_LENTAS['data|' + file.fsName];
+
 	return padSemInsistir('data|' + file.fsName, function () {
 		return padDataDoArquivo(file);
 	});
