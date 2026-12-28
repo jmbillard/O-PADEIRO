@@ -12,6 +12,7 @@ Os casos da janela de configuração, no navegador com o mock-host.js (não é o
     gravada por cima depois de confirmar, nunca com uma série de Ctrl+S;
   - o rascunho: o que não foi salvo volta na próxima abertura, só para o mesmo arquivo da equipe, e some ao salvar ou
     descartar; sem lugar para guardar, a janela avisa; duas janelas não apagam o rascunho uma da outra;
+  - o clique duplo exclui uma linha, põe um token e escolhe um ícone uma vez só;
   - o prefixo dos formatos do renomear cabe no campo no tamanho mínimo da janela.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-janela-de-configuracao.js [filtro do nome]
@@ -41,6 +42,22 @@ async function check(name, fn) {
 		failed++;
 		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').slice(0, 14).join('\n    '));
 	}
+}
+
+// dois cliques de verdade no mesmo ponto: detail é o que o navegador conta (2: o clique duplo; 1: dois cliques separados)
+async function doisCliques(page, alvo, pausa, detail) {
+	await alvo.scrollIntoViewIfNeeded();
+	await page.waitForTimeout(300); // a lista termina de abrir
+
+	const r = await alvo.boundingBox();
+
+	await page.mouse.move(r.x + Math.min(40, r.width / 2), r.y + r.height / 2);
+	for (const n of [1, detail || 2]) {
+		await page.mouse.down({ clickCount: n });
+		await page.mouse.up({ clickCount: n });
+		await page.waitForTimeout(pausa);
+	}
+	await page.waitForTimeout(1200);
 }
 
 async function contexto(browser, init) {
@@ -952,6 +969,51 @@ const pontos = (page) => page.$$eval('.tab-ponto', (l) => l.filter((e) => !e.hid
 			assert.deepStrictEqual(mudou, []);
 			await salvar(page);
 			assert.strictEqual(JSON.stringify(await naRede(page)), antes);
+			await c.close();
+		});
+
+		await check('clique duplo: exclui uma linha, põe um token e escolhe um ícone uma vez só', async () => {
+			const c = await browser.newContext({ viewport: { width: 640, height: 840 } }); // com animação: a linha de baixo sobe
+
+			await c.route(/^https?:/, (r) => r.abort());
+			await prepareContext(c);
+			await c.route(ORIGEM + '**', (route) => route.fulfill({ path: path.join(EXTENSAO, decodeURIComponent(new URL(route.request().url()).pathname)) }));
+
+			const page = await abrir(c);
+
+			await aba(page, 'prods');
+
+			const linhas = await page.locator('.prod-row').count();
+
+			await doisCliques(page, page.locator('.prod-row .row-del').first(), 300);
+			assert.strictEqual(await page.locator('.prod-row').count(), linhas - 1, 'as produções');
+
+			await aba(page, 'tipos-de-projeto');
+
+			const tipos = await page.locator('.tipo-card').count();
+
+			await doisCliques(page, page.locator('.tipo-del').first(), 300);
+			assert.strictEqual(await page.locator('.tipo-card').count(), tipos - 1, 'os tipos de projeto');
+
+			const campo = page.locator('.tipo-card input[aria-label^="pasta da atração nova em"]').first();
+
+			await campo.fill('/a/');
+			await doisCliques(page, page.locator('#tipo-tokens .tok[data-token="ano"]'), 120);
+			assert.strictEqual(await campo.inputValue(), '/a/{ano}');
+
+			// o ícone por cima da barra de tokens: o segundo clique caía no token
+			await page.locator('.tipo-card .tipo-icon').first().click();
+
+			const porCima = await page.evaluate(() => Array.from(document.querySelectorAll('.icon-pop button')).findIndex((b) => {
+				const r = b.getBoundingClientRect();
+				const embaixo = document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => !e.closest('.icon-pop'));
+
+				return embaixo && embaixo.closest('.tok');
+			}));
+
+			assert.ok(porCima >= 0, 'nenhum ícone por cima de um token: o caso não chegou à cena');
+			await doisCliques(page, page.locator('.icon-pop button').nth(porCima), 120);
+			assert.strictEqual(await campo.inputValue(), '/a/{ano}', 'o segundo clique pôs um token');
 			await c.close();
 		});
 	} finally {

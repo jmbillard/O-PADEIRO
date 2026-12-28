@@ -348,7 +348,7 @@ projetos com o nome certo).
 
 	// anda pelo caminho a partir de base: parts = os níveis fechados (antes da última barra), last = o que está sendo
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
-	// → { base (a pasta de partida), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
+	// → { base (a pasta de partida), levels (parts), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
 	//     shown (as que batem com last), segs [{ name, isNew }] (com last), path (o destino, com last) }
 	async function walkPath(base, parts, last, plain) {
 		var info = await listFolders(base, plain);
@@ -393,7 +393,35 @@ projetos com o nome certo).
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
-		return { base: info && !segs.length ? info.root || base : base, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
+		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
+	}
+
+	// o campo depois de escolher uma pasta da lista: ela entra no nível que a lista mostra (walk.levels), não no do campo,
+	// que já pode estar um nível à frente (a lista de antes fica na tela até a leitura das pastas terminar): escolher de
+	// novo a mesma linha dá o mesmo caminho. first: a atração, no campo que começa por ela ([]: o do output)
+	function campoComAPasta(first, walk, o, name) {
+		return first.concat(walk ? walk.levels : o.levels, name).join('/') + '/';
+	}
+
+	// as pastas do texto do campo (o do projeto e o do editor). dono: a atração a que elas pertencem, como está no campo
+	async function walkDoCampo(attr, p) {
+		var walk = await walkPath(attr.path, p.levels, p.last);
+
+		walk.dono = aepName(p.first);
+
+		return walk;
+	}
+
+	// a lista de pastas ainda é da atração do campo: trocada a atração (colada por cima), uma linha dela não completa nada
+	function walkVale(walk, p) {
+		return !!walk && walk.dono === aepName(p.first);
+	}
+
+	// a marca (a linha em realce) era do texto de antes: sai ao digitar, sem esperar a lista nova
+	function tiraMarca(id) {
+		Array.prototype.forEach.call(document.querySelectorAll('#' + id + ' .is-hover'), function (it) {
+			it.classList.remove('is-hover');
+		});
 	}
 
 	// as linhas de um nível: as pastas (o clique desce nela) e, no fim, a nova com o nome digitado
@@ -658,6 +686,9 @@ projetos com o nome certo).
 		if (!p.deep) {
 			if (!(flow.attr && aepName(flow.attr.name) === aepName(p.first))) flow.attr = null;
 			flow.walk = null;
+		} else if (flow.walk && !walkVale(flow.walk, p)) {
+			flow.walk = null; // outra atração colada por cima: as pastas da de antes saem já
+			renderAttractions();
 		}
 		// o card escolhido vale enquanto o campo for a atração dele (ou o nome da atração nova tirado da claquete)
 		if (state.card && !(flow.attr ? aepName(flow.attr.name) === aepName(p.first) : state.cardNova && aepName(state.cardNova.name) === aepName(p.first))) clearCard();
@@ -699,10 +730,13 @@ projetos com o nome certo).
 						return m.path === flow.attr.path;
 					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
 					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
-					flow.walk = flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
+
+					var walk = flow.attr ? await walkDoCampo(flow.attr, p) : null;
+
 					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
-					if (flow.walk && !p.levels.length) flow.walk.examples = await quadroExamples(flow.attr, flow.walk.info ? flow.walk.info.folders : []);
+					if (walk && !p.levels.length) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
 					if (seq !== state.lookupSeq) return;
+					flow.walk = walk; // só agora: até aqui, a lista na tela é a de antes
 					if (state.campoDoDisco) campoComNomesDoDisco(p);
 
 					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
@@ -763,6 +797,7 @@ projetos com o nome certo).
 
 		if (nomes.join('/') === typed.join('/')) return;
 
+		flow.walk.levels = nomes; // a lista é deste mesmo nível, com os nomes do disco (campoComAPasta)
 		$('claq').value = [p.first].concat(nomes).join('/') + (state.claqClosed ? '' : '/');
 		flow.claquete = $('claq').value.trim();
 	}
@@ -1822,7 +1857,8 @@ projetos com o nome certo).
 	function enterLevel(name, keepOpen) {
 		var p = claqParts();
 
-		$('claq').value = p.parts.slice(0, -1).join('/') + '/' + name + '/';
+		if (!walkVale(flow.walk, p)) return; // a lista era de outra atração
+		$('claq').value = campoComAPasta([p.parts[0]], flow.walk, p, name);
 		enter(keepOpen);
 	}
 
@@ -1907,10 +1943,16 @@ projetos com o nome certo).
 						if (igual) marcaLinha(row, match);
 					});
 				} else {
+					var escolhida = flow.attr;
+
+					// o campo já tem outra atração: nada da de antes até a busca responder
+					if (!flow.walk && !state.buscaFalhou && !atracaoEscolhida(p)) return list.appendChild(ATR.group('procurando as pastas…'));
+
 					// clicar na atração escolhida confirma: fica só com ela (sem pasta abaixo) e segue para o o que é.
 					// para trocar de atração: o × do campo, ou apagar o nome
 					list.appendChild(ATR.row(matchIcon(flow.attr), flow.attr.name.toUpperCase(), flow.attr.tipo || '', true, function () {
-						$('claq').value = flow.attr.name.toUpperCase();
+						$('claq').value = escolhida.name.toUpperCase();
+						flow.attr = escolhida; // o começo do campo pode ter mudado com a lista ainda na tela
 						flow.walk = null;
 						collapseClaq(true);
 					}, flow.attr.display));
@@ -2651,7 +2693,7 @@ projetos com o nome certo).
 		flow.walk = null;
 
 		var p = claqParts();
-		var walk = p.deep && flow.attr ? await walkPath(flow.attr.path, p.levels, p.last) : null;
+		var walk = p.deep && flow.attr ? await walkDoCampo(flow.attr, p) : null;
 
 		if (seq !== state.lookupSeq) return;
 		flow.walk = walk;
@@ -3053,7 +3095,7 @@ projetos com o nome certo).
 			state.outEditing = false;
 			state.outOpen = false;
 			$('out-in').value = '';
-			state.outWalk = null;
+			outWalkSai();
 		}
 		renderDest();
 		planCriar();
@@ -3551,7 +3593,7 @@ projetos com o nome certo).
 
 		state.pickKey = null;
 		if (flow.attr && p.deep && flow.walk) {
-			flow.walk = await walkPath(flow.attr.path, p.levels, p.last);
+			flow.walk = await walkDoCampo(flow.attr, p);
 		}
 		updatePick();
 	}
@@ -4010,6 +4052,8 @@ projetos com o nome certo).
 			var o = outParts();
 			var walk = await walkPath(base, o.levels, o.last, true);
 
+			walk.dono = base;
+
 			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
 			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
@@ -4029,12 +4073,21 @@ projetos com o nome certo).
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, volta
 	// a linha do output. Tab (keepOpen): completa com a barra e fica aberto
 	function outEnterLevel(name, keepOpen) {
-		var o = outParts();
+		if (!state.outWalk || state.outWalk.dono !== outBase()) return; // a lista era da pasta de output de antes
+		outEnter(campoComAPasta([], state.outWalk, outParts(), name), keepOpen);
+	}
 
-		$('out-in').value = (o.levels.length ? o.parts.slice(0, -1).join('/') + '/' : '') + name + '/';
+	function outEnter(texto, keepOpen) {
+		$('out-in').value = texto;
 		$('out-in').focus();
 		state.outAutoSettle = !keepOpen;
 		outLookup(true);
+	}
+
+	// a lista do output era de outra pasta de partida (outra pasta…, outra atração): não vale mais
+	function outWalkSai() {
+		state.outWalk = null;
+		state.outWalkFor = null;
 	}
 
 	// "outra pasta…": o navegador de pastas, aberto na pasta do output (ou na mais perto que existe)
@@ -4045,6 +4098,7 @@ projetos com o nome certo).
 		state.outCustom = picked;
 		state.outSkip = false;
 		$('out-in').value = '';
+		outWalkSai();
 		// escolhida a pasta, a lista fecha e volta a linha do output, com ela
 		outLookup(false);
 		outEdit(false);
@@ -4055,9 +4109,15 @@ projetos com o nome certo).
 		var combo = $('out-combo');
 		var base = outBase();
 		var o = outParts();
-		var walk = state.outWalk;
 		var open = !!state.outOpen && !!flow.pick;
 		var hint = '';
+
+		if (open && base && state.outWalk && state.outWalk.dono !== base) {
+			outWalkSai();
+			outLookup(true); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…")
+		}
+
+		var walk = state.outWalk;
 
 		$('out-in').disabled = !flow.pick;
 		$('out-in').placeholder = base ? 'subpasta (opcional) · / para descer' : 'escolha a pasta de output';
@@ -4074,7 +4134,7 @@ projetos com o nome certo).
 				var what = folderName(flow.what);
 
 				if (what && !o.last && !o.levels.length) list.appendChild(ATR.row(PLUS_SVG, 'pasta com o o que é', what, false, function () {
-					outEnterLevel(what);
+					outEnter(what + '/'); // na raiz do output, que é onde a linha aparece
 				}));
 				list.appendChild(ATR.sep());
 			}
@@ -4378,6 +4438,7 @@ projetos com o nome certo).
 			state.edAttr = null;
 			state.edCard = null;
 			state.edWalk = null;
+			state.edWalkFor = null;
 			state.edLevelsDone = !!cur.quadro;
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
@@ -4803,6 +4864,11 @@ projetos com o nome certo).
 		if (!p || !p.deep) {
 			if (!(state.edAttr && p && aepName(state.edAttr.name) === aepName(first) && state.edPicked)) state.edAttr = null;
 			state.edWalk = null;
+			state.edWalkFor = null;
+		} else if (state.edWalk && !walkVale(state.edWalk, p)) {
+			state.edWalk = null; // outra atração colada por cima: as pastas da de antes saem já
+			state.edWalkFor = null;
+			edRenderList();
 		}
 		if (!aepName(first)) {
 			state.edAuto = false;
@@ -4835,9 +4901,12 @@ projetos com o nome certo).
 				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
 					return m.path === state.edAttr.path;
 				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
-				state.edWalk = state.edAttr ? await walkPath(state.edAttr.path, p.levels, p.last) : null;
+
+				var walk = state.edAttr ? await walkDoCampo(state.edAttr, p) : null;
+
 				if (seq !== state.edSeq) return;
-				state.edWalkFor = typed; // o texto que esta lista lê (o Enter confere)
+				state.edWalk = walk;
+				state.edWalkFor = typed; // o texto que esta lista lê (o Enter e o Tab conferem)
 				if (state.edAutoSettle) {
 					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
 					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
@@ -4849,6 +4918,8 @@ projetos com o nome certo).
 					if (settle && edAcceptLevels()) return;
 				}
 			}
+
+			state.edWalkFor = typed;
 
 			if (auto && res.matches.length) {
 				edPick(res.matches[0], text);
@@ -4886,10 +4957,15 @@ projetos com o nome certo).
 					return;
 				}
 
+				var escolhida = state.edAttr;
+
+				// o campo já tem outra atração: nada da de antes até a busca responder
+				if (!state.edWalk && aepName(escolhida.name) !== typed) return list.appendChild(ATR.group('procurando as pastas…'));
+
 				// clicar na atração escolhida fica só com ela (sem pasta abaixo), como no projeto novo
 				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () {
-					edPick(state.edAttr);
-				}, state.edAttr.display));
+					edPick(escolhida);
+				}, escolhida.display));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
 				levelRows(list, state.edWalk, p.last, edEnterLevel, edEnterLevel);
@@ -5000,7 +5076,8 @@ projetos com o nome certo).
 	function edEnterLevel(name, keepOpen) {
 		var p = edParts();
 
-		$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + name + '/';
+		if (!walkVale(state.edWalk, p)) return; // a lista era de outra atração
+		$('ed-atracao').value = campoComAPasta([p.parts[0]], state.edWalk, p, name);
 		$('ed-atracao').focus();
 		state.edLevelsDone = false;
 		state.edAutoSettle = !keepOpen; // decide quando as pastas do caminho novo forem lidas
@@ -5230,7 +5307,7 @@ projetos com o nome certo).
 		state.pastaDoPedido = '';
 		state.outCustom = '';
 		state.outSkip = false;
-		state.outWalk = null;
+		outWalkSai();
 		state.outOpen = false;
 		state.editorKey = null;
 		$('claq').value = typed || '';
@@ -5489,13 +5566,38 @@ projetos com o nome certo).
 		comboKeys('claq', 'atr-list', claqComplete, function () {
 			return !!state.lookupBusy;
 		});
-		comboKeys('out-in', 'out-list', function () {
-			if (!state.outWalk || !state.outWalk.shown.length) return false;
-			outEnterLevel(state.outWalk.shown[0].name, true);
+		// o output e o editor: só com a lista do texto de agora; antes dela, o Tab espera a leitura (completar com a de
+		// antes apagaria o que se digitou depois). outro texto ou outro campo no meio da espera: não vale mais
+		var tabComALista = function (id, atual, procura, completa) {
+			var typed = $(id).value;
+
+			if (atual(typed)) return completa();
+			procura(typed);
+			waitUntil(function () {
+				return atual(typed) || $(id).value !== typed;
+			}).then(function () {
+				if ($(id).value === typed && atual(typed) && document.activeElement === $(id)) completa();
+			});
 
 			return true;
+		};
+
+		comboKeys('out-in', 'out-list', function () {
+			if (!outBase()) return false;
+
+			return tabComALista('out-in', function (typed) {
+				return !!state.outWalk && state.outWalkFor === typed && state.outWalk.dono === outBase();
+			}, function () {
+				outLookup(true);
+			}, function () {
+				if (!state.outWalk.shown.length) return false;
+				outEnterLevel(state.outWalk.shown[0].name, true);
+
+				return true;
+			});
 		});
-		comboKeys('ed-atracao', 'ed-atr-list', function () {
+
+		var edComplete = function () {
 			var p = edParts();
 
 			if (p.deep && state.edAttr && state.edWalk && state.edWalk.shown.length) edEnterLevel(state.edWalk.shown[0].name, true);
@@ -5503,6 +5605,14 @@ projetos com o nome certo).
 			else return false;
 
 			return true;
+		};
+
+		comboKeys('ed-atracao', 'ed-atr-list', function () {
+			return tabComALista('ed-atracao', function (typed) {
+				return state.edWalkFor === typed;
+			}, function (typed) {
+				edLookup(typed, false);
+			}, edComplete);
 		});
 	}
 
@@ -5554,9 +5664,7 @@ projetos com o nome certo).
 			state.enterPendente = null;
 			state.procurando = false;
 			state.niveisDaNova = null;
-			Array.prototype.forEach.call(document.querySelectorAll('#atr-list .is-hover'), function (it) {
-				it.classList.remove('is-hover');
-			});
+			tiraMarca('atr-list');
 		});
 		$('claq').addEventListener('keydown', function (e) {
 			if (e.key === 'Escape') state.recentesAoAbrir = false; // o Esc antes da leitura terminar: não abre depois
@@ -5689,6 +5797,7 @@ projetos com o nome certo).
 	function bindOutput() {
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
+			tiraMarca('out-list');
 			outLookup(true);
 		});
 		$('out-in').addEventListener('focus', function () {
@@ -5788,6 +5897,7 @@ projetos com o nome certo).
 			state.edLevelsDone = false;
 			state.edPicked = '';
 			if (aepName(edParts().first) !== state.edSaved.atracao) state.edKeep = ''; // as pastas não trocam o nome
+			tiraMarca('ed-atr-list');
 			edLookup(this.value, false);
 			edFile();
 		});
@@ -5834,6 +5944,7 @@ projetos com o nome certo).
 				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
 
 				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
+					walk.dono = aepName(p.first);
 					state.edWalk = walk;
 					edAcceptLevels();
 				});

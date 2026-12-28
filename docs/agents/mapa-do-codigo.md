@@ -84,6 +84,7 @@ grava com `promeiroPedir` (o `para` é `buscar`, `conversor`, `configuracao`, `p
 | `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela) |
 | `dropdown`, `combo`, `sortable`, `keys`, `tooltip`, `motion` | seletor, campo com lista de sugestões, arrastar, teclado, dicas, animação do `hidden` |
 | `configuracao/*.js` | as abas d'O PRODUTOR (uma por assunto), `juntar.js` (o que gravar por seção) e `rascunho.js` (o que não foi salvo) |
+| `clique-duplo.js` | o clique duplo que vale um só nas listas de escolha, nos menus e nas lixeiras (`UM_CLIQUE`), em toda janela (também no PROMeiro) |
 | `theme.js` | a aparência, relida a cada 5 s em toda janela |
 | `setas.js` | os desenhos de voltar (reta) e de desfazer (curva), os mesmos em toda janela |
 | `attractions.js` | atrações, tipos, filmes e projetos recentes para O PROJETISTA e O CONFEITEIRO; índice lido pelo Node |

@@ -13,6 +13,7 @@ No navegador, com o mock-host.js no lugar do After (a parte do host está no tes
   pelo teclado mantém o foco;
 - a dica do botão principal com o atalho (O VERSIONADOR, a configuração);
 - a lista aberta (dropdown.js): a seta vira enquanto ela está aberta.
+- a lista aberta: o clique duplo vale um só (a opção por cima do botão, o que a lista cobria).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-fontes-e-foco.js   (sai com 1 se algum caso falhar)
 
@@ -351,6 +352,38 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 			assert.notStrictEqual(await arrow(), closed, 'a seta não virou');
 			await page.keyboard.press('Escape');
 			assert.strictEqual(await arrow(), closed, 'a seta não voltou');
+			await page.context().close();
+		});
+
+		await check('a lista aberta: o clique duplo não escolhe a opção que abriu por cima do botão nem aperta o que ela cobria', async () => {
+			const page = await open(browser, 'bar.html?mock', 900, 110);
+
+			await page.evaluate(() => {
+				const box = document.createElement('div');
+
+				box.id = 'caixa';
+				box.style.cssText = 'position:fixed;top:40px;left:40px;width:200px;z-index:99';
+				box.innerHTML = '<select><option>A</option><option>B</option><option>C</option><option>D</option></select><button style="position:absolute;top:-40px;left:0;width:200px;height:110px;z-index:-1"></button>';
+				box.lastChild.onclick = () => { window.EMBAIXO = true; };
+				document.body.appendChild(box);
+				PAD_DROPDOWN.enhance(box.firstChild);
+			});
+
+			const duplo = async (alvo) => {
+				await page.locator(alvo).scrollIntoViewIfNeeded(); // a janela é baixa: a lista rola
+
+				const r = await page.locator(alvo).boundingBox();
+
+				await page.mouse.dblclick(r.x + 40, r.y + r.height / 2, { delay: 40 });
+				await page.waitForTimeout(300);
+			};
+			const estado = () => page.evaluate(() => [document.querySelector('#caixa select').value, document.querySelectorAll('.dropdown-popover').length, !!window.EMBAIXO]);
+
+			await duplo('#caixa .dropdown-trigger');
+			assert.deepStrictEqual(await estado(), ['A', 1, false], 'abrir');
+			await page.waitForTimeout(600);
+			await duplo('.dropdown-item:nth-of-type(3)');
+			assert.deepStrictEqual(await estado(), ['C', 0, false], 'escolher');
 			await page.context().close();
 		});
 	} finally {

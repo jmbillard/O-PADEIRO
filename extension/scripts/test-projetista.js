@@ -88,6 +88,10 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - ED1 a ED4: no editor, o Enter só salva depois de a pessoa mexer e de a busca sozinha terminar; o projeto que troca
     sozinho não leva o foco nem o Enter, e o Enter a mais depois de criar não salva;
   - NW1: o nome que o Windows não aceita (NUL, ponto no fim) não entra no caminho, e o aviso diz;
+  - CD1 a CD4: o clique duplo numa pasta da lista (o campo do projeto, o output, o editor) entra nela uma vez; na rede
+    lenta, clicar de novo na lista de antes não repete a pasta; um clique por nível e a pasta A/A continuam valendo;
+  - CD5 a CD7: outra atração colada por cima (ou outra pasta de output) tira a lista da de antes; o Tab do output e do
+    editor espera a lista do texto de agora, sem apagar o digitado; dentro da mesma atração, a lista não pisca;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -143,6 +147,22 @@ async function festaAnual(browser, ano, existing) {
 	await page.waitForTimeout(2500);
 
 	return page;
+}
+
+// dois cliques de verdade no mesmo ponto: detail é o que o navegador conta (2: o clique duplo; 1: dois cliques separados)
+async function doisCliques(page, alvo, pausa, detail) {
+	await alvo.scrollIntoViewIfNeeded();
+	await page.waitForTimeout(300); // a lista termina de abrir
+
+	const r = await alvo.boundingBox();
+
+	await page.mouse.move(r.x + Math.min(40, r.width / 2), r.y + r.height / 2);
+	for (const n of [1, detail || 2]) {
+		await page.mouse.down({ clickCount: n });
+		await page.mouse.up({ clickCount: n });
+		await page.waitForTimeout(pausa);
+	}
+	await page.waitForTimeout(1200);
 }
 
 const tela2 = (p) => p.evaluate(() => ['claquete', 'editor', 'dados'].find((n) => !document.getElementById('sc-' + n).hidden));
@@ -3433,6 +3453,235 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(1200);
 			assert.strictEqual((await tela())[1], '', 'a recusa ficou');
 			await page.context().close();
+		});
+
+		// as linhas da lista de um campo
+		const linhaDe = (page, lista, nome) => page.locator(lista + ' .combo-item', { hasText: nome }).first();
+		const noCampo = async (texto) => {
+			const page = await open(browser, 'projetista.html?mock');
+
+			await page.click('#claq');
+			await page.type('#claq', texto, { delay: 15 });
+			await page.waitForTimeout(1200);
+
+			return page;
+		};
+
+		await check('CD1: o clique duplo numa pasta da lista entra nela uma vez (com e sem pastas dentro; a nova pasta)', async () => {
+			// 120 ms: a lista de antes ainda na tela; 400 ms: já a lista de dentro da pasta
+			for (const pausa of [120, 400]) {
+				for (const [texto, linha, campo] of [
+					['domingao com huck/', 'DANÇA DOS FAMOSOS', 'domingao com huck/DANÇA DOS FAMOSOS/'],
+					['domingao com huck/', 'VIDEOSHOW', 'domingao com huck/VIDEOSHOW'],
+					['domingao com huck/zzz', 'nova pasta', 'domingao com huck/ZZZ']
+				]) {
+					const page = await noCampo(texto);
+
+					await doisCliques(page, linhaDe(page, '#atr-list', linha), pausa);
+					assert.strictEqual(await page.inputValue('#claq'), campo, linha + ', ' + pausa + ' ms');
+					await page.context().close();
+				}
+			}
+		});
+
+		await check('CD2: a rede lenta: clicar de novo (sem ser duplo) na lista de antes não repete a pasta; em outra linha, troca', async () => {
+			for (const outra of ['DANÇA DOS FAMOSOS', 'VIDEOSHOW']) {
+				const page = await noCampo('domingao com huck/');
+
+				// a leitura das pastas de dentro demora: a lista de antes fica na tela
+				await page.evaluate(() => {
+					const real = window.PAD_MOCK_HOST.call;
+
+					window.PAD_MOCK_HOST.call = async function (method) {
+						if (method === 'projectFolders') await new Promise((r) => setTimeout(r, 1500));
+
+						return real.apply(this, arguments);
+					};
+				});
+				await linhaDe(page, '#atr-list', 'DANÇA DOS FAMOSOS').click();
+				await page.waitForTimeout(700);
+				await linhaDe(page, '#atr-list', outra).click();
+				await page.waitForTimeout(200);
+				assert.strictEqual(await page.inputValue('#claq'), 'domingao com huck/' + outra + '/');
+				await page.context().close();
+			}
+		});
+
+		await check('CD3: o clique duplo no output e no editor também entra uma vez na pasta', async () => {
+			for (const pausa of [40, 400]) {
+				let page = await noCampo('domingao com huck');
+
+				await page.press('#claq', 'Enter');
+				await page.waitForTimeout(500);
+				await page.press('#claq', 'Enter');
+				await page.waitForTimeout(900);
+				await page.keyboard.press('Escape');
+				await page.waitForTimeout(500);
+				await page.click('#out-card');
+				await page.waitForTimeout(900);
+				await doisCliques(page, linhaDe(page, '#out-list', 'DANÇA DOS FAMOSOS'), pausa);
+				assert.strictEqual(await page.inputValue('#out-in'), 'DANÇA DOS FAMOSOS/', 'output, ' + pausa + ' ms');
+				await page.context().close();
+
+				page = await open(browser, 'projetista.html?mock=created');
+				await page.fill('#ed-atracao', 'domingao com huck/');
+				await page.waitForTimeout(1200);
+				await doisCliques(page, linhaDe(page, '#ed-atr-list', 'DANÇA DOS FAMOSOS'), pausa);
+				assert.strictEqual(await page.inputValue('#ed-atracao'), 'domingao com huck/DANÇA DOS FAMOSOS/', 'editor, ' + pausa + ' ms');
+				await page.context().close();
+			}
+		});
+
+		await check('CD4: um clique por nível, rápido, continua descendo; a pasta com o mesmo nome dentro (A/A) continua valendo', async () => {
+			let page = await noCampo('domingao com huck/');
+
+			await linhaDe(page, '#atr-list', 'DANÇA DOS FAMOSOS').click();
+			await linhaDe(page, '#atr-list', 'SEMIFINAL').click(); // assim que aparece
+			await page.waitForTimeout(1200);
+			assert.strictEqual(await page.inputValue('#claq'), 'domingao com huck/DANÇA DOS FAMOSOS/SEMIFINAL');
+			await page.context().close();
+
+			page = await noCampo('domingao com huck/videoshow/videoshow');
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(900);
+			assert.ok(/\/VIDEOSHOW\/VIDEOSHOW\/01 PROJETOS/.test(await page.textContent('#claq-path')), await page.textContent('#claq-path'));
+			await page.context().close();
+		});
+
+		// troca o texto do campo de uma vez (colar por cima)
+		const colar = (page, campo, texto) => page.evaluate(([s, t]) => {
+			const i = document.querySelector(s);
+
+			i.focus();
+			i.value = t;
+			i.dispatchEvent(new Event('input', { bubbles: true }));
+		}, [campo, texto]);
+		// a leitura das pastas demora: a lista de antes ficaria na tela
+		const redeLenta = (page, ms) => page.evaluate((espera) => {
+			const real = window.PAD_MOCK_HOST.call;
+
+			window.PAD_MOCK_HOST.call = async function (method) {
+				if (method === 'projectFolders') await new Promise((r) => setTimeout(r, espera));
+
+				return real.apply(this, arguments);
+			};
+		}, ms);
+		// clica na linha, se ela ainda estiver na lista (o elemento de agora, sem esperar)
+		const clicaSeHouver = (page, lista, nome) => page.evaluate(([l, n]) => {
+			const it = Array.from(document.querySelectorAll(l + ' .combo-item')).find((e) => e.textContent.indexOf(n) >= 0);
+
+			if (it) it.click();
+		}, [lista, nome]);
+		const noOutput = async (texto) => {
+			const page = await noCampo('domingao com huck');
+
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(500);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(900);
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(500);
+			await page.fill('#arq-what', 'servico');
+			await page.click('#out-card');
+			await page.waitForTimeout(900);
+			if (texto) {
+				await colar(page, '#out-in', texto);
+				await page.waitForTimeout(900);
+			}
+
+			return page;
+		};
+		const noEditor = async (texto) => {
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			await page.fill('#ed-atracao', texto);
+			await page.waitForTimeout(1300);
+
+			return page;
+		};
+
+		await check('CD5: outra atração colada por cima, ou outra pasta de output: nenhuma pasta da de antes entra', async () => {
+			for (const [abre, campo, lista] of [[noCampo, '#claq', '#atr-list'], [noEditor, '#ed-atracao', '#ed-atr-list']]) {
+				const page = await abre('domingao com huck/DANÇA DOS FAMOSOS/');
+
+				await redeLenta(page, 1500);
+				assert.ok(await linhaDe(page, lista, 'SEMIFINAL').count(), 'a cena não abriu: ' + campo);
+				await colar(page, campo, 'video show/');
+				await clicaSeHouver(page, lista, 'SEMIFINAL');
+				assert.strictEqual(await page.inputValue(campo), 'video show/', campo);
+				if (campo === '#ed-atracao') {
+					await page.keyboard.press('Tab');
+					assert.strictEqual(await page.inputValue(campo), 'video show/', campo + ' (Tab)');
+				}
+				await page.context().close();
+			}
+
+			for (const [linha, campo] of [['SEMANA 1', ''], ['pasta com o o que', 'SERVICO/']]) {
+				const page = await noOutput('DANÇA DOS FAMOSOS/');
+
+				await redeLenta(page, 3000);
+				await page.evaluate(() => { PAD_BRIDGE.pickFolder = () => '/Volumes/OUT/OUTRA'; });
+				await linhaDe(page, '#out-list', 'outra pasta').click();
+				await page.waitForTimeout(400);
+				await page.click('#out-card');
+				await clicaSeHouver(page, '#out-list', linha);
+				assert.strictEqual(await page.inputValue('#out-in'), campo, 'output: ' + linha);
+				await page.waitForTimeout(4500);
+				assert.ok(!/DANÇA/.test(await page.textContent('#out-card')), await page.textContent('#out-card'));
+				await page.context().close();
+			}
+		});
+
+		await check('CD6: o Tab no output e no editor espera a lista do texto de agora: nada do digitado se perde', async () => {
+			for (const espera of [0, 1000]) {
+				let page = await noOutput();
+
+				await redeLenta(page, espera);
+				await page.type('#out-in', 'XPTO/');
+				await page.keyboard.press('Tab');
+				await page.waitForTimeout(espera + 1500);
+				assert.strictEqual(await page.inputValue('#out-in'), 'XPTO/', 'output, a pasta nova');
+				await colar(page, '#out-in', 'DANÇA DOS FAMOSOS/');
+				await page.keyboard.press('Tab');
+				await page.waitForTimeout(espera + 1500);
+				assert.strictEqual(await page.inputValue('#out-in'), 'DANÇA DOS FAMOSOS/SEMANA 1/', 'output, completa com a pasta de dentro');
+				await page.context().close();
+
+				page = await noEditor('domingao com huck/');
+				await redeLenta(page, espera);
+				await page.focus('#ed-atracao');
+				await page.press('#ed-atracao', 'End');
+				await page.type('#ed-atracao', 'XPTO/');
+				await page.keyboard.press('Tab');
+				await page.waitForTimeout(espera + 1800);
+				assert.strictEqual(await page.inputValue('#ed-atracao'), 'domingao com huck/XPTO/', 'editor, a pasta nova');
+				await colar(page, '#ed-atracao', 'domingao com huck/DANÇA DOS FAMOSOS/');
+				await page.keyboard.press('Tab');
+				await page.waitForTimeout(espera + 1800);
+				assert.strictEqual(await page.inputValue('#ed-atracao'), 'domingao com huck/DANÇA DOS FAMOSOS/ESTREIA/', 'editor, completa');
+				await page.context().close();
+			}
+		});
+
+		await check('CD7: digitando dentro da mesma atração, a lista não pisca (nenhum "procurando…" no meio)', async () => {
+			for (const [abre, campo, lista] of [[noCampo, '#claq', '#atr-list'], [noEditor, '#ed-atracao', '#ed-atr-list']]) {
+				const page = await abre('domingao com huck/');
+
+				await redeLenta(page, 400);
+				await page.evaluate((l) => {
+					const node = document.querySelector(l);
+
+					window.PISCOU = false;
+					new MutationObserver(() => { if (/procurando/.test(node.textContent)) window.PISCOU = true; }).observe(node, { childList: true, subtree: true });
+				}, lista);
+				await page.focus(campo);
+				await page.press(campo, 'End');
+				await page.type(campo, 'dança dos famosos/semi', { delay: 60 });
+				await page.waitForTimeout(1800);
+				assert.strictEqual(await page.evaluate(() => window.PISCOU), false, campo);
+				assert.ok(await linhaDe(page, lista, 'SEMIFINAL').count(), 'sem a pasta de dentro');
+				await page.context().close();
+			}
 		});
 	} finally {
 		await browser.close();

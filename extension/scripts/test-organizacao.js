@@ -13,6 +13,7 @@ mock-host.js (não é o After de verdade):
   - A9: depois de agir, o foco fica onde estava: no CATADOR (o resolver desliga o botão enquanto procura), no
     CONTRARREGRA (aplicar uma etiqueta refaz os botões) e no TIPÓGRAFO (escolher a troca refaz o campo; a lista não
     reabre, e o Enter seguinte não troca a fonte);
+  - o clique duplo num item de menu (o "⋯" das janelas, a praça do PROMeiro) não chega ao que está embaixo dele;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
@@ -806,6 +807,69 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.keyboard.press('Enter');
 			await page.waitForFunction(() => window.DISCO['/vfx/PROJ/X_AE24.aep'][40] === 0);
 			await page.context().close();
+		});
+
+		// o clique duplo de verdade: dois cliques no mesmo ponto, o segundo com detail 2
+		const duplo = async (page, alvo) => {
+			const r = await alvo.boundingBox();
+
+			await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+			for (const n of [1, 2]) {
+				await page.mouse.down({ clickCount: n });
+				await page.mouse.up({ clickCount: n });
+				await page.waitForTimeout(150);
+			}
+			await page.waitForTimeout(500);
+		};
+
+		await check('clique duplo (CONTRARREGRA): "Editar as etiquetas", no menu, não aplica a etiqueta de baixo', async () => {
+			const page = await abrir(browser, 'labels.html?mock', { width: 500, height: 600 });
+
+			await page.click('#app-menu summary');
+			await page.waitForTimeout(400);
+			await duplo(page, page.locator('#app-menu [data-action="config"]'));
+			assert.strictEqual((await chamadas(page, 'promeiroPedir')).length, 1);
+			assert.strictEqual((await chamadas(page, 'tagsApply')).length, 0, 'aplicou a etiqueta de baixo do menu');
+			await page.context().close();
+		});
+
+		await check('clique duplo (os menus "⋯" de todas as janelas): o segundo não chega ao que está embaixo', async () => {
+			for (const janela of ['index', 'catador', 'confeiteiro', 'converter', 'files', 'finder', 'fonts', 'labels', 'light', 'versioner', 'productions', 'projetista']) {
+				const page = await abrir(browser, janela + '.html?mock' + (janela === 'projetista' ? '=created' : ''), { width: 900, height: 800 });
+
+				await page.evaluate(() => { PAD_BRIDGE.openUrl = () => { }; });
+				await page.locator('.actions-menu summary:visible').first().click();
+				await page.waitForTimeout(400);
+				await page.evaluate(() => {
+					window.CLIQUES = 0;
+					window.addEventListener('click', () => { window.CLIQUES++; });
+				});
+				await duplo(page, page.locator('.menu-popover button[data-action="docs"]:visible').first());
+				assert.strictEqual(await page.evaluate(() => window.CLIQUES), 1, janela);
+				assert.strictEqual(await page.locator('.actions-menu[open]').count(), 0, janela + ': o menu ficou aberto');
+				await page.context().close();
+			}
+		});
+
+		await check('clique duplo (PROMeiro): escolher a praça no menu não abre o card de baixo', async () => {
+			const tamanho = { width: 440, height: 840 };
+			let page = await abrir(browser, 'promeiro.html?mock=janela', tamanho);
+
+			await page.click('#pr-praca');
+
+			const n = await page.locator('.pr-menu-item').count();
+
+			await page.context().close();
+			assert.ok(n > 1);
+			for (let i = 0; i < n; i++) {
+				page = await abrir(browser, 'promeiro.html?mock=janela', tamanho);
+				await page.click('#pr-praca');
+				await page.waitForTimeout(300);
+				await duplo(page, page.locator('.pr-menu-item').nth(i));
+				assert.strictEqual(await page.getAttribute('body', 'data-tela'), 'lista', 'a praça ' + (i + 1) + ' abriu uma Produção');
+				assert.strictEqual(await page.locator('.pr-menu').count(), 0, 'o menu não fechou');
+				await page.context().close();
+			}
 		});
 	} finally {
 		await browser.close();

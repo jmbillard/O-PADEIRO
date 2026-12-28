@@ -18,6 +18,7 @@ pedidos empilhados. Confere:
 - os ícones (util.js): nenhuma leitura que trave a janela ao abrir, e só o que mudou na pasta é lido;
 - as fontes do projeto (fontes.jsx): sem edição no projeto, o host não varre as camadas;
 - as listas: uma montagem por busca, e não uma por letra; a linha que não mudou é a mesma;
+- a estrela dos fixados: o clique duplo tira um só;
 - o host de teste (mock-host.js) não é nem pedido dentro do After.
 
 Nada disso é teste no After de verdade.
@@ -2033,6 +2034,42 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			});
 
 			assert.ok(/M3 3h3/.test(drawn), drawn.slice(0, 120));
+			await p.context().close();
+		});
+
+		await test('A FORMA: o clique duplo na estrela de um fixado tira só ele; a estrela da árvore fixa e tira', async () => {
+			const p = await open('index.html?mock', () => {
+				sessionStorage.setItem('mock.templateLists', JSON.stringify({ 'DIA-A-DIA': { favorites: ['/mock/TARJAS/TARJA SIMPLES.aep', '/mock/RODAPES/RODAPE PLACAR.aep'], recents: [], renderPresets: {} } }));
+			});
+
+			await p.waitForSelector('.tree-item:not([data-section=""]) .tree-star[aria-pressed="true"]');
+
+			const fixados = () => p.evaluate(() => [...new Set([...document.querySelectorAll('.tree-star[aria-pressed="true"]')].map((e) => e.closest('.tree-item').dataset.uri))]);
+			const antes = await fixados();
+			const estrela = p.locator('.tree-item:not([data-section=""]) .tree-star[aria-pressed="true"]').first();
+
+			assert.ok(antes.length > 1, 'a cena pede dois fixados: ' + antes);
+			await estrela.hover();
+
+			const r = await estrela.boundingBox();
+
+			await p.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2, { delay: 60 });
+			await p.waitForTimeout(500);
+			assert.deepStrictEqual(await fixados(), antes.slice(1));
+
+			// na árvore, cada clique vale: fixa e tira, mesmo seguidos
+			await type(p, '#search', 'simples');
+			await p.waitForTimeout(300);
+
+			const naArvore = p.locator('.tree-item[data-section=""] .tree-star:visible').first();
+			const uri = await naArvore.evaluate((e) => e.closest('.tree-item').dataset.uri);
+			const tem = async () => (await fixados()).indexOf(uri) >= 0;
+			const era = await tem();
+
+			await naArvore.click();
+			assert.strictEqual(await tem(), !era);
+			await naArvore.click();
+			assert.strictEqual(await tem(), era);
 			await p.context().close();
 		});
 	} finally {
