@@ -103,7 +103,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   mudança em `extension/regras/fontes-do-projeto.js`, em `fontbank.js` ou em `fontes.jsx`); resolver as fontes na barra e n'O TIPÓGRAFO, o foco depois
   do clique na barra, a dica do botão principal e a lista aberta, em `extension/scripts/test-fontes-e-foco.js` (navegador, com
   `NODE_PATH=$(npm root -g)`: rodar antes de enviar uma mudança nesses pedaços da barra, de `fonts.js` ou de `dropdown.js`).
-- **A barra:** o tamanho do manifest (cabe todos os botões) e o tour (texto numa linha, `Esc`, ferramenta acesa à vista) têm os casos em
+- **A barra:** o tamanho do manifest (cabe todos os botões, também com o enfeite de fim de ano) e o tour (texto numa linha, `Esc`, ferramenta acesa à vista) têm os casos em
   `extension/scripts/test-barra.js`: rodar antes de enviar uma mudança neles, com `NODE_PATH=$(npm root -g)`. As telas `barra: …` e `tour: …`
   de `ui-states.js` passam pelas checagens de layout (`check-overlap.js` e `check-corners.js`, com o filtro `'^barra|^tour'`).
 - **CATEGORIA:** a linha da categoria da atração nova (aba TIPOS DE PROJETO) tem os casos em
