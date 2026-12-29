@@ -16,7 +16,7 @@ mock-host.js (não é o After de verdade):
   - o clique duplo num item de menu (o "⋯" das janelas, a praça do PROMeiro) não chega ao que está embaixo dele;
   - o clique duplo de verdade n'O GARIMPEIRO, n'O CONFEITEIRO e na janela de templates: abre, lê, pergunta e importa uma vez;
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
-    CONFEITEIRO e do editor de config d'A FORMA espera a lista do texto de agora (e os tipos, na primeira busca); o template que respondeu depois de a pessoa trocar não é o preenchido;
+    CONFEITEIRO e do editor de config d'A FORMA espera a lista do texto de agora, e não os tipos de projeto (só a nova atração precisa deles); o template que respondeu depois de a pessoa trocar não é o preenchido;
     a conversão que demora avisa, e apagar o caminho limpa o outro campo na hora; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
@@ -1000,7 +1000,12 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			window.PAD_MOCK_HOST.call = async function (method, args) {
 				if (method === 'projectLookup' || (method === 'projectTypes' && window.PRENDE_TIPOS)) await new Promise((solta, erra) => window.PRESAS.push({ method, solta, erra: () => erra(new Error('#PAD_058 - caiu')) }));
 
-				return real.call(this, method, args);
+				const res = await real.call(this, method, args);
+
+				// o tipo da atração, como no índice de verdade (o mock não dá): o ícone dela depende dos tipos
+				if (method === 'projectLookup') (res.matches || []).forEach((m) => { m.tipo = m.tipo || 'PROGRAMAS'; });
+
+				return res;
 			};
 			window.ESPERA = (ms) => new Promise((r) => setTimeout(r, ms));
 			window.ESCREVE = (t) => {
@@ -1015,14 +1020,14 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 		});
 
 		for (const janela of Object.keys(SELETORES)) {
-			await check('leitura atrasada (' + janela + '): o Enter espera a lista do texto de agora, também na primeira busca, e a do texto de antes não entra', async () => {
+			await check('leitura atrasada (' + janela + '): o Enter espera a lista do texto de agora, e só ela, também na primeira busca, e a do texto de antes não entra', async () => {
 				const page = await SELETORES[janela]();
 
 				await prende(page);
 				const visto = await page.evaluate(async () => {
 					const out = [];
 
-					// a primeira busca do seletor: o Enter depois da resposta, com os tipos ainda no ar
+					// a primeira busca do seletor: o Enter depois da resposta escolhe, com os tipos ainda no ar
 					window.PRENDE_TIPOS = true;
 					ESCREVE('domingao');
 					await ESPERA(200);
@@ -1059,7 +1064,7 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 					return out;
 				});
 
-				assert.deepStrictEqual(visto, [[2, 'projectTypes', 'domingao'], 'DOMINGÃO COM HUCK', ['premio', false], 'PRÊMIO REDE GLOBO', ['vem ai', 'VEM AÍ']]);
+				assert.deepStrictEqual(visto, [[2, 'projectTypes', 'DOMINGÃO COM HUCK'], 'DOMINGÃO COM HUCK', ['premio', false], 'PRÊMIO REDE GLOBO', ['vem ai', 'VEM AÍ']]);
 				await page.context().close();
 			});
 
@@ -1163,6 +1168,104 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				assert.deepStrictEqual(visto, [['projectLookup', 'projectLookup'], ['premio', 'PRÊMIO REDE GLOBO'], ['chef', 'CHEF DE ALTO NÍVEL']]);
 				await page.context().close();
 			});
+
+			for (const falha of [false, true]) {
+				await check('os tipos que não chegam (' + janela + (falha ? ', com a busca falhando' : '') + '): ' + (falha ? 'a nova atração aparece, são pedidos uma vez só, e abrem a escolhida quando chegam' : 'a lista entra e o Enter escolhe; quando chegam, só trocam os ícones, sem mexer no realce nem no foco'), async () => {
+					const page = await SELETORES[janela]();
+
+					await prende(page);
+					const visto = await page.evaluate(async (caiu) => {
+						const out = [];
+						const tipos = () => PRESAS.filter((x) => x.method === 'projectTypes');
+						const buscas = () => PRESAS.filter((x) => x.method === 'projectLookup');
+						const campo = document.querySelector('.atr-picker input, #atr-picker input');
+						const nova = () => [!!document.querySelector('.atr-nova.is-open'), document.activeElement === campo ? 'campo' : document.activeElement.getAttribute('aria-label')];
+						const busca = async (t) => {
+							ESCREVE(t);
+							await ESPERA(200);
+							buscas().pop()[caiu ? 'erra' : 'solta']();
+							await ESPERA(400);
+						};
+
+						window.PRENDE_TIPOS = true;
+						if (!caiu) {
+							// o Enter pedido antes da resposta também não espera os tipos
+							ESCREVE('chef');
+							ENTER();
+							await ESPERA(200);
+							buscas()[0].solta();
+							await ESPERA(400);
+							out.push(VALOR());
+
+							// o realce e o foco ficam quando os tipos chegam, e os ícones das linhas trocam
+							await busca('domingao');
+							campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+
+							const linha = document.querySelector('.atr-list .combo-item');
+							const icone = linha.querySelector('svg').outerHTML;
+
+							out.push([linha.classList.contains('is-hover'), tipos().length]);
+							tipos()[0].solta();
+							await ESPERA(500);
+							out.push([document.querySelector('.atr-list .combo-item') === linha, linha.classList.contains('is-hover'), linha.querySelectorAll('svg').length, linha.querySelector('svg').outerHTML !== icone, nova()]);
+							ENTER();
+							await ESPERA(50);
+							out.push(VALOR());
+
+							return out;
+						}
+
+						await busca('zzz');
+						out.push(LISTA());
+						// a nova atração precisa dos tipos: sem eles, nada abre; digitar ou sair larga a escolha
+						ENTER();
+						await busca('zzzz');
+						ENTER();
+						campo.blur();
+						await ESPERA(200);
+						campo.focus();
+						out.push([nova(), LISTA().length]);
+						await busca('novela');
+						document.querySelector('.atr-list .combo-item:last-of-type').click();
+						await ESPERA(50);
+						out.push([nova(), tipos().length]);
+						tipos()[0].solta();
+						await ESPERA(500);
+						out.push([nova(), document.querySelector('.atr-nova input').value]);
+
+						return out;
+					}, falha);
+
+					assert.deepStrictEqual(visto, falha
+						? [['nova atração'], [[false, 'campo'], 0], [[false, 'campo'], 1], [[true, 'Nome da atração nova'], 'NOVELA']]
+						: ['CHEF DE ALTO NÍVEL', [true, 1], [true, true, 1, true, [false, 'campo']], 'DOMINGÃO COM HUCK']);
+
+					// largada antes de eles chegarem (a pessoa digitou outra coisa ou saiu), a nova atração não abre sozinha
+					if (falha) {
+						const outra = await SELETORES[janela]();
+
+						await prende(outra);
+						assert.deepStrictEqual(await outra.evaluate(async () => {
+							window.PRENDE_TIPOS = true;
+							ESCREVE('zzz');
+							await ESPERA(200);
+							PRESAS[0].solta();
+							await ESPERA(400);
+							ENTER();
+							ESCREVE('chef');
+							await ESPERA(200);
+							PRESAS.filter((x) => x.method === 'projectLookup').pop().solta();
+							await ESPERA(400);
+							PRESAS.filter((x) => x.method === 'projectTypes')[0].solta();
+							await ESPERA(500);
+
+							return [!!document.querySelector('.atr-nova.is-open'), VALOR(), LISTA()[0]];
+						}), [false, 'chef', 'CHEF DE ALTO NÍVEL']);
+						await outra.context().close();
+					}
+					await page.context().close();
+				});
+			}
 		}
 
 		await check('leitura atrasada (CONFEITEIRO): recomeçar com a busca no ar larga o Enter, e a lista dela não aparece', async () => {

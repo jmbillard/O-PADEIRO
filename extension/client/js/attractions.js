@@ -1124,7 +1124,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function picker(root, opts) {
 		opts = opts || {};
 
-		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, edited: false };
+		var st = { matches: [], picked: null, choice: '', bases: null, lendoBases: null, pickedBase: null, edited: false }; // lendoBases: a leitura dos tipos, uma só
 		var field = el('div', 'has-field-icon atr-field combo-field');
 		var input = el('input', 'cfg-input');
 		var list = el('div', 'combo-panel atr-list');
@@ -1174,9 +1174,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			if (opts.onChange) opts.onChange(st.picked);
 		}
 
-		async function ensureBases() {
-			if (st.bases) return;
+		// os tipos de projeto (os ícones da lista e a nova atração), lidos uma vez só. ninguém mais espera por eles
+		function ensureBases() {
+			if (!st.lendoBases) st.lendoBases = lerBases();
 
+			return st.lendoBases;
+		}
+
+		async function lerBases() {
 			try {
 				st.bases = await newBases();
 			} catch (err) {
@@ -1210,6 +1215,20 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 				PAD_DROPDOWN.refresh(select);
 			}
+			iconesDosTipos();
+		}
+
+		// os tipos chegaram com a lista já na tela: só os ícones trocam (o realce, o foco e a escolha ficam)
+		function iconesDosTipos() {
+			var titles = list.querySelectorAll('.combo-item > .combo-title');
+
+			st.matches.slice(0, LIST_MAX).forEach(function (m, i) {
+				var title = titles[i];
+
+				if (!title || i === titles.length - 1) return; // a última é a nova atração
+				while (title.previousSibling) title.previousSibling.remove();
+				title.insertAdjacentHTML('beforebegin', iconFor(m, st.bases));
+			});
 		}
 
 		function novaBase() {
@@ -1264,7 +1283,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 					choose('new');
 				}));
 				list.appendChild(nova);
-				nova.classList.toggle('is-open', st.choice === 'new');
+				nova.classList.toggle('is-open', st.choice === 'new' && !!st.bases);
 			});
 			list.hidden = !open;
 			root.classList.toggle('is-open', open);
@@ -1275,6 +1294,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			if (key === 'new') {
 				await ensureBases();
+				if (st.choice !== 'new') return; // largada antes de os tipos chegarem
 				if (!st.edited) name.value = typedName();
 				render();
 				updateNova();
@@ -1293,7 +1313,13 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		function mostraAsAchadas(matches) {
 			st.matches = matches;
 			render();
-			if (st.choice === 'new') updateNova();
+			ensureBases(); // a lista não espera os tipos
+			if (st.choice === 'new' && st.bases) updateNova();
+		}
+
+		// a nova atração escolhida, ainda sem os tipos (nada abriu): digitar outro texto ou sair do seletor larga a escolha
+		function largaANova() {
+			if (st.choice === 'new' && !st.bases) st.choice = '';
 		}
 
 		// a busca do texto digitado. no ar, a lista na tela ainda é a do texto de antes
@@ -1303,11 +1329,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				return !aepName(vez.texto);
 			},
 			ler: async function (vez) {
-				try {
-					return (await findAttractions(vez.texto)).matches;
-				} finally {
-					if (vez.vale()) await ensureBases(); // os tipos entram na lista (os ícones) e na nova atração, também sem a busca
-				}
+				return (await findAttractions(vez.texto)).matches;
 			},
 			mostrar: mostraAsAchadas,
 			falhou: function () {
@@ -1320,6 +1342,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		});
 
 		function lookup() {
+			largaANova();
 			st.picked = null;
 			if (st.choice !== 'new') st.choice = '';
 			if (st.choice === 'new' && !st.edited) name.value = typedName();
@@ -1343,6 +1366,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			setTimeout(function () {
 				if (root.contains(document.activeElement)) return;
 				busca.desiste(); // saiu: o Enter à espera não escolhe mais, nem se a pessoa voltar
+				largaANova();
 				if (st.choice === 'new') return;
 
 				list.hidden = true;
