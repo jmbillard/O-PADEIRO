@@ -1743,11 +1743,10 @@ projetos com o nome certo).
 			// a atração que já tem pasta de projeto no índice: a pasta dela, como está (BBB/BBB 2026), no ano do
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
-				var yearly = yearlyBase(base);
-				var here = noAnoDoProjeto(m.path, m.name, m.path, m.out, yearly);
-				var outHere = m.out ? noAnoDoProjeto(m.out, m.name, m.path, m.out, yearly) : indexOut(base, name, here);
+				var here = noAnoDoProjeto(m.path, m.name, m.path, m.out, base);
+				var outHere = m.out ? noAnoDoProjeto(m.out, m.name, m.path, m.out, base) : indexOut(base, name, here);
 
-				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearly) });
+				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearlyBase(base)) });
 			}
 
 			if (!base) return Object.assign({}, m, { oldPath: m.path, path: '', display: 'escolha o tipo', noBase: true });
@@ -1760,41 +1759,18 @@ projetos com o nome certo).
 
 	// a pasta da atração do índice (oldPath e oldOut) é a do ano passado? num tipo com {ano}, não: ela já vem sozinha para
 	// o ano do projeto
-	function doAnoPassado(name, oldPath, oldOut, yearly) {
+	function doAnoPassado(name, oldPath, oldOut, base) {
 		var now = new Date().getFullYear();
 		var onde = ondeOAno(name, oldPath, oldOut);
 
-		return !yearly && temAno(onde, now - 1) && !temAno(onde, now);
+		return !yearlyBase(base) && temAno(onde, now - 1) && !temAno(onde, now);
 	}
 
-	// de onde sai o ano da atração do índice: a pasta dela manda; sem ano nenhum nela, o output; sem ele, o caminho todo
+	// de onde sai o ano da atração do índice: a pasta dela manda; sem ano nenhum nela, o output
 	function ondeOAno(name, oldPath, oldOut) {
-		var dela = daAtracaoParaBaixo(name, oldPath);
+		var dela = ATR.pastasDoAno(oldPath, name).dela;
 
-		return anosDe(dela).length ? dela : anosDe(oldOut).length ? oldOut : oldPath || '';
-	}
-
-	// o caminho a partir da pasta da atração (BBB, BBB 2026) ou, se vier antes, da que é só o ano (2026/BBB): o ano do volume e
-	// o das pastas de cima (ON AIR 2021/BBB) não são dela. a pasta com outro nome: a última do caminho
-	function daAtracaoParaBaixo(name, path) {
-		var partes = semProjetos(path || '').split('/').filter(Boolean);
-		var semAno = function (t) {
-			return ' ' + aepName(t).replace(/(^| )20\d\d(?= |$)/g, '').trim() + ' ';
-		};
-		var nome = semAno(name);
-
-		for (var i = 0; i < partes.length; i++) {
-			if (/^20\d\d$/.test(partes[i]) || (nome.trim() && semAno(partes[i]).indexOf(nome) >= 0)) return partes.slice(i).join('/');
-		}
-
-		return partes[partes.length - 1] || '';
-	}
-
-	// os anos (20xx) escritos num caminho
-	function anosDe(path) {
-		return (String(path || '').match(/(?:^|[^0-9])20\d\d(?![0-9])/g) || []).map(function (m) {
-			return Number(m.slice(-4));
-		});
+		return ATR.anosDe(dela).length ? dela : ATR.pastasDoAno(oldOut, name, null, true).dela;
 	}
 
 	function temAno(path, y) {
@@ -1803,17 +1779,19 @@ projetos com o nome certo).
 
 	// path (a pasta ou o output da atração do índice) no ano do projeto. na virada do ano, a pasta do ano passado fica
 	// como está até o clique no chip do ano (state.paraEsteAno, pela pasta do índice), que leva os dois para este ano
-	function noAnoDoProjeto(path, name, oldPath, oldOut, yearly) {
+	function noAnoDoProjeto(path, name, oldPath, oldOut, base) {
 		var now = new Date().getFullYear();
+		var yearly = yearlyBase(base);
+		var p = ATR.pastasDoAno(path, name, base, path !== oldPath);
 
-		if (!doAnoPassado(name, oldPath, oldOut, yearly)) {
-			var dela = daAtracaoParaBaixo(name, oldPath);
+		if (!doAnoPassado(name, oldPath, oldOut, base)) {
+			var dela = ATR.pastasDoAno(oldPath, name).dela;
 
 			// a pasta de outro ano fica, e o output também: os dois nunca vão para anos diferentes
-			return !yearly && anosDe(dela).length && !temAno(dela, now) ? path : ATR.shiftYear(path, yearly);
+			return !yearly && ATR.anosDe(dela).length && !temAno(dela, now) ? path : p.antes + ATR.shiftYear(p.dela, yearly);
 		}
 
-		return state.paraEsteAno[oldPath] ? ATR.swapYear(path, now - 1, now, true) : path;
+		return state.paraEsteAno[oldPath] ? p.antes + ATR.swapYear(p.dela, now - 1, now, true) : path;
 	}
 
 	// o ano trocado no projeto novo (pelo chip ou pelo card) é só daquele projeto: outro projeto novo, o pedido da janela
@@ -1841,13 +1819,13 @@ projetos com o nome certo).
 		})) return matches;
 
 		var noAnoDela = matches.map(function (m) {
-			var troca = daPasta(m) ? trocaDoAno(m.path, saved.pasta, gravada) : null;
+			var troca = daPasta(m) ? trocaDoAno(m, saved.pasta, gravada) : null;
 
 			if (!troca) return null;
 
 			var here = troca(m.path);
 
-			return Object.assign({}, m, { path: here, display: displayPath(here), out: troca(m.out || '') }, m.yearFolder ? { yearFolder: yearFolderOf(here, m.name.toUpperCase(), true) } : {});
+			return Object.assign({}, m, { path: here, display: displayPath(here), out: troca(m.out || '', true) }, m.yearFolder ? { yearFolder: yearFolderOf(here, m.name.toUpperCase(), true) } : {});
 		});
 		var trocadas = noAnoDela.filter(Boolean);
 
@@ -1863,21 +1841,26 @@ projetos com o nome certo).
 		var saved = state.edSaved || {};
 		var gravada = saved.pasta ? semProjetos(saved.pasta) : '';
 
-		return !!gravada && !m.isFilm && !!m.path && aepName(m.name) === saved.atracao && semProjetos(m.path) !== gravada && !!trocaDoAno(m.path, saved.pasta, gravada);
+		return !!gravada && !m.isFilm && !!m.path && aepName(m.name) === saved.atracao && semProjetos(m.path) !== gravada && !!trocaDoAno(m, saved.pasta, gravada);
 	}
 
-	// a troca de um ano por outro que leva path à pasta gravada (com ou sem o ano curto junto), ou null
-	function trocaDoAno(path, pasta, gravada) {
+	// a troca de um ano por outro que leva a pasta da atração à gravada (com ou sem o ano curto junto), ou null: só da pasta da
+	// atração para baixo (ATR.pastasDoAno) ou, se o ano gravado difere numa pasta de cima, no caminho todo depois do volume
+	function trocaDoAno(m, pasta, gravada) {
 		var achada = null;
 
-		anosDe(path).forEach(function (de) {
-			anosDe(pasta).forEach(function (para) {
-				[true, false].forEach(function (curto) {
-					var troca = function (p) {
-						return ATR.swapYear(p, de, para, curto);
-					};
+		ATR.anosDe(m.path).forEach(function (de) {
+			ATR.anosDe(pasta).forEach(function (para) {
+				[false, true].forEach(function (deCima) {
+					[true, false].forEach(function (curto) {
+						var troca = function (path, saida) {
+							var p = deCima ? ATR.semVolume(path) : ATR.pastasDoAno(path, m.name, m.base, saida);
 
-					if (!achada && semProjetos(troca(path)) === gravada) achada = troca;
+							return p.antes + ATR.swapYear(p.dela, de, para, curto);
+						};
+
+						if (!achada && semProjetos(troca(m.path)) === gravada) achada = troca;
+					});
 				});
 			});
 		});
@@ -3067,12 +3050,11 @@ projetos com o nome certo).
 		var out;
 
 		if (a.fromIndex && a.oldPath) {
-			var yearly = yearlyBase(a.base);
-			var here = noAnoDoProjeto(a.oldPath, a.name, a.oldPath, a.oldOut, yearly);
+			var here = noAnoDoProjeto(a.oldPath, a.name, a.oldPath, a.oldOut, a.base);
 
-			out = a.oldOut ? noAnoDoProjeto(a.oldOut, a.name, a.oldPath, a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
+			out = a.oldOut ? noAnoDoProjeto(a.oldOut, a.name, a.oldPath, a.oldOut, a.base) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
-			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearly) });
+			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearlyBase(a.base)) });
 		}
 		if (a.newOrg && a.base) {
 			var path = fillPattern(a.base.pattern, name, a.base.label);
@@ -3796,11 +3778,11 @@ projetos com o nome certo).
 		var monthly = attr.isFixed && base && (MONTH_TOKENS.test(base.pattern) || MONTH_TOKENS.test(base.filePattern || ''));
 
 		// a pasta do ano passado, na virada: o chip diz o ano da pasta, e o clique vai e volta (só nesta atração)
-		if (!monthly && attr.fromIndex && doAnoPassado(attr.name, attr.oldPath, attr.oldOut, yearlyBase(base))) {
+		if (!monthly && attr.fromIndex && doAnoPassado(attr.name, attr.oldPath, attr.oldOut, base)) {
 			var trouxe = !!state.paraEsteAno[attr.oldPath];
 
 			// a pasta escolhida à mão (ou a do PROMeiro) é de outro ano: o chip não diz o do índice
-			if (flow.pick.custom && !temAno(flow.pick.path, trouxe ? now : now - 1)) return;
+			if (flow.pick.custom && !temAno(ATR.pastasDoAno(flow.pick.path, attr.name, base).dela, trouxe ? now : now - 1)) return;
 
 			box.appendChild(ruleChip(CAL_SVG, String(trouxe ? now : now - 1), trouxe ? 'trocado' : 'ano passado', 'o ano da pasta: clique para trocar (o que passou, o de agora)', trouxe, function () {
 				state.paraEsteAno[attr.oldPath] = !trouxe;
@@ -3834,7 +3816,7 @@ projetos com o nome certo).
 		if (attr.isCustom) return false;
 		if (attr.fromIndex && attr.oldPath) {
 			// no tipo com {ano}, também a pasta de um ano que passou (vem para o do projeto)
-			if (yearlyBase(attr.base)) return anosDe(attr.oldPath + ' ' + (attr.oldOut || '')).length > 0;
+			if (yearlyBase(attr.base)) return ATR.anosDe(ATR.pastasDoAno(attr.oldPath, attr.name, attr.base).dela + ' ' + ATR.pastasDoAno(attr.oldOut, attr.name, attr.base, true).dela).length > 0;
 
 			return temAno(ondeOAno(attr.name, attr.oldPath, attr.oldOut), new Date().getFullYear());
 		}

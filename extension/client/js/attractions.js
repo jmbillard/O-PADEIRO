@@ -955,6 +955,80 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		}).join('');
 	}
 
+	// os anos (20xx) escritos num caminho
+	function anosDe(path) {
+		return (String(path || '').match(/(?:^|[^0-9])20\d\d(?![0-9])/g) || []).map(function (m) {
+			return Number(m.slice(-4));
+		});
+	}
+
+	// o caminho em dois, no caractere at: antes (o que nunca muda de ano) e dela
+	function corta(path, at) {
+		return { antes: path.slice(0, at), dela: path.slice(at) };
+	}
+
+	// o volume (/Volumes/ON AIR 2026, \\servidor\pasta, L:) e o resto
+	function semVolume(path) {
+		path = String(path || '');
+
+		return corta(path, (/^(\/Volumes\/[^\/]+|[\\\/]{2}[^\\\/]+[\\\/][^\\\/]+|[A-Za-z]:)[\\\/]?/i.exec(path) || [''])[0].length);
+	}
+
+	// onde o ano da atração está no caminho, e onde o chip o troca. → { antes (o volume e as pastas de cima, como ON AIR
+	// 2021/BBB), dela }: da pasta da atração (a última com o nome dela, fora o ano: BBB, BBB 2026) para baixo ou, se vier antes,
+	// da que é só o ano (2026/BBB). com outro nome, da última com um ano (BBB 2025/CASA). num tipo com {ano} (base), do
+	// primeiro token do caminho dele para baixo. saida: o caminho é o do output
+	function pastasDoAno(path, name, base, saida) {
+		path = String(path || '');
+
+		var em = semVolume(path).antes.length;
+
+		if (base && /\{ano\}/.test(base.pattern || '')) {
+			var barras = function (t) {
+				return String(t || '').replace(/\\/g, '/').toLowerCase();
+			};
+			var fixo = barras(saida ? base.outPattern : base.pattern).split('{')[0].replace(/[^\/]*$/, '');
+
+			return corta(path, barras(path).indexOf(fixo) === 0 ? Math.max(em, fixo.length) : em);
+		}
+
+		var semAno = function (t) {
+			return aepName(t).replace(/(^| )20\d\d(?= |$)/g, '').trim();
+		};
+		var nome = semAno(name);
+		var pastas = [];
+		var re = /[^\\\/]+/g;
+		var m;
+
+		re.lastIndex = em;
+		while ((m = re.exec(path))) {
+			if (!/^0?1[ _]?PROJETOS?$/i.test(m[0])) pastas.push({ em: m.index, nome: m[0] });
+		}
+		if (!pastas.length) return corta(path, em);
+
+		// a última que serve com um ano dali para baixo; sem ano em nenhuma, a última que serve
+		var ultima = function (serve) {
+			var servem = pastas.filter(serve);
+
+			return servem.filter(function (x) {
+				return anosDe(path.slice(x.em)).length;
+			}).pop() || servem.pop();
+		};
+		var dela = (nome && (ultima(function (x) {
+			return semAno(x.nome) === nome;
+		}) || ultima(function (x) {
+			return (' ' + semAno(x.nome) + ' ').indexOf(' ' + nome + ' ') >= 0;
+		}))) || ultima(function () {
+			return true;
+		});
+		var anos = anosDe(path.slice(dela.em));
+		var soAno = pastas.filter(function (x) {
+			return x.em < dela.em && /^20\d\d$/.test(x.nome) && (!anos.length || anos.indexOf(Number(x.nome)) >= 0);
+		}).pop();
+
+		return corta(path, (soAno || dela).em);
+	}
+
 	// a sigla do designer deste computador ({designer}): a janela de projeto diz qual é (setDesigner), quando lê o
 	// projeto aberto
 	var designerSigla = '';
@@ -1512,6 +1586,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		setDesigner: setDesigner,
 		shiftYear: shiftYear,
 		swapYear: swapYear,
+		anosDe: anosDe,
+		semVolume: semVolume,
+		pastasDoAno: pastasDoAno,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,

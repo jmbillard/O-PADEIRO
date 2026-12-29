@@ -109,6 +109,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     da pasta gravada no projeto;
   - AN9 e AN10: o ano do volume ou das pastas de cima não é o da atração; e, no editor, com a atração em duas pastas de ano no
     índice, as duas continuam na lista, com a gravada antes;
+  - AN11: o chip troca o ano só da pasta da atração para baixo, nunca o do volume ou o das pastas de cima; só com o ano lá, sem chip;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -4726,6 +4727,55 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.deepStrictEqual(await page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]), [pasta(ano), output(ano)], ano);
 			}
 			await page.context().close();
+		});
+
+		await check('AN11: o chip troca o ano só da pasta da atração para baixo: o volume e as pastas de cima ficam', async () => {
+			const vfx = '/Volumes/ON AIR 2026/SHOWS 2026/';
+			const out = '/Volumes/OUT 2026/SHOWS 2026/';
+
+			for (const [dia, nota] of [['2026-12-15', 'este ano'], ['2027-01-05', 'ano passado']]) {
+				let page = await comORelogio(dia, { name: 'BBB', path: vfx + 'BBB/BBB 2026', out: out + 'BBB/2026' });
+				const antes = { chip: '2026· ' + nota, pasta: vfx + 'BBB/BBB 2026', output: out + 'BBB/2026' };
+
+				assert.deepStrictEqual(await chipEPastas(page), antes, dia);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: vfx + 'BBB/BBB 2027', output: out + 'BBB/2027' }, dia);
+
+				// no editor, o projeto salvo já no ano novo: outra pasta nele fica nos mesmos volumes
+				await abreProjeto(page, vfx + 'BBB/BBB 2027', out + 'BBB/2027');
+				assert.deepStrictEqual(await salvaNoEditor(page, 'BBB/CASA'), [vfx + 'BBB/BBB 2027/CASA', out + 'BBB/2027/CASA'], dia);
+				await page.context().close();
+
+				// o ano só no volume e nas pastas de cima: o chip não mudaria nada, e não aparece
+				page = await comORelogio(dia, { name: 'BBB', path: vfx + 'BBB', out: out + 'BBB' });
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '', pasta: vfx + 'BBB', output: out + 'BBB' }, dia);
+				await page.context().close();
+			}
+
+			// a pasta com outro nome vai junto do output; a da atração é a última com o nome dela por inteiro
+			for (const [atracao, pasta, output, chip, pasta27, output27] of [
+				['BIG BROTHER', '/Volumes/VFX/SHOWS/BBB 2026/CASA', '/Volumes/OUT/SHOWS/2026', '2026· ano passado', '/Volumes/VFX/SHOWS/BBB 2027/CASA', '/Volumes/OUT/SHOWS/2027'],
+				['BIG BROTHER', '/Volumes/VFX/SHOWS/BBB 2026/CASA', '/Volumes/OUT/SHOWS/2027', '2026· ano passado', '/Volumes/VFX/SHOWS/BBB 2027/CASA', '/Volumes/OUT/SHOWS/2027'],
+				['BIG BROTHER', '/Volumes/ACERVO2026/ON AIR 2026/BIG BROTHER 2026', '/Volumes/OUT/2026/BIG BROTHER', '2026· ano passado', '/Volumes/ACERVO2026/ON AIR 2026/BIG BROTHER 2027', '/Volumes/OUT/2027/BIG BROTHER'],
+				['CASA', '/Volumes/VFX/CASA DE ARTE 2027/SHOWS/CASA/2026', '/Volumes/OUT/CASA/2026', '2026· ano passado', '/Volumes/VFX/CASA DE ARTE 2027/SHOWS/CASA/2027', '/Volumes/OUT/CASA/2027'],
+				['CASA', '/Volumes/VFX/CASA 2026/CENAS/CASA', '/Volumes/OUT/CASA/2026', '2026· ano passado', '/Volumes/VFX/CASA 2027/CENAS/CASA', '/Volumes/OUT/CASA/2027']
+			]) {
+				const page = await comORelogio('2027-01-05', { name: atracao, path: pasta, out: output });
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: chip, pasta: pasta, output: output }, pasta);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: pasta27, output: output27 }, pasta + ' trocado');
+				await page.context().close();
+			}
+
+			// o tipo com {ano}: vem sozinha para este ano, do primeiro token do caminho do tipo para baixo
+			for (const [path, output] of [['{atracao}/{ano}', '{atracao}/{ano}'], ['ESPECIAIS {ano}/{atracao}', 'ESPECIAIS {ano}/{atracao}']]) {
+				const em = (raiz, padrao, ano) => raiz + padrao.replace('{ano}', ano).replace('{atracao}', 'BBB');
+				const page = await comORelogio('2027-01-05', { name: 'BBB', path: em(vfx, path, '2026'), out: em(out, output, '2026') }, [{ name: 'SHOWS', path: vfx + path, output: out + output, icon: 'tv' }]);
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· este ano', pasta: em(vfx, path, '2027'), output: em(out, output, '2027') });
+				await page.context().close();
+			}
 		});
 	} finally {
 		await browser.close();
