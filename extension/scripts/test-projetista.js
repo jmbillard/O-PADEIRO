@@ -91,6 +91,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - NW1: o nome que o Windows não aceita (NUL, ponto no fim) não entra no caminho, e o aviso diz;
   - CD1 a CD4: o clique duplo numa pasta da lista (o campo do projeto, o output, o editor) entra nela uma vez; na rede
     lenta, clicar de novo na lista de antes não repete a pasta; um clique por nível e a pasta A/A continuam valendo;
+  - LM1: nas listas, o Enter vale para a última linha usada (setas ou mouse), a única realçada; o mouse parado não marca;
   - CD5 a CD7: outra atração colada por cima (ou outra pasta de output) tira a lista da de antes; o Tab do output e do
     editor espera a lista do texto de agora, sem apagar o digitado; dentro da mesma atração, a lista não pisca;
   - CS1 a CS9: o Criar, o Abrir e o Salvar com a leitura do texto de agora no ar: esperam por ela e valem uma vez só; o
@@ -3666,6 +3667,69 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			return page;
 		};
+
+		await check('LM1: o Enter vale para a última linha usada, setas ou mouse, e só ela fica realçada; o mouse parado ou a lista que rola não marcam', async () => {
+			const realcadas = (page, lista) => page.evaluate((l) => {
+				const fundo = (e) => getComputedStyle(e).backgroundColor;
+				const linhas = Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)')).filter((e) => e.offsetParent);
+
+				return linhas.filter((e) => fundo(e) !== 'rgba(0, 0, 0, 0)').map((e) => e.querySelector('.combo-title').textContent);
+			}, lista);
+			const nome = (page, lista, i) => page.evaluate(([l, n]) => Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)')).filter((e) => e.offsetParent)[n].querySelector('.combo-title').textContent, [lista, i]);
+			const sobre = async (page, lista, i) => {
+				const r = await page.locator(lista + ' .combo-item:not(.is-on)').nth(i).boundingBox();
+
+				await page.mouse.move(r.x + 30, r.y + r.height / 2 - 3);
+				await page.mouse.move(r.x + 34, r.y + r.height / 2);
+				await page.waitForTimeout(250);
+			};
+
+			for (const [abre, campo, lista] of [
+				[() => noCampo('domingao com huck/DANÇA DOS FAMOSOS/'), '#claq', '#atr-list'],
+				[() => noOutput('DANÇA DOS FAMOSOS/'), '#out-in', '#out-list'],
+				[() => noEditor('domingao com huck/DANÇA DOS FAMOSOS/'), '#ed-atracao', '#ed-atr-list']
+			]) {
+				const page = await abre();
+				const antes = await page.inputValue(campo);
+
+				// o mouse parado em cima, e a seta: a da seta
+				await page.focus(campo);
+				await sobre(page, lista, 1);
+				assert.strictEqual(await page.evaluate((l) => document.querySelectorAll(l + ' .is-hover').length, lista), 0, campo + ': o mouse sozinho marcou');
+				await page.press(campo, 'ArrowDown');
+				await page.waitForTimeout(250);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 0)], campo + ': a seta');
+				// um mousemove sem movimento (a lista rolou por baixo): nada muda
+				await page.evaluate((l) => Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)'))[1].dispatchEvent(new MouseEvent('mousemove', { bubbles: true })), lista);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 0)], campo + ': sem movimento');
+				// o mouse anda: a dele, também depois de sair da lista
+				await sobre(page, lista, 1);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 1)], campo + ': o mouse');
+				await page.mouse.move(2, 2);
+				await page.waitForTimeout(250);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 1)], campo + ': o mouse saiu');
+
+				const escolhida = await nome(page, lista, 1);
+
+				await page.press(campo, 'Enter');
+				await page.waitForTimeout(1200);
+
+				const depois = await page.inputValue(campo);
+
+				assert.ok(depois !== antes && (escolhida === 'nova pasta' || depois.includes(escolhida)), campo + ': ' + escolhida + ' → ' + depois);
+				await page.context().close();
+			}
+
+			// só o mouse por cima, sem setas: o Enter continua o do texto digitado
+			const page = await noCampo('domingao');
+
+			await sobre(page, '#atr-list', 2);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(600);
+			assert.ok(await page.evaluate(() => /DOMING/.test(document.querySelector('#atr-list .is-hover').textContent)), 'o Enter não foi o do texto');
+			assert.strictEqual((await realcadas(page, '#atr-list')).length, 1, 'a que o Enter marcou e a do mouse parado');
+			await page.context().close();
+		});
 
 		await check('CD5: outra atração colada por cima, ou outra pasta de output: nenhuma pasta da de antes entra', async () => {
 			for (const [abre, campo, lista] of [[noCampo, '#claq', '#atr-list'], [noEditor, '#ed-atracao', '#ed-atr-list']]) {

@@ -1394,6 +1394,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			closedKey: function (e) {
 				return e.key === 'Enter' && busca.noAr();
 			},
+			list: list,
+			rows: function () {
+				return Array.prototype.slice.call(list.querySelectorAll('.combo-item'));
+			},
 			first: 0,
 			count: function () {
 				return count() + 1;

@@ -8,6 +8,7 @@ Os casos da revisão do #79, no navegador com o mock-host.js (não é o After de
 
   - R6: a prévia (a categoria do banco, ou o aviso de fora das categorias) só aparece com o campo fora do foco ou
     com a categoria escolhida na lista, nunca no meio da digitação nem com a lista aberta.
+  - LM1: a lista que se refaz embaixo do mouse parado não marca nada; só o mouse que se mexe.
   - R9: com o campo perto do fim da janela, a lista abre acima dele e nunca sai do painel (o CEP corta).
   - R11: sem a cópia do índice no primeiro foco, a lista vem no foco seguinte, quando a cópia chegou (a leitura vazia
     não fica guardada).
@@ -90,6 +91,36 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 			await page.locator('.tab[data-tab="tipos-de-projeto"]').click();
 			await page.waitForTimeout(500);
 			assert.ok(/fora das categorias/.test(await previa(page)), 'fora do foco, o aviso não veio: ' + await previa(page));
+			await page.context().close();
+		});
+
+		await check('LM1: a lista que se refaz embaixo do mouse parado não marca nada; ele se mexe, marca, e o Enter escolhe', async () => {
+			const page = await open(browser);
+			const campo = page.locator(CAMPO);
+			const marcadas = () => page.$$eval('.tipo-categorias .is-active', (its) => its.map((e) => e.textContent));
+
+			await campo.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+			await campo.click();
+			await page.waitForSelector('.tipo-categorias');
+			await campo.fill('');
+			await page.waitForTimeout(400);
+
+			const linha = page.locator('.tipo-categorias .dropdown-item').first();
+			const r = await linha.boundingBox();
+
+			await page.mouse.move(r.x + 40, r.y + r.height / 2);
+			await campo.type('o', { delay: 30 });
+			await page.waitForTimeout(400);
+			await page.evaluate(() => document.querySelector('.tipo-categorias .dropdown-item').dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
+			assert.deepStrictEqual(await marcadas(), []);
+			await page.mouse.move(r.x + 44, r.y + r.height / 2 + 1);
+
+			const nome = await linha.textContent();
+
+			assert.deepStrictEqual(await marcadas(), [nome]);
+			await page.keyboard.press('Enter');
+			await page.waitForTimeout(400);
+			assert.strictEqual(await campo.inputValue(), nome);
 			await page.context().close();
 		});
 

@@ -18,6 +18,7 @@ mock-host.js (não é o After de verdade):
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
     CONFEITEIRO e do editor de config d'A FORMA espera a lista do texto de agora, e não os tipos de projeto (só a nova atração precisa deles); o template que respondeu depois de a pessoa trocar não é o preenchido;
     a conversão que demora avisa, e apagar o caminho limpa o outro campo na hora; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
+  - no mesmo seletor, o Enter vale para a última linha usada, setas ou mouse; só o mouse por cima não escolhe;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
@@ -1117,6 +1118,46 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 
 				assert.deepStrictEqual(visto, [['chef', ['nova atração'], false], ['', []], ['chef', true], ['DOMINGÃO COM HUCK', []]]);
 				await page.context().close();
+			});
+
+			await check('a última linha usada (' + janela + '): a seta marca, o mouse que anda leva a marca, e o Enter escolhe essa; só o mouse por cima não escolhe', async () => {
+				for (const seta of [true, false]) {
+					const page = await SELETORES[janela]();
+
+					await prende(page);
+					await page.evaluate(async () => {
+						const presa = window.PAD_MOCK_HOST.call;
+
+						window.PAD_MOCK_HOST.call = async function (method) {
+							const res = await presa.apply(this, arguments);
+
+							if (method === 'projectLookup') res.matches = ['SOM', 'SOM BRASIL', 'SOM LIVRE'].map((n) => ({ name: n, path: '/Volumes/VFX/' + n, display: n, tipo: '', score: 9, out: '' }));
+
+							return res;
+						};
+						ESCREVE('som');
+						await ESPERA(200);
+						PRESAS[0].solta();
+						await ESPERA(600);
+					});
+
+					const nomes = await page.evaluate(() => LISTA());
+					const linha = page.locator('.atr-list .combo-item').nth(2);
+
+					assert.ok(nomes.length >= 4, 'poucas linhas: ' + nomes);
+					if (seta) await page.keyboard.press('ArrowDown');
+					await linha.scrollIntoViewIfNeeded();
+
+					const r = await linha.boundingBox();
+
+					await page.mouse.move(r.x + 40, r.y + r.height / 2 - 3);
+					await page.mouse.move(r.x + 44, r.y + r.height / 2);
+					assert.strictEqual(await page.evaluate(() => document.querySelectorAll('.atr-list .is-hover').length), seta ? 1 : 0);
+					await page.keyboard.press('Enter');
+					await page.waitForTimeout(400);
+					assert.strictEqual(await page.evaluate(() => VALOR()), nomes[seta ? 2 : 0]);
+					await page.context().close();
+				}
 			});
 
 			await check('leitura atrasada (' + janela + '): sair do seletor e voltar larga o Enter, colar por cima o mesmo texto também, e a busca superada não lê os tipos', async () => {

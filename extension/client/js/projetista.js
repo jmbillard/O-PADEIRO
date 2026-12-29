@@ -2243,7 +2243,10 @@ projetos com o nome certo).
 
 		if (!marcada && state.marcarParecida) marcada = list.querySelector('.is-parecida');
 		else if (!marcada) marcada = marcadaDeAntes(panel, list);
-		if (marcada) marcada.classList.add('is-hover');
+		if (marcada) {
+			marcada.classList.add('is-hover');
+			PAD_COMBO.teclado(document); // o mouse parado em cima de outra não realça uma segunda
+		}
 
 		var marcou = state.marcarParecida && marcada;
 
@@ -6037,14 +6040,27 @@ projetos com o nome certo).
 	function comboKeys(id, listId, complete, pending) {
 		var list = $(listId);
 		// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
-		// dos tipos da atração nova também)
-		var items = function () {
+		// dos tipos da atração nova também). o mouse, com uma marcada, leva a marca também para ela
+		var rows = function () {
 			return Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
-				return it.offsetParent !== null && !(it.classList.contains('combo-item') && it.classList.contains('is-on'));
+				return it.offsetParent !== null;
+			});
+		};
+		var items = function () {
+			return rows().filter(function (it) {
+				return !(it.classList.contains('combo-item') && it.classList.contains('is-on')) || it.classList.contains('is-hover');
 			});
 		};
 
 		PAD_COMBO.keys($(id), {
+			list: list,
+			rows: rows,
+			markRow: function (row) {
+				state.tiposSemAtracoes = false;
+				rows().forEach(function (it) {
+					it.classList.toggle('is-hover', it === row);
+				});
+			},
 			isOpen: function () {
 				return !list.hidden;
 			},
