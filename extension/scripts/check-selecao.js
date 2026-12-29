@@ -14,14 +14,22 @@ linha com o mouse ou com a seta em cima: ela ocupa a largura toda da lista, o re
 com o fundo), muda a linha como ela estava parada (a do card é amarela, a escolhida tem fundo) e o texto em cima dele lê bem (4.5). A escolhida se
 distingue de uma linha comum com o realce por algo além do fundo e da cor do texto: um ✓, um contorno ou o peso da letra.
 
+O vidro dentro da caixa opaca: o que o CSS pinta com a tinta do degradê (--on-brand: textos, campos, botões, ícones)
+some quando cai numa caixa de fundo cheio (a lista da atração aberta sobre o degradê). Em cada elemento assim, parado, com o
+mouse e com o foco: o texto e o que aparece no campo vazio leem (4.5), o ícone também (3), e o contorno do controle se
+separa da caixa (1.1).
+
 Roda no tema claro, no escuro e num tema de cores claras (amarelo), como na lista "antes de enviar" do guia de UI.
 
   NODE_PATH=$(npm root -g) node extension/scripts/check-selecao.js
 
-Sai com código 1 quando acha algum campo com a seleção que some, uma linha com o realce fraco ou cortado, ou quando uma tela não deu para medir.
+Sai com código 1 quando acha algum campo com a seleção que some, uma linha com o realce fraco ou cortado, um controle do vidro que some na caixa
+opaca, ou quando uma tela não deu para medir.
 
 */
 
+const fs = require('fs');
+const path = require('path');
 const { rodarTelas } = require('./ui-states');
 
 const TEMAS = [
@@ -253,7 +261,172 @@ async function medirRealce(page) {
 	return problemas;
 }
 
-rodarTelas(async (page) => (await medirRealce(page)).concat(await page.evaluate(medirSelecao, TEMAS)), {
+// os seletores das regras que usam a tinta do degradê, sem os estados (:hover, :focus, o menu aberto) e sem o ::after e cia
+// (o CSS é lido do disco: a página aberta por file:// não deixa ler as próprias regras)
+const CSS = path.join(__dirname, '..', 'client', 'css');
+const DO_VIDRO = Array.from(new Set([].concat(...fs.readdirSync(CSS).filter((f) => /\.css$/.test(f)).map((f) => {
+	const texto = fs.readFileSync(path.join(CSS, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+	// fora: a regra que só passa a tinta adiante, numa variável (--selecao-fundo), e a da barra de rolagem
+	return [].concat(...(texto.match(/[^{}]+\{[^{}]*on-brand[^{}]*\}/g) || []).filter((regra) => !/scrollbar/.test(regra) && /[{;]\s*[a-z][\w-]*:[^;}]*on-brand/.test(regra)).map((regra) => regra.slice(0, regra.indexOf('{')).split(/,(?![^(]*\))/).map((q) => q
+		.replace(/::[\w-]+/g, '').replace(/:not\(:[\w-]+\)|:(hover|active|focus-visible|focus-within|focus|disabled|checked)\b|\[aria-expanded="true"\]/g, '').trim())));
+})))).filter((q) => q && !/^(:root|html|body|\d|from|to)/.test(q));
+
+// o que o vidro pinta e está numa caixa opaca. i: null, só marca (data-vidro) e conta; senão, mede o de número i
+function lerVidro(o) {
+	const cor = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+	const lum = (c) => {
+		const v = c.map((x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : Math.pow((x / 255 + 0.055) / 1.055, 2.4)));
+
+		return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+	};
+	const contraste = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+	const alfa = (c) => (c.length > 3 ? c[3] : 1);
+	const misturar = (c, base, op) => base.map((x, k) => c[k] * alfa(c) * op + x * (1 - alfa(c) * op));
+	// o fundo atrás de n; null: é o degradê (o lugar do vidro)
+	const fundo = (n) => {
+		if (!n) return null;
+
+		const cs = getComputedStyle(n);
+		const c = cor(cs.backgroundColor);
+		if (/gradient|url/.test(cs.backgroundImage)) return null;
+		if (alfa(c) === 1) return c;
+
+		const base = fundo(n.parentElement);
+
+		return base && misturar(c, base, 1);
+	};
+	const tinta = cor(getComputedStyle(document.documentElement).getPropertyValue('--on-brand'));
+	const eTinta = (c) => c.slice(0, 3).every((x, k) => Math.abs(x - tinta[k]) < 2);
+	const some = (n) => !n.getClientRects().length || getComputedStyle(n).visibility === 'hidden' || !n.offsetParent && getComputedStyle(n).position !== 'fixed' && !(n instanceof SVGElement);
+
+	if (o.i === null) {
+		document.querySelectorAll('[data-vidro]').forEach((e) => e.removeAttribute('data-vidro'));
+
+		const temTexto = (e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+		let n = 0;
+
+		// os do vidro e os que só herdam a tinta
+		document.querySelectorAll('body *').forEach((e) => {
+			if (some(e) || e.disabled || e.closest('svg') !== null && e.tagName !== 'svg') return;
+			if (!(e.matches(o.seletores) || temTexto(e) && eTinta(cor(getComputedStyle(e).color))) || !fundo(e.parentElement)) return;
+			e.setAttribute('data-vidro', n++);
+		});
+
+		return n;
+	}
+
+	const e = document.querySelector('[data-vidro="' + o.i + '"]');
+
+	if (!e || some(e)) return null;
+
+	const nome = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : '') + ' "' + (e.textContent || e.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 20) + '"';
+	const out = { nome: nome, controle: e.matches('button, input, textarea, select, [tabindex]'), medidas: {}, problemas: [] };
+	// só falha o que ainda está com a tinta: as outras cores (a de um tipo de arquivo, por exemplo) são de quem as escolheu
+	const pedir = (o_que, k, min, c) => {
+		out.medidas[o_que] = Math.min(k, out.medidas[o_que] || 99);
+		if (k < min && eTinta(c)) out.problemas.push(o_que + ' ' + k.toFixed(2) + ':1');
+	};
+	// a tinta num selo ou num botão de cor própria (o tipo do arquivo, o número do PROMeiro) é o par dela: só não pode sumir
+	const folha = ['--surface', '--surface-soft', '--surface-muted', '--blue-50'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()).map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+	const minimo = (base, min) => (folha.some((f) => contraste(f, base) < 1.3) ? min : 1.5);
+	const cs = getComputedStyle(e);
+	const caixa = fundo(e.parentElement);
+	const dentro = fundo(e);
+
+	if (!dentro) return null; // um botão com o degradê próprio
+
+	const andar = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+
+	while (andar.nextNode()) {
+		const dono = andar.currentNode.parentElement;
+		const base = fundo(dono);
+
+		if (!base || !andar.currentNode.textContent.trim() || some(dono)) continue;
+
+		const c = cor(getComputedStyle(dono).color);
+
+		pedir('texto', contraste(misturar(c, base, 1), base), minimo(base, 4.5), c);
+	}
+	if (e.matches('input, textarea')) {
+		pedir('texto', contraste(misturar(cor(cs.color), dentro, 1), dentro), 4.5, cor(cs.color));
+		if (e.placeholder) pedir('campo vazio', contraste(misturar(cor(getComputedStyle(e, '::placeholder').color), dentro, 1), dentro), 4.5, cor(getComputedStyle(e, '::placeholder').color));
+	}
+
+	// os ícones: os de dentro e o do campo; e a setinha do seletor
+	Array.from(e.tagName === 'svg' ? [e] : e.querySelectorAll('svg')).concat(Array.from(e.parentElement.children).filter((x) => x !== e && x.matches('.field-icon') && e.matches('input'))).forEach((svg) => {
+		const s = getComputedStyle(svg);
+		const c = s.stroke !== 'none' ? s.stroke : s.fill;
+		const base = svg.matches('.field-icon') ? dentro : fundo(svg);
+
+		if (base && !some(svg) && /rgb/.test(c)) pedir('ícone', contraste(misturar(cor(c), base, Number(s.opacity)), base), minimo(base, 3), cor(c));
+	});
+	if (e.matches('.dropdown-trigger') && e.closest('.select')) pedir('setinha', contraste(misturar(cor(getComputedStyle(e.closest('.select'), '::after').borderRightColor), dentro, 1), dentro), 3, cor(getComputedStyle(e.closest('.select'), '::after').borderRightColor));
+
+	// a busca da lista aberta não tem contorno próprio: o da caixa vale para os dois
+	if (e.matches('input, textarea, .dropdown-trigger') && !e.closest('.combo.is-open .combo-field')) pedir('contorno', Math.max(contraste(dentro, caixa), contraste(misturar(cor(cs.borderTopColor), dentro, 1), caixa)), 1.1, cor(cs.borderTopColor));
+
+	return out;
+}
+
+async function medirVidro(page) {
+	const problemas = [];
+
+	for (const tema of TEMAS) {
+		await page.evaluate((t) => PAD_THEME.apply(Object.assign({}, PAD_THEME.defaults, t)), tema[1]);
+		await page.mouse.move(1, 1);
+
+		const quantos = await page.evaluate(lerVidro, { i: null, seletores: DO_VIDRO.join(', ') });
+
+		for (let i = 0; i < quantos; i++) {
+			for (const modo of ['parado', 'mouse', 'foco']) {
+				const e = page.locator('[data-vidro="' + i + '"]');
+
+				if (modo === 'mouse') {
+					const r = await e.boundingBox().catch(() => null);
+
+					if (!r) break;
+					await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+				}
+				if (modo === 'foco') {
+					// sem o focus(): abriria e fecharia as listas. o CDP finge o estado
+					await fingirFoco(page, i, true);
+				}
+
+				const lido = await page.evaluate(lerVidro, { i: i });
+
+				if (modo === 'mouse') await page.mouse.move(1, 1);
+				if (modo === 'foco') await fingirFoco(page, i, false);
+				if (!lido) break;
+				if (process.env.MEDIDAS) console.log('    ' + [tema[0], modo, lido.nome, JSON.stringify(lido.medidas, (k, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))].join(' | '));
+				lido.problemas.forEach((p) => problemas.push(lido.nome + ' (' + modo + ', ' + tema[0] + '): na caixa opaca, com as cores do vidro: ' + p));
+				if (!lido.controle) break;
+			}
+		}
+	}
+
+	return problemas;
+}
+
+const sessoes = new WeakMap();
+
+async function fingirFoco(page, i, ligado) {
+	if (!sessoes.has(page)) {
+		const nova = await page.context().newCDPSession(page);
+
+		await nova.send('DOM.enable');
+		await nova.send('CSS.enable');
+		sessoes.set(page, nova);
+	}
+
+	const cdp = sessoes.get(page);
+	const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+	const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-vidro="' + i + '"]' });
+
+	if (nodeId) await cdp.send('CSS.forcePseudoState', { nodeId: nodeId, forcedPseudoClasses: ligado ? ['focus', 'focus-visible'] : [] });
+}
+
+rodarTelas(async (page) => (await medirRealce(page)).concat(await medirVidro(page), await page.evaluate(medirSelecao, TEMAS)), {
 	css: '*, *::before, *::after { transition: none !important; }',
 	resumo: { achou: (n) => n + ' problema(s) na seleção dos campos ou no realce das linhas.', nada: 'a seleção aparece em todos os campos e o realce, em todas as linhas.' }
 });

@@ -23,6 +23,8 @@
 
   --waiting: #f0c060;
   --waiting-bg: #3b3120;
+  --waiting-bg-realce: #514225;
+  --waiting-no-realce: var(--waiting);
   --processing: var(--blue-500);
   --processing-bg: var(--blue-50);
   --success: #5fd4a0;

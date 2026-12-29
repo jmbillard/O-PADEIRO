@@ -67,6 +67,10 @@
 
   --waiting: #8f5e00;
   --waiting-bg: #fff4d7;
+  /* a linha amarela (o .aep do card, no JÁ NA PASTA) com o mouse em cima: o mesmo amarelo, mais forte. e a etiqueta sobre
+     ele: no claro, o --waiting já não lê */
+  --waiting-bg-realce: #ffdf85;
+  --waiting-no-realce: var(--text-primary);
 
   /* em andamento: o destaque do tema */
   --processing: var(--blue-500);
