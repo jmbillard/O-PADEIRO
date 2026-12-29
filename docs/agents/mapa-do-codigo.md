@@ -187,7 +187,8 @@ Formato: função do painel → método do host.
   `data`). Campo novo no registro: conferir antes o que a versão de antes faz com ele (`padMigrationGravar`).
 - **Renomear comps e outputs:** barra → `renameComps`, `renameOutputs` → `lib/functions/rename lib.js` → regra.
 - **Renomear arquivos** (`files.js`): `load` → `filesList`; `rename` → `filesRename` em lotes de 10 e um `filesReligar` no fim com os `ops` de todos eles; `undo` → `filesUndo`. O lote em andamento sempre termina: o Parar (`parar`; o botão principal troca, `botaoOcupado`) e a falha no meio saem do laço entre dois lotes e religam o que foi renomeado. `travar` trava a janela enquanto roda. O registro (`arquivista_desfazer.json`) é um só: o lote é anotado antes de mexer no disco (`previstas`) e conferido se o After cair (`padFilesAcertar`); `vez` junta os lotes de uma renomeação; `religar` guarda as trocas que o projeto ainda não acompanhou (vazio: nada falta), e o `filesList` religa por elas (`padFilesReligarDoRegistro`; nesse religar atrasado o item que abre não é tocado, só avisado).
-- **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila; o Node lê tamanho e data (`disco`; as sequências, uma de cada vez;
+- **Copiar output** (`bar.js`, `copiarOutput`): `ultimoRender` lê a fila (sem a hora nela, `padHorasDosArquivos` pergunta ao disco, com um tempo
+  por volume, e `padConferirSobras` confere a data velha); o Node lê tamanho e data (`disco`; as sequências, uma de cada vez;
   o volume mudo por 15 s é solto), desenha no canvas
   (`desenhar`) e põe na área de transferência pelo script do sistema (`peloSistema`).
 - **Fontes:** `fontsProject` lista; `PAD_FONTBANK.check` e `upload` conferem e copiam pelo Node; `fontsInstalled` confere o que já está instalado e

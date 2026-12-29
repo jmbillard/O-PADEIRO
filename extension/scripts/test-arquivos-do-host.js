@@ -128,7 +128,7 @@ function Folder(p) {
 	this.displayName = this.name;
 	this.path = parentOf(this.fsName);
 }
-Object.defineProperty(Folder.prototype, 'exists', { get() { return disk.folders.hasOwnProperty(this.fsName); } });
+Object.defineProperty(Folder.prototype, 'exists', { configurable: true, get() { return disk.folders.hasOwnProperty(this.fsName); } });
 Object.defineProperty(Folder.prototype, 'parent', { get() { return new Folder(this.path); } });
 Folder.prototype.create = function () { disk.folders[this.fsName] = true; return true; };
 Folder.prototype.remove = function () { delete disk.folders[this.fsName]; return true; };
@@ -1051,7 +1051,7 @@ test('Copiar output: a sequência sem a hora na fila entra no lote pela data de 
 	};
 	const espera = (tem, quero) => ok(tem === quero, tem + '\n    esperado: ' + quero);
 
-	disk.folders['/Volumes/EDIT_IN_PLACE'] = disk.folders[pasta] = true;
+	disk.folders['/Volumes/EDIT_IN_PLACE'] = disk.folders['/Volumes/EDIT_IN_PLACE/OUTRA PASTA'] = disk.folders[pasta] = true;
 	Folder.prototype.getFiles = function () { if (this.fsName === pasta) listas++; return getFiles.apply(this, arguments); };
 
 	try {
@@ -1075,12 +1075,110 @@ test('Copiar output: a sequência sem a hora na fila entra no lote pela data de 
 		ctx.PAD_LISTAR_QUADROS_MS = 0;
 		espera(roda([seq('OUTRA'), seq('CONTA')]), 'CONTA · 1 · 0');
 		espera(roda([seq('OUTRA'), seq('OUTRA'), seq('A\u00c7\u00c3O')]), 'A\u00c7\u00c3O · 2 · 0');
+		// a pasta apagada, com o volume no ar: também sai calada. o volume fora do ar (no Mac, a pasta vazia em /Volumes): conta
 		delete disk.folders[pasta];
+		espera(roda([seq('OUTRA'), seq('CONTA')]), 'CONTA · 0 · 0');
+		Object.keys(disk.files).forEach((f) => { if (f.indexOf(pasta + '/') === 0) delete disk.files[f]; });
+		Object.keys(disk.folders).forEach((f) => { if (f.indexOf('/Volumes/EDIT_IN_PLACE/') === 0) delete disk.folders[f]; });
 		espera(roda([seq('OUTRA'), seq('CONTA')]), 'CONTA · 1 · 0');
 	} finally {
 		ctx.app.project.renderQueue = antes;
 		ctx.PAD_LISTAR_QUADROS_MS = tempo;
 		Folder.prototype.getFiles = getFiles;
+		apagarPasta(pasta);
+	}
+});
+
+// o projeto reaberto: cada pergunta ao disco trava o After
+test('Copiar output: sem a hora na fila, o volume fora do ar é perguntado uma vez, a pasta é listada uma vez, o tempo é por volume, e a sobra velha não tira a sequência do lote', function () {
+	const antes = ctx.app.project.renderQueue;
+	const tempo = ctx.PAD_PERGUNTAR_MS;
+	const getFiles = Folder.prototype.getFiles;
+	const existe = [File, Folder].map((K) => Object.getOwnPropertyDescriptor(K.prototype, 'exists'));
+	const pasta = '/Volumes/PERGUNTAS/PROMO';
+	const T = 1e12;
+	const M = 60000;
+	let perguntas = [];
+	let listas = [];
+	let espera = () => 0;
+	const item = (nome, em, o) => ({
+		status: 3019, numOutputModules: 1, startTime: null, elapsedSeconds: null, timeSpanStart: (o && o.ini) || 0, timeSpanDuration: 4,
+		comp: { name: nome.replace(/[_.].*/, ''), width: 1920, height: 1080, frameRate: 30, displayStartTime: 0 },
+		outputModule: () => ({ name: 'P', file: new File(em + '/' + nome), getSettings: () => ({}) }), getSettings: () => ({})
+	});
+	const seq = (nome, em, o) => item(nome + '_[#####].png', em, o);
+	const quadros = (nome, de, ate, hora) => { for (let i = de; i <= ate; i++) put(pasta + '/' + nome + '_' + ('0000' + i).slice(-5) + '.png', 'x', hora); };
+	const varios = (n, f) => Array.from({ length: n }, (x, i) => f(i));
+	const roda = (itens) => {
+		perguntas = [];
+		listas = [];
+		ctx.app.project.renderQueue = { numItems: itens.length, item: (i) => itens[i - 1] };
+
+		const r = run('ultimoRender');
+
+		ok(r.ok, r.error);
+
+		return r.data.itens.map((x) => x.comp).join() + ' · ' + r.data.semHora;
+	};
+	const igual = (tem, quero, que) => ok(tem === quero, que + ': ' + tem + '\n    esperado: ' + quero);
+
+	disk.folders['/Volumes/PERGUNTAS'] = disk.folders[pasta] = true;
+	[File, Folder].forEach((K, n) => Object.defineProperty(K.prototype, 'exists', {
+		configurable: true,
+		get() {
+			if (/^\/Volumes\/(PERGUNTAS|CAIU)/.test(this.fsName)) {
+				perguntas.push(this.fsName);
+				for (const ate = Date.now() + espera(this.fsName); Date.now() < ate;);
+			}
+
+			return existe[n].get.call(this);
+		}
+	}));
+	Folder.prototype.getFiles = function (filtro) { if (/^\/Volumes\/PERGUNTAS/.test(this.fsName)) listas.push(filtro); return getFiles.apply(this, arguments); };
+
+	try {
+		varios(100, (i) => put(pasta + '/M' + i + '.mov', 'x', T + i * M / 2));
+
+		// metade em volume caído: a versão de antes das sequências (df93689) fazia 100 perguntas
+		[(n) => n + '.mov', (n) => n + '_[#####].png'].forEach((nome) => {
+			const res = roda(varios(100, (i) => i % 2 ? item('M' + i + '.mov', pasta) : item(nome('Z' + i), '/Volumes/CAIU/P')));
+
+			ok(/ · 50$/.test(res) && res.split(',').length === 50, res);
+			ok(perguntas.filter((p) => /CAIU/.test(p)).length <= 2 && perguntas.length <= 55, perguntas.length + ' perguntas, no volume caído: ' + perguntas.filter((p) => /CAIU/.test(p)));
+		});
+
+		// o volume lento para no tempo dele, com os mais recentes lidos; o caído que demora não gasta o tempo dos outros
+		ctx.PAD_PERGUNTAR_MS = 100;
+		espera = (p) => (/CAIU/.test(p) ? 150 : /M9/.test(p) ? 0 : 20);
+		igual(roda(varios(100, (i) => item('M' + i + '.mov', pasta))).replace(/^.*,(M99)/, '… $1'), '… M99 · ' + (100 - perguntas.length), 'o volume lento');
+		ok(perguntas.length >= 11 && perguntas.length <= 16, 'o volume lento: ' + perguntas.length + ' perguntas');
+		espera = (p) => (/CAIU/.test(p) ? 150 : 0);
+		igual(roda([item('M1.mov', pasta), item('M2.mov', pasta), item('Z.mov', '/Volumes/CAIU/P')]), 'M1,M2 · 1', 'o caído que demora');
+		espera = () => 0;
+		ctx.PAD_PERGUNTAR_MS = tempo;
+
+		// 30 sequências apagadas da mesma pasta: uma lista, com o filtro do que elas têm em comum; uma só: o nome dela
+		igual(roda(varios(30, (i) => seq('SUMIU ' + (10 + i), pasta)).concat(item('M1.mov', pasta))), 'M1 · 0', 'apagadas');
+		igual(listas.join(), 'SUMIU *.png', 'as listas');
+		roda([seq('SUMIU 1', pasta), item('M1.mov', pasta)]);
+		igual(listas.join(), 'SUMIU 1_*.png', 'uma só');
+
+		// a pasta apagada: uma pergunta por ela, sem lista nem aviso
+		igual(roda([item('V.mov', pasta + '/FOI'), seq('A', pasta + '/FOI'), seq('B', pasta + '/FOI'), item('M1.mov', pasta)]), 'M1 · 0', 'a pasta apagada');
+		ok(!listas.length && perguntas.filter((p) => /FOI$/.test(p)).length === 1, perguntas.join('\n'));
+
+		// a sobra velha no número calculado (a área numerada de 0 com quadros de antes até o 899; 15 fps na comp de 30)
+		quadros('AREA', 0, 119, T + M);
+		quadros('AREA', 120, 899, T - 600 * M);
+		quadros('QUINZE', 0, 59, T + M);
+		quadros('QUINZE', 60, 119, T - 600 * M);
+		quadros('ANTIGA', 0, 119, T - 900 * M);
+		igual(roda([seq('ANTIGA', pasta), seq('AREA', pasta, { ini: 10 }), item('M1.mov', pasta), seq('QUINZE', pasta)]), 'AREA,M1,QUINZE · 0', 'a sobra velha');
+	} finally {
+		ctx.app.project.renderQueue = antes;
+		ctx.PAD_PERGUNTAR_MS = tempo;
+		Folder.prototype.getFiles = getFiles;
+		[File, Folder].forEach((K, n) => Object.defineProperty(K.prototype, 'exists', existe[n]));
 		apagarPasta(pasta);
 	}
 });
