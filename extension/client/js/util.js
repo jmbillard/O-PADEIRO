@@ -1065,7 +1065,7 @@
 	//       vazio: function (vez) { … }               // opcional: o que conta como vazio (só espaços, por padrão). o que ele lançar é falha
 	//   });
 	//   busca.digitou(texto, contexto) → vez   // a pessoa mexeu: lê depois da pausa. a vez muda já na tecla: a resposta no ar não entra mais
-	//   busca.le(texto, contexto) → vez        // a janela relê, já (a comp que mudou, os filmes que chegaram)
+	//   busca.le(texto, contexto, comPausa) → vez // a janela relê (a comp que mudou, os filmes que chegaram): já ou, comPausa, depois dela
 	//   busca.larga() → vez                    // nada a ler: a de antes não vale mais, e quem espera é solto
 	//   busca.desiste()                        // a pessoa saiu do campo: larga só a espera do Enter (desteTexto); a leitura segue
 	//   busca.noAr(), busca.vez(), busca.lida() // na pausa ou lendo; a de agora; a última respondida (null: nenhuma, ou largada)
@@ -1183,9 +1183,9 @@
 			});
 		}
 
-		function comeca(texto, contexto, pessoa) {
+		function comeca(texto, contexto, pessoa, comPausa) {
 			var v = cria(texto, contexto);
-			var pausa = pessoa ? o.pausa : 0;
+			var pausa = comPausa ? o.pausa : 0;
 			var leitura = o.ler;
 			var dentro = ocupada;
 			var vazio = false;
@@ -1234,10 +1234,10 @@
 
 		return {
 			digitou: function (texto, contexto) {
-				return comeca(texto, contexto, true);
+				return comeca(texto, contexto, true, true);
 			},
-			le: function (texto, contexto) {
-				return comeca(texto, contexto, false);
+			le: function (texto, contexto, comPausa) {
+				return comeca(texto, contexto, false, comPausa);
 			},
 			larga: larga,
 			desiste: function () {

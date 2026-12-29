@@ -257,6 +257,7 @@ projetos com o nome certo).
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
 
 	var NODE_READ_MS = 5000; // a rede lenta: passou disso, a pasta fica sem as de dentro (o After nunca espera)
+	var PASTAS_ESPERA_MS = NODE_READ_MS + 1000; // o Enter e o Tab esperam as pastas do texto de agora (output, editor); depois, fica o digitado
 
 	function nodeFsOk() {
 		var fs = PAD_NODE.fs;
@@ -450,6 +451,11 @@ projetos com o nome certo).
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
 		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, digitado) : [], segs: all, path: path, naoLida: naoLida, recusado: temRecusado(novos), nomeRuim: temNomeRuim(novos) };
+	}
+
+	// a leitura que caiu por um defeito: como a pasta que não deu para ler (nada é gravado, e o próximo clique lê de novo)
+	function walkSemLeitura(base, o) {
+		return { base: base, levels: o.levels, here: base, hereName: '', info: null, shown: [], segs: [], path: base, naoLida: true, recusado: false, nomeRuim: false };
 	}
 
 	// o campo depois de escolher uma pasta da lista: ela entra no nível que a lista mostra (walk.levels), não no do campo,
@@ -3147,9 +3153,9 @@ projetos com o nome certo).
 		if (state.screen === 'claquete') renderAttractions();
 	}
 
-	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: NODE_READ_MS)
+	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: PASTAS_ESPERA_MS)
 	function waitUntil(test, ms) {
-		var end = Date.now() + (ms || NODE_READ_MS + 1000);
+		var end = Date.now() + (ms || PASTAS_ESPERA_MS);
 
 		return new Promise(function (resolve) {
 			var tick = function () {
@@ -4279,38 +4285,31 @@ projetos com o nome certo).
 		return state.outCustom || fillWhat(state.plan && state.plan.output) || '';
 	}
 
-	function outParts() {
-		var parts = $('out-in').value.replace(/^\s*\/+/, '').split('/');
+	function outParts(texto) {
+		var parts = (texto == null ? $('out-in').value : texto).replace(/^\s*\/+/, '').split('/');
 
 		return { levels: parts.slice(0, -1), last: parts[parts.length - 1].trim(), parts: parts };
 	}
 
-	function outLookup(open) {
-		clearTimeout(state.outTimer);
+	// as pastas da subpasta digitada. o contexto da vez é a pasta de partida; sem nada digitado, as pastas dela
+	var leituraDoOutput = PAD_UTIL.leituraDoDigitado({
+		pausa: 60,
+		vazio: function () {
+			return false;
+		},
+		ler: async function (vez) {
+			var o = outParts(vez.texto);
+			var walk = await walkPath(vez.contexto, o.levels, o.last, true);
 
-		var seq = state.outSeq = (state.outSeq || 0) + 1;
-		var base = outBase();
+			walk.dono = vez.contexto;
 
-		state.outOpen = open !== false;
-		state.outBusy = false;
-		if (!base || state.outSkip) {
-			state.outWalk = null;
-			return renderOut();
-		}
+			return walk;
+		},
+		mostrar: function (walk, vez) {
+			var o = outParts(vez.texto);
 
-		state.outBusy = true;
-		state.outTimer = setTimeout(async function () {
-			var typed = $('out-in').value;
-			var o = outParts();
-			var walk = await walkPath(base, o.levels, o.last, true);
-
-			walk.dono = base;
-
-			if (seq !== state.outSeq) return;
-			state.outBusy = false;
-			if (!flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
+			if (!flow.pick) return leituraDoOutput.larga(); // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
-			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 			avisaNomes();
 
 			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
@@ -4322,7 +4321,35 @@ projetos com o nome certo).
 				}
 			}
 			renderOut();
-		}, 60);
+		},
+		// a pasta que não dá para ler não cai aqui (o walk vem com naoLida): só um defeito. conta como ela, e o Criar não grava
+		falhou: function (err, vez) {
+			state.outAutoSettle = false;
+			state.outWalk = walkSemLeitura(vez.contexto, outParts(vez.texto));
+			state.outWalk.dono = vez.contexto;
+			renderOut();
+		}
+	});
+
+	// pessoa: ela digitou (e não a janela, que relê)
+	function outLookup(open, pessoa) {
+		var base = outBase();
+		var typed = $('out-in').value;
+
+		state.outOpen = open !== false;
+		if (!base || state.outSkip) {
+			outWalkSai();
+			return renderOut();
+		}
+		if (pessoa) leituraDoOutput.digitou(typed, base);
+		else leituraDoOutput.le(typed, base, true);
+	}
+
+	// a lista do output na tela é a deste texto?
+	function outDoTexto(texto) {
+		var lida = leituraDoOutput.lida();
+
+		return !!state.outWalk && !!lida && lida.texto === texto;
 	}
 
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, volta
@@ -4342,7 +4369,7 @@ projetos com o nome certo).
 	// a lista do output era de outra pasta de partida (outra pasta…, outra atração): não vale mais
 	function outWalkSai() {
 		state.outWalk = null;
-		state.outWalkFor = null;
+		leituraDoOutput.larga();
 	}
 
 	// "outra pasta…": o navegador de pastas, aberto na pasta do output (ou na mais perto que existe)
@@ -4370,8 +4397,8 @@ projetos com o nome certo).
 		avisaNomes(true);
 		// com a lista fechada, só quando há subpasta digitada: ela vai para a pasta de agora
 		if (base && state.outWalk && state.outWalk.dono !== base && (open || outDigitado())) {
-			outWalkSai();
-			outLookup(!!state.outOpen); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…")
+			state.outWalk = null;
+			outLookup(!!state.outOpen); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…"); o Enter à espera segue
 		}
 
 		var walk = state.outWalk;
@@ -4474,7 +4501,9 @@ projetos com o nome certo).
 
 		if (!digitado || state.outSkip || !outBase()) return true;
 
-		return !!state.outWalk && state.outWalk.dono === outBase() && nomesDoCampo(String(state.outWalkFor || '').split('/')) === digitado;
+		var lida = leituraDoOutput.lida();
+
+		return !!state.outWalk && state.outWalk.dono === outBase() && !!lida && nomesDoCampo(lida.texto.split('/')) === digitado;
 	}
 
 	// o output que vai para o projeto: a pasta de partida + as subpastas (as novas são criadas)
@@ -4562,7 +4591,7 @@ projetos com o nome certo).
 		if ((deNovo && state.lookupBusy) || (!state.lookupBusy && projetoNaoLido(false))) lookupDeNovo();
 		else if (deNovo && destinoNoAr() && state.refazendo.deNovo) state.refazendo.deNovo();
 		else if (deNovo && flow.pick && state.planBusy) planCriar();
-		if (deNovo) state.outBusy = false;
+		if (deNovo && !outLido()) leituraDoOutput.larga();
 		if (projetoNaoLido(comOutput)) outWalkSai();
 
 		var res = await esperaLeitura(texto, function () {
@@ -4575,7 +4604,7 @@ projetos com o nome certo).
 			}
 			if (!state.plan || state.planBusy) return false;
 			if (!comOutput || outLido()) return true;
-			if (!state.outBusy) outLookup(!!state.outOpen);
+			if (!leituraDoOutput.noAr()) outLookup(!!state.outOpen);
 
 			return false;
 		});
@@ -6053,7 +6082,7 @@ projetos com o nome certo).
 		});
 		// o output e o editor: só com a lista do texto de agora; antes dela, o Tab espera a leitura (completar com a de
 		// antes apagaria o que se digitou depois). outro texto ou outro campo no meio da espera: não vale mais
-		var tabComALista = function (id, atual, procura, completa) {
+		var tabComALista = function (id, leitura, atual, procura, completa) {
 			var typed = $(id).value;
 
 			if (atual(typed)) return completa();
@@ -6062,12 +6091,10 @@ projetos com o nome certo).
 			var pend = state.tabPendente = { id: id, texto: typed, depois: null }; // depois: o Enter que veio logo a seguir (depoisDoTab)
 
 			procura(typed);
-			waitUntil(function () {
-				return state.tabPendente !== pend || atual(typed) || $(id).value !== typed;
-			}).then(function () {
+			leitura.espera(PASTAS_ESPERA_MS, true).then(function (res) {
 				if (state.tabPendente !== pend) return;
 				state.tabPendente = null;
-				if ($(id).value !== typed || document.activeElement !== $(id)) return;
+				if (res === 'largada' || $(id).value !== typed || document.activeElement !== $(id)) return;
 				if (atual(typed)) completa();
 				if (pend.depois) pend.depois();
 			});
@@ -6078,8 +6105,8 @@ projetos com o nome certo).
 		comboKeys('out-in', 'out-list', function () {
 			if (!outBase()) return false;
 
-			return tabComALista('out-in', function (typed) {
-				return !!state.outWalk && state.outWalkFor === typed && state.outWalk.dono === outBase();
+			return tabComALista('out-in', leituraDoOutput, function (typed) {
+				return outDoTexto(typed) && state.outWalk.dono === outBase();
 			}, function () {
 				outLookup(true);
 			}, function () {
@@ -6101,7 +6128,13 @@ projetos com o nome certo).
 		};
 
 		comboKeys('ed-atracao', 'ed-atr-list', function () {
-			return tabComALista('ed-atracao', function (typed) {
+			return tabComALista('ed-atracao', { espera: function () {
+				var typed = $('ed-atracao').value;
+
+				return waitUntil(function () {
+					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
+				});
+			} }, function (typed) {
 				return state.edWalkFor === typed;
 			}, function (typed) {
 				edLookup(typed, false);
@@ -6294,7 +6327,7 @@ projetos com o nome certo).
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
 			tiraMarca('out-list');
-			outLookup(true);
+			outLookup(true, true);
 		});
 		$('out-in').addEventListener('focus', function () {
 			state.outSkip = false;
@@ -6313,12 +6346,9 @@ projetos com o nome certo).
 			var typed = $('out-in').value;
 
 			// a lista do texto de agora (a leitura sai depois da tecla e lê a rede): nunca a de antes
-			if (outBase() && !state.outSkip && state.outWalkFor !== typed) {
+			if (outBase() && !state.outSkip && !outDoTexto(typed)) {
 				outLookup(state.outOpen);
-				await waitUntil(function () {
-					return state.outWalkFor === typed || $('out-in').value !== typed;
-				});
-				if ($('out-in').value !== typed) return;
+				if (await leituraDoOutput.espera(PASTAS_ESPERA_MS, true) === 'largada' || $('out-in').value !== typed) return;
 			}
 
 			var o = outParts();
@@ -6335,6 +6365,7 @@ projetos com o nome certo).
 		$('out-in').addEventListener('keydown', function (e) {
 			if (e.key !== 'Escape') return;
 			e.preventDefault();
+			leituraDoOutput.desiste(); // o Enter ou o Tab à espera não completa mais
 			outEdit(false);
 		});
 		$('out-card').addEventListener('click', function () {
@@ -6347,8 +6378,8 @@ projetos com o nome certo).
 		$('out-open').addEventListener('click', async function () {
 			// a subpasta de agora, não a da última leitura
 			if (!outLido()) {
-				if (!state.outBusy) outLookup(!!state.outOpen);
-				await waitUntil(outLido);
+				if (!leituraDoOutput.noAr()) outLookup(!!state.outOpen);
+				await leituraDoOutput.espera(PASTAS_ESPERA_MS);
 				if (!outLido()) return;
 			}
 			openOutput(outTarget().output);

@@ -449,6 +449,22 @@ function fakeDoc(html) {
 			assert.strictEqual(c.lidos[0].vez.contexto, 'de novo');
 		});
 
+		await test('leitura: le() com a pausa: duas releituras seguidas leem uma vez, e o Enter do mesmo texto continua', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const enter = c.ouve(c.l.espera(0, true));
+
+			c.l.le('a', 1, true);
+			await c.anda(150);
+			c.l.le('a', 2, true);
+			await c.anda(199);
+			assert.deepStrictEqual([c.lidos.length, c.l.noAr(), enter.res], [0, true, '']);
+			await c.anda(1);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([c.lidos.length, c.lidos[0].vez.contexto, enter.res], [1, 2, 'pronta']);
+		});
+
 		await test('leitura: apagar chama o apagou na hora, sem ler, e o botão que esperava recebe "pronta"', async () => {
 			const c = cena();
 
