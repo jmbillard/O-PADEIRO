@@ -16,6 +16,8 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	if (window.__adobe_cep__) return;
 
 	var mode = (location.search.match(/mock=(\w+)/) || [])[1] || '';
+	// o ano das pastas de mentira: o de agora (com o ano escrito, os testes quebrariam na virada)
+	var ANO = new Date().getFullYear();
 
 	// a tabela de seções da configuração (regras/configuracao.js, ADR 0005): o host de teste lê e grava as seções da
 	// equipe por ela, como o host. Nas páginas que não carregam a regra (as que o painel não precisa dela no After), o
@@ -1082,7 +1084,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			if (mode === 'semrender') throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo do render): renderize antes de copiar.');
 
-			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/';
+			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/';
 			var win = '\\\\srv-sp.exemplo.local\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
 			var sistema = /win/.test(mode) ? 'Win' : 'Mac';
 			var arquivos = [
@@ -1618,7 +1620,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var c = window.PAD_MOCK_CUR || (window.PAD_MOCK_CUR = mode === 'created' ? { oQueE: '', designer: 'JMBILLARD', criado: '2026-11-12', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_N_/NAO NAO OLHE', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }, { sigla: 'TMOTA', day: '2026-11-15' }], atracao: 'Tela Quente', root: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE', file: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS/_N_/NAO NAO OLHE/01 PROJETOS/NAO NAO OLHE.aep' } : null);
 
 			// ?mock=outside: com os dados do padeiro, mas salvo na Área de Trabalho
-			if (!c && mode === 'outside') return { created: false, outside: true, oQueE: 'CONVIDADOS', designer: 'JMBILLARD', siglaDoLogin: 'JMBILLARD', atracao: 'Domingão com Huck', output: '', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', file: '/Users/jmbillard/Desktop/teste.aep', fileName: 'teste.aep', hasItems: true, sigla: 'JMBILLARD' };
+			if (!c && mode === 'outside') return { created: false, outside: true, oQueE: 'CONVIDADOS', designer: 'JMBILLARD', siglaDoLogin: 'JMBILLARD', atracao: 'Domingão com Huck', output: '', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO, file: '/Users/jmbillard/Desktop/teste.aep', fileName: 'teste.aep', hasItems: true, sigla: 'JMBILLARD' };
 			// ?mock=converted: projeto antigo que o After converteu ao abrir (sem arquivo), com os dados do padeiro
 			if (!c && mode === 'converted') return { created: false, outside: true, unsaved: true, oQueE: 'PACOTE GRAFICO', designer: 'JMBILLARD', siglaDoLogin: 'JMBILLARD', atracao: 'Premio Multishow', criado: '2024-10-02', editores: [{ sigla: 'JMBILLARD', day: '2024-10-02' }], salvo: { sigla: 'JMBILLARD', day: '2024-10-02' }, output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PREMIO MULTISHOW', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/PREMIO MULTISHOW', file: '', fileName: '', modified: 0, hasItems: true, sigla: 'JMBILLARD' };
 			if (!c && mode === 'saved' && window.PAD_MOCK_SAVED === undefined) window.PAD_MOCK_SAVED = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/A CLINICA/01 PROJETOS/A CLINICA TESTE.aep';
@@ -1650,22 +1652,22 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			}
 
 			var TREE = {
-				'DOMINGAO COM HUCK/2026': ['DANÇA DOS FAMOSOS', 'DOMINGÃO RECORD', 'QUEM QUER SER UM MILIONÁRIO', 'VIDEOSHOW', 'TE VI NA TV', 'ARQUIVO CONFIDENCIAL', 'PATRÕES'],
-				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['ESTREIA', 'FINAL', 'SEMIFINAL'],
-				'DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS/FINAL': ['2025'],
+				['DOMINGAO COM HUCK/' + ANO]: ['DANÇA DOS FAMOSOS', 'DOMINGÃO RECORD', 'QUEM QUER SER UM MILIONÁRIO', 'VIDEOSHOW', 'TE VI NA TV', 'ARQUIVO CONFIDENCIAL', 'PATRÕES'],
+				['DOMINGAO COM HUCK/' + ANO + '/DANÇA DOS FAMOSOS']: ['ESTREIA', 'FINAL', 'SEMIFINAL'],
+				['DOMINGAO COM HUCK/' + ANO + '/DANÇA DOS FAMOSOS/FINAL']: ['2025'],
 				'CHEF DE ALTO NIVEL': ['REPESCAGEM'],
 				// o output da atração nova dos testes de tela (ui-states.js): as subpastas da lista do output
 				'OUT/PROGRAMAS/TESTE NOVO': ['CHAMADAS', 'VINHETAS', '01_PROJETOS'],
-				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026': ['CHAMADAS', 'DANÇA DOS FAMOSOS', 'VIRADA'],
-				'cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026/DANÇA DOS FAMOSOS': ['SEMANA 1', 'SEMANA 2'],
+				['cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ANO]: ['CHAMADAS', 'DANÇA DOS FAMOSOS', 'VIRADA'],
+				['cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/DANÇA DOS FAMOSOS']: ['SEMANA 1', 'SEMANA 2'],
 				// a organização nova (PROJETOS/…/{atracao}/{ano}): os quadros de outro ano viram exemplos
-				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK': ['2025', '2026'],
-				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2025': ['DANÇA DOS FAMOSOS', 'QUEM VEM PRA CANTAR', 'THE WALL', 'VOCÊ DECIDE'],
-				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/2026': ['THE WALL'],
+				'PROJETOS/PROGRAMAS/DOMINGAO COM HUCK': [String(ANO - 1), String(ANO)],
+				['PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/' + (ANO - 1)]: ['DANÇA DOS FAMOSOS', 'QUEM VEM PRA CANTAR', 'THE WALL', 'VOCÊ DECIDE'],
+				['PROJETOS/PROGRAMAS/DOMINGAO COM HUCK/' + ANO]: ['THE WALL'],
 				// o tipo de caminho fixo (CARNAVAL {ano}): as pastas das atrações que já estão nele (projeto do tipo, nos testes)
-				['CARNAVAL/CARNAVAL ' + new Date().getFullYear()]: ['APOTEOSE', 'BLOCO DA PRAÇA', 'FOGOS DUTRA', 'GLO NA RUA', 'GLOBELEZA'],
+				['CARNAVAL/CARNAVAL ' + ANO]: ['APOTEOSE', 'BLOCO DA PRAÇA', 'FOGOS DUTRA', 'GLO NA RUA', 'GLOBELEZA'],
 				// o quadro do tipo fixo com pastas dentro (o chip entra e mostra as pastas dele, como digitar à mão)
-				['CARNAVAL/CARNAVAL ' + new Date().getFullYear() + '/APOTEOSE']: ['ABERTURA', 'DESFILE'],
+				['CARNAVAL/CARNAVAL ' + ANO + '/APOTEOSE']: ['ABERTURA', 'DESFILE'],
 				// o filme que já tem projeto: as pastas da estrutura (a claquete recolhe e vai para os .aep)
 				'_A_/ANNA - O PERIGO TEM NOME (2019)': ['03BOARDS', '05SAIDA', '06EXTERNOS'],
 				'_A_/ANNA - O PERIGO TEM NOME': ['03BOARDS', '05SAIDA', '06EXTERNOS']
@@ -1729,18 +1731,18 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				{ name: 'Mais Você', pat: ['MAIS VOCE'], path: '/Volumes/SHARE_EXEMPLO/REDE_EXEMPLO/PROGRAMAS/MAIS VOCE/2021-2026' },
 				{ name: 'Chef de Alto Nível', pat: ['CHEF'], path: V + '/PROGRAMAS/CHEF DE ALTO NIVEL/01 PROJETOS', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/CHEF DE ALTO NIVEL' },
 				// com card novo no Trello (os cards ficam em mockCards)
-				{ name: 'Domingão com Huck', pat: ['DOMINGAO'], path: V + '/PROGRAMAS/DOMINGAO COM HUCK/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026' },
-				{ name: 'Prêmio Rede Globo', pat: ['PREMIO'], path: V + '/SHOWS/PREMIO REDE GLOBO/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO/2026' },
-				{ name: 'Vem Aí', pat: ['VEM AI'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_2/PROGRAMAS/VEM AI/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/VEM AI/2026' },
-				{ name: 'Carnaval', pat: ['CARNAVAL'], path: V + '/SHOWS/CARNAVAL/2026', out: '' },
+				{ name: 'Domingão com Huck', pat: ['DOMINGAO'], path: V + '/PROGRAMAS/DOMINGAO COM HUCK/' + ANO, out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ANO },
+				{ name: 'Prêmio Rede Globo', pat: ['PREMIO'], path: V + '/SHOWS/PREMIO REDE GLOBO/' + ANO, out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/PREMIO REDE GLOBO/' + ANO },
+				{ name: 'Vem Aí', pat: ['VEM AI'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_2/PROGRAMAS/VEM AI/' + ANO, out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/VEM AI/' + ANO },
+				{ name: 'Carnaval', pat: ['CARNAVAL'], path: V + '/SHOWS/CARNAVAL/' + ANO, out: '' },
 				// a atração de todo fim de ano, com a pasta do ano passado no índice (test-projetista.js, P10)
-				{ name: 'Festa Anual', pat: ['FESTA ANUAL'], path: V + '/INSTITUCIONAL/FIM DE ANO/' + (new Date().getFullYear() - 1) + '/FESTA ANUAL ' + (new Date().getFullYear() - 1), out: '' },
+				{ name: 'Festa Anual', pat: ['FESTA ANUAL'], path: V + '/INSTITUCIONAL/FIM DE ANO/' + (ANO - 1) + '/FESTA ANUAL ' + (ANO - 1), out: '' },
 				{ name: 'Chef Especial', pat: ['CHEF QUEM'], path: V + '/PROGRAMAS/CHEF ESPECIAL' },
 				{ name: 'Quem Ama Cuida', pat: ['QUEM AMA'], path: V + '/NOVELAS/QUEM AMA CUIDA/01PROJETOS' },
 				{ name: 'Tela Quente', pat: ['TELA', 'TELA QUENTE'], path: '/Volumes/VFX/imagem/drive_l/Fileserver_1/FILMES/TITULOS', film: true },
 				{ name: 'Sessão da Tarde', pat: ['S TARDE', 'STARDE'], path: V + '/INSTITUCIONAL/ON AIR 2021/01PROJETOS' },
 				// as da janela PROMeiro · produções (scripts/e2e-janela.js): uma sem projeto ainda, outra com o .aep do card
-				{ name: 'Show da Noite', pat: ['SHOW DA NOITE'], path: V + '/SHOWS/SHOW DA NOITE/2026', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/SHOW DA NOITE' },
+				{ name: 'Show da Noite', pat: ['SHOW DA NOITE'], path: V + '/SHOWS/SHOW DA NOITE/' + ANO, out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/SHOWS/SHOW DA NOITE' },
 				{ name: 'Festa na Praça', pat: ['FESTA NA PRACA'], path: V + '/SHOWS/FESTA NA PRACA/01 PROJETOS' },
 				{ name: 'O Mentiroso', pat: ['MENTIROSO'], path: '', out: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/C# ABERTA & INTER/ARTE RJ/FILMES/TITULOS/_M_/O MENTIROSO', isFilm: true, year: '1997' }
 			];
@@ -1892,7 +1894,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		// a janela do coletar: as mídias do projeto (as imagens da documentação servem de miniatura)
 		coletarList: function () {
 			var D = location.pathname.replace(/\/extension\/client\/[^\/]*$/, '') + '/docs/images/';
-			var R = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/02 ARQUIVOS';
+			var R = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/02 ARQUIVOS';
 
 			// ?mock=muitos: 28 arquivos em cada situação (a fileira do filtro com números de dois dígitos)
 			if (mode === 'muitos') {
@@ -1902,12 +1904,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 					for (var i = 0; i < 28; i++) many.push({ id: 100 + k * 28 + i, name: st + '_' + i + '.png', file: '/Volumes/VFX/ANTIGO/' + st + '_' + i + '.png', kind: 'imagens', state: st, layers: 1 });
 				});
 
-				return { project: 'DOMINGAO COM HUCK SERVICO.aep', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', dests: { imagens: '02_ARQUIVOS/IMAGENS' }, items: many };
+				return { project: 'DOMINGAO COM HUCK SERVICO.aep', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO, dests: { imagens: '02_ARQUIVOS/IMAGENS' }, items: many };
 			}
 
 			return {
 				project: 'DOMINGAO COM HUCK SERVICO.aep',
-				root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026',
+				root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO,
 				dests: { videos: '02_ARQUIVOS/VÍDEOS', sequencias: '02_ARQUIVOS/IMAGENS', imagens: '02_ARQUIVOS/IMAGENS', audio: '02_ARQUIVOS/AUDIOS', dados: '02_ARQUIVOS/DADOS' },
 				items: [
 					{ id: 11, name: 'logo_convidado.png', file: D + 'ae-estrutura-projeto.png', kind: 'imagens', state: 'local', layers: 2 },
@@ -1963,11 +1965,11 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		versionInfo: function () {
 			if (mode === 'unsaved') return { major: 25, version: '25.2x45', path: '', name: '', folder: '', dirty: true };
 
-			return { major: 25, version: '25.2x45', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep', name: 'DOMINGAO COM HUCK SERVICO.aep', folder: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS', dirty: false };
+			return { major: 25, version: '25.2x45', path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep', name: 'DOMINGAO COM HUCK SERVICO.aep', folder: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/01 PROJETOS', dirty: false };
 		},
 
 		versionSave: function () {
-			return { path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep' };
+			return { path: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/01 PROJETOS/DOMINGAO COM HUCK SERVICO.aep' };
 		},
 
 		coletarReveal: function () {
@@ -2121,7 +2123,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			if (mode === 'fail' || window.PAD_MOCK_RELIGADOS) return { busca: 1, found: [], still: window.PAD_MOCK_RELIGADOS ? still : still.concat([{ id: 15, name: 'arte_antiga.psd' }]), partial: false };
 
-			return { busca: 1, found: [{ id: 15, name: 'arte_antiga.psd', from: '/Volumes/VFX/ANTIGO/02 ARQUIVOS/arte_antiga.psd', to: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/02 ARQUIVOS/IMAGENS/arte_antiga.psd', how: 'busca', more: 1 }], still: still, partial: false };
+			return { busca: 1, found: [{ id: 15, name: 'arte_antiga.psd', from: '/Volumes/VFX/ANTIGO/02 ARQUIVOS/arte_antiga.psd', to: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/02 ARQUIVOS/IMAGENS/arte_antiga.psd', how: 'busca', more: 1 }], still: still, partial: false };
 		},
 
 		coletarReligar: async function () {
@@ -2140,7 +2142,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		coletarBegin: function (a) {
 			if (mode === 'unsaved' && !(a && a.path)) throw new Error('#PAD_095 - salve o projeto antes de coletar (os arquivos vão para a pasta dele), ou use o clique direito para escolher a pasta.');
 
-			return { coleta: 1, target: '/Volumes/VFX/PROGRAMAS/DOMINGAO COM HUCK/2026', ids: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], missing: [] };
+			return { coleta: 1, target: '/Volumes/VFX/PROGRAMAS/DOMINGAO COM HUCK/' + ANO, ids: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], missing: [] };
 		},
 
 		coletarStep: async function (a) {
@@ -2517,10 +2519,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		var desdeMeiaNoite = (Date.now() - new Date().setHours(0, 0, 0, 0)) / 3600000;
 		var equipe = [['Ana Souza', 'asouza'], ['Bruno Lima', 'blima'], ['Diego Ramos', 'dramos'], ['Elisa Prado', 'eprado'], ['Fábio Teixeira', 'fteixeira'], ['Gabriela Rocha', 'grocha'], ['Heitor Campos', 'hcampos']];
 		var claquetes = [
-			'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 17-12 G5', 'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 142', 'SHOWS/SHOW DA NOITE/2026/01_PROJETOS/SHOW DA NOITE CH 20-12 SP',
-			'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 18-12 SP', 'SHOWS/CARNAVAL/2026/01_PROJETOS/CARNAVAL CONTAGEM 60 DIAS', 'SHOWS/FESTA NA PRACA/01 PROJETOS/FESTA NA PRACA CH 19-12 RJ',
-			'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 143', 'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH FINAL', 'SHOWS/SHOW DA NOITE/2026/01_PROJETOS/SHOW DA NOITE TARJAS',
-			'PROGRAMAS/VEM AI/2026/01_PROJETOS/VEM AI CH JANEIRO', 'SHOWS/CARNAVAL/2026/01_PROJETOS/CARNAVAL CH DESFILES SP', 'PROGRAMAS/CHEF DE ALTO NIVEL/2026/01_PROJETOS/CHEF DE ALTO NIVEL CH 19-12 G5'
+			'PROGRAMAS/CHEF DE ALTO NIVEL/' + ANO + '/01_PROJETOS/CHEF DE ALTO NIVEL CH 17-12 G5', 'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 142', 'SHOWS/SHOW DA NOITE/' + ANO + '/01_PROJETOS/SHOW DA NOITE CH 20-12 SP',
+			'PROGRAMAS/CHEF DE ALTO NIVEL/' + ANO + '/01_PROJETOS/CHEF DE ALTO NIVEL CH 18-12 SP', 'SHOWS/CARNAVAL/' + ANO + '/01_PROJETOS/CARNAVAL CONTAGEM 60 DIAS', 'SHOWS/FESTA NA PRACA/01 PROJETOS/FESTA NA PRACA CH 19-12 RJ',
+			'NOVELAS/QUEM AMA CUIDA/01PROJETOS/QUEM AMA CUIDA CH CAP 143', 'PROGRAMAS/CHEF DE ALTO NIVEL/' + ANO + '/01_PROJETOS/CHEF DE ALTO NIVEL CH FINAL', 'SHOWS/SHOW DA NOITE/' + ANO + '/01_PROJETOS/SHOW DA NOITE TARJAS',
+			'PROGRAMAS/VEM AI/' + ANO + '/01_PROJETOS/VEM AI CH JANEIRO', 'SHOWS/CARNAVAL/' + ANO + '/01_PROJETOS/CARNAVAL CH DESFILES SP', 'PROGRAMAS/CHEF DE ALTO NIVEL/' + ANO + '/01_PROJETOS/CHEF DE ALTO NIVEL CH 19-12 G5'
 		];
 		var dia = [];
 
@@ -2541,9 +2543,9 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 		}
 
 		return { atualizado_em: new Date().toISOString(), designers: { tmota: 'Tânia Mota' }, projetos: [
-			item('PROGRAMAS/DOMINGAO COM HUCK/2026/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
+			item('PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/01_PROJETOS/DOMINGAO COM HUCK CHAMADA.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 0.4, 'aberto'),
 			item('SHOWS/RETROSPECTIVA/2026/01_PROJETOS/RETROSPECTIVA 2.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 1, 'criado'), // apagado do disco: o painel não mostra
-			item('SHOWS/PREMIO REDE GLOBO/2026/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
+			item('SHOWS/PREMIO REDE GLOBO/' + ANO + '/01_PROJETOS/PREMIO 2026 CH PGM REGIONAL G5.aep', 'J M Billard', 'JMBILLARD', 'jmbillard', 3, 'criado'),
 			item('PROGRAMAS/MAIS VOCE/2026/01_PROJETOS/MAIS VOCE SERVICO.aep', 'Ana Souza', 'ASOUZA', 'asouza', 20, 'criado'),
 			item('NOVELAS/TERRA E PAIXAO/01_PROJETOS/TERRA E PAIXAO VINHETA.aep', 'Bruno Lima', 'BLIMA', 'blima', 50, 'aberto'),
 			item('SHOWS/RIO SUMMER BEATS/2026/01_PROJETOS/RIO SUMMER BEATS TESTE.aep', 'lpaiva', 'LPAIVA', 'lpaiva', 100, 'aberto')

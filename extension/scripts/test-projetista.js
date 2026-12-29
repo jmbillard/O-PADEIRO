@@ -113,12 +113,22 @@ const { chromium } = require('playwright');
 const { CLIENT, prepareContext } = require('./ui-states');
 
 let passed = 0;
+let navegador = null;
+const failed = [];
 
+// o caso que falha não para os outros: as falhas são listadas no fim, e o teste sai com 1
 async function check(name, fn) {
 	if (process.env.SO && !name.startsWith(process.env.SO)) return; // SO=R1: só os casos que começam assim
-	await fn();
-	passed++;
-	console.log('✓ ' + name);
+	try {
+		await fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed.push(name);
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+		// as janelas que o caso deixou abertas não pesam nos seguintes
+		for (const c of navegador ? navegador.contexts() : []) await c.close().catch(() => { });
+	}
 }
 
 async function open(browser, url, init) {
@@ -177,7 +187,7 @@ const hidden = (page, id) => page.$eval('#' + id, (e) => e.hidden);
 const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textContent.trim() !== '' && parseFloat(getComputedStyle(e).opacity) > 0.9);
 
 (async () => {
-	const browser = await chromium.launch();
+	const browser = navegador = await chromium.launch();
 
 	try {
 		await check('P3: salvo sem os dados e sem atração achada: a lista fica fechada e o aviso à vista', async () => {
@@ -380,7 +390,9 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 		// PE: o projeto salvo de DOMINGÃO COM HUCK (dados fictícios), aberto no editor
 		const domingao = () => open(browser, 'projetista.html?mock=created', {
 			fn: () => {
-				window.PAD_MOCK_CUR = { oQueE: 'CURIOSIDADE DO MILHAO', designer: 'JMBILLARD', criado: '2026-11-12', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }], atracao: 'Domingão com Huck', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026', output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026', file: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026/01 PROJETOS/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO.aep' };
+				const ano = new Date().getFullYear();
+
+				window.PAD_MOCK_CUR = { oQueE: 'CURIOSIDADE DO MILHAO', designer: 'JMBILLARD', criado: '2026-11-12', editores: [{ sigla: 'JMBILLARD', day: '2026-11-12' }], atracao: 'Domingão com Huck', root: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ano, output: '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ano, file: '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + ano + '/01 PROJETOS/DOMINGAO COM HUCK CURIOSIDADE DO MILHAO.aep' };
 			},
 			arg: null
 		});
@@ -404,8 +416,8 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await p.locator('#ed-atr-list .combo-item', { hasText: nome }).first().click();
 			await p.waitForTimeout(1500);
 		};
-		const PE_PASTA = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/2026';
-		const PE_OUTPUT = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/2026';
+		const PE_PASTA = '/Volumes/VFX/imagem/drive_l/Fileserver_3/PROGRAMAS/DOMINGAO COM HUCK/' + new Date().getFullYear();
+		const PE_OUTPUT = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + new Date().getFullYear();
 
 		await check('PE1: editor: o clique na atração mostra as pastas dela no campo de cima', async () => {
 			const page = await domingao();
@@ -915,7 +927,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const page = await abrirTipos();
 
 			await page.evaluate(async () => {
-				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7', claq: 'TITA ESPECIAL 2026 VT', atr: '', card: 'cardT7', filme: '' } });
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7', claq: 'TITA ESPECIAL ' + new Date().getFullYear() + ' VT', atr: '', card: 'cardT7', filme: '' } });
 			});
 			await page.waitForTimeout(5000);
 			await page.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
@@ -935,7 +947,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const quadro = await abrirTipos();
 
 			await quadro.evaluate(async () => {
-				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7b', claq: 'APOTEOSE 2026 VT', atr: '', card: 'cardT7b', filme: '' } });
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recT7b', claq: 'APOTEOSE ' + new Date().getFullYear() + ' VT', atr: '', card: 'cardT7b', filme: '' } });
 			});
 			await quadro.waitForTimeout(5000);
 			await quadro.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
@@ -2559,7 +2571,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			const page = await abrirTipos();
 
 			await page.evaluate(async () => {
-				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recN5', claq: 'TITA ESPECIAL 2026 VT', atr: '', card: 'cardN5', filme: '' } });
+				await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recN5', claq: 'TITA ESPECIAL ' + new Date().getFullYear() + ' VT', atr: '', card: 'cardN5', filme: '' } });
 			});
 			await page.waitForTimeout(5000);
 			await page.locator('#card-nova .tipo-chip', { hasText: 'CARNAVAL' }).first().click();
@@ -4215,6 +4227,10 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 	}
 
 	console.log('\nO PROJETISTA: ' + passed + ' casos passaram.');
+	if (failed.length) {
+		console.log(failed.length + ' falharam:\n  ' + failed.join('\n  '));
+		process.exit(1);
+	}
 })().catch((err) => {
 	console.error('✗ ' + (err && err.message ? err.message : err));
 	process.exit(1);

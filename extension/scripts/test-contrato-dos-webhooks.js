@@ -19,7 +19,7 @@ campos) e passa cada uma pelo código de verdade, não pelo mock:
 Confere que cada lista sai cheia e com os campos que o padeiro usa. As datas dos cards ('at') são trocadas pela de
 hoje antes, porque os cards só valem por 7 dias.
 
-O formato real é conferido à parte, antes de cada envio ao main, por conferir-webhooks-reais.js (fora do CI: lê os
+O formato real é conferido à parte, antes de cada envio ao main, por conferir-webhooks-reais.js (à mão: lê os
 webhooks de verdade).
 
 Roda em Node, sem navegador e sem After: não é teste no After de verdade.

@@ -10,7 +10,7 @@ que a resposta ainda tem o formato do contrato (contrato/formato.js), o mesmo da
 test-contrato-dos-webhooks.js passa pelo código. É o passo do gestor antes de cada envio ao main: se o n8n mudou o
 formato, o teste com as respostas gravadas não vê.
 
-Não roda no CI. O script só faz GET, mas o de buscar não é só leitura no n8n: antes de responder, ele importa as mensagens
+Roda à mão. O script só faz GET, mas o de buscar não é só leitura no n8n: antes de responder, ele importa as mensagens
 novas do Teams e apaga os arquivos já lidos, como em toda busca feita no painel. A URL de base vem do argumento, nunca do repositório (ele é público). Nada
 da resposta é mostrado além dos nomes dos campos, dos tipos e da contagem.
 

@@ -22,8 +22,11 @@ Contexto único (este repositório):
 ├── GLOSSARY.md
 ├── docs/adr/
 │   ├── 0001-card-so-aponta-a-atracao.md
-│   └── 0002-mes-do-card-vale-mais-que-hoje.md
-└── extension/ (client/, host/, scripts/)
+│   ├── 0002-mes-do-card-vale-mais-que-hoje.md
+│   ├── 0003-pastas-lidas-pelo-node-do-painel.md
+│   ├── 0004-projeto-do-filme-na-pasta-do-filme.md
+│   └── 0005-regras-em-es3-compartilhado.md
+└── extension/ (client/, host/, regras/, scripts/)
 ```
 
 ## Use o vocabulário do glossário

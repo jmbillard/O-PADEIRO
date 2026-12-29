@@ -24,11 +24,21 @@ const { CLIENT, prepareContext } = require('./ui-states');
 
 const TIPOS = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
 let passed = 0;
+let navegador = null;
+const failed = [];
 
+// o caso que falha não para os outros: as falhas são listadas no fim, e o teste sai com 1
 async function check(name, fn) {
-	await fn();
-	passed++;
-	console.log('✓ ' + name);
+	try {
+		await fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed.push(name);
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+		// as janelas que o caso deixou abertas não pesam nos seguintes
+		for (const c of navegador ? navegador.contexts() : []) await c.close().catch(() => { });
+	}
 }
 
 async function open(browser, existing, tipos) {
@@ -77,7 +87,7 @@ function junkFolder() {
 }
 
 (async () => {
-	const browser = await chromium.launch();
+	const browser = navegador = await chromium.launch();
 
 	try {
 		await check('o .aep com outra caixa de letras fica marcado: Abrir projeto', async () => {
@@ -412,6 +422,10 @@ function junkFolder() {
 	});
 
 	console.log('\nJÁ NA PASTA: ' + passed + ' casos passaram.');
+	if (failed.length) {
+		console.log(failed.length + ' falharam:\n  ' + failed.join('\n  '));
+		process.exit(1);
+	}
 })().catch((err) => {
 	console.error('✗ ' + (err && err.message ? err.message : err));
 	process.exit(1);

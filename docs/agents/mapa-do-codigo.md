@@ -107,7 +107,7 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `juntar-secoes` | o que gravar, o que fica da rede e o que é conflito quando duas pessoas salvam | O PRODUTOR (`juntar.js`), `janela-de-configuracao.jsx` |
 | `caminhos` | o lugar de um caminho (rede ou este computador), a chave para comparar, a conversão Mac e Windows e os lugares onde o arquivo que falta pode estar | host inteiro, religar e bolinha do coletar (`coletar.jsx`), O ADAPTADOR |
 | `pasta-mais-proxima` | onde o navegador de pastas abre | `project.jsx` (`pastaMaisProxima`) |
-| `busca-da-atracao` | a atração pela claquete; o que o Enter faz e a parecida (`enter`, `parecida`) | busca (`attractions.js`), O PROJETISTA, `project.jsx` |
+| `busca-da-atracao` | a atração pela claquete; o que o Enter faz e a parecida (`enter`, `parecida`) | busca (`attractions.js`), O PROJETISTA, O CONFEITEIRO, `project.jsx` |
 | `entrada-no-tipo` | o que o nome digitado vira no tipo | O PROJETISTA |
 | `projetos-recentes`, `webhook-do-projeto` | o que registrar, o envio e os avisos da resposta | `project.jsx`, O PROJETISTA |
 | `regra-do-renomear`, `nomes-repetidos` | o nome novo; o `_2` | etiquetador, outputs, arquivista, prévia |
@@ -119,7 +119,6 @@ Todas entram no host; a coluna diz quem usa de fato.
 | `acento-do-mac` | `LUISAÃÉO` → `LUISÃO` | índice da busca, webhook |
 | `texto` | as pontas, o acento e os símbolos do texto | as outras regras e o host |
 | `tokens-do-caminho` | os tokens do caminho (`{atracao}`, `{ano}`…) e o nome do `.aep` | O PROJETISTA, O CONFEITEIRO, o preencher |
-| `busca-da-atracao` | achar a atração pela claquete digitada | O PROJETISTA, O CONFEITEIRO |
 | `nome-de-pasta` | o nome da pasta nova (sem acento, em maiúsculas) e o que o Windows não aceita num nome (símbolos, ponto no fim, `CON`, `NUL`…) | O PROJETISTA, O ARQUIVISTA |
 | `pasta-lixo` | a pasta que não entra nas listas (autosave, OLD, `Thumbs.db`…) | `coletar.jsx`, `templates.jsx`, `project.jsx`, a árvore de templates |
 | `destino-na-migracao` | o destino de cada arquivo na migração da pasta | `migrate.jsx`, `desfazer-a-migracao.jsx` |
@@ -192,7 +191,7 @@ Formato: função do painel → método do host.
   `fontsInstall` instala; `fontsReplace` troca; `padFontsSync` faz o After reler.
 - **Busca de caminhos** (`finder.js`): `loadPaths` → `searchInfo`, depois a cópia pelo Node ou `searchCopy`, e o download
   pelo Node ou `searchDownload`. **Busca nos textos:** `loadTexts` → `textCompList`, `textIndexChunk`.
-- **Configuração** (`productions.js`): `save` → `saveConfiguracaoDaEquipe` com só as seções mudadas e a base de cada uma
+- **Configuração** (`janela-de-configuracao.js`): `save` → `saveConfiguracaoDaEquipe` com só as seções mudadas e a base de cada uma
   (`configuracao/juntar.js`; no host, `padSalvarPorSecao` lê, junta e grava, e tenta de novo se outra pessoa gravou no meio), `savePrefsDesteComputador`, `savePrefsPersonalizadas`, `saveLinksDesteComputador`. O que não foi salvo fica no
   localStorage, um rascunho por janela e por arquivo da equipe (`configuracao/rascunho.js`; o arquivo é o `equipe` da resposta de
   `configuracaoDaEquipe`).
@@ -288,22 +287,25 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-fontes-e-foco` (navegador) | 40 s | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | até 1 s cada | análise do texto do host e das regras (os códigos `#PAD_xxx` contra a tabela do README) |
 | `test-arquivos-do-host` | 0,2 s | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
-| `test-painel` | 4 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
+| `test-painel` | 64 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
 | `test-contrato-dos-webhooks` | 1,5 s | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
-| `conferir-webhooks-reais` | fora do CI | chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
+| `conferir-webhooks-reais` | à mão | chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
 | `check-glossario` | 3 s | código, telas e documentos |
-| `test-desempenho` | 15 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
+| `test-desempenho` | 89 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
 | `check-overlap`, `check-scroll-corners`, `check-selecao` | não medido | idem (o `check-selecao` confere o realce do texto selecionado nos campos) |
 | `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
 | `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
 | `test-forminha` | 2 min | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
-| `test-projetista`, `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta`, `test-barra` | não medido | janelas no navegador com o mock |
+| `test-projetista` | 28 min | O PROJETISTA no navegador com o mock (`SO=R1`: só os casos que começam assim): rodar em segundo plano |
+| `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta`, `test-barra` | não medido | janelas no navegador com o mock |
 | `test-arquivista`, `test-organizacao` | não medido | O ARQUIVISTA (o Parar, o segundo clique, o caminho colado, o foco) e as janelas vizinhas (O CATADOR, O CONTRARREGRA, O TIPÓGRAFO, O VERSIONADOR), no navegador com o mock |
 | `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
 
 O que nenhuma cobre: o After, o ExtendScript, a rede e os comandos de cada sistema. `ui-states.js` não tem telas do `promeiro.html`.
 As telas de documentação saem de `doc-media.js`.
+`DIA=2027-01-01 node -r ./extension/scripts/outro-dia.js <teste>` roda qualquer teste (Node ou navegador) com o relógio noutro dia: o ano de um
+caso ou do `mock-host.js` que dependa de hoje sai do relógio, nunca escrito.
 
 ## Armadilhas
 
@@ -321,7 +323,7 @@ As telas de documentação saem de `doc-media.js`.
   classe, um token `rgb(var(--x-rgb) / n%)` ou um `@supports not`. O `<button>` do 88 não estica: pede `align-items: stretch` e, com `inset: 0`,
   largura e altura. Para ver uma tela nele: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com o snapshot 827102
   (`storage.googleapis.com/chromium-browser-snapshots/Linux_x64/827102/chrome-linux.zip`).
-- **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O ponto único é o `padFolderFromText` (`file system lib.js`): sem `%XX`, é o `new Folder`; com ele, a leitura que existe ou a que chega mais fundo no disco. O `padEnsureFolder`, o `padPathOnDisk` e o `padDisplayPath` passam por ele; para o caminho já lido do disco (um `fsName`, ou montado a partir de um), `padLiteralFile` ou `new Folder(padLiteralPath(…))`. O ARQUIVISTA, o coletar, o migrar e o desfazer usam a pasta com `%20` de verdade no nome. O projeto novo e o salvar leem sempre decodificado (`padDecodedPath`): ela não é usada por eles.
+- **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O ponto único é o `padFolderFromText` (`file system lib.js`): sem `%XX`, é o `new Folder`; com ele, a leitura que existe ou a que chega mais fundo no disco. O `padEnsureFolder`, o `padPathOnDisk` e o `padDisplayPath` passam por ele; para o caminho já lido do disco (um `fsName`, ou montado a partir de um), `padLiteralFile` ou `new Folder(padLiteralPath(…))`. O ARQUIVISTA, o coletar, o migrar, o desfazer, o projeto novo e o salvar usam a pasta com `%20` de verdade no nome.
 - **Rede que recusa criar pasta:** o `padEnsureFolder` lembra a recusa por 15 s (`PAD_PASTA_RECUSADA`) e as outras pastas do mesmo lugar são tentadas uma vez só, sem as esperas. Vale só dentro da operação (`PAD_OPERACAO`, no `PADX_call`) e do compartilhamento; no render e n'A FORMA, cada output começa do zero (`padReachOutputFolder`).
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
 - **Mock:** método novo do host precisa também existir em `mock-host.js`, ou a janela quebra no navegador e nos testes.
