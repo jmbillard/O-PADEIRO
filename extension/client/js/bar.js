@@ -225,9 +225,9 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 	// o aviso não rola e tem de caber na barra (86 px de altura): mostra com os nomes inteiros e, passando do alto, com eles
 	// cada vez mais curtos; no fim, com o texto resumido e (a barra estreita, max 0) só quantos são. monta(max, curto) → o
-	// texto (curto: o resumido, com até esse número de nomes). → o que coube
+	// texto (curto: o resumido, com até esse número de nomes; -1: o mínimo, numa linha de contagens). → o que coube
 	function avisoQueCabe(kind, monta) {
-		var tentativas = [[120], [80], [60], [45], [32], [24], [16], [32, 2], [24, 2], [16, 2], [24, 1], [16, 1], [10, 1], [0, 1]];
+		var tentativas = [[120], [80], [60], [45], [32], [24], [16], [32, 2], [24, 2], [16, 2], [24, 1], [16, 1], [10, 1], [0, 1], [0, -1]];
 		var texto = '';
 
 		for (var i = 0; i < tentativas.length; i++) {
@@ -284,18 +284,27 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		// um render: o nome da comp; o lote: quantos renders
 		var itens = res.itens && res.itens.length ? res.itens : [res.item];
-		var avisar = faltam.length || ilegiveis.length || res.fora;
+		var avisar = faltam.length || ilegiveis.length || res.fora || res.semHora;
 
 		avisoQueCabe(avisar ? 'warn' : 'success', function (max, curto) {
 			var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' do último lote' : nomesDoAviso([res.item.comp || existem[0].nome], max || 10);
 			var lines = [what + ': ' + quem + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
 
+			if (curto === -1) {
+				return what + ' · fora: ' + [
+					faltam.length ? faltam.length + ' não ' + (faltam.length === 1 ? 'existe' : 'existem') : '',
+					ilegiveis.length ? ilegiveis.length + ' sem ler (' + erros.join(', ') + ')' : '',
+					res.fora ? counted(res.fora, 'render antigo', 'renders antigos') : '',
+					res.semHora ? res.semHora + ' sem hora' : ''
+				].filter(Boolean).join(', ') + (faltam.length || ilegiveis.length ? ' · PAD_126' : '');
+			}
 			if (curto) {
 				var fora = [];
 
 				if (faltam.length) fora.push((faltam.length === 1 ? 'não existe ' : 'não existem ') + nomesDoAviso(faltam, max, curto));
-				if (ilegiveis.length) fora.push('não deu para ler (' + erros[0] + ') ' + nomesDoAviso(ilegiveis, max, curto));
+				if (ilegiveis.length) fora.push('não deu para ler (' + erros.join(', ') + ') ' + nomesDoAviso(ilegiveis, max, curto));
 				if (res.fora) fora.push(counted(res.fora, 'render antigo', 'renders antigos') + ' (teto de ' + PAD_ULTIMO_RENDER.TETO + ')');
+				if (res.semHora) fora.push(counted(res.semHora, 'render', 'renders') + ' sem hora');
 				if (fora.length) lines.push('fora: ' + fora.join(' · ') + (faltam.length || ilegiveis.length ? ' · PAD_126' : ''));
 
 				return lines.join(curto === 1 ? ' · ' : '\n');
@@ -305,6 +314,8 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			if (ilegiveis.length) lines.push(PAD_UTIL.errorText('#PAD_126 - não deu para ler (' + erros.join(', ') + ') e ' + (ilegiveis.length === 1 ? 'ficou' : 'ficaram') + ' de fora: ' + nomesDoAviso(ilegiveis, max)));
 			// o teto de arquivos (as linhas da imagem): os renders mais antigos do lote ficaram de fora
 			if (res.fora) lines.push('mais de ' + PAD_ULTIMO_RENDER.TETO + ' arquivos: ' + (res.fora === 1 ? 'o render mais antigo ficou de fora' : 'os ' + res.fora + ' renders mais antigos ficaram de fora'));
+			// o projeto reaberto: sem a hora da fila nem a do arquivo, não se sabe se o render é deste lote
+			if (res.semHora) lines.push(res.semHora === 1 ? '1 render pronto ficou de fora: não deu para saber a hora dele' : res.semHora + ' renders prontos ficaram de fora: não deu para saber a hora deles');
 
 			return lines.join('\n');
 		});

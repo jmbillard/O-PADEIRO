@@ -171,13 +171,14 @@ PADX.openProjectFolder = function () {
 // tamanho, a data e se o arquivo existe (na sequência de imagens, os quadros), o painel lê pelo Node (não trava o After).
 // O começo e o fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds
 // (Integer, null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles (ou com
-// um Date inválido), a data de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; sem
-// nada, nenhum dos dois. O render que falhou ou foi interrompido só conta como tempo de fila andando: a data do arquivo dele
+// um Date inválido), a data de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; na
+// sequência de imagens, a de um quadro (padHoraDaSequencia); sem nada, nenhum dos dois. O render que falhou ou foi interrompido só conta como tempo de fila andando: a data do arquivo dele
 // não serve.
 // A seleção da fila de render não entra: o ExtendScript não diz quais itens estão selecionados no painel Render Queue
 // (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
 // → { sistema: 'Mac' | 'Win', item: { indice, comp, feito } (o mais recente do lote), itens: [{ indice, comp, feito }]
-//     (o lote, na ordem da fila), fora: quantos itens do lote ficaram de fora pelo teto,
+//     (o lote, na ordem da fila), fora: quantos itens do lote ficaram de fora pelo teto, semHora: quantos prontos ficaram de
+//     fora porque não se sabe a hora deles (PAD_ULTIMO_RENDER.semHora),
 //     arquivos: [{ nome, caminho, mac, win, segundos, fps, largura, altura, preset, sequencia, item, chave, fim }] }
 //   o mesmo arquivo em dois itens (o render substituído): uma linha só, a do mais recente (PAD_ULTIMO_RENDER.unicos)
 //   mac / win: '' no do outro sistema quando o render está num disco deste computador; sequencia: true quando o nome
@@ -216,6 +217,99 @@ function padHoraDoRender(item) {
 	return { comeco: null, fim: null };
 }
 
+// Um arquivo que o render escreveu (o nome com o marcador dos quadros não existe no disco): a data do último quadro. o número
+// dele sai da comp (o quadro da linha do tempo, como o After numera, ou a partir de 0 ou de 1), sem listar a pasta. nenhum
+// deles lá: a pasta é listada, só os nomes desta sequência, e vale a data mais nova entre o primeiro, o do meio e o último
+// (o último pode ser a sobra de um render mais longo). listar trava o After: busca.ms é o que resta para isso no clique, e a
+// mesma pasta não é listada duas vezes
+// → { fim (ms ou null), duvida: true quando não deu para saber (a lista não coube no tempo, a pasta não está acessível) }
+var PAD_LISTAR_QUADROS_MS = 2000;
+
+function padHoraDaSequencia(file, seq, item, busca) {
+	var pasta = file.parent;
+	var data = function (f) {
+		var ms = f && f.exists && f.modified ? f.modified.getTime() : NaN;
+
+		return isNaN(ms) ? null : ms;
+	};
+
+	if (!pasta || !pasta.exists) return { fim: null, duvida: true };
+
+	var base = padLiteralPath(pasta.fsName) + '/';
+	var fps = item.comp ? item.comp.frameRate : 0;
+	var quadros = Math.round(item.timeSpanDuration * fps);
+	var ultimos = [Math.round((Number(item.comp ? item.comp.displayStartTime : 0) + item.timeSpanStart) * fps) + quadros - 1, quadros - 1, quadros];
+
+	for (var i = 0; i < ultimos.length; i++) {
+		var achada = ultimos[i] >= 0 ? data(new File(base + padLiteralPath(PAD_ULTIMO_RENDER.nomeDoQuadro(seq, ultimos[i])))) : null;
+
+		if (achada != null) return { fim: achada, duvida: false };
+	}
+
+	// o acento junto ou separado: * na busca, e a comparação com ele junto
+	var acento = PAD_ACENTO_DO_MAC.consertar;
+	var filtro = (seq.prefixo + '*' + seq.sufixo).replace(/[^\x20-\x7e]+/g, '*');
+	var chave = base + filtro;
+
+	if (!busca.pastas.hasOwnProperty(chave)) {
+		if (busca.ms <= 0) return { fim: null, duvida: true };
+
+		var antes = new Date().getTime();
+
+		busca.pastas[chave] = pasta.getFiles(filtro) || [];
+		busca.ms -= new Date().getTime() - antes;
+	}
+
+	var lista = busca.pastas[chave];
+	var limpa = { prefixo: acento(seq.prefixo), digitos: seq.digitos, sufixo: acento(seq.sufixo) };
+	var meus = [];
+
+	for (var k = 0; k < lista.length; k++) {
+		var nome = lista[k] instanceof File ? acento(padDecodedName(lista[k])) : '';
+
+		if (nome && PAD_ULTIMO_RENDER.quadroDaSequencia(limpa, nome)) meus.push({ nome: nome, file: lista[k] });
+	}
+	if (!meus.length) return { fim: null, duvida: false };
+
+	meus.sort(function (a, b) {
+		if (a.nome == b.nome) return 0;
+
+		return a.nome < b.nome ? -1 : 1;
+	});
+
+	var amostra = [meus[meus.length - 1], meus[0], meus[Math.floor(meus.length / 2)]];
+	var fim = null;
+
+	for (var m = 0; m < amostra.length; m++) {
+		var ms = data(amostra[m].file);
+
+		if (ms != null && (fim == null || ms > fim)) fim = ms;
+	}
+
+	return { fim: fim, duvida: fim == null };
+}
+
+// o item pronto sem a hora da fila nem a de um arquivo comum: a das sequências dele. → como a padHoraDaSequencia. o arquivo
+// que saiu de uma pasta que existe foi apagado: não há dúvida
+function padHoraPelosQuadros(item, busca) {
+	var duvida = false;
+
+	for (var k = 1; k <= item.numOutputModules; k++) {
+		try {
+			var f = item.outputModule(k).file;
+			var seq = f ? PAD_ULTIMO_RENDER.sequencia(padDecodedName(f)) : null;
+			var hora = seq ? padHoraDaSequencia(f, seq, item, busca) : null;
+
+			if (hora && hora.fim != null) return hora;
+			if (hora ? hora.duvida : f && (f.exists || !f.parent || !f.parent.exists)) duvida = true;
+		} catch (err) {
+			duvida = true;
+		}
+	}
+
+	return { fim: null, duvida: duvida };
+}
+
 PADX.ultimoRender = function () {
 	var fila = app.project.renderQueue;
 	var mapa = padMapaDeDrives();
@@ -251,6 +345,18 @@ PADX.ultimoRender = function () {
 		} catch (err) { }
 
 		itens.push({ status: st, arquivos: conta, comeco: hora.comeco, fim: hora.fim, caminhos: caminhos });
+	}
+
+	// de baixo para cima: o tempo de listar pastas vai primeiro para os mais recentes
+	var busca = { ms: PAD_LISTAR_QUADROS_MS, pastas: {} };
+
+	for (i = itens.length - 1; i >= 0; i--) {
+		if (itens[i].status != 'DONE' || !itens[i].arquivos || itens[i].fim != null) continue;
+
+		var pelosQuadros = padHoraPelosQuadros(fila.item(i + 1), busca);
+
+		itens[i].fim = pelosQuadros.fim;
+		itens[i].semHora = pelosQuadros.duvida;
 	}
 
 	var escolha = PAD_ULTIMO_RENDER.lote(itens);
@@ -339,7 +445,7 @@ PADX.ultimoRender = function () {
 	// o render substituído (o mesmo arquivo em dois itens da fila): uma linha só, a do render mais recente
 	arquivos = PAD_ULTIMO_RENDER.unicos(arquivos);
 
-	return { sistema: appOs == 'Win' ? 'Win' : 'Mac', item: doLote[doLote.length - 1], itens: doLote, fora: escolha.fora, arquivos: arquivos };
+	return { sistema: appOs == 'Win' ? 'Win' : 'Mac', item: doLote[doLote.length - 1], itens: doLote, fora: escolha.fora, semHora: PAD_ULTIMO_RENDER.semHora(itens, escolha.indices), arquivos: arquivos };
 };
 
 // O que cada item do projeto tem agora (nome ou pasta), pelo id: a barra conta o que mudou depois da ação.

@@ -12,8 +12,9 @@ caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULT
 
   PAD_COPIAR_OUTPUT.available()           → há Node (no navegador de teste, não)
   PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros, erro }], na ordem dos caminhos.
-                                            erro: o código do que não deu para ler (EACCES, EIO…), que não é o
-                                            mesmo que não existir; os outros são lidos do mesmo jeito
+                                            erro: o código do que não deu para ler (EACCES, EIO…; ETIMEDOUT: o
+                                            volume não respondeu), que não é o mesmo que não existir; os outros
+                                            são lidos do mesmo jeito. sempre termina: 3 minutos no máximo
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
@@ -49,41 +50,108 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	   o disco: o tamanho e a data de cada arquivo
 	   ========================================================= */
 
-	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira)
-	// as sequências vão uma de cada vez, e a pasta com várias é listada uma vez só: 30 juntas punham milhares de quadros
-	// na espera da vaga da rede, que desiste em 60 s (bridge.js), e as outras leituras do painel esperavam atrás
+	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira). a leitura presa num volume que caiu pode
+	// nunca voltar (o prazo do bridge.js é só o de quem espera a vaga): o relógio daqui fecha o volume que fica MUDO batidas
+	// sem ler nada, e todos no fim do TETO. o que faltava ler nele sai como ETIMEDOUT, e a resposta atrasada não vale mais. só
+	// o que foi lido conta como resposta: 30 pastas que demoram para dar erro não somam 30 esperas
+	// as sequências de um volume vão uma de cada vez, e a pasta com várias é listada uma vez só: 30 juntas punham milhares
+	// de quadros na espera da vaga da rede, que desiste em 60 s, e as outras leituras do painel esperavam atrás
+	var BATIDA = 3000; // ms: em batidas, e não numa espera só, o painel que ficou parado (o computador dormiu) não fecha tudo
+	var MUDO = 5; // 15 s sem ler nada
+	var TETO = 60; // 3 minutos no total
+
 	function disco(caminhos) {
-		var pastas = {};
-		var mudos = {}; // o volume que não respondeu: as sequências seguintes dele não esperam outros 60 s cada uma
-		var vez = Promise.resolve();
+		var volumes = {};
+		var abertos = 0;
+		var batidas = 0;
+		var relogio = null;
 
-		return Promise.all(caminhos.map(function (caminho) {
-			var seq = R.sequencia(nomeDe(caminho));
+		function bate() {
+			batidas++;
+			Object.keys(volumes).forEach(function (nome) {
+				var v = volumes[nome];
 
-			if (!seq) return lerArquivo(caminho).catch(ilegivel);
-
-			var volume = volumeDe(caminho);
-			var pasta = caminho.replace(/[\\\/][^\\\/]*$/, '');
-
-			vez = vez.then(function () {
-				if (mudos[volume]) throw mudos[volume];
-				if (!pastas[pasta]) pastas[pasta] = PAD_NODE.readdir(pasta, true);
-
-				return pastas[pasta];
-			}).then(function (nomes) {
-				return lerSequencia(pasta, seq, nomes);
-			}).catch(function (err) {
-				if (err && err.code === 'ETIMEDOUT') mudos[volume] = err;
-
-				return ilegivel(err);
+				if (!v.fechado && (++v.silencio >= MUDO || batidas >= TETO)) v.fechar();
 			});
+			relogio = abertos ? setTimeout(bate, BATIDA) : null;
+		}
 
-			return vez;
+		function volume(nome) {
+			if (volumes[nome]) return volumes[nome];
+
+			var v = volumes[nome] = { fechado: false, silencio: 0, faltam: 0, vez: Promise.resolve(), pastas: {} };
+
+			// pronto: tudo dele foi lido, e o relógio não espera mais por ele. fechar: o que falta não vem
+			v.pronto = function () {
+				if (v.fechado) return;
+				v.fechado = true;
+				abertos--;
+			};
+			v.fim = new Promise(function (resolve) {
+				v.fechar = function () {
+					v.pronto();
+					resolve(ilegivel({ code: 'ETIMEDOUT' }));
+				};
+			});
+			// uma leitura do volume (faz: → Promise): fechado, não começa outra
+			v.ler = function (faz) {
+				if (v.fechado) return Promise.reject(new Error('fechado'));
+
+				return faz().then(function (res) {
+					v.silencio = 0;
+
+					return res;
+				});
+			};
+			abertos++;
+
+			return v;
+		}
+
+		var lidos = Promise.all(caminhos.map(function (caminho) {
+			var seq = R.sequencia(nomeDe(caminho));
+			var v = volume(volumeDe(caminho));
+			var lido;
+
+			v.faltam++;
+
+			if (seq) {
+				var pasta = caminho.replace(/[\\\/][^\\\/]*$/, '');
+
+				lido = v.vez = v.vez.then(function () {
+					if (!v.pastas[pasta]) {
+						v.pastas[pasta] = v.ler(function () {
+							return PAD_NODE.readdir(pasta, true);
+						});
+					}
+
+					return v.pastas[pasta];
+				}).then(function (nomes) {
+					return lerSequencia(pasta, seq, nomes, v);
+				}).catch(ilegivel);
+			} else {
+				lido = lerArquivo(caminho, v).catch(ilegivel);
+			}
+
+			return Promise.race([lido.then(function (res) {
+				if (!--v.faltam) v.pronto();
+
+				return res;
+			}), v.fim]);
 		}));
+
+		if (abertos) relogio = setTimeout(bate, BATIDA);
+
+		return lidos.then(function (res) {
+			clearTimeout(relogio);
+
+			return res;
+		});
 	}
 
+	// só o código: a mensagem do sistema não cabe no aviso
 	function ilegivel(err) {
-		return { existe: false, bytes: 0, criado: null, erro: String((err && (err.code || err.message)) || 'erro') };
+		return { existe: false, bytes: 0, criado: null, erro: String((err && err.code) || 'erro') };
 	}
 
 	// \\servidor\volume, /Volumes/VOLUME ou C:
@@ -98,8 +166,10 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 		return String(caminho).split(/[\\\/]/).pop();
 	}
 
-	function lerArquivo(caminho) {
-		return PAD_NODE.stat(caminho, true).then(function (st) {
+	function lerArquivo(caminho, v) {
+		return v.ler(function () {
+			return PAD_NODE.stat(caminho, true);
+		}).then(function (st) {
 			if (!st || !st.isFile) return { existe: false, bytes: 0, criado: null };
 
 			// a data de criação: o birthtime (no compartilhamento de rede às vezes vem zerado: a da modificação)
@@ -108,8 +178,8 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	}
 
 	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
-	// longa tem milhares de quadros na rede
-	function lerSequencia(pasta, seq, nomes) {
+	// longa tem milhares de quadros na rede. poucos por vez: a rede lê 2 juntos, e quem espera a vaga desiste em 60 s
+	function lerSequencia(pasta, seq, nomes, v) {
 		var meus = (nomes || []).filter(function (n) {
 			return R.quadroDaSequencia(seq, n);
 		});
@@ -117,13 +187,13 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 		var i = 0;
 
 		function lote() {
-			var parte = meus.slice(i, i + 64);
+			var parte = meus.slice(i, i + 16);
 
 			i += parte.length;
 			if (!parte.length) return R.juntarQuadros(lidos);
 
 			return Promise.all(parte.map(function (n) {
-				return lerArquivo(pasta + '/' + n);
+				return lerArquivo(pasta + '/' + n, v);
 			})).then(function (res) {
 				res.forEach(function (r) {
 					if (r.existe) lidos.push(r);

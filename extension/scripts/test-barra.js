@@ -398,12 +398,12 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 
 					const itens = nomes.map((n, i) => ({ indice: i + 1, comp: n.replace(/\.[^.]*$/, ''), feito: true })).slice(0, c.umItem ? 1 : nomes.length);
 
-					return { sistema: 'Mac', item: itens[itens.length - 1], itens: itens, fora: c.fora || 0, arquivos: nomes.map((n, i) => ({ nome: n, caminho: '/Volumes/V/' + n, mac: '/Volumes/V/' + n, win: '', segundos: 30, fps: 30, item: i + 1 })) };
+					return { sistema: 'Mac', item: itens[itens.length - 1], itens: itens, fora: c.fora || 0, semHora: c.semHora || 0, arquivos: nomes.map((n, i) => ({ nome: n, caminho: '/Volumes/V/' + n, mac: '/Volumes/V/' + n, win: '', segundos: 30, fps: 30, item: i + 1 })) };
 				};
 				window.PAD_NODE.stat = (p) => {
 					const n = p.split('/').pop();
 
-					if ((c.presos || []).indexOf(n) >= 0) return Promise.reject(Object.assign(new Error('EACCES: permission denied, ' + p), { code: 'EACCES' }));
+					if ((c.presos || []).indexOf(n) >= 0) return Promise.reject(Object.assign(new Error('EACCES: permission denied, ' + p), { code: (c.codigos || ['EACCES'])[c.presos.indexOf(n) % (c.codigos || [1]).length] }));
 
 					return Promise.resolve((c.faltam || []).indexOf(n) >= 0 ? null : { isFile: true, size: 10, birthtimeMs: 5, mtimeMs: 5 });
 				};
@@ -433,11 +433,51 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 			assert.strictEqual(um.aviso, 'texto copiado: 3 renders do último lote · 2 arquivos\nnão deu para ler (EACCES) e ficou de fora: C.mov · PAD_126');
 			assert.ok(/is-warn/.test(um.tipo), um.tipo);
 
+			assert.strictEqual((await copiaCom({ bons: ['A.mov'], semHora: 2 })).aviso, 'texto copiado: A\n2 renders prontos ficaram de fora: não deu para saber a hora deles');
+
 			const nenhum = await copiaCom({ bons: [], presos: ['A.mov'], faltam: ['B.mov'] });
 
 			assert.strictEqual(nenhum.texto, undefined);
 			assert.strictEqual(nenhum.aviso, 'nada foi copiado: não deu para ler (EACCES) A.mov; não existe B.mov · PAD_126');
 			assert.ok(/is-error/.test(nenhum.tipo), nenhum.tipo);
+		});
+
+		await check('Copiar output: o volume que nunca responde não prende o botão: os outros saem com o aviso, e o próximo clique funciona', async () => {
+			const page = await open(browser, 'bar.html?mock=lote', 1400, 86);
+			const r = await page.evaluate(async () => {
+				const real = PAD_NODE.stat;
+				const espera = window.setTimeout;
+				const t = document.getElementById('toast');
+				const b = document.getElementById('btn-copiar-output');
+				const saiu = [];
+				const clica = async () => {
+					t.hidden = true;
+					b.click();
+					for (let i = 0; i < 100 && (t.hidden || b.classList.contains('is-busy')); i++) await new Promise((x) => espera(x, 30));
+					saiu.push(t.hidden ? 'sem aviso' : t.querySelector('.toast-text').textContent, b.classList.contains('is-busy'));
+				};
+
+				window.setTimeout = (f, ms, ...a) => espera(f, ms === 3000 ? 30 : ms, ...a); // o relógio do disco()
+				PAD_COPIAR_OUTPUT.copiarTexto = async () => 'sistema';
+				PAD_NODE.stat = (p) => (/CHAMADA 2/.test(p) ? new Promise(() => { }) : real(p));
+				// o que não responde está em outro volume
+				const host = PAD_MOCK_HOST.call;
+				PAD_MOCK_HOST.call = async function (m) {
+					const res = await host.apply(this, arguments);
+
+					if (m === 'ultimoRender') res.arquivos[2].caminho = '/Volumes/MUDO/CHAMADA 2.mov';
+
+					return res;
+				};
+				await clica();
+				PAD_NODE.stat = real;
+				await clica();
+
+				return saiu;
+			});
+
+			await page.context().close();
+			assert.deepStrictEqual(r, ['texto copiado: 2 renders do último lote · 2 arquivos\nnão deu para ler (ETIMEDOUT) e ficou de fora: DOMINGAO COM HUCK CHAMADA 2.mov · PAD_126', false, 'texto copiado: 2 renders do último lote · 3 arquivos', false]);
 		});
 
 		await check('Copiar output: o aviso cabe na barra com nomes longos, com o teto e com tudo junto', async () => {
@@ -448,6 +488,7 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 				'dois e o teto': { bons: ['A.mov'], faltam: [LONGO(1), LONGO(2)], fora: 12 },
 				'tudo junto': { bons: [LONGO(5)], faltam: [LONGO(1), LONGO(2)], presos: [LONGO(3), LONGO(4)], fora: 12 },
 				'muitos e tudo junto': { bons: ['A.mov'], faltam: [1, 2, 3, 4].map(LONGO), presos: [5, 6, 7, 8].map(LONGO), fora: 12 },
+				'tudo, 7 renders': { bons: ['A.mov', 'B.mov'], faltam: [1, 2, 3].map(LONGO), presos: [4, 5].map(LONGO), codigos: ['EACCES', 'ETIMEDOUT'], fora: 12, semHora: 2 },
 				'nenhum existe': { bons: [], faltam: [LONGO(1), LONGO(2)] },
 				'nenhum lido': { bons: [], faltam: [LONGO(1), LONGO(2)], presos: [LONGO(3), LONGO(4)] },
 				'nome sem espaço': { bons: ['A.mov'], faltam: ['X'.repeat(250) + '.mov', 'Y'.repeat(250) + '.mov'], fora: 1 }
@@ -459,8 +500,10 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 
 					assert.ok(r.topo >= 0, nome + ' (' + largura + ' px): o aviso passa do alto da barra: ' + r.topo + '\n' + r.aviso);
 					assert.ok(/não existe/.test(r.aviso), nome + ': ' + r.aviso);
-					if (largura === 1400) assert.ok(/…/.test(r.aviso), nome + ': sem nenhum nome: ' + r.aviso);
-					if (cenas[nome].presos) assert.ok(/não deu para ler/.test(r.aviso), nome + ': ' + r.aviso);
+					(cenas[nome].codigos || []).forEach((cod) => assert.ok(r.aviso.indexOf(cod) > 0, nome + ': sem o ' + cod + ': ' + r.aviso));
+					if (cenas[nome].semHora) assert.ok(/2 (renders )?(sem hora|prontos)/.test(r.aviso), nome + ': ' + r.aviso);
+					if (largura === 1400 && !cenas[nome].semHora) assert.ok(/…/.test(r.aviso), nome + ': sem nenhum nome: ' + r.aviso);
+					if (cenas[nome].presos) assert.ok(/não deu para ler|sem ler/.test(r.aviso), nome + ': ' + r.aviso);
 					if (cenas[nome].fora > 1) assert.ok(/12 renders/.test(r.aviso), nome + ': ' + r.aviso);
 					if (process.env.VER) console.log(nome + ' (' + largura + ' px)\n' + r.aviso + '\n'); // VER=1: mostra os avisos
 				}

@@ -31,6 +31,10 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     de novo (o render substituído, num item novo da fila) vale uma vez só, o do render mais recente: o item mais antigo
     cujos arquivos já vieram todos de um mais recente sai do lote sem contar no fora, e só os arquivos novos contam no teto
 
+  semHora(itens, indices) → quantos itens prontos ficaram de fora do lote (indices) porque não se sabe a hora deles. itens:
+    como no lote, mais semHora: true no DONE sem fim cujo arquivo existe ou não deu para conferir (o apagado não conta). O
+    que só tem arquivos que o lote já traz (o render substituído) também não conta
+
   unicos(arquivos) → os arquivos sem repetir o caminho: de cada chave, o do render mais recente (o maior fim; no empate
     ou sem o fim, o mais embaixo na fila), na ordem que vieram. arquivos: [{ chave, fim, item, … }] (sem chave, o caminho)
 
@@ -54,6 +58,7 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
   sequencia(nome) → { prefixo, digitos, sufixo } ou null: o nome do arquivo de uma sequência de imagens, como o After
     escreve, com o marcador dos quadros (CHAMADA_[#####].png → 'CHAMADA_', 5, '.png')
   quadroDaSequencia(seq, nome) → true quando o nome é um quadro dela (CHAMADA_00012.png; sem caixa, com 5 dígitos ou mais)
+  nomeDoQuadro(seq, n) → 'CHAMADA_00012.png' (o quadro de número n)
   juntarQuadros(quadros) → { existe, bytes, criado, quadros }: a linha da sequência (o tamanho somado, a data do
     primeiro quadro, pelo nome). quadros: [{ nome, bytes, criado }]; nenhum → existe: false
   status(arquivos, sistema) → '2 itens    2 itens selecionados · 846,0 MB' (a barra de status do Explorer)
@@ -200,6 +205,31 @@ node extension/scripts/test-regras.js.
 		});
 
 		return { indices: escolhidos, feito: true, fora: fora };
+	}
+
+	function semHora(itens, indices) {
+		var vistos = {};
+		var doLote = {};
+		var conta = 0;
+		var i;
+
+		for (i = 0; i < indices.length; i++) {
+			var trouxe = novosCaminhos(itens[indices[i]].caminhos, vistos) || [];
+
+			doLote[indices[i]] = true;
+			for (var k = 0; k < trouxe.length; k++) vistos[trouxe[k]] = true;
+		}
+		for (i = 0; i < itens.length; i++) {
+			var it = itens[i];
+
+			if (!it || !it.semHora || doLote[i] || it.status != 'DONE' || !(it.arquivos > 0)) continue;
+
+			var novos = novosCaminhos(it.caminhos, vistos);
+
+			if (!novos || novos.length) conta++;
+		}
+
+		return conta;
 	}
 
 	// a fila andou, mas sem arquivo para copiar: falhou, foi interrompido, ou ficou pronto sem arquivo. sem o começo não se
@@ -491,6 +521,14 @@ node extension/scripts/test-regras.js.
 		return /^\d+$/.test(n.substring(p.length, n.length - x.length)) && n.length - x.length - p.length >= seq.digitos;
 	}
 
+	function nomeDoQuadro(seq, n) {
+		var s = String(n);
+
+		while (s.length < seq.digitos) s = '0' + s;
+
+		return seq.prefixo + s + seq.sufixo;
+	}
+
 	function juntarQuadros(quadros) {
 		var lista = quadros || [];
 		var bytes = 0;
@@ -631,6 +669,7 @@ node extension/scripts/test-regras.js.
 		escolher: escolher,
 		lote: lote,
 		unicos: unicos,
+		semHora: semHora,
 		MINUTOS: MINUTOS,
 		TETO: TETO,
 		timecode: timecode,
@@ -639,6 +678,7 @@ node extension/scripts/test-regras.js.
 		medidas: medidas,
 		sequencia: sequencia,
 		quadroDaSequencia: quadroDaSequencia,
+		nomeDoQuadro: nomeDoQuadro,
 		juntarQuadros: juntarQuadros,
 		dataHora: dataHora,
 		resolucao: resolucao,

@@ -89,7 +89,8 @@ function page(files, opt) {
 	const ctx = vm.createContext({
 		console, clearTimeout, Promise, URL, Buffer,
 		// fast: as esperas de meio minuto ou mais viram 40 ms (as da ponte, sem esperar por elas)
-		setTimeout: (f, ms, ...a) => setTimeout(f, opt.fast && ms >= 30000 && ms < 1e7 ? 40 : ms, ...a),
+		// escala: o relógio inteiro anda mais depressa (100: 1 s em 10 ms)
+		setTimeout: (f, ms, ...a) => setTimeout(f, opt.escala ? (ms || 0) / opt.escala : opt.fast && ms >= 30000 && ms < 1e7 ? 40 : ms, ...a),
 		process: opt.process,
 		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : m === 'os' && opt.os ? opt.os : m === 'child_process' && opt.cp ? opt.cp : require(m)) : undefined,
 		localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
@@ -549,18 +550,67 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			}
 		});
 
-		await test('Copiar output: a pasta ou o arquivo que não dá para ler não derruba os outros; o volume que não responde é esperado uma vez', async () => {
+		await test('Copiar output: a pasta ou o arquivo que não dá para ler não derruba os outros', async () => {
 			const no = (code) => Object.assign(new Error(code), { code: code });
 			const dirs = [];
 			const own = Object.assign({}, fs, {
-				readdir: (p, cb) => { dirs.push(p); if (/PRESA/.test(p)) cb(no('EACCES')); else if (/MUDO/.test(p)) cb(no('ETIMEDOUT')); else cb(null, ['A_00001.png', 'B_00001.png', 'B_00002.png']); },
+				readdir: (p, cb) => { dirs.push(p); if (/PRESA/.test(p)) cb(no('EACCES')); else cb(null, ['A_00001.png', 'B_00001.png', 'B_00002.png']); },
 				stat: (p, cb) => { if (/ruim|B_00002/.test(p)) cb(no('EIO')); else cb(null, { size: 10, birthtimeMs: 5, mtimeMs: 5, isFile: () => true }); }
 			});
 			const ctx = page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], { root: EXT, fs: own, host: () => 'ok' });
-			const lidos = await ctx.PAD_COPIAR_OUTPUT.disco(['/Volumes/V/PRESA/A_[#####].png', '/Volumes/V/ruim.mov', '/Volumes/MUDO/1/A_[#####].png', '/Volumes/MUDO/2/A_[#####].png', '/Volumes/V/BOA/A_[#####].png', '/Volumes/V/BOA/B_[#####].png', '/Volumes/V/um.mov']);
+			const lidos = await ctx.PAD_COPIAR_OUTPUT.disco(['/Volumes/V/PRESA/A_[#####].png', '/Volumes/V/ruim.mov', '/Volumes/V/BOA/A_[#####].png', '/Volumes/V/BOA/B_[#####].png', '/Volumes/V/um.mov']);
 
-			assert.deepStrictEqual(Array.from(lidos, (l) => (l.existe ? 'lido' : l.erro)), ['EACCES', 'EIO', 'ETIMEDOUT', 'ETIMEDOUT', 'lido', 'EIO', 'lido']);
-			assert.deepStrictEqual(dirs, ['/Volumes/V/PRESA', '/Volumes/MUDO/1', '/Volumes/V/BOA']);
+			assert.deepStrictEqual(Array.from(lidos, (l) => (l.existe ? 'lido' : l.erro)), ['EACCES', 'EIO', 'lido', 'EIO', 'lido']);
+			assert.deepStrictEqual(dirs, ['/Volumes/V/PRESA', '/Volumes/V/BOA']);
+		});
+
+		// o bridge.js de verdade, com um fs que nunca responde no volume MUDO e o relógio 100 vezes mais depressa
+		const comRelogio = (own) => page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], { root: EXT, fs: Object.assign({}, fs, own), escala: 100, host: () => 'ok' });
+		const noPrazo = (promessa, segundos) => Promise.race([promessa.then((l) => Array.from(l, (x) => (x.existe ? 'lido' + (x.quadros || '') : x.erro || 'não existe')).join(' ')), tick(segundos * 10).then(() => 'não terminou em ' + segundos + ' s')]);
+		const ARQUIVO = { size: 10, birthtimeMs: 5, mtimeMs: 5, isFile: () => true };
+
+		await test('Copiar output: o volume que nunca responde é solto em uns 15 s, os outros saem, a resposta atrasada não vale, e o próximo clique funciona', async () => {
+			for (const presos of [['1.mov'], ['1.mov', '2.mov'], ['1.mov', '2.mov', '3.mov', '4.mov'], ['A_[#####].png'], ['a/A_[#####].png', 'b/A_[#####].png', 'c/A_[#####].png', '1.mov']]) {
+				const soltas = [];
+				let mudo = true;
+				const own = {
+					stat: (p, cb) => { if (mudo && /MUDO/.test(p)) soltas.push(() => cb(null, ARQUIVO)); else setImmediate(cb, null, ARQUIVO); },
+					readdir: (p, cb) => { if (mudo && /MUDO/.test(p)) soltas.push(() => cb(null, ['A_00001.png'])); else setImmediate(cb, null, ['A_00001.png', 'A_00002.png']); }
+				};
+				const D = comRelogio(own).PAD_COPIAR_OUTPUT;
+				const caminhos = presos.map((n) => '/Volumes/MUDO/' + n).concat('/Volumes/V/b.mov', '/Volumes/V/A_[#####].png');
+				const lidos = await noPrazo(D.disco(caminhos), 40);
+
+				assert.strictEqual(lidos, presos.map(() => 'ETIMEDOUT').join(' ') + ' lido lido2', presos.join());
+				assert.ok(soltas.length <= 2, 'começou ' + soltas.length + ' leituras no volume preso');
+
+				// a rede volta: as presas respondem, atrasadas, e a leitura seguinte é inteira
+				mudo = false;
+				soltas.splice(0).forEach((f) => f());
+				assert.ok(/^lido\d*( lido\d*)+$/.test(await noPrazo(D.disco(caminhos), 40)), presos.join() + ': o próximo clique');
+			}
+		});
+
+		await test('Copiar output: 30 pastas que demoram 75 s para dar erro não somam 30 esperas', async () => {
+			let dirs = 0;
+			const D = comRelogio({
+				readdir: (p, cb) => { dirs++; setTimeout(cb, 750, Object.assign(new Error('EIO'), { code: 'EIO' })); },
+				stat: (p, cb) => setImmediate(cb, null, ARQUIVO)
+			}).PAD_COPIAR_OUTPUT;
+
+			assert.strictEqual(await noPrazo(D.disco(Array.from({ length: 30 }, (x, i) => '/Volumes/V/' + i + '/A_[#####].png')), 40), Array(30).fill('ETIMEDOUT').join(' '));
+			await tick(900);
+			assert.strictEqual(dirs, 1, 'continuou a ler depois de solto');
+		});
+
+		await test('Copiar output: a sequência longa e lenta que anda não é cortada (4 s por quadro); a que passa de 3 minutos, sim', async () => {
+			const D = (n) => comRelogio({
+				readdir: (p, cb) => setImmediate(cb, null, Array.from({ length: n }, (x, i) => 'A_' + ('0000' + i).slice(-5) + '.png')),
+				stat: (p, cb) => setTimeout(cb, 40, null, ARQUIVO)
+			}).PAD_COPIAR_OUTPUT;
+
+			assert.strictEqual(await noPrazo(D(64).disco(['/Volumes/V/A_[#####].png']), 175), 'lido64');
+			assert.strictEqual(await noPrazo(D(400).disco(['/Volumes/V/A_[#####].png']), 300), 'ETIMEDOUT');
 		});
 
 		await test('Copiar output: 30 sequências na mesma pasta: a pasta lida uma vez, e no máximo 64 quadros à espera da rede', async () => {

@@ -1024,6 +1024,67 @@ test('Copiar output: 30 comps com dois arquivos saem todas da fila, a 31ª fica 
 	}
 });
 
+// o projeto reaberto (sem a hora da fila), com sequências de imagens: a hora sai de um quadro
+test('Copiar output: a sequência sem a hora na fila entra no lote pela data de um quadro, sem listar a pasta à toa; sem saber a hora, conta no aviso', function () {
+	const antes = ctx.app.project.renderQueue;
+	const getFiles = Folder.prototype.getFiles;
+	const tempo = ctx.PAD_LISTAR_QUADROS_MS;
+	const pasta = '/Volumes/EDIT_IN_PLACE/QUADROS';
+	const T = 1e12;
+	const M = 60000;
+	let listas = 0;
+	const seq = (nome, comeca) => ({
+		status: 3019, numOutputModules: 1, startTime: null, elapsedSeconds: null, timeSpanStart: comeca || 0, timeSpanDuration: 4,
+		comp: { name: nome, width: 1920, height: 1080, frameRate: 30, displayStartTime: 0 },
+		outputModule: () => ({ name: 'PNG', file: new File(pasta + '/' + nome + '_[#####].png'), getSettings: () => ({}) }), getSettings: () => ({})
+	});
+	const quadros = (nome, de, ate, hora) => { for (let i = de; i <= ate; i++) put(pasta + '/' + nome + '_' + ('0000' + i).slice(-5) + '.png', 'x', hora); };
+	const roda = (itens) => {
+		listas = 0;
+		ctx.app.project.renderQueue = { numItems: itens.length, item: (i) => itens[i - 1] };
+
+		const r = run('ultimoRender');
+
+		ok(r.ok, r.error);
+
+		return [r.data.itens.map((x) => x.comp).join(), r.data.semHora, listas].join(' · ');
+	};
+	const espera = (tem, quero) => ok(tem === quero, tem + '\n    esperado: ' + quero);
+
+	disk.folders['/Volumes/EDIT_IN_PLACE'] = disk.folders[pasta] = true;
+	Folder.prototype.getFiles = function () { if (this.fsName === pasta) listas++; return getFiles.apply(this, arguments); };
+
+	try {
+		quadros('CONTA', 0, 119, T); // numerada de 0
+		quadros('TRECHO', 300, 419, T + 2 * M); // o quadro da linha do tempo (a área começa em 10 s)
+		quadros('VELHA', 0, 119, T - 60 * M);
+		espera(roda([seq('VELHA'), seq('CONTA'), seq('TRECHO', 10)]), 'CONTA,TRECHO · 0 · 0');
+
+		// outra numeração: a lista. os quadros de uma sequência parecida não contam, nem a sobra de um render mais longo
+		quadros('OUTRA', 5000, 5119, T + 3 * M);
+		quadros('OUTRA', 5120, 5200, T - 90 * M);
+		quadros('OUTRA_2', 5000, 5300, T + 90 * M);
+		espera(roda([seq('CONTA'), seq('OUTRA')]), 'CONTA,OUTRA · 0 · 1');
+
+		// o acento separado no disco do Mac
+		quadros('AC\u0327A\u0303O', 7000, 7010, T + M);
+		espera(roda([seq('CONTA'), seq('A\u00c7\u00c3O')]), 'CONTA,A\u00c7\u00c3O · 0 · 1');
+
+		// apagada: sai calada. sem tempo para listar, ou a pasta fora do ar: conta no aviso
+		espera(roda([seq('APAGADA'), seq('CONTA')]), 'CONTA · 0 · 1');
+		ctx.PAD_LISTAR_QUADROS_MS = 0;
+		espera(roda([seq('OUTRA'), seq('CONTA')]), 'CONTA · 1 · 0');
+		espera(roda([seq('OUTRA'), seq('OUTRA'), seq('A\u00c7\u00c3O')]), 'A\u00c7\u00c3O · 2 · 0');
+		delete disk.folders[pasta];
+		espera(roda([seq('OUTRA'), seq('CONTA')]), 'CONTA · 1 · 0');
+	} finally {
+		ctx.app.project.renderQueue = antes;
+		ctx.PAD_LISTAR_QUADROS_MS = tempo;
+		Folder.prototype.getFiles = getFiles;
+		apagarPasta(pasta);
+	}
+});
+
 console.log('');
 
 if (failed) {

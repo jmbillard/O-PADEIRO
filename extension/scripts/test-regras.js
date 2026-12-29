@@ -3035,6 +3035,22 @@ REGRAS.push({
 			eq(lote([r('DONE', T, T + M, 0)]), null);
 		});
 
+		test('sem hora: conta os prontos que ficaram de fora por isso (não os do lote, os apagados nem os substituídos)', function () {
+			const r = (fim, caminhos, semHora, status) => ({ status: status || 'DONE', arquivos: 1, fim: fim, caminhos: caminhos, semHora: semHora });
+			const itens = [r(10, ['a/']), r(null, ['b/'], true), r(null, ['c/'], false), r(null, ['a/'], true), r(null, ['d/'], true, 'QUEUED'), r(null, null, true), r(20, ['e/'])];
+
+			eq(api.lote(itens).indices, [0, 6]);
+			eq(api.semHora(itens, [0, 6]), 2);
+			eq(api.semHora(itens, [0, 1, 6]), 1);
+			eq(api.semHora([r(10, ['a/'])], [0]), 0);
+		});
+
+		test('o nome de um quadro da sequência, com os zeros do marcador', function () {
+			const seq = api.sequencia('CHAMADA_[#####].png');
+
+			eq([0, 119, 123456].map((n) => api.nomeDoQuadro(seq, n)), ['CHAMADA_00000.png', 'CHAMADA_00119.png', 'CHAMADA_123456.png']);
+		});
+
 		test('o lote de um item só (ou sem o fim de nenhum): como antes, o último render', function () {
 			eq(api.lote([{ status: 'DONE', arquivos: 2, fim: 5 }, { status: 'QUEUED', arquivos: 1 }]), { indices: [0], feito: true, fora: 0 });
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: null }, { status: 'DONE', arquivos: 2 }]), { indices: [1], feito: true, fora: 0 });
