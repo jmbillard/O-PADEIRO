@@ -101,6 +101,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     quando ela é lida; o aviso do nome é do campo que o tem.
   - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
     do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
+  - AN4 a AN8: o ano trocado é só do projeto novo em andamento (não passa para o editor, para o pedido da janela PROMeiro nem
+    para outro projeto novo); a pasta manda no ano do chip, também a do pedido; e, no editor, a mesma atração fica no ano
+    da pasta gravada no projeto;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -4330,7 +4333,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 
 			return {
 				chip: chips.hidden ? '' : chips.textContent + (chips.querySelector('.is-on') ? ' *' : ''),
-				pasta: document.getElementById('claq-path').title.replace(/^[^:]*: /, '').replace(/\/01.PROJETOS\/?$/, ''),
+				pasta: document.getElementById('claq-path').title.replace(/^[^:]*: /, '').replace(/ · .*$/, '').replace(/\/01.PROJETOS\/?$/, ''),
 				output: limpo('out-card-path')
 			};
 		});
@@ -4411,6 +4414,122 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			assert.deepStrictEqual(await chipEPastas(page), { chip: '2026· ano passado', pasta: BBB.path, output: BBB.out });
 			await trocaOAno(page);
 			assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: BBB.path.replace('2026', '2027'), output: BBB.out.replace('2026', '2027') });
+			await page.context().close();
+		});
+
+		// outro projeto aberto no After, com os dados do padeiro: a janela passa para o editor dele
+		const abreProjeto = async (page, root, output, quadro) => {
+			await page.evaluate((a) => {
+				PAD_BRIDGE.closePanel = () => {};
+				window.PAD_MOCK_CUR = { oQueE: 'VT', designer: 'JMBILLARD', atracao: 'BBB', quadro: a.quadro || '', output: a.output, root: a.root, file: a.root + '/01 PROJETOS/BBB VT.aep' };
+				window.dispatchEvent(new Event('focus'));
+			}, { root, output, quadro });
+			await page.waitForTimeout(3000);
+			assert.strictEqual(await tela2(page), 'editor');
+		};
+		// escreve no campo da atração do editor e salva → [a pasta, o output] que foram ao host
+		const salvaNoEditor = async (page, texto) => {
+			await page.fill('#ed-atracao', texto);
+			await page.waitForTimeout(1500);
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1800);
+
+			return page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]);
+		};
+		const pedeBBB = async (page, pasta) => {
+			await page.evaluate((p) => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recAN', claq: 'BBB VT', atr: 'BBB', card: 'cardAN', filme: '', pasta: p } }), pasta || '');
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await page.waitForTimeout(4500);
+		};
+		const BBB27 = [BBB.path.replace('2026', '2027'), BBB.out.replace('2026', '2027')];
+
+		await check('AN4: o ano trocado no projeto novo (não criado) não passa para o editor de um projeto salvo', async () => {
+			// em janeiro (a pasta do ano passado) e em dezembro (o ano do projeto)
+			for (const dia of ['2027-01-05', '2026-12-15']) {
+				const page = await comORelogio(dia, BBB);
+
+				await trocaOAno(page);
+				assert.strictEqual((await chipEPastas(page)).pasta, BBB27[0], dia);
+				await abreProjeto(page, BBB.path, BBB.out);
+				assert.deepStrictEqual(await salvaNoEditor(page, 'BBB/CASA'), [BBB.path + '/CASA', BBB.out + '/CASA'], dia);
+				await page.context().close();
+			}
+		});
+
+		await check('AN5: o pedido da janela PROMeiro e outro projeto novo começam sem o ano trocado', async () => {
+			for (const dia of ['2027-01-05', '2026-12-15']) {
+				let page = await comORelogio(dia, BBB);
+
+				await page.evaluate(() => { window.PAD_MOCK_EXISTING = [{ name: 'BBB VT' }]; });
+				await trocaOAno(page);
+				await pedeBBB(page);
+				assert.ok((await page.evaluate(() => window.PAD_MOCK_OPENED_FILE || '')).startsWith(BBB.path + '/'), dia + ': não abriu o .aep do card: ' + await page.evaluate(() => window.PAD_MOCK_OPENED_FILE));
+				await page.context().close();
+
+				// criado com o ano trocado; o projeto novo seguinte, na mesma janela
+				page = await comORelogio(dia, BBB);
+				await trocaOAno(page);
+				await page.evaluate(() => { PAD_BRIDGE.closePanel = () => {}; });
+				await page.click('#criar-go');
+				await page.waitForTimeout(3500);
+				assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_CREATE.path), BBB27[0]);
+				await page.fill('#ed-atracao', 'zzz qwe');
+				await page.waitForTimeout(1300);
+				await page.locator('#ed-atr-list .combo-item', { hasText: 'começar projeto novo' }).click();
+				await page.waitForTimeout(900);
+				await escolheAtracao(page, 'BBB');
+				assert.strictEqual((await chipEPastas(page)).pasta, BBB.path, dia);
+				await page.context().close();
+			}
+		});
+
+		await check('AN6: a pasta manda no ano do chip: com outro ano nela, o output do ano passado não põe o chip', async () => {
+			const casos = [
+				['2027-01-05', '/BBB 2025', '/2026', ''],
+				['2026-12-15', '/BBB 2025', '/2026', '2025· ano passado'],
+				['2026-12-15', '/BBB 2024', '/2026', ''],
+				['2027-01-05', '', '/2026', '2026· ano passado']
+			];
+
+			for (const [dia, pasta, output, chip] of casos) {
+				const atracao = { name: 'BBB', path: '/Volumes/VFX/SHOWS/BBB' + pasta, out: '/Volumes/OUT/SHOWS/BBB' + output };
+				const page = await comORelogio(dia, atracao);
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: chip, pasta: atracao.path, output: atracao.out }, dia + pasta);
+				await page.context().close();
+			}
+		});
+
+		await check('AN7: a pasta do pedido da janela PROMeiro, já no ano novo: o chip não diz o ano da pasta do índice', async () => {
+			const page = await comORelogio('2027-01-05', BBB);
+
+			await pedeBBB(page, BBB27[0]);
+
+			const visto = await chipEPastas(page);
+
+			assert.deepStrictEqual([visto.pasta, visto.chip], [BBB27[0], '']);
+			await page.context().close();
+		});
+
+		await check('AN8: no editor, a mesma atração com a pasta gravada noutro ano que não o do índice fica no ano dela', async () => {
+			const page = await comORelogio('2027-01-05', BBB);
+
+			await abreProjeto(page, BBB27[0], BBB27[1]);
+			assert.deepStrictEqual(await salvaNoEditor(page, 'BBB/CASA'), [BBB27[0] + '/CASA', BBB27[1] + '/CASA']);
+
+			// já com um quadro gravado: outro quadro, e a atração escolhida de novo na lista
+			assert.deepStrictEqual(await salvaNoEditor(page, 'BBB/PROVA'), [BBB27[0] + '/PROVA', BBB27[1] + '/PROVA']);
+			await page.fill('#ed-atracao', 'BBB');
+			await page.waitForTimeout(1500);
+			await page.locator('#ed-atr-list .combo-item').first().click();
+			await page.waitForTimeout(1500);
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1800);
+			assert.strictEqual(await page.evaluate(() => window.PAD_MOCK_SAVE.root), BBB27[0]);
+
+			// a pasta gravada que não é a do índice noutro ano (fora da pasta da atração) segue a do índice, como sempre
+			await abreProjeto(page, '/Volumes/VFX/OUTRA/BBB 2027', '');
+			assert.strictEqual((await salvaNoEditor(page, 'BBB/CASA'))[0], BBB.path + '/CASA');
 			await page.context().close();
 		});
 	} finally {
