@@ -100,7 +100,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
   - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
-  - SE1 e SE2: no editor, outra atração só digitada não salva (o campo pede a escolha na lista); a do projeto salva direto;
+  - EN24: o Enter que completa uma pasta e espera por ela é cancelado por digitar, colar ou o Esc;
+  - SE1 a SE3: no editor, outra atração só digitada não salva (o campo pede a escolha na lista), fora com a pasta escolhida à mão; a do projeto salva direto;
   - CS15: o Esc com o Enter ou o Tab à espera das pastas (output e editor) larga os dois: o digitado fica como está;
   - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
     do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
@@ -4062,6 +4063,26 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}
 		});
 
+		await check('SE3: editor: atração nova só digitada, com a pasta do projeto escolhida à mão, salva nessa pasta; sem ela, pede a escolha', async () => {
+			const page = await open(browser, 'projetista.html?mock=created');
+
+			await page.evaluate(() => {
+				PAD_BRIDGE.closePanel = () => {};
+				PAD_BRIDGE.pickFolder = () => '/Volumes/MAO/NOVA';
+			});
+			await page.fill('#ed-atracao', 'ATRACAO NOVA');
+			await page.waitForTimeout(1200);
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1200);
+			assert.ok(/PAD_090/.test(await avisoDoRodape(page)) && !(await page.evaluate(() => window.PAD_MOCK_SAVE)), await avisoDoRodape(page));
+			await page.evaluate(() => document.getElementById('ed-root').click());
+			await page.waitForTimeout(300);
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1800);
+			assert.deepStrictEqual(await page.evaluate(() => window.PAD_MOCK_SAVE && [window.PAD_MOCK_SAVE.atracao, window.PAD_MOCK_SAVE.root]), ['ATRACAO NOVA', '/Volumes/MAO/NOVA']);
+			await page.context().close();
+		});
+
 		await check('SE2: editor: a atração do projeto não mexida, ou digitada de novo, salva direto; depois de escolher outra, a pasta seria a dela', async () => {
 			const page = await open(browser, 'projetista.html?mock=created');
 			const [campo, root] = await page.evaluate(() => [document.getElementById('ed-atracao').value, document.getElementById('ed-root').value.replace(/\u200E/g, '')]);
@@ -4279,6 +4300,35 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(1500);
 			assert.ok(/\/VIDEOSHOW\/SERVICO$/.test((await criado(page)).output), (await criado(page)).output);
 			await page.context().close();
+		});
+
+		await check('EN24: o Enter que completa uma pasta: digitar, colar ou o Esc antes da resposta o cancela; sem nada, ele vale', async () => {
+			for (const mexe of ['', 'digita', 'cola', 'esc']) {
+				const page = await noQuadro();
+
+				await colar(page, '#claq', 'domingao com huck/dan');
+				await page.waitForTimeout(1500);
+				await redeLenta(page, 1200);
+				await page.press('#claq', 'End');
+				await page.press('#claq', 'Enter');
+				await page.waitForTimeout(300);
+
+				const completo = await page.inputValue('#claq');
+
+				assert.ok(/DANÇA DOS FAMOSOS$/i.test(completo), completo);
+				if (mexe === 'digita') await page.type('#claq', '/x');
+				if (mexe === 'cola') await colar(page, '#claq', 'domingao com huck/pro');
+				if (mexe === 'esc') await page.press('#claq', 'Escape');
+				await page.waitForTimeout(4500);
+
+				const foco = await page.evaluate(() => document.activeElement.id);
+
+				if (mexe) assert.notStrictEqual(foco, 'arq-what', mexe + ': o Enter valeu depois');
+				else assert.strictEqual(foco, 'arq-what');
+				if (mexe === 'digita') assert.strictEqual(await page.inputValue('#claq'), completo + '/x');
+				if (mexe === 'cola') assert.strictEqual(await page.inputValue('#claq'), 'domingao com huck/pro');
+				await page.context().close();
+			}
 		});
 
 		await check('CS7: o Tab e logo o Enter: completa, e o Enter vale depois (output, editor e campo do projeto)', async () => {
@@ -4787,6 +4837,16 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				['/Volumes/ESPECIAL/ENTREGA', '', 'CASA', '/Volumes/ESPECIAL/ENTREGA'],
 				['/Volumes/ESPECIAL/BBB/2026', '', '', '/Volumes/ESPECIAL/BBB/2026']
 			];
+
+			// o índice sem o ano no output do ano gravado (ou em nenhum): o ano não é uma subpasta a mais
+			for (const out27 of [out('2027'), '/Volumes/OUT/SHOWS/BBB']) {
+				await page.evaluate((b) => { window.OUTRAS = b; }, [{ name: 'BBB', path: pasta('2025'), out: '/Volumes/OUT/SHOWS/BBB' }, { name: 'BBB', path: pasta('2027'), out: out27 }]);
+				for (const resto of ['', '/PROMO']) {
+					await abreProjeto(page, '/Volumes/VFX/OUTRO', '');
+					await abreProjeto(page, pasta('2025'), out('2025') + resto);
+					assert.strictEqual(await escolhe('2027', ''), out('2027') + resto, 'índice sem o ano: ' + out27 + resto);
+				}
+			}
 
 			// com e sem output no índice para a de 2027 (sem ele, o do tipo)
 			for (const out27 of [out('2027'), '']) {

@@ -1871,6 +1871,8 @@ projetos com o nome certo).
 						var troca = leva(de, para);
 
 						troca.volta = leva(para, de); // da gravada para a da atração
+						troca.gravado = para;
+						troca.escolhido = de;
 						if (!achada && semProjetos(troca(m.path)) === gravada) achada = troca;
 					});
 				});
@@ -3113,8 +3115,8 @@ projetos com o nome certo).
 				$('claq').value = p.parts.slice(0, -1).join('/') + '/' + first;
 				lookup();
 
-				// a pausa e até 3 s da resposta
-				return leituraDoCampo.espera(LOOKUP_MS + 40 + 3000).then(function (res) {
+				// a pausa e até 3 s da resposta. digitar, colar ou o Esc no meio cancela
+				return leituraDoCampo.espera(LOOKUP_MS + 40 + 3000, true).then(function (res) {
 					if (res !== 'largada') claqEnter(true);
 				});
 			}
@@ -4938,6 +4940,7 @@ projetos com o nome certo).
 
 	function edMarcar() {
 		state.edBase = edEstado();
+		state.edRootHand = false; // a pasta do projeto escolhida à mão aqui (editorMove)
 		state.edPastaDe = state.edCampoDe = aepName(edParts().first); // a atração do campo, e a da pasta do projeto
 	}
 
@@ -5602,6 +5605,7 @@ projetos com o nome certo).
 		state.edLevelsDone = true;
 		state.edPastaDe = aepName(attr.name);
 		state.edRoot = segs.length ? walk.path : attr.path;
+		state.edRootHand = false;
 		pathValue($('ed-root'), displayPath(state.edRoot));
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
@@ -5631,6 +5635,7 @@ projetos com o nome certo).
 		if (match.path) {
 			state.edPastaDe = atr;
 			state.edRoot = match.path;
+			state.edRootHand = false;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
 		edOutputOf(match, []);
@@ -5670,25 +5675,36 @@ projetos com o nome certo).
 			return x.out;
 		}).concat(troca(m.out || '', true)).filter(Boolean);
 
-		for (var i = 0; i < padroes.length; i++) {
-			var resto = pastasDepoisDe(saved.output, padroes[i]);
+		// o que mais se parece com o gravado: com o índice sem o ano no output (…/BBB), o 2025 de …/BBB/2025 é o ano, não uma subpasta
+		var padrao = padroes.map(function (base) {
+			return { base: base, resto: pastasDepoisDe(saved.output, base) };
+		}).filter(function (x) {
+			return x.resto;
+		}).sort(function (x, y) {
+			return x.resto.length - y.resto.length;
+		})[0];
 
-			if (resto) {
-				var quadro = saved.niveis;
-				var segue = quadro.length > 0 && quadro.every(function (nome, n) {
-					return aepName(resto[n]) === aepName(nome);
-				});
-				// a escolhida sem output no índice: o do ano gravado, no ano dela
-				var out = m.out || troca.volta(padroes[i], true);
+		if (!padrao) return '';
 
-				// o output que seguia o quadro segue o de agora; o que não seguia fica com a subpasta dele
-				if (segue || !resto.length) out = outWithSegs(out, segs);
+		var resto = padrao.resto;
+		// a escolhida sem output no índice: o do ano gravado, no ano dela
+		var out = m.out || troca.volta(padrao.base, true);
 
-				return (segue ? resto.slice(quadro.length) : resto).reduce(joinPath, out);
-			}
+		// nenhum output do índice com o ano gravado: a pasta do ano vai para o ano escolhido (se o output dele já não o tem)
+		if (resto[0] === String(troca.gravado)) {
+			resto = resto.slice(1);
+			if (!ATR.anosDe(ATR.pastasDoAno(out, m.name, m.base, true).dela).length) out = joinPath(out, String(troca.escolhido));
 		}
 
-		return '';
+		var quadro = saved.niveis;
+		var segue = quadro.length > 0 && quadro.every(function (nome, n) {
+			return aepName(resto[n]) === aepName(nome);
+		});
+
+		// o output que seguia o quadro segue o de agora; o que não seguia fica com a subpasta dele
+		if (segue || !resto.length) out = outWithSegs(out, segs);
+
+		return (segue ? resto.slice(quadro.length) : resto).reduce(joinPath, out);
 	}
 
 	// as pastas de path depois de base ([] quando são a mesma), ou null se path não está nela
@@ -5742,6 +5758,7 @@ projetos com o nome certo).
 		if (!picked) return;
 
 		state.edRoot = picked;
+		state.edRootHand = true;
 		pathValue($('ed-root'), picked);
 		status('Salvar leva o .aep para essa pasta.', '');
 	}
@@ -5765,12 +5782,13 @@ projetos com o nome certo).
 	}
 
 	// outra atração só digitada, sem escolher na lista? a pasta e o output na tela ainda são os de antes: o nome mudaria e o
-	// projeto ficaria na pasta antiga. a do projeto (ou a que a busca sozinha marcou), não mexida ou digitada de novo, vale
+	// projeto ficaria na pasta antiga. a do projeto (ou a que a busca sozinha marcou), não mexida ou digitada de novo, vale.
+	// com a pasta do projeto escolhida à mão, também: é nela que ele fica
 	function edSoDigitada() {
 		var first = aepName(edParts().first);
 		var escolhida = state.edPicked || (state.edLevelsDone && state.edAttr && aepName(state.edAttr.name) === first);
 
-		return !!first && !escolhida && !(first === state.edCampoDe && first === state.edPastaDe);
+		return !!first && !escolhida && !state.edRootHand && !(first === state.edCampoDe && first === state.edPastaDe);
 	}
 
 	// → true quando o Salvar pode seguir com o que está no campo. antes das pastas do texto de agora, ele espera por elas;
