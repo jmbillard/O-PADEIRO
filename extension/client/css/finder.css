@@ -372,8 +372,7 @@ body.finder-page {
 }
 
 .comp-title:hover {
-  background: var(--surface-soft);
-  color: var(--blue-500);
+  background: var(--realce-da-linha);
 }
 
 .comp-icon {
@@ -426,7 +425,9 @@ body.finder-page {
 }
 
 .text-row:hover {
-  background: var(--blue-50);
+  --text-tertiary: var(--text-secondary); /* o nome do layer continua lendo em cima do realce */
+
+  background: var(--realce-da-linha);
 }
 
 .text-layer {

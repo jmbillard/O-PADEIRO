@@ -465,7 +465,6 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			var first = null;
 
 			rows = [];
-			items.classList.remove('is-teclado');
 			ATR.resize(panel, function () {
 				panel.textContent = '';
 				items.textContent = '';
@@ -481,7 +480,6 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 					it.addEventListener('mousemove', function (e) {
 						if (!e.movementX && !e.movementY) return;
 
-						items.classList.remove('is-teclado');
 						if (marked !== f) mark(f);
 						realcar(f);
 					});
@@ -556,7 +554,6 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 			mark: function (at) {
 				mark(rows[at].f);
 				realcar(rows[at].f);
-				items.classList.add('is-teclado'); // o :hover do mouse parado não realça uma segunda linha
 				rows[at].node.scrollIntoView({ block: 'nearest' });
 			},
 			enter: function (at, e) {

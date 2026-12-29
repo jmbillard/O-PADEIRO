@@ -73,6 +73,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - **menus radiais** (`radio-option`) para poucas opções curtas na mesma linha; **toggles** para ligar / desligar.
 - **o que depende de uma escolha aparece embaixo dela, animado** (ex: "outra pasta…" abre o campo com a pastinha) e some animado quando sai.
 - **o item escolhido ou em foco numa lista** → fundo suave (e a cor do texto), nunca uma faixa de cor num lado só (`border-left`, `box-shadow: inset 2px 0 0`): num item arredondado ela vira uma "unha".
+  - **a linha com o mouse ou com a seta em cima** (sugestões, seletores, menus, textos da busca) → o fundo é o `--realce-da-linha` (o véu do destaque a 14%, o mesmo do .aep marcado), na **linha toda** da lista. a `--surface-soft` e a `--blue-50` quase não se veem sobre a folha branca: servem de fundo parado, não de realce. em cima dele, o texto é o primário ou o secundário. confere no `check-selecao.js`.
 - **nada fica pela metade na tela**: uma opção que ainda não existe fica desabilitada com "em breve", não escondida pela metade.
 
 ## 📍 ícones
@@ -200,7 +201,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - [ ] **mudanças animadas** (entrar, mover, sumir) e nada pulando no hover;
 - [ ] **cantos concêntricos**: `node extension/scripts/check-corners.js` sem nenhum canto fora da conta;
 - [ ] **rodapés na mesma linha**: `node extension/scripts/check-footers.js` sem nenhum botão fora;
-- [ ] **texto selecionado** aparece em todo campo, sobre o degradê também (o `::selection` mora na base do `styles.css`): `node extension/scripts/check-selecao.js` sem nenhum campo com a seleção que some;
+- [ ] **texto selecionado** aparece em todo campo, sobre o degradê também (o `::selection` mora na base do `styles.css`): `node extension/scripts/check-selecao.js` sem nenhum campo com a seleção que some e sem linha de lista com o realce fraco ou cortado;
 - [ ] **sem halos** (nenhuma sombra ou anel em volta dos componentes) e **o foco aparece inteiro** ([acima](#-foco-um-contorno-fino-nada-cortado)): `node extension/scripts/check-focus-crop.js` sem nenhum corte;
 - [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `NODE_PATH=$(npm root -g) node extension/scripts/check-overlap.js` passa por todas as telas (com um filtro do nome, só as que batem: `check-overlap.js '^projeto'`); as sobreposições que já existiam ficam como exceção conhecida no começo do script;
 - [ ] **a barra nos dois sentidos**, com 86 px (horizontal e vertical): as telas `barra: horizontal 86 px` e `barra: vertical 86 px` das checagens;

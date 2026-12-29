@@ -13,6 +13,7 @@ No navegador, com o mock-host.js no lugar do After (a parte do host está no tes
   pelo teclado mantém o foco;
 - a dica do botão principal com o atalho (O VERSIONADOR, a configuração);
 - a lista aberta (dropdown.js): a seta vira enquanto ela está aberta.
+- a lista de sugestões (combo.js): as setas andando, o mouse parado não realça uma segunda linha;
 - a lista aberta: o clique duplo vale um só (a opção por cima do botão, o que a lista cobria).
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-fontes-e-foco.js   (sai com 1 se algum caso falhar)
@@ -384,6 +385,30 @@ const NOMES = [...Array(300)].map((_, i) => 'FONTE LONGA DO PROJETO ' + i + '.tt
 			await page.waitForTimeout(600);
 			await duplo('.dropdown-item:nth-of-type(3)');
 			assert.deepStrictEqual(await estado(), ['C', 0, false], 'escolher');
+			await page.context().close();
+		});
+
+		await check('a lista de sugestões: com as setas andando, o mouse parado em cima dela não realça uma segunda linha; quando ele se mexe, volta', async () => {
+			const page = await open(browser, 'projetista.html?mock', 440, 700);
+			const realcadas = () => page.$$eval('#atr-list .combo-item', (l) => l.filter((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length);
+
+			await page.click('#claq');
+			await page.waitForSelector('#atr-list .recente-row');
+			await page.waitForTimeout(600);
+
+			const r = await page.locator('#atr-list .recente-row').nth(3).boundingBox();
+
+			await page.mouse.move(r.x + 30, r.y + 10);
+			await page.mouse.move(r.x + 40, r.y + 12);
+			await page.waitForTimeout(300);
+			assert.strictEqual(await realcadas(), 1, 'o mouse não realçou a linha');
+			await page.keyboard.press('ArrowDown');
+			await page.waitForTimeout(300);
+			assert.strictEqual(await realcadas(), 1, 'duas linhas realçadas');
+			assert.ok(await page.locator('#atr-list .recente-row').first().evaluate((e) => e.classList.contains('is-hover')), 'a seta não marcou a primeira');
+			await page.mouse.move(r.x + 60, r.y + 14);
+			await page.waitForTimeout(300);
+			assert.notStrictEqual(await page.locator('#atr-list .recente-row').nth(3).evaluate((e) => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)', 'o mouse que se mexeu não realça');
 			await page.context().close();
 		});
 	} finally {

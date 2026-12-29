@@ -962,13 +962,13 @@ body {
   stroke-width: 1.8;
 }
 
-.dropdown-item.is-active {
-  background: var(--surface-soft);
-  color: var(--text-primary);
-}
-
 .dropdown-item.is-selected {
   color: var(--blue-500);
+}
+
+.dropdown-item.is-active {
+  background: var(--realce-da-linha);
+  color: var(--text-primary);
 }
 
 .dropdown-item.is-selected::after {
