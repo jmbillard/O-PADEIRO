@@ -1124,7 +1124,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function picker(root, opts) {
 		opts = opts || {};
 
-		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, seq: 0, timer: null, edited: false, lendo: false, enterPara: '' }; // lendo: a lista na tela ainda é a do texto de antes; enterPara: o texto do Enter à espera da lista dele
+		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, edited: false };
 		var field = el('div', 'has-field-icon atr-field combo-field');
 		var input = el('input', 'cfg-input');
 		var list = el('div', 'combo-panel atr-list');
@@ -1290,47 +1290,48 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			emit();
 		}
 
+		function mostraAsAchadas(matches) {
+			st.matches = matches;
+			render();
+			if (st.choice === 'new') updateNova();
+		}
+
+		// a busca do texto digitado. no ar, a lista na tela ainda é a do texto de antes
+		var busca = PAD_UTIL.leituraDoDigitado({
+			pausa: LOOKUP_MS,
+			vazio: function (vez) {
+				return !aepName(vez.texto);
+			},
+			ler: async function (vez) {
+				try {
+					return (await findAttractions(vez.texto)).matches;
+				} finally {
+					await ensureBases(); // os tipos entram na lista (os ícones) e na nova atração, também sem a busca
+				}
+			},
+			mostrar: mostraAsAchadas,
+			falhou: function () {
+				mostraAsAchadas([]); // calada: a lista fica só com a nova atração
+			},
+			apagou: function () {
+				st.matches = [];
+				render();
+			}
+		});
+
 		function lookup() {
-			clearTimeout(st.timer);
-
-			var text = input.value;
-			var seq = ++st.seq;
-
 			st.picked = null;
-			st.enterPara = '';
-			st.lendo = !!aepName(text);
 			if (st.choice !== 'new') st.choice = '';
 			if (st.choice === 'new' && !st.edited) name.value = typedName();
 			emit();
+			busca.digitou(input.value);
+		}
 
-			if (!aepName(text)) {
-				st.matches = [];
-				render();
-				return;
-			}
-
-			st.timer = setTimeout(async function () {
-				var res;
-				var falhou = false;
-
-				try {
-					res = await findAttractions(text);
-				} catch (err) {
-					falhou = true;
-					res = { matches: [] };
-				}
-
-				if (seq !== st.seq) return;
-
-				st.matches = res.matches;
-				st.lendo = false;
-				await ensureBases();
-				if (seq !== st.seq) return;
-				render();
-				if (st.choice === 'new') updateNova();
-				else if (!falhou && st.enterPara === text) choose(count() ? 'm0' : 'new');
-				st.enterPara = '';
-			}, LOOKUP_MS);
+		// a lista ainda é a do texto de antes: o Enter vale quando a deste chegar, se até lá ninguém escolheu nem saiu do seletor
+		async function enterNaQueVem() {
+			if (await busca.espera(0, true) !== 'pronta') return;
+			if (st.choice || !root.contains(document.activeElement)) return;
+			choose(count() ? 'm0' : 'new');
 		}
 
 		input.addEventListener('input', function () {
@@ -1341,7 +1342,6 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		root.addEventListener('focusout', function () {
 			setTimeout(function () {
 				if (root.contains(document.activeElement)) return;
-				st.enterPara = '';
 				if (st.choice === 'new') return;
 
 				list.hidden = true;
@@ -1361,7 +1361,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				return !list.hidden;
 			},
 			closedKey: function (e) {
-				return e.key === 'Enter' && st.lendo;
+				return e.key === 'Enter' && busca.noAr();
 			},
 			first: 0,
 			count: function () {
@@ -1382,11 +1382,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				if (st.choice === 'new') return;
 				e.preventDefault();
 				if (e.repeat) return; // a tecla presa não é outro Enter
-				// a lista ainda é a do texto de antes: o Enter vale quando a deste chegar
-				if (st.lendo) {
-					st.enterPara = input.value;
-					return;
-				}
+				if (busca.noAr()) return enterNaQueVem();
 				choose(st.hover || (count() ? 'm0' : 'new'));
 			},
 			escape: function () {
@@ -1432,10 +1428,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				st.matches = [];
 				st.choice = '';
 				st.edited = false;
-				clearTimeout(st.timer);
-				st.seq++; // a busca que estava no ar era do texto de antes
-				st.lendo = false;
-				st.enterPara = '';
+				busca.larga(); // a busca que estava no ar era do texto de antes
 				st.picked = atr && atr.name ? { name: String(atr.name), path: atr.path || '', out: atr.out || '', display: displayPath(atr.path || ''), isNew: false } : null;
 				input.value = st.picked ? st.picked.name : '';
 				render();

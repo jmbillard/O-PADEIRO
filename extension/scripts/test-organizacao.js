@@ -16,7 +16,7 @@ mock-host.js (não é o After de verdade):
   - o clique duplo num item de menu (o "⋯" das janelas, a praça do PROMeiro) não chega ao que está embaixo dele;
   - o clique duplo de verdade n'O GARIMPEIRO, n'O CONFEITEIRO e na janela de templates: abre, lê, pergunta e importa uma vez;
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
-    CONFEITEIRO espera a lista do texto de agora; o template que respondeu depois de a pessoa trocar não é o preenchido;
+    CONFEITEIRO e do editor de config d'A FORMA espera a lista do texto de agora (e os tipos, na primeira busca); o template que respondeu depois de a pessoa trocar não é o preenchido;
     a conversão que demora avisa, e apagar o caminho limpa o outro campo na hora; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
@@ -972,6 +972,166 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				await page.waitForTimeout(1200);
 				assert.ok(nome.test(await page.inputValue(campo)), await page.inputValue(campo));
 			}
+			await page.context().close();
+		});
+
+		// o mesmo seletor da atração nas duas janelas: O CONFEITEIRO e o editor de config d'A FORMA
+		const SELETORES = {
+			CONFEITEIRO: () => abrir(browser, 'confeiteiro.html?mock', { width: 1260, height: 1200 }),
+			'editor de config': async () => {
+				const page = await abrir(browser, 'index.html?mock', { width: 560, height: 1100 });
+
+				await page.locator('.tree-row:visible', { hasText: 'LETTERING SOLTO' }).first().click();
+				await page.waitForTimeout(500);
+				await page.click('#btn-edit-config');
+				await page.waitForSelector('#cfg-atracao');
+				await page.waitForTimeout(500);
+
+				return page;
+			}
+		};
+		// na página: as buscas (projectLookup) e, com tipos, a leitura dos tipos de projeto ficam presas em window.PRESAS até o
+		// teste soltar; ESCREVE(texto), ENTER(), ESPERA(ms) e VALOR() mexem no campo do seletor
+		const prende = (page) => page.evaluate(() => {
+			const real = window.PAD_MOCK_HOST.call;
+			const campo = document.querySelector('.atr-picker input, #atr-picker input');
+
+			window.PRESAS = [];
+			window.PAD_MOCK_HOST.call = async function (method, args) {
+				if (method === 'projectLookup' || (method === 'projectTypes' && window.PRENDE_TIPOS)) await new Promise((solta, erra) => window.PRESAS.push({ method, solta, erra: () => erra(new Error('#PAD_058 - caiu')) }));
+
+				return real.call(this, method, args);
+			};
+			window.ESPERA = (ms) => new Promise((r) => setTimeout(r, ms));
+			window.ESCREVE = (t) => {
+				campo.focus();
+				campo.value = t;
+				campo.dispatchEvent(new Event('input', { bubbles: true }));
+			};
+			window.ENTER = () => campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+			window.VALOR = () => campo.value;
+			// pelo .hidden, que já é true enquanto a lista some (motion.js), e não pelo atributo, que espera a animação
+			window.LISTA = () => Array.from(document.querySelectorAll('.atr-list .combo-title')).filter((n) => !n.closest('.atr-list').hidden).map((n) => n.textContent);
+		});
+
+		for (const janela of Object.keys(SELETORES)) {
+			await check('leitura atrasada (' + janela + '): o Enter espera a lista do texto de agora, também na primeira busca, e a do texto de antes não entra', async () => {
+				const page = await SELETORES[janela]();
+
+				await prende(page);
+				const visto = await page.evaluate(async () => {
+					const out = [];
+
+					// a primeira busca do seletor: o Enter depois da resposta, com os tipos ainda no ar
+					window.PRENDE_TIPOS = true;
+					ESCREVE('domingao');
+					await ESPERA(200);
+					PRESAS[0].solta();
+					await ESPERA(300);
+					ENTER();
+					await ESPERA(300);
+					out.push([PRESAS.length, PRESAS[1] && PRESAS[1].method, VALOR()]);
+					PRESAS[1].solta();
+					await ESPERA(300);
+					out.push(VALOR());
+
+					// a resposta do texto de antes, na pausa e depois da de agora
+					ESCREVE('chef');
+					await ESPERA(200);
+					ESCREVE('premio');
+					ENTER();
+					PRESAS[2].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA().some((t) => /CHEF/.test(t))]);
+					PRESAS[3].solta();
+					await ESPERA(300);
+					out.push(VALOR());
+
+					// digitar depois do Enter larga o Enter: só a lista aparece
+					ESCREVE('chef');
+					ENTER();
+					ESCREVE('vem ai');
+					await ESPERA(200);
+					PRESAS[4].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA()[0]]);
+
+					return out;
+				});
+
+				assert.deepStrictEqual(visto, [[2, 'projectTypes', 'domingao'], 'DOMINGÃO COM HUCK', ['premio', false], 'PRÊMIO REDE GLOBO', ['vem ai', 'VEM AÍ']]);
+				await page.context().close();
+			});
+
+			await check('leitura atrasada (' + janela + '): o Enter não escolhe se a busca falhou, se o texto foi apagado ou se o foco saiu; o clique vale por cima dele', async () => {
+				const page = await SELETORES[janela]();
+
+				await prende(page);
+				const visto = await page.evaluate(async () => {
+					const out = [];
+
+					ESCREVE('chef');
+					ENTER();
+					await ESPERA(200);
+					PRESAS[0].erra();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA(), !!document.querySelector('.atr-nova.is-open')]);
+
+					ESCREVE('chef');
+					ENTER();
+					await ESPERA(200);
+					ESCREVE('');
+					PRESAS[1].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA()]);
+
+					ESCREVE('chef');
+					ENTER();
+					await ESPERA(200);
+					document.activeElement.blur();
+					await ESPERA(200);
+					PRESAS[2].solta();
+					await ESPERA(300);
+					out.push([VALOR(), document.activeElement === document.body]);
+
+					// com a lista de antes à vista, o Enter e depois o clique numa linha dela
+					ESCREVE('domingao');
+					await ESPERA(200);
+					PRESAS[3].solta();
+					await ESPERA(300);
+					ESCREVE('premio');
+					ENTER();
+					await ESPERA(200);
+					document.querySelector('.atr-list .combo-item').click();
+					PRESAS[4].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA()]);
+
+					return out;
+				});
+
+				assert.deepStrictEqual(visto, [['chef', ['nova atração'], false], ['', []], ['chef', true], ['DOMINGÃO COM HUCK', []]]);
+				await page.context().close();
+			});
+		}
+
+		await check('leitura atrasada (CONFEITEIRO): recomeçar com a busca no ar larga o Enter, e a lista dela não aparece', async () => {
+			const page = await SELETORES.CONFEITEIRO();
+
+			await prende(page);
+			assert.deepStrictEqual(await page.evaluate(async () => {
+				ESCREVE('chef');
+				ENTER();
+				await ESPERA(200);
+				// o clique por código deixa o foco no campo: o que larga o Enter é o recomeço
+				document.getElementById('btn-reset').click();
+				await ESPERA(800);
+				document.getElementById('btn-reset').click();
+				PRESAS[0].solta();
+				await ESPERA(100);
+
+				return [VALOR(), LISTA()];
+			}), ['', []]);
 			await page.context().close();
 		});
 
