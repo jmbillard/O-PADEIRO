@@ -3009,6 +3009,32 @@ REGRAS.push({
 			eq(indices([r(T, T + M, ['a/']), r(T + M, T + 11 * M, ['b/']), r(T + 11 * M, T + 12 * M, ['b/'])]), [0, 2]);
 		});
 
+		test('o lote: o render que falhou, foi interrompido ou ficou sem arquivo é tempo de fila, não pausa; não entra nem conta no teto', function () {
+			const M = 60000;
+			const T = 1000 * M;
+			const r = (status, comeco, fim, arquivos) => ({ status: status, arquivos: arquivos == null ? 1 : arquivos, comeco: comeco, fim: fim });
+			const A = r('DONE', T, T + M);
+			const B = r('DONE', T + 11 * M, T + 12 * M);
+			const lote = (itens, teto) => api.lote(itens, 5, teto);
+
+			// A pronta, E parada depois de 10 min, B pronta
+			[r('ERR_STOPPED', T + M, T + 11 * M), r('USER_STOPPED', T + M, T + 11 * M), r('DONE', T + M, T + 11 * M, 0)].forEach((E) => {
+				eq(lote([A, E, B]), { indices: [0, 2], feito: true, fora: 0 });
+				eq(lote([A, E, B], 2), { indices: [0, 2], feito: true, fora: 0 });
+				eq(lote([A, E, B], 1), { indices: [2], feito: true, fora: 1 });
+			});
+			// sem o começo ou a duração, ou sem ter rodado: não diz nada
+			[r('ERR_STOPPED', null, T + 11 * M), r('ERR_STOPPED', NaN, T + 11 * M), r('ERR_STOPPED', T + M, null), r('ERR_STOPPED', T + 99 * M, T + 11 * M), r('QUEUED', T + M, T + 11 * M), r('DONE', null, T + 11 * M, 0)].forEach((E) => {
+				eq(lote([A, E, B]), { indices: [2], feito: true, fora: 0 });
+			});
+			// o que falhou não emenda uma pausa de verdade, nem o que veio depois do último pronto
+			eq(lote([A, r('ERR_STOPPED', T + 7 * M, T + 11 * M), B]).indices, [2]);
+			eq(lote([A, B, r('ERR_STOPPED', T + 30 * M, T + 40 * M)]).indices, [1]);
+			// só falhas: como sem nenhum pronto
+			eq(lote([r('ERR_STOPPED', T, T + M)]), { indices: [0], feito: false, fora: 0 });
+			eq(lote([r('DONE', T, T + M, 0)]), null);
+		});
+
 		test('o lote de um item só (ou sem o fim de nenhum): como antes, o último render', function () {
 			eq(api.lote([{ status: 'DONE', arquivos: 2, fim: 5 }, { status: 'QUEUED', arquivos: 1 }]), { indices: [0], feito: true, fora: 0 });
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: null }, { status: 'DONE', arquivos: 2 }]), { indices: [1], feito: true, fora: 0 });

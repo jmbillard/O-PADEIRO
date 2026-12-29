@@ -23,7 +23,8 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     o lote: os itens DONE com arquivo, do fim mais recente para trás, enquanto a pausa entre um render e o próximo não
     passa de 'minutos' (5). A pausa vai do fim de um ao começo do seguinte: um render longo não separa o lote, e a hora do
     clique não conta. Sem o começo (ou com ele depois do fim), vale o fim. Com renders sobrepostos, o começo é o mais
-    antigo dos que já entraram. indices: na ordem da fila. Teto de arquivos (60, as linhas da imagem: 30 comps com o
+    antigo dos que já entraram. O render que falhou ou foi interrompido (ERR_STOPPED, USER_STOPPED) e o DONE sem arquivo
+    não entram nem contam no teto, mas o tempo deles é de fila andando, não de pausa: só com o começo e o fim. indices: na ordem da fila. Teto de arquivos (60, as linhas da imagem: 30 comps com o
     render final e o preview): passando, entram os mais recentes (o mais recente sempre entra) e fora diz quantos itens
     ficaram de fora. Sem nenhum DONE com fim, o escolher (um item só, como antes)
     caminhos (opcional, em cada item): as chaves dos arquivos do item (PAD_CAMINHOS.chave). O mesmo arquivo renderizado
@@ -131,16 +132,19 @@ node extension/scripts/test-regras.js.
 		var pausa = (Number(minutos) > 0 ? Number(minutos) : MINUTOS) * 60000;
 		var maximo = Number(teto) > 0 ? Number(teto) : TETO;
 		var feitos = [];
+		var prontos = 0;
 		var i;
 
 		for (i = 0; i < itens.length; i++) {
 			var it = itens[i];
 
-			if (!it || it.status != 'DONE' || !(it.arquivos > 0) || it.fim == null || isNaN(Number(it.fim))) continue;
-			feitos.push({ indice: i, comeco: comecoDe(it), fim: Number(it.fim), arquivos: it.arquivos, caminhos: it.caminhos || null });
+			if (!it || it.fim == null || isNaN(Number(it.fim))) continue;
+			if (it.status == 'DONE' && it.arquivos > 0) prontos++;
+			else if (!soTempo(it)) continue;
+			feitos.push({ indice: i, comeco: comecoDe(it), fim: Number(it.fim), arquivos: it.arquivos, caminhos: it.caminhos || null, soTempo: soTempo(it) });
 		}
 
-		if (!feitos.length) {
+		if (!prontos) {
 			var um = escolher(itens);
 
 			if (!um) return null;
@@ -155,12 +159,15 @@ node extension/scripts/test-regras.js.
 			return b.indice - a.indice;
 		});
 
+		// o que falhou depois do último pronto não conta
+		while (feitos[0].soTempo) feitos.shift();
+
 		// a primeira pausa maior encerra o lote. o render substituído também conta: a fila estava andando
 		var dentro = [];
 		var limite = feitos[0].comeco; // o começo mais antigo dos que entraram (renders sobrepostos)
 
 		for (i = 0; i < feitos.length && feitos[i].fim >= limite - pausa; i++) {
-			dentro.push(feitos[i]);
+			if (!feitos[i].soTempo) dentro.push(feitos[i]);
 			if (feitos[i].comeco < limite) limite = feitos[i].comeco;
 		}
 
@@ -193,6 +200,15 @@ node extension/scripts/test-regras.js.
 		});
 
 		return { indices: escolhidos, feito: true, fora: fora };
+	}
+
+	// a fila andou, mas sem arquivo para copiar: falhou, foi interrompido, ou ficou pronto sem arquivo. sem o começo não se
+	// sabe quanto tempo levou
+	function soTempo(it) {
+		var parou = it.status == 'ERR_STOPPED' || it.status == 'USER_STOPPED' || (it.status == 'DONE' && !(it.arquivos > 0));
+		var c = Number(it.comeco);
+
+		return parou && c > 0 && c <= Number(it.fim);
 	}
 
 	// o começo do render, ou o fim quando não se sabe (ou não faz sentido: depois do fim)

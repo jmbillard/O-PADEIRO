@@ -540,10 +540,27 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 
 			for (const p of ['/Volumes/V/a.mov', '/Volumes/V/a_[####].png']) {
 				code = 'ETIMEDOUT';
-				await assert.rejects(D.disco([p]), { code: 'ETIMEDOUT' }, p);
+				assert.strictEqual((await D.disco([p]))[0].erro, 'ETIMEDOUT', p);
 				code = 'ENOENT';
-				assert.ok(!(await D.disco([p]))[0].existe, p);
+
+				const nao = (await D.disco([p]))[0];
+
+				assert.ok(!nao.existe && !nao.erro, p);
 			}
+		});
+
+		await test('Copiar output: a pasta ou o arquivo que não dá para ler não derruba os outros; o volume que não responde é esperado uma vez', async () => {
+			const no = (code) => Object.assign(new Error(code), { code: code });
+			const dirs = [];
+			const own = Object.assign({}, fs, {
+				readdir: (p, cb) => { dirs.push(p); if (/PRESA/.test(p)) cb(no('EACCES')); else if (/MUDO/.test(p)) cb(no('ETIMEDOUT')); else cb(null, ['A_00001.png', 'B_00001.png', 'B_00002.png']); },
+				stat: (p, cb) => { if (/ruim|B_00002/.test(p)) cb(no('EIO')); else cb(null, { size: 10, birthtimeMs: 5, mtimeMs: 5, isFile: () => true }); }
+			});
+			const ctx = page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], { root: EXT, fs: own, host: () => 'ok' });
+			const lidos = await ctx.PAD_COPIAR_OUTPUT.disco(['/Volumes/V/PRESA/A_[#####].png', '/Volumes/V/ruim.mov', '/Volumes/MUDO/1/A_[#####].png', '/Volumes/MUDO/2/A_[#####].png', '/Volumes/V/BOA/A_[#####].png', '/Volumes/V/BOA/B_[#####].png', '/Volumes/V/um.mov']);
+
+			assert.deepStrictEqual(Array.from(lidos, (l) => (l.existe ? 'lido' : l.erro)), ['EACCES', 'EIO', 'ETIMEDOUT', 'ETIMEDOUT', 'lido', 'EIO', 'lido']);
+			assert.deepStrictEqual(dirs, ['/Volumes/V/PRESA', '/Volumes/MUDO/1', '/Volumes/V/BOA']);
 		});
 
 		await test('Copiar output: 30 sequências na mesma pasta: a pasta lida uma vez, e no máximo 64 quadros à espera da rede', async () => {

@@ -975,7 +975,7 @@ test('Copiar output: 30 comps com dois arquivos saem todas da fila, a 31ª fica 
 		};
 	});
 
-	ctx.RQItemStatus = { DONE: 3019 };
+	ctx.RQItemStatus = { DONE: 3019, ERR_STOPPED: 3018, USER_STOPPED: 3016 };
 	ctx.GetSettingsFormat = { STRING: 1, NUMBER: 2 };
 	ctx.app.project.renderQueue = { numItems: 31, item: function (i) { return itens[i - 1]; } };
 	calls.length = 0;
@@ -1001,6 +1001,23 @@ test('Copiar output: 30 comps com dois arquivos saem todas da fila, a 31ª fica 
 			put(it.outputModule(1).file.fsName, 'x', 1e12 + i * 240000 + (i < 25 ? 0 : 120000));
 		});
 		ok(run('ultimoRender').data.itens.length === 6, 'com a data do arquivo: ' + run('ultimoRender').data.itens.length);
+
+		// a fila com um Date inválido: também a data do arquivo
+		itens.forEach(function (it) { it.startTime = new Date(NaN); it.elapsedSeconds = 40; });
+		ok(run('ultimoRender').data.itens.length === 6, 'com o Date inválido: ' + run('ultimoRender').data.itens.length);
+
+		// 10 minutos de render que falhou ou foi interrompido (a 30) entre a 29 e a 31: a fila não parou
+		itens.forEach(function (it, i) { it.startTime = new Date(1e12 + i * 40000 + (i > 29 ? 560000 : 0)); });
+		itens[29].elapsedSeconds = 600;
+		[3016, 3018].forEach(function (parou) {
+			itens[29].status = parou;
+
+			const data = run('ultimoRender').data;
+
+			ok(data.itens.length === 30 && data.fora === 0 && !data.itens.some(function (x) { return x.indice === 30; }), parou + ': ' + data.itens.length + ', fora ' + data.fora);
+		});
+		itens[29].startTime = null;
+		ok(run('ultimoRender').data.itens.length === 1, 'sem a hora do que falhou, a pausa separa: ' + run('ultimoRender').data.itens.length);
 	} finally {
 		ctx.app.project.renderQueue = antes;
 		itens.forEach(function (it) { delete disk.files[it.outputModule(1).file.fsName]; });

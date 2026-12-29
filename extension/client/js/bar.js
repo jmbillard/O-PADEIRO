@@ -205,12 +205,38 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		}
 	}
 
-	// os nomes no aviso, que não rola e tem de caber na barra: até dois; com mais, só o primeiro (cortado no meio) e
-	// quantos são os outros
-	function nomesDoAviso(nomes) {
-		if (nomes.length <= 2) return nomes.join(' · ');
+	// os nomes no aviso, cortados no meio (max: as letras de cada um): até dois (ou ate); com mais, só o primeiro e quantos
+	// são os outros
+	function nomesDoAviso(nomes, max, ate) {
+		if (!max) return '(' + nomes.length + ')';
 
-		return PAD_ULTIMO_RENDER.caber(nomes[0], 32, function (t) { return t.length; }, 'meio') + ' e mais ' + (nomes.length - 1);
+		var corta = function (nome, letras) {
+			return PAD_ULTIMO_RENDER.caber(nome, letras, function (t) { return t.length; }, 'meio');
+		};
+
+		if (nomes.length <= (ate || 2)) {
+			return nomes.map(function (n) {
+				return corta(n, max);
+			}).join(' · ');
+		}
+
+		return corta(nomes[0], Math.min(max, 32)) + ' e mais ' + (nomes.length - 1);
+	}
+
+	// o aviso não rola e tem de caber na barra (86 px de altura): mostra com os nomes inteiros e, passando do alto, com eles
+	// cada vez mais curtos; no fim, com o texto resumido e (a barra estreita, max 0) só quantos são. monta(max, curto) → o
+	// texto (curto: o resumido, com até esse número de nomes). → o que coube
+	function avisoQueCabe(kind, monta) {
+		var tentativas = [[120], [80], [60], [45], [32], [24], [16], [32, 2], [24, 2], [16, 2], [24, 1], [16, 1], [10, 1], [0, 1]];
+		var texto = '';
+
+		for (var i = 0; i < tentativas.length; i++) {
+			texto = monta(tentativas[i][0], tentativas[i][1]);
+			toast(kind, texto);
+			if ($('toast').offsetTop >= 0) break; // sem a animação de entrada, que só desloca o desenho
+		}
+
+		return texto;
 	}
 
 	// O CONTINUÍSTA (Copiar output): modo 'texto' (o clique esquerdo) ou 'imagem' (o direito)
@@ -221,16 +247,28 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		}));
 		var existem = [];
 		var faltam = [];
+		var ilegiveis = []; // a pasta sem permissão, o disco com erro, a rede que caiu: não se sabe se o arquivo existe
+		var erros = [];
 
 		res.arquivos.forEach(function (a, i) {
 			var d = lidos[i] || {};
 
 			if (d.existe) existem.push(Object.assign({}, a, { bytes: d.bytes, criado: d.criado, quadros: d.quadros || 0 }));
-			else faltam.push(a.nome);
+			else if (d.erro) {
+				ilegiveis.push(a.nome);
+				if (erros.indexOf(d.erro) < 0) erros.push(d.erro);
+			} else faltam.push(a.nome);
 		});
 
 		if (!existem.length) {
-			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do render não existe' : 'os arquivos dos renders não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + nomesDoAviso(faltam));
+			throw new Error(avisoQueCabe('error', function (max) {
+				var vazio = res.item.feito ? '' : ' (o item ainda não foi renderizado)';
+
+				if (!ilegiveis.length) return '#PAD_126 - ' + (faltam.length === 1 ? 'o arquivo do render não existe' : 'os arquivos dos renders não existem') + vazio + ': ' + nomesDoAviso(faltam, max);
+
+				return '#PAD_126 - nada foi copiado: não deu para ler (' + erros.join(', ') + ') ' + nomesDoAviso(ilegiveis, max) +
+					(faltam.length ? '; ' + (faltam.length === 1 ? 'não existe ' : 'não existem ') + nomesDoAviso(faltam, max) : '');
+			}));
 		}
 
 		var como;
@@ -246,15 +284,30 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 		// um render: o nome da comp; o lote: quantos renders
 		var itens = res.itens && res.itens.length ? res.itens : [res.item];
-		var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' do último lote' : res.item.comp || existem[0].nome;
-		var lines = [what + ': ' + quem + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
-		var avisar = faltam.length || res.fora;
+		var avisar = faltam.length || ilegiveis.length || res.fora;
 
-		if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + nomesDoAviso(faltam)));
-		// o teto de arquivos (as linhas da imagem): os renders mais antigos do lote ficaram de fora
-		if (res.fora) lines.push('mais de ' + PAD_ULTIMO_RENDER.TETO + ' arquivos: ' + (res.fora === 1 ? 'o render mais antigo ficou de fora' : 'os ' + res.fora + ' renders mais antigos ficaram de fora'));
+		avisoQueCabe(avisar ? 'warn' : 'success', function (max, curto) {
+			var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' do último lote' : nomesDoAviso([res.item.comp || existem[0].nome], max || 10);
+			var lines = [what + ': ' + quem + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
 
-		toast(avisar ? 'warn' : 'success', lines.join('\n'));
+			if (curto) {
+				var fora = [];
+
+				if (faltam.length) fora.push((faltam.length === 1 ? 'não existe ' : 'não existem ') + nomesDoAviso(faltam, max, curto));
+				if (ilegiveis.length) fora.push('não deu para ler (' + erros[0] + ') ' + nomesDoAviso(ilegiveis, max, curto));
+				if (res.fora) fora.push(counted(res.fora, 'render antigo', 'renders antigos') + ' (teto de ' + PAD_ULTIMO_RENDER.TETO + ')');
+				if (fora.length) lines.push('fora: ' + fora.join(' · ') + (faltam.length || ilegiveis.length ? ' · PAD_126' : ''));
+
+				return lines.join(curto === 1 ? ' · ' : '\n');
+			}
+
+			if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + nomesDoAviso(faltam, max)));
+			if (ilegiveis.length) lines.push(PAD_UTIL.errorText('#PAD_126 - não deu para ler (' + erros.join(', ') + ') e ' + (ilegiveis.length === 1 ? 'ficou' : 'ficaram') + ' de fora: ' + nomesDoAviso(ilegiveis, max)));
+			// o teto de arquivos (as linhas da imagem): os renders mais antigos do lote ficaram de fora
+			if (res.fora) lines.push('mais de ' + PAD_ULTIMO_RENDER.TETO + ' arquivos: ' + (res.fora === 1 ? 'o render mais antigo ficou de fora' : 'os ' + res.fora + ' renders mais antigos ficaram de fora'));
+
+			return lines.join('\n');
+		});
 	}
 
 	var actions = {

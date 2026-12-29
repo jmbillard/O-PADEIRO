@@ -170,8 +170,10 @@ PADX.openProjectFolder = function () {
 // (regras/caminhos.js: desteComputador) leva só o caminho deste sistema: o outro não chega nele, e o conversor inventaria um. O
 // tamanho, a data e se o arquivo existe (na sequência de imagens, os quadros), o painel lê pelo Node (não trava o After).
 // O começo e o fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds
-// (Integer, null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles, a data
-// de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; sem nada, nenhum dos dois.
+// (Integer, null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles (ou com
+// um Date inválido), a data de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; sem
+// nada, nenhum dos dois. O render que falhou ou foi interrompido só conta como tempo de fila andando: a data do arquivo dele
+// não serve.
 // A seleção da fila de render não entra: o ExtendScript não diz quais itens estão selecionados no painel Render Queue
 // (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
 // → { sistema: 'Mac' | 'Win', item: { indice, comp, feito } (o mais recente do lote), itens: [{ indice, comp, feito }]
@@ -180,14 +182,28 @@ PADX.openProjectFolder = function () {
 //   o mesmo arquivo em dois itens (o render substituído): uma linha só, a do mais recente (PAD_ULTIMO_RENDER.unicos)
 //   mac / win: '' no do outro sistema quando o render está num disco deste computador; sequencia: true quando o nome
 //   tem o marcador dos quadros ([#####]); item: o indice do item do arquivo
-// → { comeco, fim } (ms, ou null)
-function padHoraDoRender(item) {
+// a hora que a fila diz → { comeco, fim } (ms, ou null)
+function padHoraDaFila(item) {
 	try {
 		var inicio = item.startTime;
 		var duracao = item.elapsedSeconds;
 
-		if (inicio && duracao != null) return { comeco: inicio.getTime(), fim: inicio.getTime() + duracao * 1000 };
+		if (inicio && duracao != null) {
+			var comeco = inicio.getTime();
+			var fim = comeco + duracao * 1000;
+
+			if (!isNaN(comeco) && !isNaN(fim)) return { comeco: comeco, fim: fim };
+		}
 	} catch (err) { }
+
+	return { comeco: null, fim: null };
+}
+
+// a da fila ou, sem ela, a do arquivo → { comeco, fim } (ms, ou null)
+function padHoraDoRender(item) {
+	var hora = padHoraDaFila(item);
+
+	if (hora.fim != null) return hora;
 
 	try {
 		for (var k = 1; k <= item.numOutputModules; k++) {
@@ -228,6 +244,9 @@ PADX.ultimoRender = function () {
 			if (it.status == RQItemStatus.DONE) {
 				st = 'DONE';
 				hora = padHoraDoRender(it);
+			} else if (it.status == RQItemStatus.ERR_STOPPED || it.status == RQItemStatus.USER_STOPPED) {
+				st = it.status == RQItemStatus.ERR_STOPPED ? 'ERR_STOPPED' : 'USER_STOPPED';
+				hora = padHoraDaFila(it);
 			}
 		} catch (err) { }
 

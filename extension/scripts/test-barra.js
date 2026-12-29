@@ -384,6 +384,89 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 			assert.ok(faltando.topo >= 0, 'o aviso passa do alto da barra: ' + faltando.topo);
 		});
 
+		// a fila e o disco de cada caso: os nomes que faltam, os que não dão para ler e os que estão no disco
+		const copiaCom = async (cena, largura) => {
+			const page = await open(browser, 'bar.html?mock=fila30', largura || 1400, 86);
+			const visto = await page.evaluate(async (c) => {
+				const real = window.PAD_MOCK_HOST.call;
+				const nomes = c.bons.concat(c.faltam || [], c.presos || []);
+				const saiu = {};
+				const t = document.getElementById('toast');
+
+				window.PAD_MOCK_HOST.call = async function (method) {
+					if (method !== 'ultimoRender') return real.apply(this, arguments);
+
+					const itens = nomes.map((n, i) => ({ indice: i + 1, comp: n.replace(/\.[^.]*$/, ''), feito: true })).slice(0, c.umItem ? 1 : nomes.length);
+
+					return { sistema: 'Mac', item: itens[itens.length - 1], itens: itens, fora: c.fora || 0, arquivos: nomes.map((n, i) => ({ nome: n, caminho: '/Volumes/V/' + n, mac: '/Volumes/V/' + n, win: '', segundos: 30, fps: 30, item: i + 1 })) };
+				};
+				window.PAD_NODE.stat = (p) => {
+					const n = p.split('/').pop();
+
+					if ((c.presos || []).indexOf(n) >= 0) return Promise.reject(Object.assign(new Error('EACCES: permission denied, ' + p), { code: 'EACCES' }));
+
+					return Promise.resolve((c.faltam || []).indexOf(n) >= 0 ? null : { isFile: true, size: 10, birthtimeMs: 5, mtimeMs: 5 });
+				};
+				window.PAD_COPIAR_OUTPUT.copiarTexto = async (x) => { saiu.texto = x; return 'sistema'; };
+				t.hidden = true;
+				document.getElementById('btn-copiar-output').click();
+				for (let i = 0; i < 100 && t.hidden; i++) await new Promise((r) => setTimeout(r, 50));
+				await new Promise((r) => setTimeout(r, 50));
+				await Promise.all(t.getAnimations().map((a) => a.finished));
+				saiu.aviso = t.querySelector('.toast-text').textContent;
+				saiu.tipo = t.className;
+				saiu.topo = t.getBoundingClientRect().top;
+
+				return saiu;
+			}, cena);
+
+			await page.context().close();
+
+			return visto;
+		};
+		const LONGO = (n) => 'DOMINGÃO COM HUCK DANÇA DOS FAMOSOS CHAMADA DE ESTREIA COM AÇÃO DE PATROCÍNIO VERSÃO ' + n + '.mov';
+
+		await check('Copiar output: o que não deu para ler fica de fora, com o aviso dele (não é "não existe"); sem nenhum lido, nada é copiado', async () => {
+			const um = await copiaCom({ bons: ['A.mov', 'B.mov'], presos: ['C.mov'] });
+
+			assert.ok(/\/A\.mov/.test(um.texto) && /\/B\.mov/.test(um.texto) && !/C\.mov/.test(um.texto), um.texto);
+			assert.strictEqual(um.aviso, 'texto copiado: 3 renders do último lote · 2 arquivos\nnão deu para ler (EACCES) e ficou de fora: C.mov · PAD_126');
+			assert.ok(/is-warn/.test(um.tipo), um.tipo);
+
+			const nenhum = await copiaCom({ bons: [], presos: ['A.mov'], faltam: ['B.mov'] });
+
+			assert.strictEqual(nenhum.texto, undefined);
+			assert.strictEqual(nenhum.aviso, 'nada foi copiado: não deu para ler (EACCES) A.mov; não existe B.mov · PAD_126');
+			assert.ok(/is-error/.test(nenhum.tipo), nenhum.tipo);
+		});
+
+		await check('Copiar output: o aviso cabe na barra com nomes longos, com o teto e com tudo junto', async () => {
+			const cenas = {
+				'um que falta': { bons: ['A.mov'], faltam: [LONGO(1)] },
+				'dois que faltam': { bons: ['A.mov'], faltam: [LONGO(1), LONGO(2)] },
+				'uma comp só': { bons: [LONGO(1)], faltam: [LONGO(2)], umItem: true },
+				'dois e o teto': { bons: ['A.mov'], faltam: [LONGO(1), LONGO(2)], fora: 12 },
+				'tudo junto': { bons: [LONGO(5)], faltam: [LONGO(1), LONGO(2)], presos: [LONGO(3), LONGO(4)], fora: 12 },
+				'muitos e tudo junto': { bons: ['A.mov'], faltam: [1, 2, 3, 4].map(LONGO), presos: [5, 6, 7, 8].map(LONGO), fora: 12 },
+				'nenhum existe': { bons: [], faltam: [LONGO(1), LONGO(2)] },
+				'nenhum lido': { bons: [], faltam: [LONGO(1), LONGO(2)], presos: [LONGO(3), LONGO(4)] },
+				'nome sem espaço': { bons: ['A.mov'], faltam: ['X'.repeat(250) + '.mov', 'Y'.repeat(250) + '.mov'], fora: 1 }
+			};
+
+			for (const nome of Object.keys(cenas)) {
+				for (const largura of [1400, 360]) {
+					const r = await copiaCom(cenas[nome], largura);
+
+					assert.ok(r.topo >= 0, nome + ' (' + largura + ' px): o aviso passa do alto da barra: ' + r.topo + '\n' + r.aviso);
+					assert.ok(/não existe/.test(r.aviso), nome + ': ' + r.aviso);
+					if (largura === 1400) assert.ok(/…/.test(r.aviso), nome + ': sem nenhum nome: ' + r.aviso);
+					if (cenas[nome].presos) assert.ok(/não deu para ler/.test(r.aviso), nome + ': ' + r.aviso);
+					if (cenas[nome].fora > 1) assert.ok(/12 renders/.test(r.aviso), nome + ': ' + r.aviso);
+					if (process.env.VER) console.log(nome + ' (' + largura + ' px)\n' + r.aviso + '\n'); // VER=1: mostra os avisos
+				}
+			}
+		});
+
 		await check('tour: no passo "as ferramentas esperam" o Esc não fecha nem dá erro (esse passo não tem botão discreto)', async () => {
 			const page = await open(browser, 'bar.html?mock=nosetup', 1400, 86);
 			const erros = [];

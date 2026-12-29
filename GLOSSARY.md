@@ -197,9 +197,9 @@ O render de avaliação, que vai para a saída; também a imagem ou o vídeo que
 
 **Último render**:
 O último lote de renders da fila: os itens que já renderizaram (status DONE), do mais recente para trás, até a primeira
-pausa de mais de 5 minutos entre o fim de um e o começo do próximo, até 60 arquivos (sem a hora de nenhum, o mais
-embaixo que já renderizou; sem nenhum, o último com arquivo do render), com um arquivo por output module (o render final
-e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: o clique esquerdo, o texto com os dados e os caminhos
+pausa de mais de 5 minutos entre o fim de um e o começo do próximo (o render que falhou no meio não entra, mas o tempo
+dele não é pausa), até 60 arquivos (sem a hora de nenhum, o mais embaixo que já renderizou; sem nenhum, o último com
+arquivo do render), com um arquivo por output module (o render final e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: o clique esquerdo, o texto com os dados e os caminhos
 do Mac e do Windows; o direito, a imagem da pasta.
 
 ### Templates

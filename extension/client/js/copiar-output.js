@@ -11,7 +11,9 @@ termina na barra de caminho do Finder ou na de status do Explorer. O que vai na 
 caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULTIMO_RENDER).
 
   PAD_COPIAR_OUTPUT.available()           → há Node (no navegador de teste, não)
-  PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros }], na ordem dos caminhos.
+  PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros, erro }], na ordem dos caminhos.
+                                            erro: o código do que não deu para ler (EACCES, EIO…), que não é o
+                                            mesmo que não existir; os outros são lidos do mesmo jeito
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
@@ -47,31 +49,48 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	   o disco: o tamanho e a data de cada arquivo
 	   ========================================================= */
 
-	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira). rejeita se não deu para ler (a rede
-	// fora): não é o mesmo que não existir
+	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira)
 	// as sequências vão uma de cada vez, e a pasta com várias é listada uma vez só: 30 juntas punham milhares de quadros
 	// na espera da vaga da rede, que desiste em 60 s (bridge.js), e as outras leituras do painel esperavam atrás
 	function disco(caminhos) {
 		var pastas = {};
+		var mudos = {}; // o volume que não respondeu: as sequências seguintes dele não esperam outros 60 s cada uma
 		var vez = Promise.resolve();
 
 		return Promise.all(caminhos.map(function (caminho) {
 			var seq = R.sequencia(nomeDe(caminho));
 
-			if (!seq) return lerArquivo(caminho);
+			if (!seq) return lerArquivo(caminho).catch(ilegivel);
 
+			var volume = volumeDe(caminho);
 			var pasta = caminho.replace(/[\\\/][^\\\/]*$/, '');
 
 			vez = vez.then(function () {
+				if (mudos[volume]) throw mudos[volume];
 				if (!pastas[pasta]) pastas[pasta] = PAD_NODE.readdir(pasta, true);
 
 				return pastas[pasta];
 			}).then(function (nomes) {
 				return lerSequencia(pasta, seq, nomes);
+			}).catch(function (err) {
+				if (err && err.code === 'ETIMEDOUT') mudos[volume] = err;
+
+				return ilegivel(err);
 			});
 
 			return vez;
 		}));
+	}
+
+	function ilegivel(err) {
+		return { existe: false, bytes: 0, criado: null, erro: String((err && (err.code || err.message)) || 'erro') };
+	}
+
+	// \\servidor\volume, /Volumes/VOLUME ou C:
+	function volumeDe(caminho) {
+		var m = /^([\\\/]{2}[^\\\/]+[\\\/][^\\\/]+|\/Volumes\/[^\/]+|[A-Za-z]:)/i.exec(caminho);
+
+		return m ? m[1].toLowerCase() : '';
 	}
 
 	// o nome do arquivo no caminho (com / ou \)
