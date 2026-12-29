@@ -46,7 +46,8 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
   O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
 - Leitura assíncrona do que a pessoa digita (`PAD_UTIL.leituraDoDigitado`, `util.js`): a pausa, a resposta velha descartada já na tecla,
   a falha e quem espera por ela (o Enter, o copiar) ficam no módulo; a janela diz só o `ler`, o `mostrar` e o `falhou`. Não é para o
-  filtro na memória, que usa o `depoisDeDigitar`.
+  filtro na memória, que usa o `depoisDeDigitar`. N'O PROJETISTA: `leituraDoCampo` (a claquete), `leituraDoOutput` e a do editor; o
+  Criar, o Tab e o Enter perguntam ao `noAr()`.
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
 - No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
   Dentro do After o `mock-host.js` nem é pedido.

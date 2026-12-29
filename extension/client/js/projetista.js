@@ -56,7 +56,7 @@ projetos com o nome certo).
 	// card: o card do Trello escolhido (só aponta a atração: ADR 0001); cardNova: o card sem atração (a atração nova
 	// com o nome tirado da claquete, { name, base }); paraEsteAno: as pastas do ano passado que o chip do ano trouxe para
 	// este (noAnoDoProjeto); yearBy: 'card' quando o ano do projeto veio da claquete do card
-	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, paraEsteAno: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
+	var state = { screen: '', current: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, paraEsteAno: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
 
 	function $(id) {
 		return document.getElementById(id);
@@ -687,7 +687,7 @@ projetos com o nome certo).
 
 	// a busca do lookup. com uma atração que existe já escolhida, a que falha ou não responde em 3 s não segura as pastas
 	// dela (vêm do disco): → null. a nova fica sem destino até a busca responder: sem ela, não dá para saber se já existe
-	async function buscaDoCampo(p, seq) {
+	async function buscaDoCampo(p, vez) {
 		if (!atracaoEscolhida(p) || flow.attr.isNewAttr) return searchAll(p.first);
 
 		try {
@@ -695,7 +695,7 @@ projetos com o nome certo).
 				setTimeout(resolve, 3000, null);
 			})]);
 		} catch (err) {
-			if (seq === state.lookupSeq) {
+			if (vez.vale()) {
 				state.buscaFalhou = true;
 				avisoDaBusca(err.message);
 			}
@@ -738,17 +738,103 @@ projetos com o nome certo).
 		return true;
 	}
 
-	function lookup() {
-		clearTimeout(state.lookupTimer);
+	// a busca do campo da claquete e, com a barra, as pastas da atração dele. o contexto da vez: as partes do campo (claqParts)
+	var leituraDoCampo = PAD_UTIL.leituraDoDigitado({
+		pausa: LOOKUP_MS,
+		// a busca e a atração do caminho entram já; as pastas, só no mostrar (até lá, a lista na tela é a de antes)
+		// → { comPastas, walk }
+		ler: async function (vez) {
+			var p = vez.contexto;
+			var res = await buscaDoCampo(p, vez);
+
+			if (!vez.vale()) return;
+
+			flow.matches = res ? res.matches : [];
+			if (res) {
+				flow.cards = res.cards;
+				tiraAvisoDaBusca(); // chegou depois de o Enter desistir
+				state.buscaFalhou = false;
+			}
+			if ((res && conferirNova(p)) || !p.deep) return { comPastas: false };
+
+			// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
+			var exact = flow.matches.filter(function (m) {
+				return aepName(m.name) === aepName(p.first);
+			});
+
+			// a outra pasta (do navegador) fica enquanto o começo do campo for o nome dela
+			var custom = flow.attr && (flow.attr.isCustom || flow.attr.isNewAttr || flow.attr.isFixed) && aepName(flow.attr.name) === aepName(p.first);
+
+			if (res && !custom && (!flow.attr || !flow.matches.some(function (m) {
+				return m.path === flow.attr.path;
+			}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
+			if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
+
+			var walk = flow.attr ? await walkDoCampo(flow.attr, p) : null;
+
+			// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
+			if (walk && !p.levels.length && vez.vale()) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
+
+			return { comPastas: true, walk: walk };
+		},
+		mostrar: function (lido, vez) {
+			var p = vez.contexto;
+
+			if (lido.comPastas) {
+				flow.walk = lido.walk;
+				avisaNomes();
+				if (state.campoDoDisco) campoComNomesDoDisco(p);
+				if (state.autoSettle && recolheSozinho(p)) return;
+			}
+			campoLido();
+		},
+		falhou: function (err, vez) {
+			flow.matches = [];
+			if (flow.walk && flow.walk.nomes !== nomesDoCampo(vez.contexto.parts.slice(1))) flow.walk = null; // eram as pastas do texto de antes
+			if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
+			state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
+			avisoDaBusca(err.message);
+			campoLido();
+		},
+		apagou: function () {
+			flow.matches = [];
+			renderAttractions();
+			updatePick();
+		}
+	});
+
+	function campoLido() {
+		state.procurando = false;
+		renderAttractions();
+		updatePick();
+	}
+
+	// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo card do Trello
+	// recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro. → true quando recolheu
+	function recolheSozinho(p) {
+		// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no projeto novo (o
+		// quadro com pastas dentro mostra as pastas)
+		var all = state.settleAll || (!!state.card && !state.cardNova);
+
+		state.autoSettle = false;
+		state.settleAll = false;
+		// o filme e o card recolhem mesmo sem a pasta ainda (o filme novo, A PRODUZIR): ela é criada com o projeto
+		if (!flow.attr || p.last || !(all || flow.attr.isFilm || (flow.walk && !(flow.walk.info && flow.walk.info.folders.length)))) return false;
+		collapseClaq(!state.claqClosed); // o Enter já recolheu: o foco fica onde a pessoa está
+
+		return true;
+	}
+
+	// pessoa: ela digitou (ou limpou o campo), e não a janela, que relê
+	function lookup(pessoa) {
 		showShape();
 		loadFilms(); // os filmes recentes entram na busca (baixados uma vez; de novo depois de 10 min)
 
-		var claq = $('claq').value.trim();
-		var seq = ++state.lookupSeq;
 		var p = claqParts();
 
+		state.lookupSeq++;
 		state.novaFor = aepName(p.first);
-		flow.claquete = claq;
+		flow.claquete = $('claq').value.trim();
 		state.claqClosed = false;
 		tiraAvisoDaBusca();
 		state.buscaFalhou = false;
@@ -765,86 +851,8 @@ projetos com o nome certo).
 		// o card escolhido vale enquanto o campo for a atração dele (ou o nome da atração nova tirado da claquete)
 		if (state.card && !(flow.attr ? aepName(flow.attr.name) === aepName(p.first) : state.cardNova && aepName(state.cardNova.name) === aepName(p.first))) clearCard();
 
-		if (!claq) {
-			state.lookupBusy = false;
-			flow.matches = [];
-			renderAttractions();
-			updatePick();
-			return;
-		}
-
-		state.lookupBusy = true; // até a resposta desta busca chegar (o Tab e o Enter esperam por ela)
-		state.lookupTimer = setTimeout(async function () {
-			state.lookupTimer = null;
-
-			try {
-				var res = await buscaDoCampo(p, seq);
-
-				if (seq !== state.lookupSeq) return;
-
-				flow.matches = res ? res.matches : [];
-				if (res) {
-					flow.cards = res.cards;
-					tiraAvisoDaBusca(); // chegou depois de o Enter desistir
-					state.buscaFalhou = false;
-				}
-
-				if (!(res && conferirNova(p)) && p.deep) {
-					// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
-					var exact = flow.matches.filter(function (m) {
-						return aepName(m.name) === aepName(p.first);
-					});
-
-					// a outra pasta (do navegador) fica enquanto o começo do campo for o nome dela
-					var custom = flow.attr && (flow.attr.isCustom || flow.attr.isNewAttr || flow.attr.isFixed) && aepName(flow.attr.name) === aepName(p.first);
-
-					if (res && !custom && (!flow.attr || !flow.matches.some(function (m) {
-						return m.path === flow.attr.path;
-					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
-					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
-
-					var walk = flow.attr ? await walkDoCampo(flow.attr, p) : null;
-
-					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
-					if (walk && !p.levels.length) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
-					if (seq !== state.lookupSeq) return;
-					flow.walk = walk; // só agora: até aqui, a lista na tela é a de antes
-					avisaNomes();
-					if (state.campoDoDisco) campoComNomesDoDisco(p);
-
-					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
-					// card do Trello recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro
-					if (state.autoSettle) {
-						// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no
-						// projeto novo (o quadro com pastas dentro mostra as pastas)
-						var all = state.settleAll || (!!state.card && !state.cardNova);
-
-						var fechado = state.claqClosed; // o Enter já recolheu: o foco fica onde a pessoa está
-
-						state.autoSettle = false;
-						state.settleAll = false;
-						// o filme e o card recolhem mesmo sem a pasta ainda (o filme novo, A PRODUZIR): ela é criada com o projeto
-						if (flow.attr && !p.last && (all || flow.attr.isFilm || (flow.walk && !(flow.walk.info && flow.walk.info.folders.length)))) {
-							state.lookupBusy = false;
-
-							return collapseClaq(!fechado);
-						}
-					}
-				}
-			} catch (err) {
-				if (seq !== state.lookupSeq) return;
-				flow.matches = [];
-				if (flow.walk && flow.walk.nomes !== nomesDoCampo(p.parts.slice(1))) flow.walk = null; // eram as pastas do texto de antes
-				if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
-				state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
-				avisoDaBusca(err.message);
-			}
-
-			state.procurando = false;
-			renderAttractions();
-			updatePick();
-			if (seq === state.lookupSeq) state.lookupBusy = false;
-		}, LOOKUP_MS);
+		if (pessoa) leituraDoCampo.digitou($('claq').value, p);
+		else leituraDoCampo.le($('claq').value, p, true);
 	}
 
 	// procura de novo com o campo como está (recolhido, continua recolhido)
@@ -859,7 +867,7 @@ projetos com o nome certo).
 
 	// a busca que estava no ar não vale mais, e nenhuma outra começa: ninguém espera por ela. → o número da que vale
 	function dropLookup() {
-		state.lookupBusy = false;
+		leituraDoCampo.larga();
 
 		return ++state.lookupSeq;
 	}
@@ -2102,7 +2110,7 @@ projetos com o nome certo).
 		var input = $('claq');
 
 		// a nova escolhida com a busca falhando: procura de novo por trás (conferirNova)
-		if (flow.attr && flow.attr.semConferir && !state.lookupBusy) lookup();
+		if (flow.attr && flow.attr.semConferir && !leituraDoCampo.noAr()) lookup();
 		input.value = input.value.replace(/\/+\s*$/, '');
 		flow.claquete = input.value.trim();
 		state.claqClosed = true;
@@ -3094,7 +3102,7 @@ projetos com o nome certo).
 		// segue sem o destino: procura de novo por trás, e ele aparece quando a busca responder
 		if (falhou && !flow.walk) lookup();
 		// a atração já escolhida e nada depois da barra (ou a busca que falhou): as pastas que ainda não chegaram não mudam nada
-		else if (state.lookupBusy && !(escolhida && (!p.last || falhou))) return enterComALista();
+		else if (leituraDoCampo.noAr() && !(escolhida && (!p.last || falhou))) return enterComALista();
 
 		if (p.deep) {
 			if (!flow.attr) return; // escolher a atração na lista
@@ -3103,8 +3111,11 @@ projetos com o nome certo).
 
 			if (first) {
 				$('claq').value = p.parts.slice(0, -1).join('/') + '/' + first;
-				return lookupNow().then(function () {
-					claqEnter(true);
+				lookup();
+
+				// a pausa e até 3 s da resposta
+				return leituraDoCampo.espera(LOOKUP_MS + 40 + 3000).then(function (res) {
+					if (res !== 'largada') claqEnter(true);
 				});
 			}
 			state.claqClosed = true;
@@ -3145,23 +3156,21 @@ projetos com o nome certo).
 		var pend = state.enterPendente = { texto: $('claq').value, tab: !!depois }; // o de antes, se havia, deixa de esperar
 
 		setTimeout(function () {
-			if (state.enterPendente !== pend || !state.lookupBusy || state.claqClosed || state.screen !== 'claquete') return;
+			if (state.enterPendente !== pend || !leituraDoCampo.noAr() || state.claqClosed || state.screen !== 'claquete') return;
 			state.procurando = true;
 			renderAttractions();
 		}, ESPERA_VISTA_MS);
-		waitUntil(function () {
-			return state.enterPendente !== pend || !state.lookupBusy;
-		}, ENTER_ESPERA_MS).then(function () {
+		leituraDoCampo.espera(ENTER_ESPERA_MS, true).then(function (res) {
 			if (state.enterPendente !== pend) return;
 
 			var vale = $('claq').value === pend.texto && !state.claqClosed && state.screen === 'claquete';
 
 			largaEnter();
-			if (vale && !state.lookupBusy) {
+			if (!vale || res === 'largada') return;
+			if (res !== 'demorou') {
 				(depois || claqEnter)(true);
 				if (pend.enter) claqEnter(true); // o Enter que veio depois do Tab
-			}
-			else if (vale) {
+			} else {
 				// não respondeu: como a busca que falhou (o Enter de novo procura de novo). se ela ainda chegar, a lista entra
 				state.buscaFalhou = true;
 				flow.matches = [];
@@ -3175,6 +3184,7 @@ projetos com o nome certo).
 	// ninguém mais espera a lista: a de antes volta ao lugar do "procurando…"
 	function largaEnter() {
 		state.enterPendente = null;
+		leituraDoCampo.desiste();
 		if (!state.procurando) return;
 		state.procurando = false;
 		if (state.screen === 'claquete') renderAttractions();
@@ -3191,21 +3201,6 @@ projetos com o nome certo).
 			};
 
 			tick();
-		});
-	}
-
-	// a busca de agora (o Enter não espera a pausa da digitação, mas espera a resposta: até 3 s)
-	function lookupNow() {
-		var tries = 0;
-
-		return new Promise(function (resolve) {
-			var wait = function () {
-				if ((state.lookupTimer || state.lookupBusy) && ++tries < 75) return setTimeout(wait, 40);
-				resolve();
-			};
-
-			lookup();
-			setTimeout(wait, LOOKUP_MS + 40);
 		});
 	}
 
@@ -3847,7 +3842,7 @@ projetos com o nome certo).
 		var p = claqParts();
 
 		state.pickKey = null;
-		if (state.lookupBusy && p.deep) return lookupDeNovo(); // a leitura no ar é da pasta de antes
+		if (leituraDoCampo.noAr() && p.deep) return lookupDeNovo(); // a leitura no ar é da pasta de antes
 		if (flow.attr && p.deep && flow.walk) {
 			var vez = refazDestino(rePick);
 			var walk = await walkDoCampo(flow.attr, p);
@@ -4567,7 +4562,7 @@ projetos com o nome certo).
 
 	// nada no ar: a escolha, o plano e (comOutput) a subpasta do output são os do texto de agora
 	function projetoLido(comOutput) {
-		return !state.lookupBusy && !destinoNoAr() && !(flow.pick && (state.planBusy || !state.plan)) && !(flow.pick && comOutput && !outLido());
+		return !leituraDoCampo.noAr() && !destinoNoAr() && !(flow.pick && (state.planBusy || !state.plan)) && !(flow.pick && comOutput && !outLido());
 	}
 
 	// uma pasta com o nome digitado dentro não deu para ler: não se sabe se ele existe
@@ -4615,14 +4610,14 @@ projetos com o nome certo).
 		var planPedido = false;
 
 		state.demorou = false;
-		if ((deNovo && state.lookupBusy) || (!state.lookupBusy && projetoNaoLido(false))) lookupDeNovo();
+		if ((deNovo && leituraDoCampo.noAr()) || (!leituraDoCampo.noAr() && projetoNaoLido(false))) lookupDeNovo();
 		else if (deNovo && destinoNoAr() && state.refazendo.deNovo) state.refazendo.deNovo();
 		else if (deNovo && flow.pick && state.planBusy) planCriar();
 		if (deNovo && !outLido()) leituraDoOutput.larga();
 		if (projetoNaoLido(comOutput)) outWalkSai();
 
 		var res = await esperaLeitura(texto, function () {
-			if (state.lookupBusy || destinoNoAr()) return false;
+			if (leituraDoCampo.noAr() || destinoNoAr()) return false;
 			if (!flow.pick) return true;
 			if (!state.plan && !state.planBusy) {
 				if (planPedido) return true; // o plano falhou de novo: o aviso dele já está no rodapé
@@ -6207,7 +6202,7 @@ projetos com o nome certo).
 			var p = claqParts();
 
 			// digitou e deu Tab antes de a busca responder: espera a resposta, como o Enter, e completa com o que ela achar
-			if (state.lookupBusy) {
+			if (leituraDoCampo.noAr()) {
 				enterComALista(function () {
 					if ((state.buscaFalhou && !atracaoEscolhida(claqParts())) || !claqComplete()) $('claq').focus(); // nada para completar: o foco fica no campo
 				});
@@ -6223,7 +6218,7 @@ projetos com o nome certo).
 		};
 
 		comboKeys('claq', 'atr-list', claqComplete, function () {
-			return !!state.lookupBusy;
+			return leituraDoCampo.noAr();
 		});
 		// o output e o editor: só com a lista do texto de agora; antes dela, o Tab espera a leitura (completar com a de
 		// antes apagaria o que se digitou depois). outro texto ou outro campo no meio da espera: não vale mais
@@ -6344,14 +6339,16 @@ projetos com o nome certo).
 				if (!$('claq-combo').contains(document.activeElement)) closeRecentes();
 			}, 150);
 		});
-		$('claq').addEventListener('input', lookup);
+		$('claq').addEventListener('input', function () {
+			lookup(true);
+		});
 		// o × no fim do campo: limpa e volta para o começo (a busca e a animação das pastas)
 		$('claq-clear').addEventListener('click', function () {
 			var input = $('claq');
 
 			input.value = '';
 			flow.attr = null;
-			lookup();
+			lookup(true);
 			input.focus();
 		});
 		$('claq-back').addEventListener('click', leaveManualNew);
