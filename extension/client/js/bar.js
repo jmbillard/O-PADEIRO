@@ -1853,9 +1853,9 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	}
 
 	// um estouro: faíscas em círculo a partir de um ponto, numa cor (às vezes duas)
-	function seasonBurst(fx) {
-		var w = fx.clientWidth;
-		var h = fx.clientHeight;
+	function seasonBurst(area) {
+		var w = area.clientWidth;
+		var h = area.clientHeight;
 
 		if (!w || !h) return;
 
@@ -1876,7 +1876,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			spark.style.setProperty('--d', Math.round(Math.random() * 60) + 'ms');
 			burst.appendChild(spark);
 		}
-		fx.appendChild(burst);
+		area.appendChild(burst);
 		setTimeout(function () {
 			burst.remove();
 		}, 1400);
@@ -1903,14 +1903,17 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		if (!fx) {
 			fx = el('div', 'bar-fx');
 			fx.setAttribute('aria-hidden', 'true');
+			fx.appendChild(el('div', 'bar-fx-area'));
 			logo.appendChild(fx);
 		}
 
+		var area = fx.firstChild;
+
 		var pair = function () {
 			if (document.hidden) return; // escondida, não gasta nada
-			seasonBurst(fx);
+			seasonBurst(area);
 			setTimeout(function () {
-				seasonBurst(fx);
+				seasonBurst(area);
 			}, 380);
 		};
 

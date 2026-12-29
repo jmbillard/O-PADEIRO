@@ -23,7 +23,9 @@ body.bar-page {
   height: 100%;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  --bar-pad: 12px; /* o respiro das pontas: os fogos do pãozinho (.bar-fx) param nele */
+
+  padding: 8px var(--bar-pad);
   overflow: auto hidden;
   scrollbar-width: none;
 }
@@ -244,11 +246,23 @@ body.bar-page {
   stroke-width: 5;
 }
 
-/* os fogos: estouros pequenos em volta do pão, um par a cada poucos segundos */
+/* os fogos: estouros pequenos em volta do pão, um par a cada poucos segundos. o recorte para na borda da janela: o que
+   passa dela soma na largura da barra, que rolava num vazio de 26 a 31 de dezembro. nos outros lados sobra lugar para
+   as faíscas */
 .bar-fx {
   position: absolute;
-  inset: -40px -46px -10px;
+  inset: -50px calc(var(--bar-pad) * -1) -10px -60px;
+  overflow: hidden;
   pointer-events: none;
+}
+
+/* onde os estouros nascem (bar.js, seasonBurst): o pãozinho e 46 px de cada lado */
+.bar-fx-area {
+  position: absolute;
+  top: 10px;
+  bottom: 0;
+  left: 14px;
+  width: 133px; /* 46 + 41 + 46 */
 }
 
 .bar-fx-burst {
@@ -873,7 +887,7 @@ body.bar-page {
   }
 
   .bar {
-    padding-inline: 8px;
+    --bar-pad: 8px;
   }
 
   .bar-main::before {
@@ -902,6 +916,11 @@ body.bar-page {
     gap: 10px;
     padding: 10px 8px;
     overflow: hidden auto;
+  }
+
+  /* o pãozinho fica no meio: a borda da janela é a metade do que sobra */
+  .bar-fx {
+    right: calc((100% - 100vw) / 2);
   }
 
   .bar-main {

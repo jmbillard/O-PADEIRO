@@ -7,7 +7,9 @@
 No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no After de verdade):
 
   - o manifest: a barra abre em 1400 × 86, com o mínimo de 86 × 86 (o guia manda 86 px no menor lado);
-  - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar;
+  - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar, em
+    qualquer época: o enfeite do pãozinho segue a data, e o teste passa pelas três (dia comum, o gorro e os fogos);
+  - os fogos não aumentam a barra, também apertada e em pé, e continuam aparecendo;
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
   - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, as duas linhas dos cliques
     aparecem inteiras nos passos das ferramentas (e, em pé, com
@@ -43,6 +45,7 @@ async function open(browser, url, width, height, opcoes) {
 	const context = await browser.newContext({ viewport: { width, height }, reducedMotion: (opcoes || {}).movimento });
 
 	await prepareContext(context);
+	if ((opcoes || {}).dia) await context.clock.setSystemTime(new Date(opcoes.dia + 'T12:00:00'));
 	if ((opcoes || {}).init) await context.addInitScript((opcoes || {}).init);
 
 	const page = await context.newPage();
@@ -52,6 +55,9 @@ async function open(browser, url, width, height, opcoes) {
 
 	return page;
 }
+
+// o enfeite do pãozinho (bar.js, paintSeason) segue a data do computador
+const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12-28' };
 
 (async () => {
 	// PAD_CHROMIUM=/caminho/do/chrome roda no Chromium 88 (o do After Effects 2022), se houver um
@@ -66,9 +72,9 @@ async function open(browser, url, width, height, opcoes) {
 			assert.ok(/<MinSize>\s*<Width>86<\/Width>\s*<Height>86<\/Height>/.test(bloco), 'MinSize da barra: ' + bloco.match(/<MinSize>[\s\S]*?<\/MinSize>/));
 		});
 
-		for (const modo of ['light', 'dark']) {
-			await check('1400 × 86, tema ' + modo + ': cabe tudo (a versão no logo e 12 links), sem rolar', async () => {
-				const page = await open(browser, 'bar.html?mock=localfiles', SIZES['bar.html'].width, SIZES['bar.html'].height);
+		for (const modo of ['light', 'dark']) for (const epoca of Object.keys(EPOCAS)) {
+			await check('1400 × 86, tema ' + modo + ', ' + epoca + ': cabe tudo (a versão no logo e 12 links), sem rolar', async () => {
+				const page = await open(browser, 'bar.html?mock=localfiles', SIZES['bar.html'].width, SIZES['bar.html'].height, { dia: EPOCAS[epoca] });
 				const r = await page.evaluate((m) => {
 					const t = { mode: m, background: 'gradient', accent: '#5184f8', gradientStart: '#67b7ff', gradientEnd: '#5649e9', font: 'inter', logo: '' };
 					PAD_THEME.apply(t);
@@ -90,6 +96,38 @@ async function open(browser, url, width, height, opcoes) {
 				await page.context().close();
 			});
 		}
+
+		await check('os fogos (26 a 31 de dezembro) aparecem e não aumentam a barra: 1400 × 86, apertada e em pé', async () => {
+			for (const [w, h] of [[1400, 86], [800, 84], [86, 900], [200, 900]]) {
+				const medir = async (dia) => {
+					const page = await open(browser, 'bar.html?mock=localfiles', w, h, { dia });
+					const r = await page.evaluate(async () => {
+						const bar = document.getElementById('bar');
+						const m = { largura: 0, altura: 0, faiscas: 0 };
+
+						// um par de estouros a cada 2,6 s: a medida passa por um inteiro
+						for (let i = 0; i < 60; i++) {
+							m.largura = Math.max(m.largura, bar.scrollWidth);
+							m.altura = Math.max(m.altura, bar.scrollHeight);
+							m.faiscas = Math.max(m.faiscas, document.querySelectorAll('.bar-fx-spark').length);
+							await new Promise((ok) => setTimeout(ok, 50));
+						}
+
+						return m;
+					});
+
+					await page.context().close();
+
+					return r;
+				};
+				const comum = await medir(EPOCAS['dia comum']);
+				const fogos = await medir(EPOCAS.fogos);
+
+				assert.strictEqual(comum.faiscas, 0);
+				assert.ok(fogos.faiscas > 0, w + ' × ' + h + ': os fogos não apareceram');
+				assert.deepStrictEqual([fogos.largura, fogos.altura], [comum.largura, comum.altura], w + ' × ' + h + ': os fogos aumentaram a barra');
+			}
+		});
 
 		await check('encolhida à mão, a barra rola e o Tab até um botão fora da tela rola até ele', async () => {
 			const page = await open(browser, 'bar.html?mock=localfiles', 500, 86);
