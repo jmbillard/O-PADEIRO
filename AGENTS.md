@@ -23,6 +23,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - Regra de parada: se uma tarefa começada direto pedir uma segunda investigação (mais uma leitura de código para
   achar a causa, ou um script de teste), o gestor para e passa a um subagente, com o que já descobriu.
 - Mudança de interface: mockup primeiro, aprovado antes de implementar.
+- Precisou de uma decisão do usuário: abrir a tela de perguntas com opções (`AskUserQuestion`), com o contexto na própria
+  pergunta e a recomendada primeiro; juntar as pendentes numa tela só. Nunca deixar a pergunta só no texto.
 - Respostas em português.
 
 ## Regras do código
@@ -94,7 +96,7 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   contrato (`extension/scripts/contrato/`: o formato e as respostas gravadas, com todos os valores fictícios). Antes de
   enviar uma mudança na leitura deles (painel ou host), rodar `node extension/scripts/test-contrato-dos-webhooks.js`.
   Antes de cada envio ao main, o gestor roda `node extension/scripts/conferir-webhooks-reais.js <base dos webhooks>`
-  (fora do CI: chama os webhooks de verdade, só por GET; o de `buscar` também importa as mensagens novas do Teams e apaga os
+  (à mão: chama os webhooks de verdade, só por GET; o de `buscar` também importa as mensagens novas do Teams e apaga os
   arquivos já lidos, como toda busca do painel; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
