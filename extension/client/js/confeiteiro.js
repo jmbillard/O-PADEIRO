@@ -944,7 +944,37 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	var salvarVazio = PAD_UTIL.segundoClique(); // o segundo clique do Salvar sem layer editável
+	var trocar = PAD_UTIL.segundoClique(); // o segundo clique do Salvar com o nome de outro template
 	var efeito = PAD_UTIL.segundoClique(); // o "+ efeito" vira "+ opção" no mesmo lugar
+
+	// O nome já é de outro template: o rodapé diz qual e o que seria trocado, e o próximo clique troca. a pergunta
+	// vale para o formulário como estava (pedido) e some sozinha; depois dela, o Salvar volta a abrir a janela do sistema
+	function perguntarTroca(pergunta, pedido) {
+		var config = pergunta.troca.indexOf('configuracao') >= 0;
+		var preview = pergunta.troca.indexOf('preview') >= 0;
+		var what = [config ? 'a configuração' : '', preview ? 'o preview' : ''].filter(Boolean).join(' e ');
+
+		esquecerTroca();
+		setHint(
+			pergunta.template
+				? pergunta.template + ' já usa esse nome: clique de novo para trocar ' + what + ' dele'
+				: 'essa pasta já tem ' + what + ' de ' + pergunta.nome + ', sem o template: clique de novo para trocar'
+		);
+		state.troca = {
+			confirmado: { path: pergunta.path, chave: pergunta.chave },
+			pedido: pedido,
+			timer: setTimeout(esquecerTroca, 15000)
+		};
+		trocar.armar();
+	}
+
+	function esquecerTroca() {
+		if (!state.troca) return;
+
+		clearTimeout(state.troca.timer);
+		state.troca = null;
+		setHint('');
+	}
 
 	async function save(e) {
 		if (state.saving) return;
@@ -968,9 +998,22 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			return toast('error', '#PAD_097 - variações de layout: falta ' + fxProblem() + '.');
 		}
 
-		// sem layers editáveis o template não terá inputs: pede um segundo clique
-		if (!state.layers.length && state.emptyConfirm && !salvarVazio.vale(e)) return; // o clique duplo só pergunta
-		if (!state.layers.length && !state.emptyConfirm) {
+		var args = {
+			compId: state.comp.id,
+			layers: state.layers.map(function (l) {
+				return { id: l.id, method: l.method };
+			}),
+			fx: state.fx ? { layerId: state.fx.layerId, fxName: state.fx.fxName, optionIndex: state.fx.optionIndex, kind: state.fx.kind || 'menu', options: state.fx.options.map(cleanSuffix) } : null,
+			config: cfg
+		};
+		var pedido = JSON.stringify(args);
+
+		if (state.troca && state.troca.pedido !== pedido) esquecerTroca(); // o formulário mudou: pergunta de novo
+		if (state.troca && !trocar.vale(e)) return; // o clique duplo só pergunta
+
+		// sem layers editáveis o template não terá inputs: pede um segundo clique (já dado, se a pergunta é a do nome)
+		if (!state.troca && !state.layers.length && state.emptyConfirm && !salvarVazio.vale(e)) return; // o clique duplo só pergunta
+		if (!state.troca && !state.layers.length && !state.emptyConfirm) {
 			salvarVazio.armar();
 			setHint('nenhum layer editável: clique de novo para salvar mesmo assim');
 			state.emptyConfirm = setTimeout(function () {
@@ -983,6 +1026,8 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 
 		clearTimeout(state.emptyConfirm);
 		state.emptyConfirm = null;
+		if (state.troca) args.confirmado = state.troca.confirmado;
+		esquecerTroca();
 		setHint('');
 
 		state.saving = true;
@@ -990,16 +1035,11 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		$('btn-save').textContent = 'Salvando…';
 
 		try {
-			var res = await callComAvisos('confeiteiroSave', {
-				compId: state.comp.id,
-				layers: state.layers.map(function (l) {
-					return { id: l.id, method: l.method };
-				}),
-				fx: state.fx ? { layerId: state.fx.layerId, fxName: state.fx.fxName, optionIndex: state.fx.optionIndex, kind: state.fx.kind || 'menu', options: state.fx.options.map(cleanSuffix) } : null,
-				config: cfg
-			});
+			var res = await callComAvisos('confeiteiroSave', args);
 
-			if (!res.data.saved) {
+			if (res.data.pergunta) {
+				perguntarTroca(res.data.pergunta, pedido);
+			} else if (!res.data.saved) {
 				toast(null, 'salvamento cancelado.');
 			} else if (res.messages.length) {
 				toast('error', res.messages.join('\n'));
@@ -1012,6 +1052,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			state.saving = false;
 			$('btn-save').disabled = false;
 			$('btn-save').textContent = 'Salvar template';
+			if (state.troca && document.activeElement === document.body) $('btn-save').focus(); // o botão desligado perde o foco
 		}
 	}
 
@@ -1054,6 +1095,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	}
 
 	function resetForm() {
+		esquecerTroca();
 		$('f-config').value = '';
 		state.picker.set(null);
 		state.fx = null;
@@ -1168,6 +1210,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		});
 		animateDetails(document.querySelector('.confeiteiro-help'));
 		$('btn-save').addEventListener('click', save);
+		$('confeiteiro').addEventListener('input', esquecerTroca); // mexeu no formulário: a pergunta do nome não vale mais
 		$('btn-save').title = PAD_KEYS.modLabel + '+S';
 		// começar de novo apaga o formulário inteiro: pede um segundo clique (em até 4 s), como o descartar da
 		// configuração. o primeiro só avisa

@@ -959,6 +959,73 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.context().close();
 		});
 
+		await check('nome de outro template (CONFEITEIRO): o Salvar pergunta qual e o que troca, e só o segundo clique salva', async () => {
+			const preencher = async (qual) => {
+				const page = await abrir(browser, 'confeiteiro.html?mock=' + qual, { width: 1260, height: 1000 });
+
+				await page.fill('#atr-picker input', 'domingao');
+				await page.waitForTimeout(900);
+				await page.press('#atr-picker input', 'Enter');
+				await page.fill('#f-config', 'SERVICO');
+
+				return page;
+			};
+			const salvou = (page) => page.evaluate(() => !!window.PAD_MOCK_SAVED);
+			const dica = (page) => page.textContent('#save-hint');
+
+			let page = await preencher('mesmo-nome');
+
+			await duplo(page, page.locator('#btn-save'));
+			assert.ok(!await salvou(page), 'o clique duplo salvou por cima');
+			assert.strictEqual(await dica(page), 'TARJA TEMPLATE.aep já usa esse nome: clique de novo para trocar a configuração e o preview dele');
+			assert.ok(await page.evaluate(() => document.querySelector('#toast').hidden || !/cancelado/.test(document.querySelector('#toast').textContent)), 'disse que foi cancelado');
+
+			// a tecla presa não confirma
+			await page.waitForTimeout(900);
+			await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, metaKey: true, repeat: true, bubbles: true })));
+			await page.waitForTimeout(400);
+			assert.ok(!await salvou(page), 'a tecla presa confirmou');
+
+			// mexeu no formulário: a pergunta some e o próximo clique pergunta de novo, sem a confirmação
+			await page.fill('#f-config', 'CONVIDADO');
+			assert.strictEqual(await dica(page), '');
+			await page.click('#btn-save');
+			await page.waitForTimeout(500);
+			assert.ok(!await salvou(page), 'o nome novo valeu como confirmado');
+			assert.ok(!(await chamadas(page, 'confeiteiroSave')).some((c) => (c.args || c).confirmado), 'mandou a confirmação');
+
+			// a pasta mudou no meio: outra pergunta, com a mesma pausa
+			await page.evaluate(() => { window.PAD_MOCK_CHAVE = 'depois'; });
+			await page.waitForTimeout(900);
+			await duplo(page, page.locator('#btn-save'));
+			assert.ok(!await salvou(page), 'salvou o que não foi perguntado');
+			assert.ok(/clique de novo/.test(await dica(page)));
+			await page.waitForTimeout(900);
+			await page.click('#btn-save');
+			await page.waitForTimeout(500);
+			assert.ok(await salvou(page), 'o segundo clique não salvou');
+			assert.strictEqual(await dica(page), '');
+			await page.context().close();
+
+			// sem layers: a pergunta dos layers e a do nome, uma de cada vez; e sem o template
+			page = await preencher('sem-template');
+			for (let i = 0; i < 20 && await page.locator('#layers .row-del').count(); i++) {
+				await page.locator('#layers .row-del').first().click();
+				await page.waitForTimeout(700);
+			}
+			for (const texto of [/nenhum layer/, /^essa pasta já tem a configuração e o preview de TARJA TEMPLATE, sem o template/]) {
+				await page.click('#btn-save');
+				await page.waitForTimeout(1000);
+				assert.ok(texto.test(await dica(page)), await dica(page));
+				assert.ok(!await salvou(page));
+			}
+			await page.waitForTimeout(500);
+			await page.keyboard.press('Control+s');
+			await page.waitForTimeout(600);
+			assert.ok(await salvou(page), 'o atalho não confirmou');
+			await page.context().close();
+		});
+
 		await check('leitura atrasada (CONFEITEIRO): o Enter logo depois de trocar a atração escolhe a do texto de agora', async () => {
 			const page = await abrir(browser, 'confeiteiro.html?mock', { width: 1260, height: 1200 });
 			const campo = '#atr-picker input';

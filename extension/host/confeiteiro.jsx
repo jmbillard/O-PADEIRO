@@ -347,6 +347,66 @@ function padConfeiteiroSaveFilter(f) {
 	return f instanceof Folder || /\.ae[pt]$/i.test(f.name);
 }
 
+// O que o template novo trocaria, sem ninguém ter dito que sim: o X.aet e o X.aep da mesma pasta usam o mesmo
+// X_config.json e os mesmos X_preview.png e .mp4. null sem nada a trocar, por cima do próprio projeto aberto, e por cima
+// de um template que não divide o nome (esse a janela do sistema já perguntou).
+// → { path, nome, template: o outro ('' se sobrou só a configuração ou o preview), troca: ['configuracao', 'preview'], chave }
+function padTrocaDeOutroTemplate(target) {
+	if (app.project.file && padSamePath(app.project.file.fsName, target.fsName)) return null;
+
+	var nome = padDecodedName(target).replace(/\.ae[pt]$/i, '');
+	var procurados = ['.aep', '.aet', '_config.json', '_preview.png', '_preview.mp4'];
+	var achados = {}; // o final → o nome como está na pasta
+	var items = target.parent.getFiles() || []; // lê a pasta: o nome vale em qualquer caixa e em qualquer grafia do acento
+
+	for (var p = 0; p < procurados.length; p++) {
+		for (var i = 0; i < items.length; i++) {
+			if (items[i] instanceof File && PAD_CAMINHOS.mesmoNome(padDecodedName(items[i]), nome + procurados[p])) achados[procurados[p]] = padDecodedName(items[i]);
+		}
+
+		// a pasta que não deu para ler: pergunta por um
+		if (!items.length && new File(padLiteralPath(target.parent.fsName + '/' + nome + procurados[p])).exists) achados[procurados[p]] = nome + procurados[p];
+	}
+
+	var aet = /\.aet$/i.test(padDecodedName(target));
+	var outro = achados[aet ? '.aep' : '.aet'] || '';
+	var existe = !!achados[aet ? '.aet' : '.aep'];
+	var troca = [];
+
+	if (achados['_config.json']) troca.push('configuracao');
+	// a imagem só é trocada com um preview capturado; o vídeo, ao gerar o deste template
+	if (achados['_preview.mp4'] || (achados['_preview.png'] && PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists)) troca.push('preview');
+
+	if (!troca.length || (existe && !outro)) return null;
+
+	return { path: target.fsName, nome: nome, template: outro, troca: troca, chave: [PAD_CAMINHOS.chave(target.fsName, padMapaDeDrives()), outro, existe, troca.join('+')].join('|') };
+}
+
+// A janela de salvar do sistema → o File do template, com a extensão uma vez só; null se cancelou
+function padConfeiteiroEscolherArquivo(cfg) {
+	// a janela do sistema já com o nome (a atração + o que é, como o .aep d'O PROJETISTA) e na pasta certa
+	var target = padConfeiteiroSaveTarget(cfg).saveDlg('Salvar o template', appOs == 'Win' ? 'Template do After Effects:*.aet;*.aep' : padConfeiteiroSaveFilter);
+
+	if (!target) return null;
+
+	// a extensão uma vez só (a janela pode repetir: '.aet.aet'); sem nenhuma, .aet
+	var askedName = padDecodedName(target);
+	var targetName = askedName.replace(/(\.ae[pt])+$/i, '');
+	var targetExt = (askedName.match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
+
+	target = new File(padLiteralPath(target.parent.fsName + '/' + targetName + targetExt));
+
+	// a janela do sistema só perguntou se substitui o nome que devolveu: com outro, o que já existe não é trocado (a
+	// não ser que seja o próprio projeto aberto)
+	if (askedName.toLowerCase() != (targetName + targetExt).toLowerCase() && target.exists && !(app.project.file && padSamePath(app.project.file.fsName, target.fsName))) {
+		throw new Error('#PAD_092 - já existe ' + targetName + targetExt + ' em ' + padDisplayPath(target.parent.fsName) + ', e nada foi salvo. salve de novo com outro nome ou, para substituir, escolha o arquivo na lista da janela de salvar.');
+	}
+
+	return target;
+}
+
+// a: { compId, layers, fx, config, confirmado }. confirmado: o { path, chave } da pergunta de antes, no segundo clique
+// → { saved: true, path, base, folder }, { saved: false } (cancelado) ou { saved: false, pergunta } (padTrocaDeOutroTemplate)
 PADX.confeiteiroSave = function (a) {
 	var comp = padConfeiteiroComp(a.compId);
 	var cfg = a.config;
@@ -388,41 +448,33 @@ PADX.confeiteiroSave = function (a) {
 	for (var cp = 0; cp < cfg.outputPath.length; cp++) cfg.outputPath[cp] = PAD_CONFIGURACAO.semEspacosAMais(cfg.outputPath[cp]); // sem espaços a mais
 	if (!cfg.importPath) cfg.importPath = defaultTemplateConfigObj.importPath;
 
-	var previousComment = comp.comment;
-	var saved = false;
+	var target = null;
+	var pergunta = null;
+
+	// o segundo clique salva no arquivo da pergunta, sem abrir a janela do sistema outra vez. o que mudou na pasta nesse
+	// meio-tempo não foi perguntado: começa de novo
+	if (a.confirmado) {
+		target = new File(padLiteralPath(a.confirmado.path));
+		pergunta = padTrocaDeOutroTemplate(target);
+
+		if (!pergunta || pergunta.chave != a.confirmado.chave) target = null;
+	}
+
+	if (!target) {
+		target = padConfeiteiroEscolherArquivo(cfg);
+
+		if (!target) return { saved: false }; // salvamento cancelado: nada mudou
+
+		pergunta = padTrocaDeOutroTemplate(target);
+
+		if (pergunta) return { saved: false, pergunta: pergunta }; // nada mudou, nem no projeto aberto
+	}
 
 	padUndoBegin('PADEIRO - criar template');
 
 	try {
 		comp.comment = 'TEMPLATE';
-
-		// a janela do sistema já com o nome (a atração + o que é, como o .aep d'O PROJETISTA) e na pasta certa
-		var target = padConfeiteiroSaveTarget(cfg).saveDlg('Salvar o template', appOs == 'Win' ? 'Template do After Effects:*.aet;*.aep' : padConfeiteiroSaveFilter);
-
-		if (target) {
-			// a extensão uma vez só (a janela pode repetir: '.aet.aet'); sem nenhuma, .aet
-			var targetName = padDecodedName(target).replace(/(\.ae[pt])+$/i, '');
-			var targetExt = (padDecodedName(target).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
-
-			var askedName = padDecodedName(target);
-
-			target = new File(padLiteralPath(target.parent.fsName + '/' + targetName + targetExt));
-
-			// a janela do sistema só perguntou se substitui o nome que devolveu: com outro, o que já existe não é trocado (a
-			// não ser que seja o próprio projeto aberto)
-			if (askedName.toLowerCase() != (targetName + targetExt).toLowerCase() && target.exists && !(app.project.file && padSamePath(app.project.file.fsName, target.fsName))) {
-				comp.comment = previousComment;
-				throw new Error('#PAD_092 - já existe ' + targetName + targetExt + ' em ' + padDisplayPath(target.parent.fsName) + ', e nada foi salvo. salve de novo com outro nome ou, para substituir, escolha o arquivo na lista da janela de salvar.');
-			}
-
-			app.project.save(target);
-			saved = true;
-		}
-
-		if (!saved) {
-			comp.comment = previousComment; // salvamento cancelado: nada mudou
-			return { saved: false };
-		}
+		app.project.save(target);
 	} finally {
 		padUndoEnd();
 	}

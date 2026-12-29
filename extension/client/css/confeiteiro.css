@@ -690,7 +690,9 @@ body.confeiteiro-page {
 }
 
 .confeiteiro-hint {
+  flex: 1 1 0; /* a dica longa quebra aqui dentro, sem jogar os botões para outra linha */
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--waiting);
   font-size: 0.72rem;
   font-weight: 700;

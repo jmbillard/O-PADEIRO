@@ -30,6 +30,7 @@ const { rodarTelas } = require('./ui-states');
 // - O CONFEITEIRO: um li (a lista dos passos) por cima do título, da dica e das linhas do formulário.
 const EXCECOES = {
 	criador: ['li por cima de '],
+	'criador: nome de outro template': ['li por cima de '],
 	'criador: caixa de texto aberta': ['li por cima de ']
 };
 

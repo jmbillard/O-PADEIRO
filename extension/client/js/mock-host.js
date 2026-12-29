@@ -1414,6 +1414,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			if (/cancel/.test(location.search)) return { saved: false };
 
+			// ?mock=mesmo-nome: a pasta já tem o TARJA TEMPLATE.aep; ?mock=sem-template: só a configuração e o preview
+			var igual = /mesmo-nome|sem-template/.exec(location.search);
+			var chave = window.PAD_MOCK_CHAVE || 'antes'; // o que está na pasta (o teste troca, para mudar no meio)
+
+			if (igual && (a.confirmado || {}).chave !== chave) return { saved: false, pergunta: { path: '/mock/TARJA/TARJA TEMPLATE.aet', nome: 'TARJA TEMPLATE', template: igual[0] === 'mesmo-nome' ? 'TARJA TEMPLATE.aep' : '', troca: ['configuracao', 'preview'], chave: chave } };
+
 			window.PAD_MOCK_SAVED = a;
 
 			return { saved: true, path: '/mock/TARJA/TARJA TEMPLATE_config.json', base: '/mock/TARJA/TARJA TEMPLATE', folder: '/mock/TARJA' };

@@ -78,6 +78,17 @@ async function projectSimilar(page, nova) {
 	await page.waitForTimeout(1500);
 }
 
+// O CONFEITEIRO, salvar com o nome de outro template da pasta: a pergunta no rodapé
+async function criadorMesmoNome(page) {
+	await page.fill('#atr-picker input', 'domingao');
+	await page.waitForTimeout(900);
+	await page.press('#atr-picker input', 'Enter');
+	await page.fill('#f-config', 'SERVICO');
+	await page.click('#btn-save');
+	await page.waitForFunction(() => document.querySelector('#save-hint').textContent, null, { timeout: 6000 });
+	await page.waitForTimeout(300);
+}
+
 // O ARQUIVISTA abre vazio: a pasta é digitada no campo (o mock responde com uma pasta de exemplo)
 async function filesFolder(page) {
 	await page.fill('#fl-path', '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO MULTISHOW/2026/_serviço');
@@ -714,6 +725,7 @@ const CHECKS = [
 		await p.locator('.picker-prod .dropdown-trigger').click();
 		await p.waitForTimeout(300);
 	}],
+	['criador: nome de outro template', 'confeiteiro.html?mock=mesmo-nome', (p) => criadorMesmoNome(p)],
 	['criador: caixa de texto aberta', 'confeiteiro.html?mock', async (p) => {
 		await p.locator('.confeiteiro-glass .dropdown-trigger').first().click();
 		await p.waitForTimeout(300);
