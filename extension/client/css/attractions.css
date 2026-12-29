@@ -244,6 +244,7 @@
 
 .combo-item {
   display: flex;
+  width: 100%; /* a linha toda, também fora de uma grade (os recentes): um botão sem largura encolhe até o texto */
   min-width: 0;
   align-items: center;
   gap: 10px;
@@ -261,12 +262,39 @@
     color 140ms ease;
 }
 
-.combo-item:hover,
-.combo-item.is-hover {
-  background: var(--surface-soft);
+.combo-item.is-on {
+  background: var(--blue-50);
+  color: var(--blue-500);
 }
 
-.combo-item.is-on {
+.combo-item:hover,
+.combo-item.is-hover {
+  background: var(--realce-da-linha);
+  color: var(--text-primary);
+}
+
+/* em cima do realce, o texto pequeno (a nota, quem e quando) sobe um tom para continuar lendo */
+.combo-item:hover:not(:disabled),
+.combo-item.is-hover {
+  --text-tertiary: var(--text-secondary);
+}
+
+.combo-item:hover:not(:disabled) .film-year,
+.combo-item.is-hover .film-year,
+.combo-item:hover:not(:disabled) .card-mine,
+.combo-item.is-hover .card-mine {
+  color: var(--text-secondary);
+}
+
+/* as setas andando (combo.js): o mouse parado em cima de uma linha não realça uma segunda */
+.is-teclado .combo-item:hover:not(.is-hover),
+.is-teclado .tipo-chip:hover:not(.is-hover) {
+  background: transparent;
+  color: var(--text-control);
+}
+
+.is-teclado .combo-item.is-on:hover:not(.is-hover),
+.is-teclado .tipo-chip.is-on:hover:not(.is-hover) {
   background: var(--blue-50);
   color: var(--blue-500);
 }
@@ -433,13 +461,20 @@
 .tipo-chip:hover,
 .tipo-chip.is-hover {
   border-color: var(--border-hover);
-  background: var(--surface-soft);
+  background: var(--realce-da-linha);
 }
 
 .tipo-chip.is-on {
   border-color: var(--blue-300);
   background: var(--blue-50);
   color: var(--blue-500);
+}
+
+/* o escolhido com o mouse ou a seta em cima: o realce também aparece, e o contorno diz que é o escolhido */
+.tipo-chip.is-on:hover,
+.tipo-chip.is-on.is-hover {
+  background: var(--realce-da-linha);
+  color: var(--text-primary);
 }
 
 .tipo-path {

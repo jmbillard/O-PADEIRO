@@ -10,6 +10,7 @@ No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no A
   - no tamanho do manifest cabe tudo (todas as ferramentas, a versão no logo e 12 links), nos dois temas, sem rolar, em
     qualquer época: o enfeite do pãozinho segue a data, e o teste passa pelas três (dia comum, o gorro e os fogos);
   - os fogos não aumentam a barra, também apertada e em pé, e continuam aparecendo;
+  - rolada até o fim, a barra apertada deixa o respiro depois do pãozinho, com e sem os fogos (o Chromium 88 comia o padding);
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
   - Copiar output com a fila cheia: 30 comps com dois arquivos cada entram todas, nos dois modos; a 31ª fica de fora com o
     aviso; com 30 arquivos fora do disco, o aviso (um nome e quantos mais) cabe na barra;
@@ -128,6 +129,27 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 				assert.strictEqual(comum.faiscas, 0);
 				assert.ok(fogos.faiscas > 0, w + ' × ' + h + ': os fogos não apareceram');
 				assert.deepStrictEqual([fogos.largura, fogos.altura], [comum.largura, comum.altura], w + ' × ' + h + ': os fogos aumentaram a barra');
+			}
+		});
+
+		await check('apertada e rolada até o fim, o pãozinho não encosta na borda, em qualquer época', async () => {
+			for (const [w, h] of [[800, 84], [500, 86], [86, 500]]) for (const epoca of Object.keys(EPOCAS)) {
+				const page = await open(browser, 'bar.html?mock=localfiles', w, h, { dia: EPOCAS[epoca] });
+				const r = await page.evaluate(() => {
+					const bar = document.getElementById('bar');
+					const vert = bar.scrollHeight > bar.clientHeight;
+					const s = getComputedStyle(bar);
+
+					bar.scrollLeft = bar.scrollTop = 99999;
+
+					const logo = document.getElementById('logo').getBoundingClientRect();
+
+					return { rolou: bar.scrollLeft + bar.scrollTop, vao: vert ? innerHeight - logo.bottom : innerWidth - logo.right, respiro: parseFloat(vert ? s.paddingBottom : s.paddingRight) };
+				});
+
+				assert.ok(r.rolou > 0, w + ' × ' + h + ': não rolou');
+				assert.ok(Math.abs(r.vao - r.respiro) <= 1, w + ' × ' + h + ', ' + epoca + ': ' + r.vao + ' px até a borda, e não ' + r.respiro);
+				await page.context().close();
 			}
 		});
 

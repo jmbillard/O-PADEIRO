@@ -50,6 +50,9 @@
      com a letra oposta (o realce do sistema some no azul) */
   --selecao-fundo: rgb(var(--accent-rgb) / 34%);
   --selecao-texto: var(--text-primary);
+  /* a linha realçada (o mouse ou as setas) numa lista de sugestões, num seletor, num menu ou na busca: o mesmo véu do
+     .aep marcado. o texto em cima dele é o primário ou o secundário (o terciário e o destaque ficam abaixo de 4,5:1) */
+  --realce-da-linha: rgb(var(--accent-rgb) / 14%);
   --text-on-brand-muted: rgb(var(--on-brand) / 78%);
 
   --border: #e5e9f0;
@@ -614,7 +617,7 @@ svg {
 }
 
 .menu-popover button:hover:not(:disabled) {
-  background: var(--surface-soft);
+  background: var(--realce-da-linha);
   color: var(--text-primary);
 }
 

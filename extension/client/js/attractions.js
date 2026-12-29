@@ -939,13 +939,19 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			if (last && last < to) from = last;
 		}
-		if (from === to) return path;
+
+		// o ano curto (BBB 26) só no ano de agora: um número antigo de dois dígitos pode ser outra coisa
+		return swapYear(path, from, to, from === now);
+	}
+
+	// um ano pelo outro em todas as pastas do caminho; curto: também o de dois dígitos (BBB 26 → BBB 27)
+	function swapYear(path, from, to, curto) {
+		if (!path || from === to) return path;
 
 		return String(path).split(/([\\\/])/).map(function (seg) {
 			seg = seg.replace(new RegExp('(^|[^0-9])' + from + '(?![0-9])', 'g'), '$1' + to);
 
-			// o ano curto (BBB 26) só no ano de agora: um número antigo de dois dígitos pode ser outra coisa
-			return from === now ? seg.replace(new RegExp('(^|[\\s_\\-])' + String(now).slice(2) + '(?![0-9A-Za-z])', 'g'), '$1' + String(to).slice(2)) : seg;
+			return curto ? seg.replace(new RegExp('(^|[\\s_\\-])' + String(from).slice(2) + '(?![0-9A-Za-z])', 'g'), '$1' + String(to).slice(2)) : seg;
 		}).join('');
 	}
 
@@ -1473,6 +1479,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		setYear: setYear,
 		setDesigner: setDesigner,
 		shiftYear: shiftYear,
+		swapYear: swapYear,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,
