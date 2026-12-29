@@ -109,6 +109,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     da pasta gravada no projeto;
   - AN9 e AN10: o ano do volume ou das pastas de cima não é o da atração; e, no editor, com a atração em duas pastas de ano no
     índice, as duas continuam na lista, com a gravada antes;
+  - AN12: a atração repetida na lista (BBB 2026 e BBB 2027) diz o ano da pasta ao lado do tipo;
   - AN11: o chip troca o ano só da pasta da atração para baixo, nunca o do volume ou o das pastas de cima; só com o ano lá, sem chip;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
@@ -4726,6 +4727,34 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await page.waitForTimeout(1800);
 				assert.deepStrictEqual(await page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]), [pasta(ano), output(ano)], ano);
 			}
+			await page.context().close();
+		});
+
+		await check('AN12: a atração repetida na lista leva o ano da pasta ao lado do tipo (projeto novo e editor); a que não repete, não', async () => {
+			const page = await comORelogio('2027-01-05', BBB);
+			const nome = 'SHOW DA VIRADA COM UM NOME MUITO COMPRIDO MESMO QUE NAO CABE';
+			const notas = (lista) => page.$$eval(lista + ' .combo-item', (its) => its.map((e) => {
+				const ano = e.querySelector('.combo-meta-ano');
+				const meta = e.querySelector('.combo-meta');
+
+				return ano ? meta.textContent.replace(/\u00a0/g, ' ') + (ano.getBoundingClientRect().right <= meta.getBoundingClientRect().right + 1 && ano.scrollWidth <= ano.clientWidth ? '' : ' cortado') : '';
+			}).filter(Boolean));
+
+			await page.evaluate((n) => {
+				window.OUTRAS = [
+					{ name: 'BBB', path: '/Volumes/VFX/SHOWS/BBB/BBB 2027', out: '' },
+					{ name: 'BBB CASA', path: '/Volumes/VFX/SHOWS/BBB CASA 2027', out: '' },
+					{ name: n, path: '/Volumes/VFX/SHOWS/' + n + ' 2025', out: '' },
+					{ name: n, path: '/Volumes/VFX/SHOWS/' + n + ' 2026', out: '' }
+				];
+			}, nome);
+			await page.fill('#claq', 'BBB');
+			await page.waitForTimeout(1300);
+			assert.deepStrictEqual(await notas('#atr-list'), ['SHOWS · 2027', 'SHOWS · 2025', 'SHOWS · 2026']);
+			await abreProjeto(page, '/Volumes/VFX/OUTRA/BBB', '');
+			await page.fill('#ed-atracao', 'BBB');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual(await notas('#ed-atr-list'), ['SHOWS · 2027', 'SHOWS · 2025', 'SHOWS · 2026']);
 			await page.context().close();
 		});
 

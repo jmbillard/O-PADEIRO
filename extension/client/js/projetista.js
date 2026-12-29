@@ -2141,6 +2141,7 @@ projetos com o nome certo).
 				if (!flow.attr) {
 					// mais de uma atração com esse nome: escolher qual (as pastas aparecem depois)
 					var found = flow.matches.slice(0, LIST_MAX);
+					var ano = ATR.anoDasRepetidas(flow.matches);
 
 					list.appendChild(ATR.group(found.length ? 'escolha a atração' : 'nenhuma atração com esse nome'));
 					found.forEach(function (match) {
@@ -2150,7 +2151,7 @@ projetos com o nome certo).
 							$('claq').value = match.name.toUpperCase() + '/' + claqParts().parts.slice(1).join('/'); // o campo de agora (a lista pode ser a de antes)
 							flow.attr = match;
 							lookup();
-						}, match.display));
+						}, match.display, ano(match)));
 
 						if (igual) marcaLinha(row, match);
 					});
@@ -2167,7 +2168,7 @@ projetos com o nome certo).
 						flow.attr = escolhida; // o começo do campo pode ter mudado com a lista ainda na tela
 						flow.walk = null;
 						collapseClaq(true);
-					}, flow.attr.display));
+					}, flow.attr.display, ATR.anoDasRepetidas(flow.matches)(flow.attr)));
 					list.appendChild(ATR.sep());
 					if (!flow.walk && !state.buscaFalhou) list.appendChild(ATR.group('procurando as pastas…'));
 					else if (flow.walk) hint = levelRows(list, flow.walk, p.last, enterLevel, enterLevel);
@@ -2374,6 +2375,7 @@ projetos com o nome certo).
 
 		// ATRAÇÕES, também a que tem card seu
 		var attrs = atracoesDaLista(text, res, cards);
+		var ano = ATR.anoDasRepetidas(attrs);
 		var parecida = null;
 
 		if (attrs.length) {
@@ -2388,7 +2390,7 @@ projetos com o nome certo).
 				});
 
 				var marcada = !parecida && !!h.parecida && chaveDaAtracao(m) === h.parecida;
-				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), notaDaLinha(m, marcada), false, pick, m.display));
+				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), notaDaLinha(m, marcada), false, pick, m.display, ano(m)));
 
 				if (!marcada) return;
 				parecida = m;
@@ -5445,6 +5447,7 @@ projetos com o nome certo).
 			if (p.deep) {
 				if (!state.edAttr) {
 					var m = res.matches.slice(0, LIST_MAX);
+					var ano = ATR.anoDasRepetidas(res.matches);
 
 					list.appendChild(ATR.group(m.length ? 'escolha a atração' : 'nenhuma atração com esse nome'));
 					m.forEach(function (match) {
@@ -5452,7 +5455,7 @@ projetos com o nome certo).
 							state.edAttr = match;
 							$('ed-atracao').value = match.name.toUpperCase() + '/' + p.parts.slice(1).join('/');
 							edLookup($('ed-atracao').value, false);
-						}, match.display));
+						}, match.display, ano(match)));
 					});
 					return;
 				}
@@ -5465,7 +5468,7 @@ projetos com o nome certo).
 				// clicar na atração escolhida fica só com ela (sem pasta abaixo), como no projeto novo
 				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () {
 					edPick(escolhida);
-				}, escolhida.display));
+				}, escolhida.display, ATR.anoDasRepetidas(res.matches)(escolhida)));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
 				levelRows(list, state.edWalk, p.last, edEnterLevel, edEnterLevel);

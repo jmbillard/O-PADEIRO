@@ -1211,6 +1211,32 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				await page.context().close();
 			});
 
+			await check('a atração repetida (' + janela + '): o ano da pasta ao lado do tipo; a que não repete, sem ele', async () => {
+				const page = await SELETORES[janela]();
+
+				await prende(page);
+				const visto = await page.evaluate(async () => {
+					const presa = window.PAD_MOCK_HOST.call;
+
+					window.PAD_MOCK_HOST.call = async function (method) {
+						const res = await presa.apply(this, arguments);
+
+						if (method === 'projectLookup') res.matches = [['SOM', 'SOM 2026'], ['SOM', 'SOM 2027'], ['SOM LIVRE', 'SOM LIVRE 2027']].map((x) => ({ name: x[0], tipo: 'SHOWS', path: '/Volumes/VFX/SHOWS/' + x[1], out: '', display: x[1] }));
+
+						return res;
+					};
+					ESCREVE('som');
+					await ESPERA(200);
+					PRESAS[PRESAS.length - 1].solta();
+					await ESPERA(300);
+
+					return [...document.querySelectorAll('.atr-list .combo-item')].slice(0, 3).map((e) => e.querySelector('.combo-meta').textContent.replace(/\u00a0/g, ' '));
+				});
+
+				assert.deepStrictEqual(visto, ['SHOWS · 2026', 'SHOWS · 2027', 'SHOWS']);
+				await page.context().close();
+			});
+
 			await check('a busca que falha (' + janela + '): a lista diz que não deu para buscar, com o código, e não que a atração não existe', async () => {
 				const page = await SELETORES[janela]();
 

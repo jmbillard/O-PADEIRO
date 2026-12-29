@@ -1144,7 +1144,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   abre e fecha animada (motion.js, pelo hidden) e acompanha a altura quando o conteúdo muda. */
 
 	// um item: o ícone, o nome e, à direita, o detalhe; o marcado fica em destaque
-	function comboRow(icon, title, meta, selected, onPick, tip) {
+	// ano (notaComAno): o fim da nota, que nunca é cortado
+	function comboRow(icon, title, meta, selected, onPick, tip, ano) {
 		var item = el('button', 'combo-item' + (selected ? ' is-on' : ''));
 
 		item.type = 'button';
@@ -1152,7 +1153,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		item.setAttribute('aria-selected', String(!!selected));
 		if (icon) item.insertAdjacentHTML('afterbegin', icon);
 		item.appendChild(el('span', 'combo-title', title));
-		if (meta) item.appendChild(el('small', 'combo-meta', meta));
+		if (ano) {
+			var nota = item.appendChild(el('small', 'combo-meta tem-ano'));
+
+			if (meta) nota.appendChild(el('span', 'combo-meta-tipo', meta));
+			nota.appendChild(el('span', 'combo-meta-ano', (meta ? '\u00a0· ' : '') + ano));
+		} else if (meta) item.appendChild(el('small', 'combo-meta', meta));
 		if (tip) item.title = tip;
 		item.addEventListener('mousedown', function (e) {
 			e.preventDefault(); // o campo não perde o foco (a lista não fecha antes do clique)
@@ -1160,6 +1166,19 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		item.addEventListener('click', onPick);
 
 		return item;
+	}
+
+	// as atrações com o nome repetido na lista (BBB 2026 e BBB 2027) dizem o ano da pasta de cada uma. → (atração) => o ano ou ''
+	function anoDasRepetidas(matches) {
+		var vezes = {};
+
+		matches.forEach(function (m) {
+			if (!m.isFilm) vezes[aepName(m.name)] = (vezes[aepName(m.name)] || 0) + 1;
+		});
+
+		return function (m) {
+			return !m.isFilm && vezes[aepName(m.name)] > 1 ? String(anosDe(pastasDoAno(m.path || m.oldPath, m.name, m.base).dela).pop() || '') : '';
+		};
 	}
 
 	function group(label) {
@@ -1349,6 +1368,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			var shown = st.matches.slice(0, LIST_MAX);
 			var typed = aepName(input.value);
 			var open = !!typed && !(st.picked && !st.picked.isNew && st.choice !== 'new');
+			var ano = anoDasRepetidas(st.matches);
 
 			resize(list, function () {
 				list.textContent = '';
@@ -1356,7 +1376,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				shown.forEach(function (m, i) {
 					list.appendChild(comboRow(iconFor(m, st.bases), m.name.toUpperCase(), m.tipo || '', st.choice === 'm' + i, function () {
 						choose('m' + i);
-					}, m.display));
+					}, m.display, ano(m)));
 				});
 				list.appendChild(sep());
 				list.appendChild(comboRow(ICONS.plus, 'nova atração', aepName(name.value) || typedName() || 'o nome digitado', st.choice === 'new', function () {
@@ -1589,6 +1609,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		anosDe: anosDe,
 		semVolume: semVolume,
 		pastasDoAno: pastasDoAno,
+		anoDasRepetidas: anoDasRepetidas,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,
