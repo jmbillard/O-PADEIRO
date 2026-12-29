@@ -798,7 +798,8 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 			bubble.type = 'button';
 			bubble.title = 'abrir a mensagem no Teams';
 			bubble.setAttribute('aria-label', bubble.title);
-			bubble.addEventListener('click', function () {
+			bubble.addEventListener('click', function (e) {
+				if (e.detail > 1) return; // o clique duplo abre uma vez
 				PAD_BRIDGE.openUrl(link);
 			});
 		}
@@ -821,7 +822,8 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		if (c.card) {
 			card.type = 'button';
 			card.title = 'abrir o card no Trello';
-			card.addEventListener('click', function () {
+			card.addEventListener('click', function (e) {
+				if (e.detail > 1) return; // o clique duplo abre uma vez
 				PAD_BRIDGE.openUrl('https://trello.com/c/' + encodeURIComponent(c.card));
 			});
 		}
@@ -1010,6 +1012,7 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		try {
 			var comps = (await call('textCompList')).comps;
 
+			if (id !== t.loadId) return;
 			t.comps = comps.length;
 
 			if (!comps.length) {
@@ -1029,12 +1032,14 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 				});
 				var res = await call('textIndexChunk', { ids: ids });
 
+				if (id !== t.loadId) return; // os textos desta leitura não entram na nova (repetiriam)
 				t.entries = t.entries.concat(res.entries);
 				errors = errors.concat(res.errors);
 				showLoader(results, 'assando os textos…', Math.min(i + COMPS_PER_CHUNK, comps.length) + ' / ' + comps.length + ' comps lidas');
 				await yieldUi();
 			}
 
+			if (id !== t.loadId) return;
 			if (errors.length) toast('error', errors.slice(0, 3).join('\n'));
 
 			t.ready = true;
@@ -1271,7 +1276,8 @@ caracteres e abertura das pastas. Aba TEXTOS: lê os textos dos layers de texto 
 		});
 
 		Array.prototype.forEach.call(document.querySelectorAll('.finder-refresh'), function (btn) {
-			btn.addEventListener('click', function () {
+			btn.addEventListener('click', function (e) {
+				if (e.detail > 1) return; // o clique duplo lê uma vez
 				if (state.tab === 'paths') loadPaths(true);
 				else loadTexts();
 			});

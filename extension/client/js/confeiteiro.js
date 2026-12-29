@@ -706,6 +706,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			fx.options = [];
 			for (var i = 0; i < total; i++) fx.options.push(before[i] || '');
 			state.fx = fx;
+			efeito.armar();
 			renderFx();
 
 			var first = $('fx-box').querySelector('.fx-opt .cfg-input');
@@ -942,7 +943,10 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		box.insertBefore(skip, box.lastChild);
 	}
 
-	async function save() {
+	var salvarVazio = PAD_UTIL.segundoClique(); // o segundo clique do Salvar sem layer editável
+	var efeito = PAD_UTIL.segundoClique(); // o "+ efeito" vira "+ opção" no mesmo lugar
+
+	async function save(e) {
 		if (state.saving) return;
 
 		if (!state.comp) return toast('error', '#PAD_028 - comp principal não encontrada: abra a comp e capture o preview.');
@@ -965,7 +969,9 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		}
 
 		// sem layers editáveis o template não terá inputs: pede um segundo clique
+		if (!state.layers.length && state.emptyConfirm && !salvarVazio.vale(e)) return; // o clique duplo só pergunta
 		if (!state.layers.length && !state.emptyConfirm) {
+			salvarVazio.armar();
 			setHint('nenhum layer editável: clique de novo para salvar mesmo assim');
 			state.emptyConfirm = setTimeout(function () {
 				state.emptyConfirm = null;
@@ -1100,8 +1106,9 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		});
 		state.picker = PAD_ATTRACTIONS.picker($('atr-picker'), { onChange: onAttraction });
 		$('f-config').addEventListener('input', updateNameFull);
-		$('btn-fx').addEventListener('click', function () {
+		$('btn-fx').addEventListener('click', function (e) {
 			if (!state.fx) return pickEffect();
+			if (e.detail > 1 && !efeito.vale()) return; // o segundo do clique duplo no "+ efeito"
 
 			state.fx.options.push('');
 			renderFx();

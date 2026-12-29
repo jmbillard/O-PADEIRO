@@ -94,7 +94,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   contrato (`extension/scripts/contrato/`: o formato e as respostas gravadas, com todos os valores fictícios). Antes de
   enviar uma mudança na leitura deles (painel ou host), rodar `node extension/scripts/test-contrato-dos-webhooks.js`.
   Antes de cada envio ao main, o gestor roda `node extension/scripts/conferir-webhooks-reais.js <base dos webhooks>`
-  (fora do CI: lê os webhooks de verdade, só GET; a base vem do argumento, nunca do repositório).
+  (fora do CI: chama os webhooks de verdade, só por GET; o de `buscar` também importa as mensagens novas do Teams e apaga os
+  arquivos já lidos, como toda busca do painel; a base vem do argumento, nunca do repositório).
 - **O PROJETISTA:** os casos da auditoria (o editor, os pedidos da janela PROMeiro, o Tab) ficam em
   `extension/scripts/test-projetista.js`: rodar antes de enviar uma mudança n'O PROJETISTA, com `NODE_PATH=$(npm root -g)`.
 - **Organização (ARQUIVISTA e vizinhas):** o Parar, o segundo clique (`PAD_UTIL.segundoClique`), o caminho colado e o foco depois da ação têm os casos em `extension/scripts/test-arquivista.js` e `test-organizacao.js`, e o que acontece com os arquivos e o projeto (parar, a rede caindo, outro projeto aberto, o desfazer), em `test-arquivista-no-host.js` (só Node): rodar antes de enviar uma mudança n'O ARQUIVISTA, n'O CATADOR, n'O CONTRARREGRA, n'O TIPÓGRAFO ou n'O VERSIONADOR, com `NODE_PATH=$(npm root -g)`. Toda confirmação com um segundo clique usa o `segundoClique`, nunca o clique cru.

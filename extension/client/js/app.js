@@ -1229,11 +1229,14 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 			if (state.selected === node && !state.info) showView('loading');
 		}, LOADER_DELAY);
 
+		var info;
+
+		// a resposta só entra se o template ainda é este: a de um que já não está escolhido trocaria o que o Preencher usa
 		try {
-			state.info = await call('templateInfo', { uri: node.uri });
+			info = await call('templateInfo', { uri: node.uri });
 		} catch (err) {
-			state.info = null;
 			if (state.selected === node) {
+				state.info = null;
 				clearTimeout(state.loadingTimer);
 				queueSide.classList.remove('is-switching');
 				showReadonly(err.message);
@@ -1243,6 +1246,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		if (!state.selected || state.selected.uri !== node.uri) return; // mudou de template enquanto lia
 
+		state.info = info;
 		clearTimeout(state.loadingTimer);
 		queueSide.classList.remove('is-switching');
 		showTemplate(state.info);
@@ -1785,8 +1789,17 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		var target = node || state.selected;
 
-		if (!target) return;
+		if (!target || state.importando === target.uri) return; // o clique duplo no botão importa uma vez
 
+		state.importando = target.uri;
+		try {
+			await importar(target, quiet);
+		} finally {
+			state.importando = '';
+		}
+	}
+
+	async function importar(target, quiet) {
 		// pela lista (duplo clique) ou pelo botão: o template selecionado passa pela checagem das fontes
 		if (quiet == null && state.selected && state.selected.uri === target.uri) {
 			quiet = await fontsMissingNow();
@@ -1918,13 +1931,17 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		state.fontsChecking = true;
 
+		var uri = state.info.uri;
 		var quiet;
 
 		try {
-			quiet = await fontsMissingNow(state.info.uri);
+			quiet = await fontsMissingNow(uri);
 		} finally {
 			state.fontsChecking = false;
 		}
+
+		// outro template escolhido (ou nenhum) enquanto as fontes eram conferidas: o texto era para o de antes
+		if (!state.info || state.info.uri !== uri || state.busy) return;
 
 		clearNotices();
 		setBusy(true);

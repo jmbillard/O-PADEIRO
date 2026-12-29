@@ -102,6 +102,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	function convertFrom(from) {
 		clearTimeout(state.timer);
 		status('');
+		state.convertendo = from; // até a resposta, o outro campo ainda é o do caminho de antes
 
 		state.timer = setTimeout(async function () {
 			var source = $(from === 'mac' ? 'cv-mac' : 'cv-win');
@@ -110,6 +111,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 
 			if (source.value.trim() === '') {
 				target.value = '';
+				state.convertendo = '';
 				renderCrumbs();
 				return;
 			}
@@ -120,11 +122,31 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 				if (seq !== state.seq) return; // chegou uma digitação mais nova
 
 				target.value = from === 'mac' ? res.win : res.mac;
+				state.convertendo = '';
 				renderCrumbs();
 			} catch (err) {
+				if (seq !== state.seq) return;
+				target.value = ''; // o de antes não é este caminho
+				state.convertendo = '';
+				renderCrumbs();
 				status(err.message, true);
 			}
 		}, 220);
+	}
+
+	// o campo id já é o do caminho de agora? o copiar e o abrir logo depois de digitar esperam a conversão
+	function convertido(id) {
+		return new Promise(function (resolve) {
+			var fim = Date.now() + 5000;
+			var tick = function () {
+				var espera = state.convertendo && id !== 'cv-' + state.convertendo;
+
+				if (!espera || Date.now() > fim) return resolve(!espera);
+				setTimeout(tick, 40);
+			};
+
+			tick();
+		});
 	}
 
 	// Caminho vindo de fora (última saída): entra no campo do sistema atual e converte o outro.
@@ -186,6 +208,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	function clearAll() {
 		clearTimeout(state.timer);
 		state.seq++;
+		state.convertendo = '';
 		$('cv-mac').value = '';
 		$('cv-win').value = '';
 		status('');
@@ -196,6 +219,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	async function copyField(id, btn, label) {
 		var field = $(id);
 
+		if (state.convertendo && !await convertido(id)) return;
 		if (field.value === '') return;
 
 		var copied = false;
@@ -224,8 +248,11 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		}, 1600);
 	}
 
-	function openFolder() {
-		openPath($(state.os === 'Mac' ? 'cv-mac' : 'cv-win').value);
+	async function openFolder() {
+		var id = state.os === 'Mac' ? 'cv-mac' : 'cv-win';
+
+		if (state.convertendo && !await convertido(id)) return;
+		openPath($(id).value);
 	}
 
 	async function openPath(text) {

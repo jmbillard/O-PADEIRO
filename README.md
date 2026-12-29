@@ -554,6 +554,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_191` | arquivos: outro projeto ficou por religar depois de renomear ou desfazer: abra o `.aep` que a mensagem diz e leia a pasta n'O ARQUIVISTA |
 | `#PAD_192` | arquivos: algum item não mudou de nome ao renomear ou desfazer (aberto em outro programa, sem permissão, não está mais na pasta); os outros mudaram. resolva o que a mensagem diz e tente de novo |
 | `#PAD_193` | projeto: a pasta ou o `.aep` novo tem um nome que o Windows não aceita (`CON`, `NUL`, `COM1`…, ponto ou espaço no fim, `? : *`…) ou um caminho com mais de 259 caracteres no Windows. mude o nome; o que já existe no disco continua abrindo |
+| `#PAD_194` | projeto: a pasta (ou a busca da atração) não respondeu a tempo, ou não deu para ler, e não se sabe se o que está no campo já existe: nada foi criado, aberto ou salvo. tente de novo quando a rede voltar |
 | `#PAD_058` | não foi possível carregar o índice da busca (sem rede e sem cópia salva; no modo local, sem cópia) |
 | `#PAD_059` `#PAD_060` `#PAD_069` | busca de textos: a comp ou o layer não existe mais (atualize a busca) |
 | `#PAD_061` | conversor: nenhum caminho informado |

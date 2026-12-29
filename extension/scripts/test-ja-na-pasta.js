@@ -203,23 +203,30 @@ function junkFolder() {
 			await page.context().close();
 		});
 
-		await check('o prazo da pasta não apaga a recusa do host que chegou antes dele', async () => {
+		await check('Criar com a pasta ainda no ar espera por ela: sem resposta, o host não é chamado e o aviso fica; ela volta, e o projeto que existe aparece', async () => {
 			const page = await openNode('preso');
 
 			await page.evaluate(() => {
 				const host = PAD_MOCK_HOST.call;
 				const st = window.setTimeout;
 
+				window.CRIOU = 0;
 				window.setTimeout = (f, ms, ...a) => st(f, ms === 5000 ? 2500 : ms, ...a);
-				PAD_MOCK_HOST.call = async (m, a) => { if (m === 'projectCreate') throw new Error('#PAD_092 - já existe'); return host(m, a); };
+				PAD_MOCK_HOST.call = async (m, a) => { if (m === 'projectCreate') window.CRIOU++; return host(m, a); };
 			});
 			await novaFimDeAno(page, 'retrospectiva 2026');
 			await page.click('#criar-go');
-			await page.waitForTimeout(3500);
+			await page.waitForTimeout(500);
+			assert.deepStrictEqual([await page.evaluate(() => window.CRIOU), (await tela(page)).go], [0, 'Criando…']);
+			await page.waitForTimeout(3000);
 
 			const s = await tela(page);
 
-			assert.ok(s.off && /PAD_092/.test(s.status), JSON.stringify(s));
+			assert.ok(s.off && /PAD_099/.test(s.status), JSON.stringify(s));
+			await page.evaluate(() => window.SOLTA());
+			await page.waitForTimeout(6000);
+			assert.deepStrictEqual(await tela(page), TEM);
+			assert.strictEqual(await page.evaluate(() => window.CRIOU), 0);
 			await page.context().close();
 		});
 

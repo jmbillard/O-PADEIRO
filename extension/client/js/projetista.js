@@ -113,6 +113,7 @@ projetos com o nome certo).
 	// foco: a janela abriu nesta tela, ou a pessoa pediu para vir a ela (o editor só recebe o foco assim: o projeto que
 	// troca sozinho, com a pessoa digitando, não pode levar o Enter dela)
 	function show(name, foco) {
+		soltaEspera(); // o Criar ou o Salvar à espera era da outra tela
 		state.screen = name;
 		Array.prototype.forEach.call(document.querySelectorAll('.wz-screen'), function (sc) {
 			sc.hidden = sc.id !== 'sc-' + name;
@@ -310,9 +311,15 @@ projetos com o nome certo).
 					return slow;
 				}
 			} catch (err) {
-				cache[key] = { root: '', rootName: '', exists: false, folders: [] };
-				status(err.message, 'error');
+				// não deu para ler: não quer dizer que a pasta não existe (o aviso, uma vez por pasta)
+				var falhas = state.pastasQueFalharam || (state.pastasQueFalharam = {});
+
+				if (!falhas[key]) status(err.message, 'error');
+				falhas[key] = true;
+
+				return { root: '', rootName: '', exists: false, folders: [], slow: true };
 			}
+			if (state.pastasQueFalharam) delete state.pastasQueFalharam[key];
 		}
 
 		return cache[key];
@@ -349,12 +356,14 @@ projetos com o nome certo).
 	// anda pelo caminho a partir de base: parts = os níveis fechados (antes da última barra), last = o que está sendo
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
 	// → { base (a pasta de partida), levels (parts), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
-	//     shown (as que batem com last), segs [{ name, isNew }] (com last), path (o destino, com last) }
+	//     shown (as que batem com last), segs [{ name, isNew }] (com last), path (o destino, com last), naoLida (um dos nomes
+	//     é de uma pasta que não deu para ler: não se sabe se ele existe, e o Criar e o Salvar não gravam) }
 	async function walkPath(base, parts, last, plain) {
 		var info = await listFolders(base, plain);
 		var here = info.root || base;
 		var hereName = info.rootName || here.split(/[\\\/]/).pop();
 		var segs = [];
+		var naoLida = false;
 		var novos = []; // os nomes digitados que não são de uma pasta que existe (nem que pode existir)
 
 		for (var i = 0; i < parts.length; i++) {
@@ -366,6 +375,7 @@ projetos com o nome certo).
 			var slow = !!(info && info.slow);
 			var novo = levelName(name, slow);
 
+			if (slow) naoLida = true;
 			if (!hit && !slow) novos.push(name);
 			if (hit) {
 				here = hit.path;
@@ -386,6 +396,7 @@ projetos com o nome certo).
 		var lastSlow = !!(info && info.slow);
 		var lastName = levelName(last || '', lastSlow);
 
+		if (last && lastSlow) naoLida = true;
 		if (!lastHit && !lastSlow) novos.push(last || '');
 		folderNameNote(novos);
 		if (!lastHit && !lastName) last = '';
@@ -393,7 +404,7 @@ projetos com o nome certo).
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
-		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path };
+		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path, naoLida: naoLida };
 	}
 
 	// o campo depois de escolher uma pasta da lista: ela entra no nível que a lista mostra (walk.levels), não no do campo,
@@ -408,8 +419,14 @@ projetos com o nome certo).
 		var walk = await walkPath(attr.path, p.levels, p.last);
 
 		walk.dono = aepName(p.first);
+		walk.nomes = nomesDoCampo(p.parts.slice(1));
 
 		return walk;
+	}
+
+	// os nomes entre as barras, para comparar dois textos do campo: a barra do fim, a caixa e o acento não contam
+	function nomesDoCampo(parts) {
+		return parts.map(aepName).filter(Boolean).join('/');
 	}
 
 	// a lista de pastas ainda é da atração do campo: trocada a atração (colada por cima), uma linha dela não completa nada
@@ -761,6 +778,7 @@ projetos com o nome certo).
 			} catch (err) {
 				if (seq !== state.lookupSeq) return;
 				flow.matches = [];
+				if (flow.walk && flow.walk.nomes !== nomesDoCampo(p.parts.slice(1))) flow.walk = null; // eram as pastas do texto de antes
 				if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
 				state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
 				avisoDaBusca(err.message);
@@ -771,6 +789,16 @@ projetos com o nome certo).
 			updatePick();
 			if (seq === state.lookupSeq) state.lookupBusy = false;
 		}, LOOKUP_MS);
+	}
+
+	// procura de novo com o campo como está (recolhido, continua recolhido)
+	function lookupDeNovo() {
+		var fechado = state.claqClosed;
+
+		lookup();
+		if (!fechado) return;
+		state.claqClosed = true;
+		renderAttractions();
 	}
 
 	// a busca que estava no ar não vale mais, e nenhuma outra começa: ninguém espera por ela. → o número da que vale
@@ -2603,8 +2631,10 @@ projetos com o nome certo).
 		if (target.kind === 'nova') return startCardNova(c, target.name);
 
 		var seq = state.lookupSeq;
+		var vez = refazDestino();
 		var attr = target.kind === 'film' ? target.attr : await cardAttr(c, target);
 
+		destinoRefeito(vez);
 		// o campo mudou (ou foi limpo) enquanto a atração do card era procurada: o clique não vale mais
 		if (seq !== state.lookupSeq || state.card !== c) return;
 		// a atração do card que a busca não acha (cadastrada depois da cópia do índice): o nome é o dela, nunca o tirado
@@ -2678,6 +2708,7 @@ projetos com o nome certo).
 	async function retypeCardNova() {
 		var cn = state.cardNova;
 		var seq = dropLookup();
+		var vez = refazDestino(retypeCardNova);
 		var matches = cn.base ? await atracoesDoNome(cn.name) : [];
 
 		if (seq !== state.lookupSeq || state.cardNova !== cn) return;
@@ -2697,6 +2728,7 @@ projetos com o nome certo).
 
 		if (seq !== state.lookupSeq) return;
 		flow.walk = walk;
+		destinoRefeito(vez);
 		updatePick();
 	}
 
@@ -2705,9 +2737,11 @@ projetos com o nome certo).
 	async function enterCardNova() {
 		var cn = state.cardNova;
 		var seq = dropLookup();
+		var vez = refazDestino(enterCardNova);
 		var matches = await atracoesDoNome(cn.name);
 
 		if (seq !== state.lookupSeq || state.cardNova !== cn) return;
+		destinoRefeito(vez);
 
 		var r = entradaNoTipo(cn.base, cn.name, matches, { cardAtr: cardAtrKept() });
 
@@ -2915,7 +2949,7 @@ projetos com o nome certo).
 	// vez só, por mais que se repita. outra tecla, outro texto ou o campo recolhido no meio da espera: não vale mais.
 	// depois é o que ele faz com a lista (sem ele, o claqEnter)
 	function enterComALista(depois) {
-		var pend = state.enterPendente = { texto: $('claq').value }; // o de antes, se havia, deixa de esperar
+		var pend = state.enterPendente = { texto: $('claq').value, tab: !!depois }; // o de antes, se havia, deixa de esperar
 
 		setTimeout(function () {
 			if (state.enterPendente !== pend || !state.lookupBusy || state.claqClosed || state.screen !== 'claquete') return;
@@ -2930,7 +2964,10 @@ projetos com o nome certo).
 			var vale = $('claq').value === pend.texto && !state.claqClosed && state.screen === 'claquete';
 
 			largaEnter();
-			if (vale && !state.lookupBusy) (depois || claqEnter)(true);
+			if (vale && !state.lookupBusy) {
+				(depois || claqEnter)(true);
+				if (pend.enter) claqEnter(true); // o Enter que veio depois do Tab
+			}
 			else if (vale) {
 				// não respondeu: como a busca que falhou (o Enter de novo procura de novo). se ela ainda chegar, a lista entra
 				state.buscaFalhou = true;
@@ -3056,7 +3093,7 @@ projetos com o nome certo).
 			status('');
 			state.avisoDaBusca = '';
 		}
-		$('criar-go').disabled = !pick || !!(key === state.pickKey && state.plan && state.plan.unread);
+		$('criar-go').disabled = !!state.espera || !pick || !!(key === state.pickKey && state.plan && state.plan.unread);
 		if (key === state.pickKey) return renderDest();
 
 		state.pickKey = key;
@@ -3065,6 +3102,7 @@ projetos com o nome certo).
 		clearTimeout(state.planTimer);
 		state.planTimer = null;
 		state.planSeq++;
+		state.planBusy = false;
 		state.openFile = ''; // outra pasta: o projeto marcado na lista sai
 		state.openAuto = false;
 		state.sameOff = '';
@@ -3408,6 +3446,7 @@ projetos com o nome certo).
 			return seq !== state.planSeq || flow.pick !== pick;
 		};
 
+		state.planBusy = true; // até o plano desta escolha chegar (o Criar espera por ele)
 		state.planTimer = setTimeout(async function () {
 			state.planTimer = null;
 			if (stale()) return;
@@ -3428,6 +3467,7 @@ projetos com o nome certo).
 				} else applyPlan(plan);
 			} catch (err) {
 				if (stale()) return;
+				state.planBusy = false;
 				status(err.message, 'error');
 				state.planErro = $('proj-status').textContent;
 			}
@@ -3443,6 +3483,7 @@ projetos com o nome certo).
 
 	function applyPlan(plan) {
 		state.plan = plan;
+		state.planBusy = false;
 		// veio pelo card do Trello: os .aep que batem com a claquete ficam em destaque; só um, fica marcado (Abrir
 		// projeto). nenhum: nada marcado, pronto para criar
 		if (state.cardMark && state.card && flow.pick && !plan.unread) {
@@ -3480,8 +3521,14 @@ projetos com o nome certo).
 		renderFile();
 		renderFiles(plan);
 		renderOut();
-		$('criar-go').textContent = state.openFile ? 'Abrir projeto' : 'Criar projeto';
-		if (!state.busy) $('criar-go').disabled = !flow.pick || !!plan.unread;
+		botaoDoProjeto();
+	}
+
+	// o botão do rodapé do projeto novo. à espera da leitura (esperaLeitura), ele diz o que vai fazer e não aceita outro clique
+	function botaoDoProjeto() {
+		$('criar-go').textContent = state.espera ? state.espera.texto : state.openFile ? 'Abrir projeto' : 'Criar projeto';
+		// demorou: sem a escolha ainda, mas o "tente de novo" é neste botão
+		if (!state.busy) $('criar-go').disabled = !!state.espera || !(flow.pick || state.demorou) || !!(state.plan && state.plan.unread);
 	}
 
 	/* ---------- as regras automáticas (passo 2): chips visíveis e trocáveis, perto do caminho ---------- */
@@ -3592,8 +3639,13 @@ projetos com o nome certo).
 		var p = claqParts();
 
 		state.pickKey = null;
+		if (state.lookupBusy && p.deep) return lookupDeNovo(); // a leitura no ar é da pasta de antes
 		if (flow.attr && p.deep && flow.walk) {
-			flow.walk = await walkDoCampo(flow.attr, p);
+			var vez = refazDestino(rePick);
+			var walk = await walkDoCampo(flow.attr, p);
+
+			if (!destinoRefeito(vez)) return; // outra troca (ou outro texto) no meio: vale a leitura dela
+			flow.walk = walk;
 		}
 		updatePick();
 	}
@@ -3934,7 +3986,11 @@ projetos com o nome certo).
 		var own = state.card ? cardFiles(state.card.claq, state.plan.existing) : [];
 
 		state.pedido = null;
-		if (own.length === 1 && state.openFile === own[0]) return openPicked(pedido);
+		if (own.length === 1 && state.openFile === own[0]) {
+			soltaEspera();
+
+			return openPicked(pedido);
+		}
 
 		state.pedidoAberto = pedido;
 		if (own.length > 1) {
@@ -3984,7 +4040,21 @@ projetos com o nome certo).
 	// card: o host devolve o envio ao webhook do projeto (o designer no card, momento aberto), que sai em segundo plano
 	// depois de abrir; a janela fecha depois dos avisos. pedido: o da janela PROMeiro · produções, que recebe a resposta
 	async function openPicked(pedido) {
-		if (state.busy || !state.openFile || !state.plan) return;
+		if (state.busy || state.espera || !state.openFile || !state.plan) return;
+
+		// o campo mudou e as pastas dele ainda são lidas: o .aep marcado pode ser o do projeto de antes
+		if (!projetoLido(false)) {
+			var marcado = state.openFile;
+			var escolha = state.pickKey;
+			var leitura = await esperaProjeto('Abrindo…', false);
+
+			if (leitura !== 'pronto' || state.openFile !== marcado || state.pickKey !== escolha) {
+				if (leitura === 'demorou') semLeitura('aberto');
+				else if (leitura && !flow.pick) pedeAtracao();
+
+				return answerPedido(pedido, leitura === 'demorou' ? { erro: $('proj-status').textContent } : { cancelado: true });
+			}
+		}
 		pedido = pedido || takePedido();
 
 		var target = avisoTarget();
@@ -4042,11 +4112,13 @@ projetos com o nome certo).
 		var base = outBase();
 
 		state.outOpen = open !== false;
+		state.outBusy = false;
 		if (!base || state.outSkip) {
 			state.outWalk = null;
 			return renderOut();
 		}
 
+		state.outBusy = true;
 		state.outTimer = setTimeout(async function () {
 			var typed = $('out-in').value;
 			var o = outParts();
@@ -4054,7 +4126,9 @@ projetos com o nome certo).
 
 			walk.dono = base;
 
-			if (seq !== state.outSeq || !flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
+			if (seq !== state.outSeq) return;
+			state.outBusy = false;
+			if (!flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
 			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 
@@ -4112,9 +4186,10 @@ projetos com o nome certo).
 		var open = !!state.outOpen && !!flow.pick;
 		var hint = '';
 
-		if (open && base && state.outWalk && state.outWalk.dono !== base) {
+		// com a lista fechada, só quando há subpasta digitada: ela vai para a pasta de agora
+		if (base && state.outWalk && state.outWalk.dono !== base && (open || outDigitado())) {
 			outWalkSai();
-			outLookup(true); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…")
+			outLookup(!!state.outOpen); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…")
 		}
 
 		var walk = state.outWalk;
@@ -4206,6 +4281,20 @@ projetos com o nome certo).
 		}
 	}
 
+	// a subpasta digitada no output ('' sem nenhuma)
+	function outDigitado() {
+		return nomesDoCampo($('out-in').value.split('/'));
+	}
+
+	// a subpasta do output já foi lida, na pasta de partida de agora? (sem subpasta, não há o que ler)
+	function outLido() {
+		var digitado = outDigitado();
+
+		if (!digitado || state.outSkip || !outBase()) return true;
+
+		return !!state.outWalk && state.outWalk.dono === outBase() && nomesDoCampo(String(state.outWalkFor || '').split('/')) === digitado;
+	}
+
 	// o output que vai para o projeto: a pasta de partida + as subpastas (as novas são criadas)
 	function outTarget() {
 		var o = outParts();
@@ -4214,6 +4303,112 @@ projetos com o nome certo).
 		if (state.outWalk && (o.last || o.levels.length)) return { output: state.outWalk.path, outputCreate: true };
 
 		return { output: outBase(), outputCreate: true };
+	}
+
+	/* ---------- o Criar, o Abrir e o Salvar esperam a leitura do que está nos campos ---------- */
+
+	// o destino refeito fora da busca do campo (o ano, o mês, o card, o nome da atração do card): até ele chegar, a escolha
+	// na tela é a de antes. de novo: a função que o refaz. outro refazer ou outra busca no meio: destinoRefeito dá false
+	function refazDestino(deNovo) {
+		state.refazendo = { seq: state.lookupSeq, deNovo: deNovo };
+
+		return state.refazendo;
+	}
+
+	function destinoRefeito(vez) {
+		var vale = state.refazendo === vez && vez.seq === state.lookupSeq;
+
+		if (state.refazendo === vez) state.refazendo = null;
+
+		return vale;
+	}
+
+	function destinoNoAr() {
+		return !!state.refazendo && state.refazendo.seq === state.lookupSeq;
+	}
+
+	// nada no ar: a escolha, o plano e (comOutput) a subpasta do output são os do texto de agora
+	function projetoLido(comOutput) {
+		return !state.lookupBusy && !destinoNoAr() && !(flow.pick && (state.planBusy || !state.plan)) && !(flow.pick && comOutput && !outLido());
+	}
+
+	// uma pasta com o nome digitado dentro não deu para ler: não se sabe se ele existe
+	function projetoNaoLido(comOutput) {
+		return !!(flow.pick && claqParts().deep && flow.walk && flow.walk.naoLida) || !!(comOutput && flow.pick && outDigitado() && !state.outSkip && outBase() && state.outWalk && state.outWalk.naoLida);
+	}
+
+	// espera pronto() com o botão ocupado (texto). → 'pronto', 'demorou' (passou de ENTER_ESPERA_MS) ou '' (cancelada: a
+	// tela ou o projeto mudou, soltaEspera). quem chama confere state.espera antes: uma espera por vez, e o clique repetido
+	// não vale. o texto que muda no meio da espera é o que vale: pronto() olha os campos de agora
+	async function esperaLeitura(texto, pronto) {
+		var vez = state.espera = { texto: texto };
+		var fim = Date.now() + ENTER_ESPERA_MS;
+		var res = '';
+
+		botoesDaEspera();
+		while (state.espera === vez && !state.busy && !res) {
+			if (pronto()) res = 'pronto';
+			else if (Date.now() > fim) res = 'demorou';
+			else await new Promise(function (resolve) {
+				setTimeout(resolve, 40);
+			});
+		}
+		if (res === 'demorou') state.demorou = true; // o próximo clique lê de novo, em vez de esperar a mesma leitura
+		if (state.espera === vez) soltaEspera();
+
+		return res;
+	}
+
+	function soltaEspera() {
+		if (!state.espera) return;
+		state.espera = null;
+		botoesDaEspera();
+	}
+
+	function botoesDaEspera() {
+		if (state.screen === 'editor') botaoSalvar();
+		else botaoDoProjeto();
+	}
+
+	// a leitura do projeto novo: a do campo, a do plano e a da subpasta do output, nesta ordem (uma depende da outra). a que
+	// falhou ou não voltou é pedida de novo. → como a esperaLeitura; a pasta que não deu para ler conta como 'demorou'
+	async function esperaProjeto(texto, comOutput) {
+		var deNovo = state.demorou;
+		var planPedido = false;
+
+		state.demorou = false;
+		if ((deNovo && state.lookupBusy) || (!state.lookupBusy && projetoNaoLido(false))) lookupDeNovo();
+		else if (deNovo && destinoNoAr() && state.refazendo.deNovo) state.refazendo.deNovo();
+		else if (deNovo && flow.pick && state.planBusy) planCriar();
+		if (deNovo) state.outBusy = false;
+		if (projetoNaoLido(comOutput)) outWalkSai();
+
+		var res = await esperaLeitura(texto, function () {
+			if (state.lookupBusy || destinoNoAr()) return false;
+			if (!flow.pick) return true;
+			if (!state.plan && !state.planBusy) {
+				if (planPedido) return true; // o plano falhou de novo: o aviso dele já está no rodapé
+				planPedido = true;
+				planCriar();
+			}
+			if (!state.plan || state.planBusy) return false;
+			if (!comOutput || outLido()) return true;
+			if (!state.outBusy) outLookup(!!state.outOpen);
+
+			return false;
+		});
+
+		return res === 'pronto' && projetoNaoLido(comOutput) ? 'demorou' : res;
+	}
+
+	// feito: o que não aconteceu (criado, aberto, salvo)
+	function semLeitura(feito) {
+		status('#PAD_194 - a pasta não respondeu: nada foi ' + feito + '. tente de novo.', 'error');
+	}
+
+	function pedeAtracao() {
+		status('#PAD_090 - escolha a atração do projeto.', 'error');
+		$('claq').focus();
 	}
 
 	/* ---------- criar ---------- */
@@ -4337,11 +4532,18 @@ projetos com o nome certo).
 	}
 
 	async function create(args) {
-		if (state.busy) return;
-		if (!flow.pick) {
-			status('#PAD_090 - escolha a atração do projeto.', 'error');
-			return $('claq').focus();
+		if (state.busy || state.espera) return;
+
+		// o campo, o plano ou o output ainda não foram lidos: a escolha na tela pode ser a do texto de antes
+		if (!projetoLido(true) || projetoNaoLido(true)) {
+			var leitura = await esperaProjeto('Criando…', true);
+
+			if (leitura === 'demorou') return semLeitura('criado');
+			if (!leitura || (flow.pick && !state.plan)) return; // cancelada, ou o plano falhou (o aviso dele está no rodapé)
+			// a leitura achou o .aep deste nome: ele fica marcado, e é a pessoa que decide (abrir ou criar um novo)
+			if (state.openFile) return;
 		}
+		if (!flow.pick) return pedeAtracao();
 		if (state.plan && state.plan.unread) return; // o Enter: o botão ainda espera a leitura da pasta (readExisting)
 
 		var done = false;
@@ -4352,12 +4554,6 @@ projetos com o nome certo).
 		$('criar-go').textContent = 'Criando…';
 
 		try {
-			if (!state.plan || state.planTimer) await new Promise(function (resolve) {
-				setTimeout(resolve, 300);
-			});
-			// nessa espera, a conferência da nova achou a que já existe (conferirNova): não há o que criar
-			if (!flow.pick) throw new Error('#PAD_090 - escolha a atração do projeto.');
-
 			var target = avisoTarget();
 			var cargs = args || createArgs();
 
@@ -4388,7 +4584,6 @@ projetos com o nome certo).
 			}, 1300);
 		} catch (err) {
 			status(err.message, 'error');
-			if (!flow.pick) state.avisoDaBusca = $('proj-status').textContent; // sai com a atração escolhida
 			answerPedido(pedido, { erro: PAD_UTIL.errorText(err.message) });
 		} finally {
 			if (!done) {
@@ -4429,6 +4624,8 @@ projetos com o nome certo).
 			// os campos são outros: a busca do projeto de antes não vale, e o Enter só salva depois de a pessoa mexer
 			clearTimeout(state.edTimer);
 			state.edSeq = (state.edSeq || 0) + 1;
+			state.edBusy = false;
+			soltaEspera(); // o Salvar à espera era do projeto de antes
 			state.edAuto = false;
 			state.edInteragiu = false;
 			state.edRes = null;
@@ -4841,7 +5038,8 @@ projetos com o nome certo).
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
-		if (name && /PAD_090/.test($('proj-status').textContent)) status(''); // a atração foi digitada ou escolhida: o "escolha a atração" não vale mais
+		// a atração foi digitada ou escolhida: o "escolha a atração" não vale mais (com a barra, só a escolhida)
+		if (name && (!edParts().deep || state.edAttr || state.edLevelsDone) && /PAD_090/.test($('proj-status').textContent)) status('');
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
 		span.appendChild(document.createTextNode('.aep'));
@@ -4859,6 +5057,7 @@ projetos com o nome certo).
 		var typed = $('ed-atracao').value;
 		var first = p ? p.first : text;
 
+		state.edBusy = false;
 		state.edAuto = !!auto; // a busca sozinha no ar: o Enter não salva antes de a atração dela aparecer
 
 		if (!p || !p.deep) {
@@ -4877,12 +5076,15 @@ projetos com o nome certo).
 			return;
 		}
 
+		state.edBusy = true; // até a lista deste texto chegar (o Salvar e o Enter esperam por ela)
 		state.edTimer = setTimeout(async function () {
 			var res;
+			var falhou = false;
 
 			try {
 				res = await searchAll(first);
 			} catch (err) {
+				falhou = true;
 				res = { matches: [], cards: [] };
 			}
 
@@ -4890,13 +5092,16 @@ projetos com o nome certo).
 
 			state.edRes = res;
 			state.edAuto = false;
+			state.edFalhou = falhou;
+			if (!p || !p.deep) state.edBusy = false;
 
 			if (p && p.deep) {
 				var exact = res.matches.filter(function (m) {
 					return aepName(m.name) === aepName(p.first);
 				});
 				// a atração nova (dos chips) e o tipo fixo ficam enquanto o começo do campo for o nome deles
-				var custom = state.edAttr && (state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
+				// (e a escolhida, com a busca que falhou: as pastas dela vêm do disco)
+				var custom = state.edAttr && (falhou || state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
 
 				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
 					return m.path === state.edAttr.path;
@@ -4905,6 +5110,7 @@ projetos com o nome certo).
 				var walk = state.edAttr ? await walkDoCampo(state.edAttr, p) : null;
 
 				if (seq !== state.edSeq) return;
+				state.edBusy = false;
 				state.edWalk = walk;
 				state.edWalkFor = typed; // o texto que esta lista lê (o Enter e o Tab conferem)
 				if (state.edAutoSettle) {
@@ -5193,19 +5399,68 @@ projetos com o nome certo).
 		if (e.ctrlKey || e.metaKey || (!state.edAuto && (state.edInteragiu || edPendente()))) return editorSave();
 	}
 
+	// as pastas digitadas no campo já foram lidas? (as aceitas, e o campo sem elas, não esperam nada)
+	function edLido() {
+		return !edParts().deep || !!state.edLevelsDone || state.edWalkFor === $('ed-atracao').value;
+	}
+
+	function botaoSalvar() {
+		var ocupado = !!state.espera || !!state.edSalvando;
+
+		$('ed-save').textContent = ocupado ? 'Salvando…' : 'Salvar';
+		$('ed-save').disabled = ocupado;
+	}
+
+	// → true quando o Salvar pode seguir com o que está no campo. antes das pastas do texto de agora, ele espera por elas;
+	// sem elas (não respondeu, não deu para ler ou não se sabe de qual atração são), nada é gravado e o aviso fica no rodapé
+	async function edPodeSalvar() {
+		var semResposta = function () {
+			return edParts().deep && ((!state.edLevelsDone && state.edFalhou && !state.edAttr) || !!(state.edWalk && state.edWalk.naoLida));
+		};
+		var res = 'pronto';
+
+		if (state.demorou) state.edBusy = false;
+		state.demorou = false;
+		if (semResposta()) {
+			state.edWalkFor = null; // falhou: lê de novo
+			state.edLevelsDone = false;
+		}
+		if (!edLido()) res = await esperaLeitura('Salvando…', function () {
+			if (edLido()) return true;
+			if (!state.edBusy) edLookup($('ed-atracao').value, false);
+
+			return false;
+		});
+		if (!res) return false;
+		if (res === 'demorou' || semResposta()) {
+			semLeitura('salvo');
+
+			return false;
+		}
+
+		// as pastas digitadas e ainda não aceitas: fica o digitado (o que existe é usado, o resto é novo)
+		if (!edParts().deep || state.edLevelsDone || edAcceptLevels()) return true;
+		// outra atração, que a busca não achou (ou achou mais de uma): a pasta e o output na tela ainda são os de antes
+		if (aepName(edParts().first) === state.edSaved.atracao) return true;
+		state.edTyped = false;
+		edRenderList();
+		status('#PAD_090 - escolha a atração do projeto.', 'error');
+		$('ed-atracao').focus();
+
+		return false;
+	}
+
 	// salvar: grava os dados, leva o .aep para a pasta dele com o nome certo e fecha a janela
 	async function editorSave() {
-		// os avisos do envio ainda à vista: o projeto já foi salvo
-		if (state.busy) return;
+		// salvando, ou os avisos do envio ainda à vista: o projeto já foi salvo
+		if (state.busy || state.espera) return;
 
 		// o projeto que esta tela mostra: o host recusa se o designer abriu outro depois da última leitura (#PAD_160)
 		var aberto = state.current && state.current.aberto;
+
+		if (!await edPodeSalvar() || state.busy) return;
+
 		var p = edParts();
-
-		// as pastas digitadas e ainda não aceitas: fica o digitado (o que existe é usado, o resto é novo)
-		if (p.deep && !state.edLevelsDone) edAcceptLevels();
-		p = edParts();
-
 		var atracao = p.first;
 		var quadro = p.rest.join('/');
 
@@ -5215,6 +5470,9 @@ projetos com o nome certo).
 			return;
 		}
 
+		state.busy = true; // outro clique não salva de novo, e a atualização a cada 1,5 s não redesenha
+		state.edSalvando = true;
+		botaoSalvar();
 		try {
 			// o nome do .aep: o de hoje fora do padrão (edKeep), o filme com o ano ou o do tipo (MOOD MENSAL: o tipo fixo
 			// mantém o nome pelo padrão dele, com o mês do nome de hoje); senão, o host faz a atração + o que é. com pastas
@@ -5235,17 +5493,14 @@ projetos com o nome certo).
 			renderEditor(cur);
 			// salvo com outro nome ou em outro lugar: o arquivo antigo continua lá (a janela fica aberta para avisar)
 			if (moved) status(moved, 'success');
-			if (sending) {
-				state.busy = true; // a atualização a cada 1,5 s não redesenha enquanto os avisos estão à vista
-				try {
-					await waitAvisos(sending, moved);
-				} finally {
-					state.busy = false;
-				}
-			}
+			if (sending) await waitAvisos(sending, moved);
 			if (!moved) PAD_BRIDGE.closePanel();
 		} catch (err) {
 			status(err.message, 'error');
+		} finally {
+			state.busy = false;
+			state.edSalvando = false;
+			botaoSalvar();
 		}
 	}
 
@@ -5285,6 +5540,8 @@ projetos com o nome certo).
 	}
 
 	function startProjetoNovo(typed) {
+		soltaEspera(); // o Criar à espera era do projeto que estava sendo montado
+		state.refazendo = null;
 		state.avisoPedido = null;
 		cancelPedido();
 		flow.matches = [];
@@ -5532,6 +5789,17 @@ projetos com o nome certo).
 		return e.isComposing || e.keyCode === 229;
 	}
 
+	// o Enter logo depois de um Tab que ainda espera a lista (tabComALista): vale depois de ele completar. → true quando ficou
+	// para depois
+	function depoisDoTab(id, fn) {
+		var pend = state.tabPendente;
+
+		if (!pend || pend.id !== id || pend.texto !== $(id).value) return false;
+		pend.depois = fn;
+
+		return true;
+	}
+
 	function onEnter(id, fn) {
 		$(id).addEventListener('keydown', function (e) {
 			if (e.key === 'Enter' && !compondo(e)) {
@@ -5572,11 +5840,19 @@ projetos com o nome certo).
 			var typed = $(id).value;
 
 			if (atual(typed)) return completa();
+			if (state.tabPendente && state.tabPendente.id === id && state.tabPendente.texto === typed) return true; // o de antes já espera
+
+			var pend = state.tabPendente = { id: id, texto: typed, depois: null }; // depois: o Enter que veio logo a seguir (depoisDoTab)
+
 			procura(typed);
 			waitUntil(function () {
-				return atual(typed) || $(id).value !== typed;
+				return state.tabPendente !== pend || atual(typed) || $(id).value !== typed;
 			}).then(function () {
-				if ($(id).value === typed && atual(typed) && document.activeElement === $(id)) completa();
+				if (state.tabPendente !== pend) return;
+				state.tabPendente = null;
+				if ($(id).value !== typed || document.activeElement !== $(id)) return;
+				if (atual(typed)) completa();
+				if (pend.depois) pend.depois();
 			});
 
 			return true;
@@ -5707,7 +5983,10 @@ projetos com o nome certo).
 			enterAttraction(atYear(m), false, [m.name.toUpperCase()].concat(niveis).join('/') + '/'); // o ano do projeto pode ter mudado depois da busca
 		});
 		onEnter('claq', function () {
-			claqEnter(false);
+			// numa pasta, logo depois de um Tab que ainda espera a lista: vale depois de ele completar. no nome da atração, o
+			// Enter fica no lugar do Tab e só marca: ninguém entra numa atração que não viu marcada
+			if (state.enterPendente && state.enterPendente.tab && claqParts().deep) state.enterPendente.enter = true;
+			else claqEnter(false);
 		});
 		// outra tecla enquanto o Enter espera a lista: a pessoa seguiu adiante
 		$('claq').addEventListener('keydown', function (e) {
@@ -5811,7 +6090,9 @@ projetos com o nome certo).
 				outEdit(false);
 			}, 150);
 		});
-		onEnter('out-in', async function () {
+		var outEnterKey = async function () {
+			if (depoisDoTab('out-in', outEnterKey)) return;
+
 			var typed = $('out-in').value;
 
 			// a lista do texto de agora (a leitura sai depois da tecla e lê a rede): nunca a de antes
@@ -5824,14 +6105,16 @@ projetos com o nome certo).
 			}
 
 			var o = outParts();
-			var first = firstLevelName(state.outWalk, o.last);
+			var first = outLido() ? firstLevelName(state.outWalk, o.last) : ''; // não respondeu: fica o digitado
 
 			// o nome pela metade: a primeira pasta da lista
 			if (first) $('out-in').value = o.parts.slice(0, -1).concat([first]).join('/');
 			$('out-in').value = $('out-in').value.replace(/\/+\s*$/, '');
 			outLookup(false);
 			outEdit(false);
-		});
+		};
+
+		onEnter('out-in', outEnterKey);
 		$('out-in').addEventListener('keydown', function (e) {
 			if (e.key !== 'Escape') return;
 			e.preventDefault();
@@ -5844,13 +6127,19 @@ projetos com o nome certo).
 				if (!$('out-list').hidden) clearFooter($('out-list'));
 			}, 380);
 		});
-		$('out-open').addEventListener('click', function () {
+		$('out-open').addEventListener('click', async function () {
+			// a subpasta de agora, não a da última leitura
+			if (!outLido()) {
+				if (!state.outBusy) outLookup(!!state.outOpen);
+				await waitUntil(outLido);
+				if (!outLido()) return;
+			}
 			openOutput(outTarget().output);
 		});
 		$('out-skip').addEventListener('click', function () {
 			state.outSkip = true;
 			$('out-in').value = '';
-			state.outWalk = null;
+			outWalkSai();
 			renderOut();
 		});
 	}
@@ -5920,18 +6209,32 @@ projetos com o nome certo).
 			}, 150);
 		});
 		// Enter com a lista aberta: fica o nome digitado (escolher uma atração é com o clique); de novo, salva
-		onEnter('ed-atracao', async function (e) {
-			if ($('ed-atr-list').hidden) return enterSalva(e);
+		var edEnterKey = async function (e) {
+			var mod = e.ctrlKey || e.metaKey;
+
+			if (!mod && depoisDoTab('ed-atracao', function () {
+				edEnterKey(e);
+			})) return;
 
 			var typed = $('ed-atracao').value;
+			// digitou e deu Enter antes de a lista abrir: é o Enter da lista, não o que salva
+			var antesDaLista = !mod && !!state.edBusy && !state.edAuto && !state.edTyped && !state.edLevelsDone && !state.edPicked;
 
-			// com a barra, a lista do texto de agora (a busca e a leitura das pastas): nunca a de antes
-			if (edParts().deep && aepName(edParts().first) && state.edWalkFor !== typed) {
-				edLookup(typed);
+			if ($('ed-atr-list').hidden && !antesDaLista) return enterSalva(e);
+
+			// a lista do texto de agora (a busca e, com a barra, a leitura das pastas): nunca a de antes
+			if ((edParts().deep || antesDaLista) && aepName(edParts().first) && state.edWalkFor !== typed) {
+				if (!state.edBusy) edLookup(typed);
 				await waitUntil(function () {
 					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
 				});
 				if ($('ed-atracao').value !== typed) return;
+				if (state.edWalkFor !== typed) {
+					// não respondeu: fica o digitado, e o Salvar espera pelas pastas dele
+					state.edTyped = true;
+
+					return edRenderList();
+				}
 			}
 
 			var p = edParts();
@@ -5940,10 +6243,15 @@ projetos com o nome certo).
 			// o nome pela metade: a primeira pasta da lista
 			if (first) {
 				clearTimeout(state.edTimer);
-				state.edSeq = (state.edSeq || 0) + 1;
+
+				var seq = state.edSeq = (state.edSeq || 0) + 1;
+
+				state.edBusy = true;
 				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
 
 				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
+					if (seq !== state.edSeq) return; // digitou de novo, ou o projeto é outro
+					state.edBusy = false;
 					walk.dono = aepName(p.first);
 					state.edWalk = walk;
 					edAcceptLevels();
@@ -5954,7 +6262,9 @@ projetos com o nome certo).
 
 			state.edTyped = true;
 			edRenderList();
-		});
+		};
+
+		onEnter('ed-atracao', edEnterKey);
 		$('ed-what').addEventListener('input', function () {
 			state.edKeep = '';
 			edFile();
@@ -6048,6 +6358,7 @@ projetos com o nome certo).
 	function init() {
 		// a janela fechada no meio de um pedido da janela PROMeiro: ela sabe na hora (não espera o tempo dela acabar)
 		window.addEventListener('pagehide', cancelPedido);
+		window.addEventListener('pagehide', soltaEspera); // e o Criar ou o Salvar à espera não acontece com ela fechada
 		// a fila dos avisos do Padeiro que não foram (sem rede): vai de novo ao abrir a janela, sem esperar por ela
 		if (window.PAD_PROMEIRO) setTimeout(function () {
 			PAD_PROMEIRO.flush();

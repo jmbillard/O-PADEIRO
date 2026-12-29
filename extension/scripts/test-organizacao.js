@@ -14,6 +14,9 @@ mock-host.js (não é o After de verdade):
     CONTRARREGRA (aplicar uma etiqueta refaz os botões) e no TIPÓGRAFO (escolher a troca refaz o campo; a lista não
     reabre, e o Enter seguinte não troca a fonte);
   - o clique duplo num item de menu (o "⋯" das janelas, a praça do PROMeiro) não chega ao que está embaixo dele;
+  - o clique duplo de verdade n'O GARIMPEIRO, n'O CONFEITEIRO e na janela de templates: abre, lê, pergunta e importa uma vez;
+  - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
+    CONFEITEIRO espera a lista do texto de agora; o template que respondeu depois de a pessoa trocar não é o preenchido;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
@@ -870,6 +873,174 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				assert.strictEqual(await page.locator('.pr-menu').count(), 0, 'o menu não fechou');
 				await page.context().close();
 			}
+		});
+
+		await check('clique duplo (busca): o card do Trello e a mensagem do Teams abrem uma vez; reler os textos não os repete', async () => {
+			const page = await abrir(browser, 'finder.html?mock', { width: 700, height: 1200 });
+
+			await page.evaluate(() => {
+				window.URLS = 0;
+				PAD_BRIDGE.openUrl = () => { window.URLS++; };
+			});
+			let links = 0;
+
+			for (const texto of ['globo', 'bbb', 'domingao', 'tela']) {
+				await page.fill('#q-paths', texto);
+				await page.waitForTimeout(600);
+				for (const alvo of ['button.tr-card', 'button.tm-msg']) {
+					if (!await page.locator(alvo).count()) continue;
+					await page.evaluate(() => { window.URLS = 0; });
+					await duplo(page, page.locator(alvo).first());
+					assert.strictEqual(await page.evaluate(() => window.URLS), 1, alvo);
+					links++;
+				}
+			}
+			assert.ok(links, 'nenhum card nem mensagem para clicar');
+
+			await page.click('#tab-texts');
+			await page.waitForTimeout(1200);
+			await page.fill('#q-texts', 'a');
+			await page.waitForTimeout(500);
+
+			const n = await page.locator('.text-row').count();
+
+			assert.ok(n);
+			await duplo(page, page.locator('.finder-refresh:visible'));
+			await page.waitForTimeout(1200);
+			assert.strictEqual(await page.locator('.text-row').count(), n, 'clique duplo');
+			// duas leituras seguidas, a segunda no meio da primeira (dois cliques com uma pausa, na rede lenta)
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method) {
+					const res = await real.apply(this, arguments);
+
+					if (method === 'textIndexChunk') await new Promise((r) => setTimeout(r, 700));
+
+					return res;
+				};
+			});
+			await page.click('.finder-refresh:visible');
+			await page.waitForTimeout(400);
+			await page.click('.finder-refresh:visible');
+			await page.waitForTimeout(6000);
+			assert.strictEqual(await page.locator('.text-row').count(), n, 'os textos se repetiram');
+			await page.context().close();
+		});
+
+		await check('clique duplo (CONFEITEIRO): o Salvar sem layers só pergunta, e o "+ efeito" não acrescenta uma opção', async () => {
+			const page = await abrir(browser, 'confeiteiro.html?mock', { width: 1260, height: 1500 });
+
+			await duplo(page, page.locator('#btn-fx'));
+			assert.strictEqual(await page.locator('.fx-opt').count(), 2);
+			await page.waitForTimeout(700);
+			await duplo(page, page.locator('.fx-line .row-del').first());
+			await page.waitForTimeout(700);
+			assert.strictEqual(await page.locator('.fx-opt').count(), 0);
+
+			await page.fill('#atr-picker input', 'domingao');
+			await page.waitForTimeout(900);
+			await page.press('#atr-picker input', 'Enter');
+			await page.fill('#f-config', 'SERVICO');
+			for (let i = 0; i < 20 && await page.locator('#layers .row-del').count(); i++) {
+				await page.locator('#layers .row-del').first().click();
+				await page.waitForTimeout(700);
+			}
+			assert.strictEqual(await page.locator('#layers .row-del').count(), 0, 'a cena ainda tem layers');
+			await duplo(page, page.locator('#btn-save'));
+			await page.waitForTimeout(400);
+			assert.ok(!await page.evaluate(() => !!window.PAD_MOCK_SAVED), 'salvou sem a confirmação');
+			assert.ok(/clique de novo/.test(await page.textContent('#save-hint')), await page.textContent('#save-hint'));
+			await page.waitForTimeout(1000);
+			await duplo(page, page.locator('#btn-save'));
+			await page.waitForTimeout(400);
+			assert.ok(await page.evaluate(() => !!window.PAD_MOCK_SAVED), 'a confirmação não salvou');
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (CONFEITEIRO): o Enter logo depois de trocar a atração escolhe a do texto de agora', async () => {
+			const page = await abrir(browser, 'confeiteiro.html?mock', { width: 1260, height: 1200 });
+			const campo = '#atr-picker input';
+
+			for (const [antes, texto, nome] of [['domingao', 'premio rede', /PR[EÊ]MIO REDE GLOBO/], ['', 'domingao com', /DOMING[AÃ]O COM HUCK/]]) {
+				await page.fill(campo, antes);
+				await page.waitForTimeout(900);
+				await page.fill(campo, texto);
+				await page.press(campo, 'Enter');
+				assert.strictEqual(await page.inputValue(campo), texto, 'escolheu a da lista de antes');
+				await page.waitForTimeout(1200);
+				assert.ok(nome.test(await page.inputValue(campo)), await page.inputValue(campo));
+			}
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (ADAPTADOR): copiar e abrir logo depois de digitar usam o caminho de agora', async () => {
+			const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'convertPaths') await new Promise((r) => setTimeout(r, 600));
+
+					return real.call(this, method, args);
+				};
+				window.COPIADO = [];
+				document.execCommand = () => {
+					window.COPIADO.push(document.activeElement.value);
+
+					return true;
+				};
+			});
+			await page.fill('#cv-win', '\\\\srv\\ARTE\\ANTES');
+			await page.waitForTimeout(1200);
+			await page.fill('#cv-win', '\\\\srv\\ARTE\\AGORA');
+			await page.press('#cv-win', 'Enter');
+			await page.click('#cv-copy-mac');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual(await page.evaluate(() => window.COPIADO), ['/Volumes/ARTE/AGORA']);
+			assert.deepStrictEqual((await chamadas(page, 'openConvertedPath')).map((c) => c.args.text), ['/Volumes/ARTE/AGORA']);
+			await page.context().close();
+		});
+
+		await check('templates: a resposta de um template já trocado não vira a do Preencher, e o clique duplo importa uma vez', async () => {
+			const page = await abrir(browser, 'index.html?mock', { width: 1100, height: 900 });
+
+			// abre as pastas até o template com texto aparecer, com outro à vista
+			const comTexto = page.locator('.tree-item > .tree-row:visible', { hasText: 'TARJA SIMPLES' }).first();
+			const outro = page.locator('.tree-item > .tree-row:visible').filter({ hasNotText: 'TARJA SIMPLES' }).first();
+
+			for (let i = 0; i < 8 && !(await comTexto.count() && await outro.count()); i++) {
+				await page.locator('.tree-folder:not(.is-open) > .tree-row:visible').first().click();
+				await page.waitForTimeout(500);
+			}
+			assert.ok(await comTexto.count() && await outro.count(), 'sem dois templates à vista');
+			// o segundo demora mais que o primeiro: entre as duas respostas, a do primeiro já chegou
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+				let n = 0;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'templateInfo') await new Promise((r) => setTimeout(r, n++ ? 2500 : 400));
+
+					return real.call(this, method, args);
+				};
+			});
+			await comTexto.click();
+			await page.waitForTimeout(150);
+			await outro.click();
+			await page.waitForTimeout(900);
+			await page.evaluate(() => {
+				document.getElementById('input').value = 'FULANO';
+				document.getElementById('btn-fill').disabled = false;
+				document.getElementById('btn-fill').click();
+			});
+			await page.waitForTimeout(700);
+			assert.strictEqual((await chamadas(page, 'fillBegin')).length, 0, 'preencheu o template de antes');
+			await page.waitForTimeout(1800);
+			await duplo(page, page.locator('#btn-import:visible, #btn-import-readonly:visible').first());
+			assert.strictEqual((await chamadas(page, 'importTemplate')).length, 1);
+			await page.context().close();
 		});
 	} finally {
 		await browser.close();

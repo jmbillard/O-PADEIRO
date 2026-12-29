@@ -289,7 +289,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-arquivos-do-host` | 0,2 s | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
 | `test-painel` | 4 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
 | `test-contrato-dos-webhooks` | 1,5 s | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
-| `conferir-webhooks-reais` | fora do CI | lê os webhooks de verdade (só GET); a base vem do argumento; o gestor roda antes de cada envio ao main |
+| `conferir-webhooks-reais` | fora do CI | chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
 | `check-glossario` | 3 s | código, telas e documentos |
 | `test-desempenho` | 15 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |

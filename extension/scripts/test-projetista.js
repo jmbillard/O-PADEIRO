@@ -92,6 +92,10 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     lenta, clicar de novo na lista de antes não repete a pasta; um clique por nível e a pasta A/A continuam valendo;
   - CD5 a CD7: outra atração colada por cima (ou outra pasta de output) tira a lista da de antes; o Tab do output e do
     editor espera a lista do texto de agora, sem apagar o digitado; dentro da mesma atração, a lista não pisca;
+  - CS1 a CS9: o Criar, o Abrir e o Salvar com a leitura do texto de agora no ar: esperam por ela e valem uma vez só; o
+    texto trocado na espera é o que vale; outra tela ou outro projeto cancela; a leitura que falha ou não volta não grava
+    nada e avisa (#PAD_194); a subpasta do output vai junto; e o Enter logo depois do Tab vale depois de ele completar;
+  - CS10: a sequência de cliques rápidos numa pasta vale um clique só.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -2025,7 +2029,7 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await p.context().close();
 		});
 
-		await check('EN22: a resposta que chega com o criar no ar, ou depois dele, não põe o PAD_090; o posto sai quando a pessoa entra na que existe', async () => {
+		await check('EN22: o Criar com a busca no ar espera por ela e não cria outra igual à que existe; o PAD_090 sai quando a pessoa entra nela', async () => {
 			const nova = async (ms, presa) => {
 				const p = await open(browser, 'projetista.html?mock', buscaDeTeste);
 
@@ -2049,20 +2053,14 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				return p;
 			};
 
-			// 1500: com o criar no ar; 8000: já criado, com a janela no editor
+			// o Criar com a busca no ar espera por ela: ela mostra a que já existe, e nada é criado
 			for (const ms of [1500, 8000]) {
 				const p = await nova(ms);
 
 				await p.waitForTimeout(500);
 				await p.press('#arq-what', 'Enter');
 				await p.waitForTimeout(ms + 1500);
-
-				const passou = await p.evaluate(() => window.RODAPE);
-
-				assert.deepStrictEqual(await p.evaluate(() => window.GRAVOU), ['projectCreate'], ms + ': o cenário não criou');
-				assert.ok(passou.some((t) => /projeto criado/.test(t)), ms + ': ' + passou.join(' | '));
-				assert.ok(!passou.some((t) => /PAD_090/.test(t)), ms + ': o PAD_090 apareceu: ' + passou.join(' | '));
-				if (ms === 8000) assert.strictEqual(await p.isVisible('#sc-editor'), true, 'o cenário não chegou ao editor');
+				assert.deepStrictEqual([await p.evaluate(() => window.GRAVOU), await rodape(p)], [[], 'escolha a atração do projeto · PAD_090'], String(ms));
 				await p.context().close();
 			}
 
@@ -3680,6 +3678,342 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				await page.waitForTimeout(1800);
 				assert.strictEqual(await page.evaluate(() => window.PISCOU), false, campo);
 				assert.ok(await linhaDe(page, lista, 'SEMIFINAL').count(), 'sem a pasta de dentro');
+				await page.context().close();
+			}
+		});
+
+		// o Criar e o Salvar com a leitura do texto de agora ainda no ar
+		const criado = (page) => page.evaluate(() => {
+			const c = window.PAD_MOCK_CREATE;
+
+			return c ? { path: c.path, quadro: c.quadro, output: c.output, vezes: window.VEZES } : null;
+		});
+		const salvo = (page) => page.evaluate(() => {
+			const a = window.PAD_MOCK_SAVE;
+
+			return a ? { atracao: a.atracao, quadro: a.quadro, root: a.root, output: a.output, vezes: window.VEZES } : null;
+		});
+		// conta as gravações e zera as da cena
+		const contaGravacoes = (page) => page.evaluate(() => {
+			const real = window.PAD_MOCK_HOST.call;
+
+			window.VEZES = 0;
+			window.PAD_MOCK_CREATE = null;
+			window.PAD_MOCK_SAVE = null;
+			window.PAD_MOCK_HOST.call = async function (method) {
+				if (/^project(Create|Save|OpenFile)$/.test(method)) window.VEZES++;
+
+				return real.apply(this, arguments);
+			};
+		});
+		const avisoDoRodape = (page) => page.textContent('#proj-status');
+		// o clique de verdade no botão, mesmo ocupado (nada de esperar ele voltar)
+		const clica = (page, botao) => page.click(botao, { force: true, noWaitAfter: true, timeout: 2000 });
+		const noQuadro = async () => {
+			const page = await noCampo('domingao com huck/DANÇA DOS FAMOSOS');
+
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(1600);
+			await page.fill('#arq-what', 'teste');
+			await page.waitForTimeout(300);
+			await contaGravacoes(page);
+
+			return page;
+		};
+		const noQuadroDoEditor = async () => {
+			const page = await noEditor('domingao com huck/DANÇA DOS FAMOSOS');
+
+			await page.press('#ed-atracao', 'Enter');
+			await page.waitForTimeout(900);
+			await contaGravacoes(page);
+
+			return page;
+		};
+
+		await check('CS1: colar outro projeto e Criar logo (clique ou Ctrl+Enter): cria no do texto de agora, uma vez só', async () => {
+			for (const espera of [0, 1500]) {
+				for (const [texto, pasta] of [['premio rede globo/ABC', /PREMIO REDE GLOBO\/\d+\/ABC$/], ['domingao com huck/VIDEOSHOW', /DOMINGAO COM HUCK\/\d+\/VIDEOSHOW$/]]) {
+					// (no teclado: o Enter recolhe sem esperar as pastas, e o Ctrl+Enter vem logo atrás)
+					for (const tecla of /VIDEOSHOW/.test(texto) ? [false, true] : [false]) {
+						const page = await noQuadro();
+						const cena = [texto, espera, tecla ? 'Ctrl+Enter' : 'clique'].join(' · ');
+
+						await redeLenta(page, espera);
+						await colar(page, '#claq', tecla ? texto + '/' : texto);
+						if (tecla) {
+							await page.press('#claq', 'Enter');
+							assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'arq-what', cena);
+							await page.keyboard.press('Control+Enter');
+							await page.keyboard.press('Control+Enter');
+						} else {
+							await clica(page, '#criar-go');
+							assert.strictEqual(await page.textContent('#criar-go'), 'Criando…', cena);
+							assert.ok(await page.isDisabled('#criar-go'), cena + ': o botão aceita outro clique');
+							await clica(page, '#criar-go').catch(() => { });
+						}
+						await page.waitForTimeout(espera * 2 + 1500);
+
+						const c = await criado(page);
+
+						assert.ok(c, cena + ': não criou · ' + await avisoDoRodape(page));
+						assert.ok(pasta.test(c.path) && pasta.test(c.output), cena + ': ' + c.path + ' · ' + c.output);
+						assert.strictEqual(c.vezes, 1, cena);
+						await page.context().close();
+					}
+				}
+			}
+		});
+
+		await check('CS2: Criar logo depois de colar uma atração que a busca não acha: nada é criado, e o aviso pede a atração', async () => {
+			for (const texto of ['video show/ABC', 'video show/']) {
+				const page = await noQuadro();
+
+				await colar(page, '#claq', texto);
+				await clica(page, '#criar-go');
+				await page.waitForTimeout(1800);
+				assert.strictEqual(await criado(page), null, texto);
+				assert.ok(/PAD_090/.test(await avisoDoRodape(page)), await avisoDoRodape(page));
+				assert.strictEqual(await page.textContent('#criar-go'), 'Criar projeto');
+				await page.context().close();
+			}
+		});
+
+		await check('CS3: o texto trocado na espera é o que vale; outra tela (ou o campo limpo) cancela', async () => {
+			let page = await noQuadro();
+
+			await redeLenta(page, 1200);
+			await colar(page, '#claq', 'domingao com huck/VIDEOSHOW');
+			await clica(page, '#criar-go');
+			await page.waitForTimeout(300);
+			await colar(page, '#claq', 'premio rede globo/ABC');
+			await page.waitForTimeout(5000);
+			assert.ok(/PREMIO REDE GLOBO\/\d+\/ABC$/.test((await criado(page)).path));
+			assert.strictEqual((await criado(page)).vezes, 1);
+			await page.context().close();
+
+			page = await noQuadro();
+			await redeLenta(page, 2500);
+			await colar(page, '#claq', 'premio rede globo/ABC');
+			await clica(page, '#criar-go');
+			await page.waitForTimeout(200);
+			// outro projeto, salvo, aberto no After: a janela vai para o editor dele
+			await page.evaluate(() => { window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', editores: [], atracao: 'Festa Anual', root: '/Volumes/X/FESTA ANUAL', output: '', file: '/Volumes/X/FESTA ANUAL/01 PROJETOS/FESTA ANUAL.aep' }; });
+			await page.waitForTimeout(5500);
+			assert.ok(await page.isVisible('#sc-editor'), 'a cena não trocou de projeto');
+			assert.strictEqual(await criado(page), null, 'criou depois de trocar de projeto');
+			await page.context().close();
+		});
+
+		await check('CS4: a leitura que falha ou nunca volta: nada é gravado, o aviso aparece e o botão volta; a pasta nova continua podendo', async () => {
+			for (const [abre, campo, botao, gravou, nome] of [[noQuadro, '#claq', '#criar-go', criado, 'Criar projeto'], [noQuadroDoEditor, '#ed-atracao', '#ed-save', salvo, 'Salvar']]) {
+				for (const modo of ['falha', 'nunca']) {
+					const page = await abre();
+
+					await page.evaluate((m) => {
+						const real = window.PAD_MOCK_HOST.call;
+
+						window.QUEBRADA = true;
+						window.PAD_MOCK_HOST.call = async function (method) {
+							if (method === 'projectFolders' && window.QUEBRADA) {
+								if (m === 'nunca') return new Promise(() => { });
+								throw new Error('EIO: i/o error');
+							}
+
+							return real.apply(this, arguments);
+						};
+					}, modo);
+					await colar(page, campo, 'premio rede globo/ABC');
+					await clica(page, botao);
+					await page.waitForTimeout(modo === 'nunca' ? 16500 : 2500);
+					assert.strictEqual(await gravou(page), null, campo + ' · ' + modo);
+					assert.ok(/a pasta não respondeu: nada foi (criado|salvo)\. tente de novo · PAD_194/.test(await avisoDoRodape(page)), await avisoDoRodape(page));
+					assert.strictEqual(await page.textContent(botao), nome);
+					assert.ok(!await page.isDisabled(botao), 'o botão não voltou: ' + campo + ' · ' + modo);
+
+					// a rede voltou: o clique lê de novo, e a pasta que não existe é criada
+					await page.evaluate(() => { window.QUEBRADA = false; });
+					await clica(page, botao);
+					await page.waitForTimeout(2500);
+
+					const g = await gravou(page);
+
+					assert.ok(g && /PREMIO REDE GLOBO\/\d+\/ABC$/.test(g.path || g.root), campo + ' · ' + modo + ': ' + JSON.stringify(g) + ' · ' + await avisoDoRodape(page));
+					assert.strictEqual(g.vezes, 1);
+					await page.context().close();
+				}
+			}
+		});
+
+		await check('CS5: a espera acha o .aep deste nome na pasta: não cria, e ele fica marcado (Abrir projeto)', async () => {
+			const page = await noQuadro();
+
+			await redeLenta(page, 800);
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					const res = await real.apply(this, arguments);
+
+					if (method === 'projectPlan' && /VIDEOSHOW$/.test(args.path)) res.existing = [{ name: 'VIDEOSHOW TESTE', ext: 'aep', sub: '', modified: Date.now() }];
+
+					return res;
+				};
+			});
+			await colar(page, '#claq', 'domingao com huck/VIDEOSHOW');
+			await clica(page, '#criar-go');
+			await page.waitForTimeout(3500);
+			assert.strictEqual(await criado(page), null);
+			assert.strictEqual(await page.evaluate(() => window.VEZES), 0, 'criou ou abriu sozinho');
+			assert.strictEqual(await page.textContent('#criar-go'), 'Abrir projeto');
+
+			// o Abrir de um texto de antes também não abre: a marca era da outra pasta
+			await colar(page, '#claq', 'premio rede globo/ABC');
+			await clica(page, '#criar-go');
+			await page.waitForTimeout(3500);
+			assert.strictEqual(await page.evaluate(() => window.VEZES), 0, 'abriu o do projeto de antes');
+			assert.strictEqual(await page.textContent('#criar-go'), 'Criar projeto');
+			await page.context().close();
+		});
+
+		await check('CS6: a subpasta do output digitada e Criar logo: ela vai; trocado o projeto depois, ela segue para o output dele', async () => {
+			for (const espera of [0, 1500]) {
+				const page = await noOutput();
+
+				await contaGravacoes(page);
+				await redeLenta(page, espera);
+				await page.type('#out-in', 'DANÇA DOS FAMOSOS/');
+				await clica(page, '#criar-go');
+				await page.waitForTimeout(espera * 2 + 1200);
+				assert.ok(/DOMINGAO COM HUCK\/\d+\/DANÇA DOS FAMOSOS$/.test((await criado(page)).output), (await criado(page)).output);
+				await page.context().close();
+			}
+
+			const page = await noOutput('SERVICO');
+
+			await contaGravacoes(page);
+			await colar(page, '#claq', 'domingao com huck/VIDEOSHOW');
+			await page.waitForTimeout(1200);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(1200);
+			await clica(page, '#criar-go');
+			await page.waitForTimeout(1500);
+			assert.ok(/\/VIDEOSHOW\/SERVICO$/.test((await criado(page)).output), (await criado(page)).output);
+			await page.context().close();
+		});
+
+		await check('CS7: o Tab e logo o Enter: completa, e o Enter vale depois (output, editor e campo do projeto)', async () => {
+			for (const espera of [0, 1000]) {
+				let page = await noOutput();
+
+				await redeLenta(page, espera);
+				await page.type('#out-in', 'DANÇA DOS FAMOSOS/');
+				await page.keyboard.press('Tab');
+				await page.keyboard.press('Enter');
+				await page.waitForTimeout(espera * 3 + 1200);
+				assert.strictEqual(await page.inputValue('#out-in'), 'DANÇA DOS FAMOSOS/SEMANA 1');
+				assert.ok(await page.isHidden('#out-list'), 'a lista do output ficou aberta');
+				await page.context().close();
+
+				page = await noEditor('domingao com huck/');
+				await contaGravacoes(page);
+				await redeLenta(page, espera);
+				await page.focus('#ed-atracao');
+				await page.press('#ed-atracao', 'End');
+				await page.type('#ed-atracao', 'dan');
+				await page.keyboard.press('Tab');
+				await page.keyboard.press('Enter');
+				await page.waitForTimeout(espera * 3 + 2200);
+				assert.strictEqual(await page.inputValue('#ed-atracao'), 'DOMINGÃO COM HUCK/DANÇA DOS FAMOSOS');
+				assert.ok(await page.isHidden('#ed-atr-list'), 'a lista do editor ficou aberta');
+				assert.strictEqual(await salvo(page), null, 'o Enter da lista salvou');
+				await page.context().close();
+
+				page = await noCampo('domingao com huck/');
+				await redeLenta(page, espera);
+				await page.type('#claq', 'dan');
+				await page.keyboard.press('Tab');
+				await page.keyboard.press('Enter');
+				await page.waitForTimeout(espera * 3 + 2200);
+				assert.ok(/DANÇA DOS FAMOSOS$/i.test(await page.inputValue('#claq')), await page.inputValue('#claq'));
+				assert.ok(await page.isHidden('#atr-list'), 'a lista do projeto ficou aberta');
+				await page.context().close();
+			}
+		});
+
+		await check('CS8: editor: colar outro projeto e Salvar logo: a pasta e o output dele, uma vez só; sem a atração na busca, nada', async () => {
+			for (const espera of [0, 1500]) {
+				let page = await noQuadroDoEditor();
+
+				await redeLenta(page, espera);
+				await colar(page, '#ed-atracao', 'premio rede globo/ABC');
+				await clica(page, '#ed-save');
+				await clica(page, '#ed-save').catch(() => { });
+				await page.waitForTimeout(espera * 2 + 1500);
+
+				const a = await salvo(page);
+
+				assert.ok(a && /PREMIO REDE GLOBO\/\d+\/ABC$/.test(a.root) && /PREMIO REDE GLOBO\/\d+\/ABC$/.test(a.output), JSON.stringify(a));
+				assert.strictEqual(a.quadro, 'ABC');
+				assert.strictEqual(a.vezes, 1);
+				await page.context().close();
+
+				page = await noQuadroDoEditor();
+				await redeLenta(page, espera);
+				await colar(page, '#ed-atracao', 'video show/ABC');
+				await clica(page, '#ed-save');
+				await page.waitForTimeout(espera * 2 + 1500);
+				assert.strictEqual(await salvo(page), null);
+				assert.ok(/PAD_090/.test(await avisoDoRodape(page)), await avisoDoRodape(page));
+				assert.strictEqual(await page.textContent('#ed-save'), 'Salvar');
+				await page.context().close();
+			}
+		});
+
+		await check('CS9: editor: o Salvar que demora, com outro clique no meio, grava uma vez; outro projeto aberto na espera cancela', async () => {
+			let page = await noQuadroDoEditor();
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method) {
+					if (method === 'projectSave') await new Promise((r) => setTimeout(r, 800));
+
+					return real.apply(this, arguments);
+				};
+			});
+			await page.evaluate(() => { document.getElementById('ed-save').click(); });
+			await page.waitForTimeout(100);
+			await page.focus('#ed-what');
+			await page.keyboard.press('Control+Enter');
+			await page.waitForTimeout(2200);
+			assert.strictEqual((await salvo(page)).vezes, 1);
+			await page.context().close();
+
+			page = await noQuadroDoEditor();
+			await redeLenta(page, 2500);
+			await colar(page, '#ed-atracao', 'premio rede globo/ABC');
+			await clica(page, '#ed-save');
+			await page.evaluate(() => { window.PAD_MOCK_CUR = { oQueE: '', designer: 'JMBILLARD', editores: [], atracao: 'Festa Anual', root: '/Volumes/X/FESTA ANUAL', output: '', file: '/Volumes/X/FESTA ANUAL/01 PROJETOS/FESTA ANUAL.aep' }; });
+			await page.waitForTimeout(5500);
+			assert.strictEqual(await salvo(page), null, 'salvou no projeto que abriu depois');
+			await page.context().close();
+		});
+
+		await check('CS10: vários cliques seguidos numa pasta (6, a 200 ms) entram num nível só; depois de uma pausa, vale de novo', async () => {
+			for (const [abre, campo, lista, passo] of [[noCampo, '#claq', '#atr-list', 200], [noEditor, '#ed-atracao', '#ed-atr-list', 200], [noCampo, '#claq', '#atr-list', 400]]) {
+				const page = await abre('domingao com huck/');
+				const caixa = await linhaDe(page, lista, 'DANÇA DOS FAMOSOS').boundingBox();
+
+				await page.mouse.move(caixa.x + 60, caixa.y + caixa.height / 2);
+				for (let i = 1; i <= 6; i++) {
+					await page.mouse.down({ clickCount: Math.min(i, 3) });
+					await page.mouse.up({ clickCount: Math.min(i, 3) });
+					await page.waitForTimeout(passo);
+				}
+				assert.ok(/^DOMING[ÃA]O COM HUCK\/DANÇA DOS FAMOSOS\/$/i.test(await page.inputValue(campo)), campo + ' · ' + passo + ': ' + await page.inputValue(campo));
+				await page.waitForTimeout(900);
+				await linhaDe(page, lista, 'SEMIFINAL').click();
+				assert.ok(/SEMIFINAL\/$/.test(await page.inputValue(campo)), await page.inputValue(campo));
 				await page.context().close();
 			}
 		});

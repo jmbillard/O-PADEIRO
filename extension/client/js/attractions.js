@@ -1124,7 +1124,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function picker(root, opts) {
 		opts = opts || {};
 
-		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, seq: 0, timer: null, edited: false };
+		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, seq: 0, timer: null, edited: false, lendo: false, enterPara: '' }; // lendo: a lista na tela ainda é a do texto de antes; enterPara: o texto do Enter à espera da lista dele
 		var field = el('div', 'has-field-icon atr-field combo-field');
 		var input = el('input', 'cfg-input');
 		var list = el('div', 'combo-panel atr-list');
@@ -1297,6 +1297,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			var seq = ++st.seq;
 
 			st.picked = null;
+			st.enterPara = '';
+			st.lendo = !!aepName(text);
 			if (st.choice !== 'new') st.choice = '';
 			if (st.choice === 'new' && !st.edited) name.value = typedName();
 			emit();
@@ -1309,19 +1311,25 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			st.timer = setTimeout(async function () {
 				var res;
+				var falhou = false;
 
 				try {
 					res = await findAttractions(text);
 				} catch (err) {
+					falhou = true;
 					res = { matches: [] };
 				}
 
 				if (seq !== st.seq) return;
 
 				st.matches = res.matches;
+				st.lendo = false;
 				await ensureBases();
+				if (seq !== st.seq) return;
 				render();
 				if (st.choice === 'new') updateNova();
+				else if (!falhou && st.enterPara === text) choose(count() ? 'm0' : 'new');
+				st.enterPara = '';
 			}, LOOKUP_MS);
 		}
 
@@ -1332,7 +1340,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		// fora do campo e da lista: fecha (a nova atração, sendo preenchida, fica)
 		root.addEventListener('focusout', function () {
 			setTimeout(function () {
-				if (root.contains(document.activeElement) || st.choice === 'new') return;
+				if (root.contains(document.activeElement)) return;
+				st.enterPara = '';
+				if (st.choice === 'new') return;
 
 				list.hidden = true;
 				root.classList.remove('is-open');
@@ -1349,6 +1359,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		PAD_COMBO.keys(input, {
 			isOpen: function () {
 				return !list.hidden;
+			},
+			closedKey: function (e) {
+				return e.key === 'Enter' && st.lendo;
 			},
 			first: 0,
 			count: function () {
@@ -1368,6 +1381,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			enter: function (at, e) {
 				if (st.choice === 'new') return;
 				e.preventDefault();
+				if (e.repeat) return; // a tecla presa não é outro Enter
+				// a lista ainda é a do texto de antes: o Enter vale quando a deste chegar
+				if (st.lendo) {
+					st.enterPara = input.value;
+					return;
+				}
 				choose(st.hover || (count() ? 'm0' : 'new'));
 			},
 			escape: function () {
@@ -1413,6 +1432,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				st.matches = [];
 				st.choice = '';
 				st.edited = false;
+				clearTimeout(st.timer);
+				st.seq++; // a busca que estava no ar era do texto de antes
+				st.lendo = false;
+				st.enterPara = '';
 				st.picked = atr && atr.name ? { name: String(atr.name), path: atr.path || '', out: atr.out || '', display: displayPath(atr.path || ''), isNew: false } : null;
 				input.value = st.picked ? st.picked.name : '';
 				render();
