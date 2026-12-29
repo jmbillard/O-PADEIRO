@@ -73,7 +73,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - **menus radiais** (`radio-option`) para poucas opções curtas na mesma linha; **toggles** para ligar / desligar.
 - **o que depende de uma escolha aparece embaixo dela, animado** (ex: "outra pasta…" abre o campo com a pastinha) e some animado quando sai.
 - **o item escolhido ou em foco numa lista** → fundo suave (e a cor do texto), nunca uma faixa de cor num lado só (`border-left`, `box-shadow: inset 2px 0 0`): num item arredondado ela vira uma "unha".
-  - **a linha com o mouse ou com a seta em cima** (sugestões, seletores, menus, textos da busca) → o fundo é o `--realce-da-linha` (o véu do destaque a 14%, o mesmo do .aep marcado), na **linha toda** da lista. a `--surface-soft` e a `--blue-50` quase não se veem sobre a folha branca: servem de fundo parado, não de realce. em cima dele, o texto é o primário ou o secundário. confere no `check-selecao.js`.
+  - **a linha com o mouse ou com a seta em cima** (sugestões, seletores, menus, textos da busca, o JÁ NA PASTA) → o fundo é o `--realce-da-linha` (o véu do destaque a 14%, o mesmo do .aep marcado), na **linha toda** da lista. a `--surface-soft` e a `--blue-50` quase não se veem sobre a folha branca: servem de fundo parado, não de realce. em cima dele, o texto é o primário ou o secundário. a linha que já tem um fundo (a do card, a marcada) recebe o véu por cima dele. a **escolhida** leva também o ✓ (ou o contorno, nos chips): só o fundo a deixaria igual à do mouse. a janela PROMeiro usa a tinta da paleta dela, a 10%. confere no `check-selecao.js`.
 - **nada fica pela metade na tela**: uma opção que ainda não existe fica desabilitada com "em breve", não escondida pela metade.
 
 ## 📍 ícones
