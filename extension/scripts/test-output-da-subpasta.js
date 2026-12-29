@@ -36,12 +36,21 @@ const SUB = '/RETROSPECTIVA 2026';
 const TIPOS_SEM_ANO = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO', icon: 'presente' }] };
 const TIPOS_ATR = { tipos: [{ name: 'FIM DE ANO', path: '/Volumes/VFX/INSTITUCIONAL/FIM DE ANO/{ano}/{atracao}', output: '/Volumes/OUT/INSTITUCIONAL/FIM DE ANO/{ano}', icon: 'presente' }] };
 let passed = 0;
+let navegador = null;
+const failed = [];
 
-function check(name, fn) {
-	return fn().then(() => {
+// o caso que falha não para os outros: as falhas são listadas no fim, e o teste sai com 1
+async function check(name, fn) {
+	try {
+		await fn();
 		passed++;
 		console.log('✓ ' + name);
-	});
+	} catch (err) {
+		failed.push(name);
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+		// as janelas que o caso deixou abertas não pesam nos seguintes
+		for (const c of navegador ? navegador.contexts() : []) await c.close().catch(() => { });
+	}
 }
 
 const value = (p, id) => p.$eval('#' + id, (e) => (e.value || e.textContent || '').replace(/‎/g, '').trim());
@@ -69,7 +78,7 @@ async function type(page, field, text) {
 }
 
 (async () => {
-	const browser = await chromium.launch();
+	const browser = navegador = await chromium.launch();
 
 	await check('projeto novo: o output ganha a subpasta e é criado com o projeto', async () => {
 		const p = await open(browser, 'projetista.html?mock');
@@ -211,6 +220,10 @@ async function type(page, field, text) {
 
 	await browser.close();
 	console.log('\noutput da subpasta: ' + passed + ' casos passaram.');
+	if (failed.length) {
+		console.log(failed.length + ' falharam:\n  ' + failed.join('\n  '));
+		process.exit(1);
+	}
 })().catch((err) => {
 	console.error('✗ ' + err.message);
 	process.exit(1);

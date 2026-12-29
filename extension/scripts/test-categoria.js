@@ -22,11 +22,21 @@ const { chromium } = require('playwright');
 const { CLIENT, prepareContext } = require('./ui-states');
 
 let passed = 0;
+let navegador = null;
+const failed = [];
 
+// o caso que falha não para os outros: as falhas são listadas no fim, e o teste sai com 1
 async function check(name, fn) {
-	await fn();
-	passed++;
-	console.log('✓ ' + name);
+	try {
+		await fn();
+		passed++;
+		console.log('✓ ' + name);
+	} catch (err) {
+		failed.push(name);
+		console.log('✗ ' + name + '\n    ' + String(err && err.message ? err.message : err).split('\n').join('\n    '));
+		// as janelas que o caso deixou abertas não pesam nos seguintes
+		for (const c of navegador ? navegador.contexts() : []) await c.close().catch(() => { });
+	}
 }
 
 async function open(browser, init) {
@@ -54,7 +64,7 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 });
 
 (async () => {
-	const browser = await chromium.launch();
+	const browser = navegador = await chromium.launch();
 
 	try {
 		await check('R6: a prévia só fora do foco ou com a categoria escolhida', async () => {
@@ -162,6 +172,10 @@ const previa = (page) => page.$eval(CAMPO, (e) => {
 	}
 
 	console.log('\nCATEGORIA: ' + passed + ' casos passaram.');
+	if (failed.length) {
+		console.log(failed.length + ' falharam:\n  ' + failed.join('\n  '));
+		process.exit(1);
+	}
 })().catch((err) => {
 	console.error('✗ ' + (err && err.message ? err.message : err));
 	process.exit(1);

@@ -74,7 +74,7 @@ O-PADEIRO/
    ├─ host/                      → ExtendScript (roda dentro do After Effects)
    │  ├─ loader.jsx              → carregador: confere se o host mudou na rede
    │  ├─ index.jsx               → entrada: os includes, na ordem das dependências (regras, libs, módulos e o api.jsx por último)
-   │  ├─ env.jsx                 → nome, versão, sistema, pastas de dados e o objeto PADX
+   │  ├─ env.jsx                 → nome, sistema, pastas de dados e o objeto PADX (a versão, `PADX_VERSION`, fica no index.jsx)
    │  ├─ configuracao.jsx        → a configuração da equipe e a deste computador (o adaptador da tabela de seções, o modo local, a primeira vez)
    │  ├─ estrutura.jsx           → a estrutura padrão: as pastas dentro da pasta do projeto, as grafias e a raiz
    │  ├─ dados-do-padeiro.jsx    → os dados do padeiro no projeto aberto (metadados XMP)
@@ -85,7 +85,7 @@ O-PADEIRO/
    │  ├─ finder.jsx              → O ACESSORISTA e o conversor
    │  ├─ promeiro.jsx            → o PROMeiro: a chave do Padeiro (a seção chaveDoPromeiro), a fila dos avisos e das ações e os pedidos da janela PROMeiro · produções
    │  ├─ webhook-do-projeto.jsx  → o envio ao webhook do projeto e o registro dos projetos recentes
-   │  ├─ project.jsx             → janela de projeto (retranca, salvar na pasta da retranca)
+   │  ├─ project.jsx             → janela de projeto (criar o projeto pela atração, salvar na pasta da atração)
    │  ├─ coletar.jsx             → botão COLETAR (cópia dos arquivos e das sequências para a pasta do projeto)
    │  ├─ migrate.jsx             → migrar a pasta do projeto para a estrutura padrão (O CATADOR)
    │  ├─ desfazer-a-migracao.jsx → desfazer a última migração, pelo registro ou pelo diário
@@ -152,9 +152,10 @@ cada painel é uma página separada. eles combinam o que fazer por arquivos pequ
 | `selected_production.json` | templates (produção escolhida, no rodapé) | host (o preenchimento e o registro de uso) |
 | `promeiro-pedido-<para>.json` | a barra, as janelas e a PROMeiro (`promeiroPedir`) | a janela do destino: `buscar` (a aba d'O ACESSORISTA), `conversor` (o caminho a mostrar), `configuracao` (a aba a abrir), `projetista`, `projeto`, `templates` (`promeiroPedido`) |
 | `shared_config.txt` | instaladores | host (onde está a lista compartilhada) |
+| `config_copy.json` | host (ao ler da rede a configuração da equipe que mudou) | host, no modo local ou sem acesso à rede |
 | `temp/template_lists.json` | templates | templates (fixados e recentes, por produção) |
 
-a **lista de produções** é sempre o `O_PADEIRO_GLOBAL_config.json` compartilhado: o caminho de `shared_config.txt` ou, sem ele, o arquivo na pasta acima de `extension/`. não existe uma cópia deste computador. a data de modificação do arquivo (`stamp`) avisa os painéis quando a lista muda e impede que o editor sobrescreva o trabalho de outra pessoa.
+a **lista de produções** é sempre o `O_PADEIRO_GLOBAL_config.json` compartilhado: o caminho de `shared_config.txt` ou, sem ele, o arquivo na pasta acima de `extension/`. este computador guarda só uma cópia para ler (`config_copy.json`), usada no modo local ou quando a rede cai. a data de modificação do arquivo (`stamp`) avisa os painéis quando a lista muda e impede que o editor sobrescreva o trabalho de outra pessoa.
 
 <br>
 
@@ -201,13 +202,15 @@ no mock, o template **TARJA DUPLA** tem fontes faltando (para testar a pergunta 
 
 ### checagens de UI
 
-antes de enviar uma mudança de tela, confira o [guia de UI](../docs/guia-ui.md) e rode as quatro checagens. elas abrem todas as janelas no modo de teste, passam pelas telas de `extension/scripts/ui-states.js` (a barra, o tour, cada etapa e cada aba) e saem com erro quando acham algo fora:
+antes de enviar uma mudança de tela, confira o [guia de UI](../docs/guia-ui.md) e rode as seis checagens. elas abrem todas as janelas no modo de teste, passam pelas telas de `extension/scripts/ui-states.js` (a barra, o tour, cada etapa e cada aba) e saem com erro quando acham algo fora:
 
 ```bash
 node extension/scripts/check-corners.js
 node extension/scripts/check-footers.js
 node extension/scripts/check-focus-crop.js
 node extension/scripts/check-scroll-corners.js
+node extension/scripts/check-overlap.js
+node extension/scripts/check-selecao.js
 ```
 
 | checagem | confere |
@@ -216,8 +219,10 @@ node extension/scripts/check-scroll-corners.js
 | `check-footers.js` | **rodapés na mesma linha**: o centro de cada botão de rodapé a `--footer-center` (35 px) do fundo, e todo `⋯` com 38 px |
 | `check-focus-crop.js` | **foco inteiro**: o contorno do foco (3 px em volta) não é cortado por um bloco que rola ou recolhe |
 | `check-scroll-corners.js` | **rolagem fora das quinas**: a barra de rolagem de uma área que rola começa e termina antes da curva dos cantos |
+| `check-overlap.js` | **nada por cima de nada**: o texto não vaza da caixa dele nem fica por cima de outro texto ou de um campo; aceita um filtro do nome da tela (`'^projeto'`) |
+| `check-selecao.js` | **texto selecionado**: o realce aparece no campo e a letra selecionada lê bem, no tema claro, no escuro e num de cores claras |
 
-tela ou etapa nova → acrescente o passo para chegar nela em `ui-states.js`: vale para as quatro.
+tela ou etapa nova → acrescente o passo para chegar nela em `ui-states.js`: vale para as seis.
 
 ### checagem do glossário
 
@@ -255,13 +260,13 @@ com o painel aberto, acesse `http://localhost:<porta>` no Chrome (portas na tabe
 - **formatos do renomear** (prefixos e termos) → o padrão na seção `regraDoRenomear` de `regras/configuracao.js` (a tabela de seções; a aba renomear da configuração substitui); a regra do renomear em `regras/regra-do-renomear.js` (a mesma no host, na prévia da configuração e no host de teste), as chamadas do After em `host/lib/functions/rename lib.js`.
 - **letras de drive da rede** → o padrão na seção `mapaDeDrives` de `regras/configuracao.js` (vira `DRIVE_MAP` em `host/lib/globals.js`).
 - **config padrão dos templates** → `defaultTemplateConfigObj` em `host/lib/globals.js`.
-- **estrutura de pastas do projeto** → `PROJECT_FOLDERS` em `host/lib/functions/project lib.js`.
+- **estrutura de pastas do projeto** → o padrão na seção `coletar` de `regras/configuracao.js` (`PADRAO_COLETAR`; a aba coletar da configuração substitui); quem acha e cria as pastas é o `host/estrutura.jsx`.
 - **origens do acessorista** → `TEAM_ORIGINS` em `client/js/finder.js` (ordem, rótulos e quantos resultados de cada uma); os caminhos fixos padrão (sem a aba buscar da configuração) → a seção `buscaDeCaminhos` da tabela de seções, em `regras/configuracao.js`.
 - **cores, raios e sombras** → os tokens em `:root`, no início de `client/css/styles.css`.
 - **versão** → `ExtensionBundleVersion` em `CSXS/manifest.xml` e `PADX_VERSION` em `host/index.jsx`.
 
 > 🚩 *obs:*\
-> • `host/lib/JSON lib.js` usa codificação UTF-16 LE e os `.jsx` do host usam UTF-8 com BOM: mantenha essas codificações ao editar.\
+> • `host/lib/JSON lib.js` usa codificação UTF-16 LE e os outros arquivos do host usam UTF-8, uns `.jsx` com BOM e outros sem: mantenha a codificação de cada um ao editar.\
 > • o ExtendScript é ES3: nada de `let`, `const`, *arrow functions* ou métodos novos de array e string. ele também avalia ternários encadeados (`a ? b : c ? d : e`) de outro jeito: use parênteses ou `if` / `else` (`node extension/scripts/check-ternary.js` confere o host inteiro).\
 > • o client roda no Chromium do CEP 11 (Chrome 88): `async` / `await` funcionam, mas evite recursos mais novos que isso.
 
