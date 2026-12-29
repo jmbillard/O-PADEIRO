@@ -717,7 +717,13 @@ function padFolderPeek(folder) {
 	return ' [o After Effects vê: ' + (names.join(', ') || 'nada') + ' | o sistema vê: ' + (shell || 'nada') + ']';
 }
 
+// O aviso (warnings, na resposta) de que a pasta de output nova não pôde ser criada: o projeto é salvo sem output
+function padAvisoSemOutput(path) {
+	return '#PAD_091 - o projeto foi salvo, mas sem output: não foi possível criar a pasta ' + path + ' (sem permissão ou rede fora?). escolha a pasta de output e salve de novo.';
+}
+
 // Cria a estrutura e salva o .aep. a: plano + { output, outputCreate, mode: '' | 'increment' }
+// → { file, root, envio, warnings (só quando a pasta de output nova não pôde ser criada) }
 // (o .aep que já existe: 'increment' salva como … 2; sem mode, erro. abrir o existente é o projectOpenFile)
 PADX.projectCreate = function (a) {
 	padLastMkdir = '';
@@ -778,7 +784,12 @@ PADX.projectCreate = function (a) {
 
 	// envio: o aviso ao n8n pelo webhook do projeto (a atração nova ou escolhida por um card), ou null. quem envia é o
 	// painel, em segundo plano (o Node primeiro, ADR 0003): a criação não espera nem falha por ele
-	return { file: aep, root: root, envio: padEnvioDoProjeto('criado', a, root, output && output.exists ? padDisplayPath(output.fsName) : '', aep) };
+	var hasOutput = !!output && output.exists;
+	var res = { file: aep, root: root, envio: padEnvioDoProjeto('criado', a, root, hasOutput ? padDisplayPath(output.fsName) : '', aep) };
+
+	if (output && !hasOutput && a.outputCreate) res.warnings = [padAvisoSemOutput(padDisplayPath(output.fsName))];
+
+	return res;
 };
 
 // O .aep está dentro da pasta gravada no projeto (padeiro:pasta)? sem pasta gravada, vale. o volume com sufixo
@@ -946,7 +957,7 @@ PADX.projectSave = function (a) {
 
 		if (!folder.exists) folder = padCreateFolder(folder);
 		if (!folder.exists) {
-			warning = '#PAD_091 - o projeto foi salvo, mas sem output: não foi possível criar a pasta ' + output + ' (sem permissão ou rede fora?). escolha a pasta de output e salve de novo.';
+			warning = padAvisoSemOutput(output);
 			output = '';
 		}
 	}

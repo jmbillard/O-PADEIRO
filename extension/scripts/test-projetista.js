@@ -40,7 +40,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - H12: outro projeto aberto no After entre a leitura e o Salvar do editor: a janela manda qual projeto mostra, o host
     recusa (#PAD_160) e o editor passa a mostrar o aberto; salvar o mesmo projeto continua valendo;
   - H12b: dois convertidos seguidos da mesma atração, sem arquivo: o editor troca os campos quando o projeto muda;
-  - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide).
+  - R12: fechar O PROJETISTA no meio de um pedido da janela PROMeiro responde o cancelado (o pagehide);
+  - R13: criar com o output que o host não criou: o aviso fica, a janela não fecha, e o pedido recebe uma resposta só.
   - T1 a T9: o chip do tipo com o texto digitado (a tabela de docs/projetista-fluxo.md), com os tipos da configuração
     real: no tipo fixo, o quadro (novo, o que existe, o com pastas dentro), o nome igual ao tipo, a palavra do tipo no
     começo (Enter), o acento (a pasta nova sem ele; a que existe com ele, como está); MOOD MENSAL na pasta do mês, com
@@ -3218,6 +3219,52 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.waitForTimeout(500);
 			assert.strictEqual((await resposta()).cancelado, true, 'fechar a janela não cancelou o pedido');
 			await page.context().close();
+		});
+		await check('R13: criar com o output que o host não criou: o projeto fica, o aviso também, a janela não fecha, e o pedido da janela PROMeiro recebe o criado uma vez', async () => {
+			for (const aviso of ['#PAD_091 - o projeto foi salvo, mas sem output: não foi possível criar a pasta /V/OUT/X.', '']) {
+				const page = await open(browser, 'projetista.html?mock');
+
+				await page.evaluate(async (texto) => {
+					const real = window.PAD_MOCK_HOST.call;
+
+					window.FECHOU = 0;
+					window.CRIOU = 0;
+					window.RESPOSTAS = [];
+					window.PAD_BRIDGE.closePanel = function () { window.FECHOU++; };
+					window.PAD_MOCK_HOST.call = async function (method, a) {
+						if (method === 'promeiroPedir' && a.para === 'projeto-feito') window.RESPOSTAS.push(a.dados);
+
+						const res = await real.apply(this, arguments);
+
+						if (method === 'projectCreate') {
+							window.CRIOU++;
+							if (texto) {
+								res.warnings = [texto];
+								window.PAD_MOCK_CUR.output = '';
+							}
+						}
+
+						return res;
+					};
+					await real.call(window.PAD_MOCK_HOST, 'promeiroPedir', { para: 'projeto', dados: { producao: 'recR13', claq: 'Premio 2026 Ch Jor Esp G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+				}, aviso);
+				await page.waitForTimeout(5000);
+				await page.fill('#arq-what', 'teste r13');
+				await page.waitForTimeout(600);
+				await page.click('#criar-go');
+				await page.waitForTimeout(12000);
+
+				const fim = await page.evaluate(() => ({ fechou: window.FECHOU, criou: window.CRIOU, texto: document.getElementById('proj-status').textContent, editor: document.querySelector('.wz-screen:not([hidden])').id }));
+
+				assert.strictEqual(fim.criou, 1, 'criou');
+				assert.strictEqual(fim.fechou, aviso ? 0 : 1, 'fechou');
+				assert.strictEqual(/sem output/.test(fim.texto) && /PAD_091/.test(fim.texto), !!aviso, fim.texto);
+				assert.ok(/editor/.test(fim.editor), 'a janela não virou o editor do projeto criado: ' + fim.editor);
+				await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+				await page.waitForTimeout(300);
+				assert.deepStrictEqual((await page.evaluate(() => window.RESPOSTAS)).filter((r) => !r.termine).map((r) => [r.criado, r.erro, r.cancelado].map(String).join()), ['true,undefined,undefined'], 'as respostas ao pedido');
+				await page.context().close();
+			}
 		});
 		// os dados do projeto: o texto do "criado por" e as linhas do "quem salvou"
 		const dadosDoProjeto = async (page) => {

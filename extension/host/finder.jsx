@@ -120,7 +120,7 @@ function padTrocarCopiaDaBusca(part, copy) {
 // →  { text, downloaded }
 function padSearchDownload() {
 	var copy = psCopyFile();
-	var part = new File(copy.fsName + '.curl'); // o '.part' é o do painel (search-index.js): outra janela pode estar gravando
+	var part = new File(copy.fsName + '.curl'); // a passagem do painel (search-index.js) é o '.part-…'
 	var text = '';
 
 	if (!padLocalMode() && PS_INDEX_URL) {

@@ -20,6 +20,9 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 	'use strict';
 
 	var TIMEOUT = 25000; // ms: o download do índice da equipe
+	// o arquivo de passagem da cópia é desta janela: com um nome só, uma janela podia pôr no lugar o que outra ainda gravava
+	var PART = '.part-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+	var LEFTOVER_AGE = 10 * 60000; // ms: a gravação leva um instante; mais velha que isto, a passagem é de quem caiu
 
 	// qual índice a busca usa (searchInfo do host), o mesmo para o acessorista e a janela de projeto:
 	//   'indiceLocal' → o índice local (configuração > buscar, neste computador)
@@ -73,8 +76,35 @@ recusada) também cai no webhook, e sem os dois fica a cópia que já está nest
 
 		if (!data || data.v !== 2) throw new Error('formato inesperado'); // o 'v' do JSON da equipe (n8n)
 
-		fs.writeFileSync(info.copia + '.part', text, 'utf8');
-		fs.renameSync(info.copia + '.part', info.copia);
+		var part = info.copia + PART;
+
+		try {
+			fs.writeFileSync(part, text, 'utf8');
+			fs.renameSync(part, info.copia);
+		} catch (err) {
+			try {
+				fs.unlinkSync(part);
+			} catch (err2) { }
+			throw err;
+		}
+		removeLeftovers(fs, info.copia);
+	}
+
+	// as passagens da cópia que uma janela deixou ao cair (e o '.part' de antes); a recente pode ser de outra, gravando agora
+	function removeLeftovers(fs, copia) {
+		var at = Math.max(copia.lastIndexOf('/'), copia.lastIndexOf('\\')) + 1;
+		var dir = copia.slice(0, at);
+		var prefix = copia.slice(at) + '.part';
+
+		try {
+			fs.readdirSync(dir).forEach(function (name) {
+				if (name.indexOf(prefix) !== 0) return;
+
+				try {
+					if (Date.now() - fs.statSync(dir + name).mtimeMs > LEFTOVER_AGE) fs.unlinkSync(dir + name);
+				} catch (err) { }
+			});
+		} catch (err) { }
 	}
 
 	// a cópia marcada como velha: a data dela vai um dia para trás, e a próxima busca baixa o índice de novo (a janela de

@@ -1503,6 +1503,41 @@ console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 	});
 });
 
+// a caixa de salvar pergunta "substituir?" pelo nome que ela devolve; o padeiro põe a extensão depois
+[['Mac', '/Volumes/VFX/T'], ['Win', '//srv/VFX/T']].forEach(([sistema, folder]) => {
+	const casos = [
+		['X', 'X.aet', false, 'sem a extensão'],
+		['X.aet.aet', 'X.aet', false, 'com a extensão repetida'],
+		['X', '', true, 'sem a extensão, com o nome livre'],
+		['X.aet', 'X.aet', true, 'com o nome que a caixa já perguntou'],
+		['X.AET', 'X.aet', true, 'com a extensão em maiúsculas (o mesmo arquivo)']
+	];
+
+	casos.forEach(([devolve, existe, salva, quando]) => test(sistema + ': a caixa de salvar o template devolve ' + devolve + ' (' + quando + '): ' + (salva ? 'salva' : 'não grava por cima do ' + existe), () => {
+		const host = novoHost({ os: sistema });
+
+		host.addFolder(folder);
+		if (existe) host.addFile(folder + '/' + existe, 'de antes');
+		host.saveDlg = folder + '/' + devolve;
+		host.eval('var COMP = { name: "COMP", comment: "MINHA", numLayers: 0 }; padConfeiteiroComp = function () { return COMP; }; padConfeiteiroSaveTarget = function () { return new File("~/x"); };');
+
+		const save = () => host.run('confeiteiroSave', { compId: 1, layers: [], config: { configName: 'T', atracao: { name: 'X' }, outputPath: [], importPath: '~/' } });
+		const res = save();
+
+		if (!salva) {
+			assert.ok(!res.ok && /^#PAD_092/.test(res.error) && res.error.indexOf(existe) > 0, JSON.stringify(res));
+			assert.strictEqual(host.text(folder + '/' + existe), 'de antes');
+			assert.ok(!host.has(folder + '/X_config.json'), 'gravou a configuração');
+			assert.strictEqual(host.eval('COMP.comment'), 'MINHA');
+
+			return;
+		}
+		assert.ok(res.ok && res.data.saved, JSON.stringify(res));
+		// o template que já é o projeto aberto: salvar de novo não perde nada de ninguém
+		assert.ok(save().ok, 'salvar de novo o mesmo template');
+	}));
+});
+
 test('os previews do template (png e mp4) em A%20B ficam na pasta dele', () => {
 	const host = novoHost({ os: 'Mac' });
 	const base = '/Volumes/VFX/T/A%20B/A%20B';

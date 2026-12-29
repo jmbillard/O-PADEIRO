@@ -9,7 +9,7 @@ Carrega pedaços do painel (client/js) num contexto à parte (vm), com o mínimo
 
 - o índice da busca: a cópia deste computador só é trocada pelo índice no formato da equipe (v: 2); um JSON qualquer
   (a página de erro de um proxy, outra versão) não apaga a cópia boa (search-index.js: writeCopy, o mesmo para o
-  acessorista e para a busca das atrações);
+  acessorista e para a busca das atrações), e o arquivo de passagem é de cada janela, com a sobra velha apagada;
 - o vigia periódico (util.js: PAD_UTIL.vigiar): nunca duas voltas ao mesmo tempo, a próxima só depois da resposta, e a
   chamada de fora (o foco) com uma volta em curso roda uma vez quando ela termina; os vigias das janelas usam ele, e
   não o setInterval;
@@ -129,6 +129,62 @@ function fakeDoc(html) {
 				assert.throws(() => SI.writeCopy(memFs, info, t), /formato inesperado/, t);
 			});
 			assert.strictEqual(files['/copia.json'], BOA);
+		});
+
+		await test('duas janelas gravando a cópia ao mesmo tempo: a que está no meio nunca põe o arquivo pela metade da outra', () => {
+			const outra = page(['client/js/search-index.js']).PAD_SEARCH_INDEX;
+			const deles = JSON.stringify({ v: 2, stamp: 's2', teams: [] });
+			const passagens = [];
+			let vez = 0;
+
+			// a outra janela começa a gravar (só o começo foi ao disco) entre o gravar e o trocar desta
+			const meio = {
+				writeFileSync: (f, t) => { files[f] = t.slice(0, 9); passagens.push(f); throw new Error('no meio'); },
+				renameSync: memFs.renameSync
+			};
+			const fsDesta = {
+				writeFileSync: (f, t) => {
+					memFs.writeFileSync(f, t);
+					passagens.push(f);
+					if (!vez++) assert.throws(() => outra.writeCopy(meio, info, deles), /no meio/);
+				},
+				renameSync: memFs.renameSync
+			};
+
+			SI.writeCopy(fsDesta, info, BOA);
+			assert.strictEqual(files['/copia.json'], BOA);
+			SI.writeCopy(fsDesta, info, BOA);
+			assert.strictEqual(new Set(passagens).size, 2, 'um nome por janela, o mesmo em cada gravação dela: ' + passagens);
+		});
+
+		await test('a sobra velha da gravação que caiu sai; a de outra janela que ainda grava, e os outros arquivos, ficam; a própria sai se falhar', () => {
+			const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pad-copia-'));
+			const copia = path.join(dir, 'busca_copia.json');
+			const velho = new Date(Date.now() - 3600000);
+			const cria = (nome, antiga) => {
+				fs.writeFileSync(path.join(dir, nome), '{"v":2');
+				if (antiga) fs.utimesSync(path.join(dir, nome), velho, velho);
+			};
+
+			try {
+				cria('busca_copia.json.part', true);
+				cria('busca_copia.json.part-velha', true);
+				cria('busca_copia.json.part-agora', false);
+				cria('indice_local.json.part', true);
+				cria('busca_copia.json.antes', true);
+				SI.writeCopy(fs, { copia }, BOA);
+				assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['busca_copia.json', 'busca_copia.json.antes', 'busca_copia.json.part-agora', 'indice_local.json.part']);
+				assert.strictEqual(fs.readFileSync(copia, 'utf8'), BOA);
+
+				// o disco cheio: lança, a boa fica, e nada sobra
+				const cheio = Object.assign({}, fs, { writeFileSync: (f, t) => { fs.writeFileSync(f, t.slice(0, 5)); throw new Error('ENOSPC'); } });
+
+				assert.throws(() => SI.writeCopy(cheio, { copia }, BOA), /ENOSPC/);
+				assert.strictEqual(fs.readFileSync(copia, 'utf8'), BOA);
+				assert.strictEqual(fs.readdirSync(dir).length, 4, fs.readdirSync(dir).join());
+			} finally {
+				fs.rmSync(dir, { recursive: true });
+			}
 		});
 
 		await test('a busca das atrações (attractions.js) grava pela mesma conferência', () => {

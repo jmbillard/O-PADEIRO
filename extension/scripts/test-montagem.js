@@ -629,6 +629,35 @@ test('salvar o projeto aberto com o output novo que pôde ser criado: a pasta ex
 	});
 });
 
+[true, false].forEach(function (recusa) {
+	test('criar o projeto com o output novo que ' + (recusa ? 'não pôde ser criado: cria, avisa, e o output não vai para os dados' : 'pôde ser criado: nos dados, sem aviso'), function () {
+		fimDeAno();
+		disk.folders['/Volumes/share_exemplo/OUT'] = true;
+
+		const create = Folder.prototype.create;
+
+		Folder.prototype.create = function () { return recusa && this.fsName.indexOf(OUT_NOVO) === 0 ? false : create.call(this); };
+		try {
+			gravando(function (saves) {
+				const res = run('projectCreate', { atracao: 'ATRACAO TESTE', path: ATR_FIM, what: 'VT', output: OUT_NOVO, outputCreate: true });
+				const output = vm.runInContext('DADOS.output', ctx);
+
+				if (!res.ok) throw new Error(res.error);
+				if (saves.join() !== ATR_FIM + '/01_PROJETOS/ATRACAO TESTE VT.aep') throw new Error('salvou em ' + saves.join());
+				if (output !== (recusa ? '' : OUT_NOVO)) throw new Error('o output nos dados: ' + output);
+
+				const w = res.data.warnings;
+
+				if (!recusa && w) throw new Error('aviso: ' + JSON.stringify(w));
+				if (recusa && (!w || w.length !== 1 || !/^#PAD_091/.test(w[0]) || w[0].indexOf(OUT_NOVO) < 0)) throw new Error('o aviso: ' + JSON.stringify(w));
+			});
+		} finally {
+			Folder.prototype.create = create;
+			delete disk.files[ATR_FIM + '/01_PROJETOS/ATRACAO TESTE VT.aep'];
+		}
+	});
+});
+
 console.log('');
 
 if (failed) {

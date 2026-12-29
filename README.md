@@ -582,7 +582,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_089` | configuração > tipos de projeto: tipo de projeto sem nome ou sem caminho, repetido, com token desconhecido ou com `{o_que_e}` na pasta do projeto |
 | `#PAD_090` | projeto: sem atração, sem título do filme ou sem ID e nome |
 | `#PAD_091` | projeto: sem pasta de destino, projeto ainda não salvo, nome do arquivo vazio ou pasta que não pôde ser criada (o padeiro tenta três jeitos: criar direto, pelo sistema e, por último, criar neste computador e levar para a rede) |
-| `#PAD_092` | projeto: já existe um `.aep` com esse nome na pasta |
+| `#PAD_092` | projeto ou template: já existe um `.aep` (ou `.aet`) com esse nome na pasta |
 | `#PAD_093` | coletar: itens que não puderam ser coletados (sem permissão, arquivo ausente, arquivo ainda sendo gravado por um render: espere terminar e colete de novo; no Windows, caminho com mais de 259 caracteres) |
 | `#PAD_094` | configuração: árvore do coletar inválida (nome vazio, repetido ou com `\ / : * ? " < > \|`, pasta pai inexistente, ciclo, tipo em duas pastas) ou sem nenhum tipo |
 | `#PAD_095` | coletar: projeto não salvo (use o clique direito para escolher a pasta) |

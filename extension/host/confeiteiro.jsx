@@ -404,7 +404,17 @@ PADX.confeiteiroSave = function (a) {
 			var targetName = padDecodedName(target).replace(/(\.ae[pt])+$/i, '');
 			var targetExt = (padDecodedName(target).match(/\.ae[pt]$/i) || ['.aet'])[0].toLowerCase();
 
+			var askedName = padDecodedName(target);
+
 			target = new File(padLiteralPath(target.parent.fsName + '/' + targetName + targetExt));
+
+			// a janela do sistema só perguntou se substitui o nome que devolveu: com outro, o que já existe não é trocado (a
+			// não ser que seja o próprio projeto aberto)
+			if (askedName.toLowerCase() != (targetName + targetExt).toLowerCase() && target.exists && !(app.project.file && padSamePath(app.project.file.fsName, target.fsName))) {
+				comp.comment = previousComment;
+				throw new Error('#PAD_092 - já existe ' + targetName + targetExt + ' em ' + padDisplayPath(target.parent.fsName) + ', e nada foi salvo. salve de novo com outro nome ou, para substituir, escolha o arquivo na lista da janela de salvar.');
+			}
+
 			app.project.save(target);
 			saved = true;
 		}

@@ -4631,6 +4631,8 @@ projetos com o nome certo).
 			// a atração nova ou escolhida por um card: o aviso ao n8n, em segundo plano (a criação já terminou e não
 			// espera por ele)
 			var sending = startEnvio(res);
+			// o que o host não conseguiu (a pasta de output nova): fica à vista, e a janela vira o editor do projeto criado
+			var falhou = (res.warnings || []).map(PAD_UTIL.errorText).join(' · ');
 
 			// a ação final fecha a janela: a confirmação fica um instante à vista (o botão diz "Criado") e ela fecha.
 			// com o envio, ela fecha depois de mostrar os avisos dele (no máximo o tempo do envio + a leitura).
@@ -4643,12 +4645,13 @@ projetos com o nome certo).
 			$('criar-go').classList.add('is-criado');
 			await avisar(target);
 			setTimeout(async function () {
-				await waitAvisos(sending);
-				PAD_BRIDGE.closePanel();
+				await waitAvisos(sending, falhou);
+				if (!falhou) PAD_BRIDGE.closePanel();
 				state.busy = false;
 				$('criar-go').classList.remove('is-criado');
 				$('criar-go').textContent = 'Criar projeto';
 				await refresh(true);
+				if (falhou) status(falhou, 'warn');
 			}, 1300);
 		} catch (err) {
 			status(err.message, 'error');
