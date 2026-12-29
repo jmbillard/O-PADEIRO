@@ -17,7 +17,7 @@ mock-host.js (não é o After de verdade):
   - o clique duplo de verdade n'O GARIMPEIRO, n'O CONFEITEIRO e na janela de templates: abre, lê, pergunta e importa uma vez;
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
     CONFEITEIRO espera a lista do texto de agora; o template que respondeu depois de a pessoa trocar não é o preenchido;
-    a conversão que demora avisa; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
+    a conversão que demora avisa, e apagar o caminho limpa o outro campo na hora; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
@@ -1128,6 +1128,82 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			});
 
 			assert.deepStrictEqual(campos, ['\\\\srv\\ARTE\\DIGITADO', '/Volumes/ARTE/DIGITADO']);
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (ADAPTADOR): apagar limpa o outro campo na hora; o campo do copiar, digitado durante a espera, copia o texto final', async () => {
+			const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			const visto = await page.evaluate(async () => {
+				const real = window.PAD_MOCK_HOST.call;
+				const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+				const [mac, win] = ['cv-mac', 'cv-win'].map((id) => document.getElementById(id));
+				const digita = (i, t) => {
+					i.value = t;
+					i.dispatchEvent(new Event('input', { bubbles: true }));
+				};
+				const copiado = [];
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'convertPaths') await espera(500);
+
+					return real.call(this, method, args);
+				};
+				document.execCommand = () => copiado.push(document.activeElement.value) > 0;
+
+				digita(mac, '/Volumes/VFX/AAA');
+				await espera(900);
+
+				const antes = win.value;
+
+				digita(mac, '');
+
+				const apagado = [antes !== '', win.value, document.getElementById('cv-crumbs').textContent];
+
+				// o copiar do Windows espera a conversão do Mac, e a pessoa passa a digitar no próprio Windows
+				digita(mac, '/Volumes/VFX/BBB');
+				document.getElementById('cv-copy-win').click();
+				await espera(100);
+				digita(win, '\\\\srv\\ARTE\\PEL');
+				await espera(100);
+				digita(win, '\\\\srv\\ARTE\\PELICULA');
+				await espera(1000);
+
+				return { apagado, copiado, mac: mac.value };
+			});
+
+			assert.deepStrictEqual(visto, { apagado: [true, '', ''], copiado: ['\\\\srv\\ARTE\\PELICULA'], mac: '/Volumes/ARTE/PELICULA' });
+			await page.context().close();
+		});
+
+		await check('ADAPTADOR: sem conversão no ar, o copiar acontece dentro do próprio clique; o Esc durante a espera não copia nem abre', async () => {
+			const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			const visto = await page.evaluate(async () => {
+				const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+				const mac = document.getElementById('cv-mac');
+				const digita = (t) => {
+					mac.value = t;
+					mac.dispatchEvent(new Event('input', { bubbles: true }));
+				};
+				const copiado = [];
+
+				document.execCommand = () => copiado.push(document.activeElement.value) > 0;
+				digita('/Volumes/VFX/AAA');
+				await espera(800);
+				document.getElementById('cv-copy-win').click();
+
+				const noClique = copiado.length; // o execCommand('copy') só vale com o gesto do clique
+
+				digita('/Volumes/VFX/BBB');
+				document.getElementById('cv-copy-win').click();
+				document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+				await espera(800);
+
+				return [noClique, copiado.length, document.getElementById('cv-win').value, document.getElementById('cv-status').textContent];
+			});
+
+			assert.deepStrictEqual(visto, [1, 1, '', '']);
 			await page.context().close();
 		});
 
