@@ -398,6 +398,45 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		});
 	}
 
+	// o projeto de versão mais nova vira antes uma cópia na versão que está rodando (na pasta temporária)
+	async function importAep(path) {
+		var nodePath = PAD_NODE.path;
+		var ae = await call('aeVersion');
+		var res = await PAD_AEPVERSION.convert(path, ae.major, '');
+		var from = res.converted ? ' (do AE ' + res.from + ' para o ' + res.to + ')' : '';
+		var imported = await call('importAep', { path: res.path, name: nodePath.basename(path) });
+
+		toast('success', 'importado' + from + ': ' + imported.name + (res.converted ? '. confira efeitos e expressões antes de usar.' : ''));
+	}
+
+	// o painel lê o AAF (aaf.js) e o host recria as sequências dele em comps
+	async function importAaf(path) {
+		var aaf = PAD_AAF.read(path);
+		var res = await call('importAaf', { path: path, name: PAD_NODE.path.basename(path), aaf: aaf });
+		var nome = res.name.length > 24 ? res.name.slice(0, 22) + '…' : res.name; // o aviso tem de caber na altura da barra
+		var placeholders = res.faltam + res.recusadas + res.embutidas;
+		var motivos = [];
+		var fora = [];
+
+		if (res.recusadas) motivos.push(res.recusadas + (res.recusadas === 1 ? ' não abre' : ' não abrem'));
+		if (res.embutidas) motivos.push(counted(res.embutidas, 'embutida', 'embutidas'));
+		if (aaf.fora.efeitos) fora.push('efeitos');
+		if (aaf.fora.titulos) fora.push('títulos');
+		if (aaf.fora.velocidades) fora.push('velocidade');
+		if (aaf.fora.som) fora.push('volume');
+		if (res.cortadas) fora.push('o que passa de 3 h');
+
+		var text = 'importado: ' + nome + ', ' + counted(res.clipes, 'clipe', 'clipes') + (res.comps > 1 ? ' em ' + res.comps + ' comps' : '') + '.';
+
+		if (placeholders) text += ' ' + counted(placeholders, 'mídia em placeholder', 'mídias em placeholder') + (motivos.length ? ' (' + motivos.join(', ') + ')' : '') + '.';
+		if (fora.length) text += ' de fora: ' + fora.join(', ') + '.';
+		if (aaf.fora.transicoes) text += ' transições viraram corte.';
+
+		var parcial = placeholders || fora.length || aaf.fora.transicoes;
+
+		toast(parcial ? 'warn' : 'success', text, parcial ? 20000 : 0);
+	}
+
 	var actions = {
 		templates: async function () {
 			await requireNetwork('PAD_003');
@@ -677,22 +716,16 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			PAD_BRIDGE.openPanel(CATADOR_PANEL_ID);
 		},
 
-		// O VERSIONADOR, clique esquerdo: importa um projeto do After (.aep / .aet) de qualquer versão no projeto aberto;
-		// o de versão mais nova vira antes uma cópia na versão que está rodando (na pasta temporária)
-		importAep: async function () {
+		// O VERSIONADOR, clique esquerdo: importa no projeto aberto um projeto do After (.aep / .aet) de qualquer versão ou um
+		// AAF do Premiere ou do Avid
+		importar: async function () {
 			if (!PAD_AEPVERSION.available()) throw new Error('#PAD_100 - importar: este painel não tem acesso aos arquivos (Node).');
 
-			var path = PAD_BRIDGE.pickFile('Importar um projeto do After Effects (qualquer versão)', ['aep', 'aet']);
+			var path = PAD_BRIDGE.pickFile('Importar um projeto do After Effects (qualquer versão) ou um AAF', ['aep', 'aet', 'aaf']);
 
 			if (!path) return;
-
-			var nodePath = PAD_NODE.path;
-			var ae = await call('aeVersion');
-			var res = await PAD_AEPVERSION.convert(path, ae.major, '');
-			var from = res.converted ? ' (do AE ' + res.from + ' para o ' + res.to + ')' : '';
-			var imported = await call('importAep', { path: res.path, name: nodePath.basename(path) });
-
-			toast('success', 'importado' + from + ': ' + imported.name + (res.converted ? '. confira efeitos e expressões antes de usar.' : ''));
+			if (/\.aaf$/i.test(path)) await importAaf(path);
+			else await importAep(path);
 		},
 
 		// O VERSIONADOR, clique direito: a janela para salvar o projeto em versões mais velhas do After
@@ -762,7 +795,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		},
 		importar: {
 			left: function () {
-				return actions.importAep();
+				return actions.importar();
 			},
 			right: actions.openVersioner
 		},

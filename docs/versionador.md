@@ -2,11 +2,11 @@
 
 [← O PADEIRO](../README.md)
 
-a ferramenta **importar** da barra: traz um projeto do After de qualquer versão para o projeto aberto e salva o projeto aberto em versões mais velhas do After.
+a ferramenta **importar** da barra: traz um projeto do After de qualquer versão, ou um AAF do Premiere e do Avid, para o projeto aberto e salva o projeto aberto em versões mais velhas do After.
 
 | | |
 | --- | --- |
-| `◖ clique esquerdo` em **importar** | escolha um projeto do After (`.aep` ou `.aet`): ele é importado no projeto aberto, **de qualquer versão** |
+| `◖ clique esquerdo` em **importar** | escolha um projeto do After (`.aep` ou `.aet`): ele é importado no projeto aberto, **de qualquer versão**. ou um `.aaf`: a sequência dele é recriada em comps |
 | `◗ clique direito` em **importar** | abre a janela **O VERSIONADOR**: salvar o projeto aberto em versões mais velhas do After |
 
 <br>
@@ -14,6 +14,22 @@ a ferramenta **importar** da barra: traz um projeto do After de qualquer versão
 ## 📍 importar de qualquer versão
 
 `◖ clique esquerdo` em **importar** → escolha o arquivo. se ele é de uma versão mais nova do After (ex.: salvo no 2026 e você está no 2025), o padeiro faz antes uma cópia na versão que está rodando, na pasta temporária, e importa a cópia. da mesma versão ou mais velho, importa direto. a pasta que a importação cria no painel Project leva o nome do arquivo original.
+
+<br>
+
+## 📍 importar um AAF
+
+`◖ clique esquerdo` em **importar** → escolha um `.aaf` exportado do Premiere ou do Avid. o padeiro recria no After o que estiver nele, numa pasta com o nome do arquivo:
+
+- **as comps** → uma por sequência, com o nome, a taxa, a duração e o timecode dela. o tamanho é o da mídia (o AAF não guarda o da sequência).
+- **os layers** → um por clipe, com os cortes no lugar, na ordem das faixas: o vídeo em cima, o som embaixo. o vídeo entra mudo quando o AAF tem faixas de som.
+- **as mídias** → cada arquivo uma vez só. o padeiro procura no caminho que o AAF guarda (convertido entre Windows e Mac pelo mapa de drives, como n'O CATADOR) e, sem achar, na pasta do `.aaf`. a que falta vira um **placeholder** com o nome e a duração dela: clique direito nele > Replace Footage (Substituir metragem) e os cortes continuam no lugar.
+- **o que fica de fora** → efeitos, títulos, correção de cor e mudança de velocidade. a transição vira um corte. a mídia embutida no AAF não é extraída: vira placeholder. o aviso no fim diz o que faltou e o que ficou de fora.
+
+> 🚩 *obs:*\
+> • só entra o que está no AAF: se o Premiere exportou a sequência já renderizada (um arquivo de vídeo só), vem um clipe só, sem os cortes. para ter os cortes, exporte sem renderizar o vídeo (sem '*mixdown*').\
+> • o Premiere escreve 60 quadros onde a sequência é 59,94: a comp usa a taxa da mídia, e o clipe continua no mesmo quadro.\
+> • o `.aaf` nunca é alterado, e o `Ctrl+Z` / `Cmd+Z` tira tudo o que entrou.
 
 <br>
 

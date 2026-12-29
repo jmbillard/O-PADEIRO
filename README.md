@@ -27,7 +27,7 @@ o padeiro é uma **extensão** do After Effects: a **barra** é um painel que po
 | <img src="docs/images/icons/rename.png" width="40" alt="renomear"> | **Renomear** (gaveta **Organização**) | **O ETIQUETADOR** renomeia as comps selecionadas | **O ETIQUETADOR** renomeia todos os outputs da fila de render |
 | <img src="docs/images/icons/organize.png" width="40" alt="organizar"> | **Organizar** (gaveta **Organização**) | **[O CONTRARREGRA](#organizar)** organiza o projeto | abre **[O CONTRARREGRA](#organizar)**: as etiquetas dos itens do projeto |
 | <img src="docs/images/icons/files.png" width="40" alt="arquivos"> | **Arquivos** (gaveta **Organização**) | abre **[O ARQUIVISTA](#arquivos)**: renomear os arquivos e as pastas de uma pasta | |
-| <img src="docs/images/icons/import.png" width="40" alt="importar"> | **Importar AEP** | **[O VERSIONADOR](docs/versionador.md)** importa um projeto do After de qualquer versão | abre **[O VERSIONADOR](docs/versionador.md)**: salvar o projeto em versões mais velhas do After |
+| <img src="docs/images/icons/import.png" width="40" alt="importar"> | **Importar AEP** | **[O VERSIONADOR](docs/versionador.md)** importa um projeto do After de qualquer versão ou um AAF do Premiere e do Avid | abre **[O VERSIONADOR](docs/versionador.md)**: salvar o projeto em versões mais velhas do After |
 | <img src="docs/images/icons/folders.png" width="40" alt="pastas"> | **Pastas** | **O ADAPTADOR** abre a pasta do output (a do último render) | abre a pasta do projeto |
 | <img src="docs/images/icons/clipboard.png" width="40" alt="copiar output"> | **Copiar output** | **[O CONTINUÍSTA](#copiar-output)** copia o texto do último lote de renders da fila: os dados e os caminhos do Mac e do Windows | **O CONTINUÍSTA** copia a imagem do último lote de renders da fila (a janela do Finder ou do Explorer, com os dados em colunas) |
 | <img src="docs/images/icons/search.png" width="40" alt="buscar"> | **Buscar** | abre **[O ACESSORISTA](docs/acessorista.md)**: busca de caminhos | abre **O ACESSORISTA**: busca nos textos dos layers |
@@ -296,7 +296,7 @@ o coletar **copia** para a pasta do projeto o que está fora dela. a migração 
 
 **O VERSIONADOR** ([a página dele](docs/versionador.md)):
 
-`◖ clique esquerdo` → escolha um projeto do After (`.aep` ou `.aet`) e ele é importado no projeto aberto, **de qualquer versão**: o de versão mais nova (ex.: salvo no 2026 e você está no 2025) vira antes uma cópia na versão que está rodando, na pasta temporária. a pasta que a importação cria leva o nome do arquivo original.
+`◖ clique esquerdo` → escolha um projeto do After (`.aep` ou `.aet`) e ele é importado no projeto aberto, **de qualquer versão**: o de versão mais nova (ex.: salvo no 2026 e você está no 2025) vira antes uma cópia na versão que está rodando, na pasta temporária. a pasta que a importação cria leva o nome do arquivo original. escolhendo um **`.aaf`** (a sequência exportada do Premiere ou do Avid), o padeiro recria no After o que estiver nele: uma comp por sequência, com um layer por clipe, e as mídias ([os detalhes](docs/versionador.md#-importar-um-aaf)).
 
 `◗ clique direito` → abre a janela **O VERSIONADOR**: salva o projeto aberto em até 3 versões mais velhas do After (`nome_AE24.aep`, `nome_AE23.aep`…), na pasta do projeto ou em outra.
 
@@ -619,6 +619,7 @@ todo erro do padeiro tem um código `PAD_`, que aparece **no fim** da mensagem (
 | `#PAD_127` | copiar output: a área de transferência recusou (o script do sistema, `osascript` no Mac ou `powershell` no Windows, falhou) |
 | `#PAD_128` | pastas: o projeto aberto ainda não foi salvo, não há pasta do projeto para abrir |
 | `#PAD_129` | configuração > telemetria: o endereço do [webhook do projeto](docs/webhook-projeto.md) inválido (sem http(s):// ou com espaços/aspas) |
+| `#PAD_196` | importar AAF: o arquivo não é um AAF, está incompleto, não pôde ser lido ou não tem nenhuma sequência; ou a montagem parou no meio (a mensagem diz se algo ficou no projeto) |
 | `#PAD_119` | instalador (`Shift` + `◗` no pãozinho): `INSTALAR O PADEIRO.jsx` não foi encontrado na pasta do padeiro na rede (ao lado da pasta `extension/`) |
 | `#PAD_099` | erro inesperado: anote a mensagem e avise a equipe |
 
