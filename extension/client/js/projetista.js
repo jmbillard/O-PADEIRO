@@ -3153,9 +3153,9 @@ projetos com o nome certo).
 		if (state.screen === 'claquete') renderAttractions();
 	}
 
-	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: PASTAS_ESPERA_MS)
+	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms
 	function waitUntil(test, ms) {
-		var end = Date.now() + (ms || PASTAS_ESPERA_MS);
+		var end = Date.now() + ms;
 
 		return new Promise(function (resolve) {
 			var tick = function () {
@@ -4853,9 +4853,7 @@ projetos com o nome certo).
 		if (state.editorKey !== key) {
 			state.editorKey = key;
 			// os campos são outros: a busca do projeto de antes não vale, e o Enter só salva depois de a pessoa mexer
-			clearTimeout(state.edTimer);
-			state.edSeq = (state.edSeq || 0) + 1;
-			state.edBusy = false;
+			leituraDoEditor.larga();
 			soltaEspera(); // o Salvar à espera era do projeto de antes
 			state.edAuto = false;
 			state.edInteragiu = false;
@@ -4866,7 +4864,6 @@ projetos com o nome certo).
 			state.edAttr = null;
 			state.edCard = null;
 			state.edWalk = null;
-			state.edWalkFor = null;
 			state.edLevelsDone = !!cur.quadro;
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
@@ -5280,96 +5277,136 @@ projetos com o nome certo).
 
 	// a busca da atração no editor: a mesma do projeto novo (searchAll) e a mesma lista (pickGroups: NO TRELLO,
 	// FILMES, ATRAÇÕES e a NOVA); auto (o nome do arquivo) já marca a primeira. com a barra: a atração (a clicada, a
-	// de nome igual ou a única achada) e as pastas do nível digitado
-	function edLookup(text, auto) {
-		clearTimeout(state.edTimer);
+	// de nome igual ou a única achada) e as pastas do nível digitado. o contexto da vez: { p (null na auto), first (o que se
+	// busca), auto, soPastas (o Enter completou o nome: a atração já é a certa, e as pastas são aceitas) }
+	var leituraDoEditor = PAD_UTIL.leituraDoDigitado({
+		pausa: LOOKUP_MS,
+		vazio: function (vez) {
+			return !aepName(vez.contexto.first);
+		},
+		ler: async function (vez) {
+			var c = vez.contexto;
 
-		var seq = state.edSeq = (state.edSeq || 0) + 1;
-		var p = auto ? null : edParts();
-		var typed = $('ed-atracao').value;
-		var first = p ? p.first : text;
+			if (!c.soPastas) await edBusca(vez);
+			if (!vez.vale() || !c.p || !c.p.deep || !state.edAttr) return null;
 
-		state.edBusy = false;
-		state.edAuto = !!auto; // a busca sozinha no ar: o Enter não salva antes de a atração dela aparecer
+			return walkDoCampo(state.edAttr, c.p);
+		},
+		mostrar: function (walk, vez) {
+			var c = vez.contexto;
 
-		if (!p || !p.deep) {
-			if (!(state.edAttr && p && aepName(state.edAttr.name) === aepName(first) && state.edPicked)) state.edAttr = null;
-			state.edWalk = null;
-			state.edWalkFor = null;
-		} else if (state.edWalk && !walkVale(state.edWalk, p)) {
-			state.edWalk = null; // outra atração colada por cima: as pastas da de antes saem já
-			state.edWalkFor = null;
-			edRenderList();
-		}
-		if (!aepName(first)) {
-			state.edAuto = false;
-			state.edRes = { matches: [], cards: [] };
-			edRenderList();
-			return;
-		}
-
-		state.edBusy = true; // até a lista deste texto chegar (o Salvar e o Enter esperam por ela)
-		state.edTimer = setTimeout(async function () {
-			var res;
-			var falhou = false;
-
-			try {
-				res = await searchAll(first);
-				res.matches = noAnoDoEditado(res.matches);
-			} catch (err) {
-				falhou = true;
-				res = { matches: [], cards: [] };
-			}
-
-			if (seq !== state.edSeq) return;
-
-			state.edRes = res;
-			state.edAuto = false;
-			state.edFalhou = falhou;
-			if (!p || !p.deep) state.edBusy = false;
-
-			if (p && p.deep) {
-				var exact = res.matches.filter(function (m) {
-					return aepName(m.name) === aepName(p.first);
-				});
-				// a atração nova (dos chips) e o tipo fixo ficam enquanto o começo do campo for o nome deles
-				// (e a escolhida, com a busca que falhou: as pastas dela vêm do disco)
-				var custom = state.edAttr && (falhou || state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
-
-				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
-					return m.path === state.edAttr.path;
-				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
-
-				var walk = state.edAttr ? await walkDoCampo(state.edAttr, p) : null;
-
-				if (seq !== state.edSeq) return;
-				state.edBusy = false;
+			if (c.p && c.p.deep) {
 				state.edWalk = walk;
-				state.edWalkFor = typed; // o texto que esta lista lê (o Enter e o Tab conferem)
 				avisaNomes();
+				if (c.soPastas) return edAcceptLevels();
 				if (state.edAutoSettle) {
 					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
-					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
+					var settle = !c.p.last && walk && (all || !(walk.info && walk.info.folders.length));
 
 					state.edAutoSettle = false;
 					state.edSettleAll = false;
 					// só a atração (o chip do tipo, sem pasta abaixo): fica escolhida, como na lista
-					if (settle && !state.edWalk.segs.length) return edPick(state.edAttr);
+					if (settle && !walk.segs.length) return edPick(state.edAttr);
 					if (settle && edAcceptLevels()) return;
 				}
 			}
 
-			state.edWalkFor = typed;
-
-			if (auto && res.matches.length) {
-				edPick(res.matches[0], text);
+			if (c.auto && state.edRes.matches.length) {
+				edPick(state.edRes.matches[0], c.first);
 
 				return edMarcar(); // a atração que a busca sozinha marcou não é edição da pessoa
 			}
 			// a busca sozinha (o nome do arquivo) sem nenhuma atração: a lista não abre, ficam o nome e o aviso
-			if (auto) state.edTyped = true;
+			if (c.auto) state.edTyped = true;
 			edRenderList();
-		}, LOOKUP_MS);
+		},
+		// a busca que falha e a pasta que não dá para ler não caem aqui (edFalhou, naoLida): só um defeito. conta como elas, e
+		// o Salvar não grava
+		falhou: function (err, vez) {
+			var p = vez.contexto.p;
+
+			state.edAuto = false;
+			state.edFalhou = true;
+			state.edAutoSettle = false;
+			state.edSettleAll = false;
+			if (p && p.deep) {
+				state.edLevelsDone = false;
+				state.edWalk = walkSemLeitura(state.edAttr ? state.edAttr.path : '', p);
+				state.edWalk.dono = aepName(p.first);
+			}
+			edRenderList();
+		},
+		apagou: function () {
+			leituraDoEditor.larga(); // sem atração no campo, nenhuma lista foi lida
+			state.edAuto = false;
+			state.edRes = { matches: [], cards: [] };
+			edRenderList();
+		}
+	});
+
+	// a busca (edRes) e, com a barra, a atração dela (edAttr). a que falha não lança: fica sem achadas, com o edFalhou
+	async function edBusca(vez) {
+		var p = vez.contexto.p;
+		var res;
+		var falhou = false;
+
+		try {
+			res = await searchAll(vez.contexto.first);
+			res.matches = noAnoDoEditado(res.matches);
+		} catch (err) {
+			falhou = true;
+			res = { matches: [], cards: [] };
+		}
+
+		if (!vez.vale()) return;
+
+		state.edRes = res;
+		state.edAuto = false;
+		state.edFalhou = falhou;
+		if (!p || !p.deep) return;
+
+		var exact = res.matches.filter(function (m) {
+			return aepName(m.name) === aepName(p.first);
+		});
+		// a atração nova (dos chips) e o tipo fixo ficam enquanto o começo do campo for o nome deles
+		// (e a escolhida, com a busca que falhou: as pastas dela vêm do disco)
+		var custom = state.edAttr && (falhou || state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
+
+		if (!custom && (!state.edAttr || !res.matches.some(function (m) {
+			return m.path === state.edAttr.path;
+		}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
+	}
+
+	// auto: a busca sozinha (text: o nome do arquivo). pessoa: ela digitou (e não a janela, que relê)
+	function edLookup(text, auto, pessoa) {
+		var typed = $('ed-atracao').value;
+		var p = auto ? null : edParts();
+		var c = { p: p, first: p ? p.first : text, auto: !!auto };
+
+		state.edAuto = !!auto; // a busca sozinha no ar: o Enter não salva antes de a atração dela aparecer
+
+		if (!p || !p.deep) {
+			if (!(state.edAttr && p && aepName(state.edAttr.name) === aepName(c.first) && state.edPicked)) state.edAttr = null;
+			edWalkSai();
+		} else if (state.edWalk && !walkVale(state.edWalk, p)) {
+			edWalkSai(); // outra atração colada por cima: as pastas da de antes saem já
+			edRenderList();
+		}
+		if (pessoa) leituraDoEditor.digitou(typed, c);
+		else leituraDoEditor.le(typed, c, true);
+	}
+
+	// as pastas da lista eram de outra atração (ou o campo não tem mais a barra): nenhuma leitura feita vale
+	function edWalkSai() {
+		state.edWalk = null;
+		leituraDoEditor.larga();
+	}
+
+	// a lista do editor na tela é a deste texto?
+	function edDoTexto(texto) {
+		var lida = leituraDoEditor.lida();
+
+		return !!lida && lida.texto === texto;
 	}
 
 	function edRenderList() {
@@ -5637,7 +5674,7 @@ projetos com o nome certo).
 
 	// as pastas digitadas no campo já foram lidas? (as aceitas, e o campo sem elas, não esperam nada)
 	function edLido() {
-		return !edParts().deep || !!state.edLevelsDone || state.edWalkFor === $('ed-atracao').value;
+		return !edParts().deep || !!state.edLevelsDone || edDoTexto($('ed-atracao').value);
 	}
 
 	function botaoSalvar() {
@@ -5655,15 +5692,15 @@ projetos com o nome certo).
 		};
 		var res = 'pronto';
 
-		if (state.demorou) state.edBusy = false;
+		if (state.demorou && !edLido()) leituraDoEditor.larga(); // a que não voltou é pedida de novo
 		state.demorou = false;
 		if (semResposta()) {
-			state.edWalkFor = null; // falhou: lê de novo
+			leituraDoEditor.larga(); // falhou: lê de novo
 			state.edLevelsDone = false;
 		}
 		if (!edLido()) res = await esperaLeitura('Salvando…', function () {
 			if (edLido()) return true;
-			if (!state.edBusy) edLookup($('ed-atracao').value, false);
+			if (!leituraDoEditor.noAr()) edLookup($('ed-atracao').value, false);
 
 			return false;
 		});
@@ -6128,15 +6165,7 @@ projetos com o nome certo).
 		};
 
 		comboKeys('ed-atracao', 'ed-atr-list', function () {
-			return tabComALista('ed-atracao', { espera: function () {
-				var typed = $('ed-atracao').value;
-
-				return waitUntil(function () {
-					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
-				});
-			} }, function (typed) {
-				return state.edWalkFor === typed;
-			}, function (typed) {
+			return tabComALista('ed-atracao', leituraDoEditor, edDoTexto, function (typed) {
 				edLookup(typed, false);
 			}, edComplete);
 		});
@@ -6435,7 +6464,7 @@ projetos com o nome certo).
 			state.edPicked = '';
 			if (aepName(edParts().first) !== state.edSaved.atracao) state.edKeep = ''; // as pastas não trocam o nome
 			tiraMarca('ed-atr-list');
-			edLookup(this.value, false);
+			edLookup(this.value, false, true);
 			edFile();
 		});
 		// Esc ou clique fora do campo e da lista: a lista fecha e fica o digitado (como o Enter); digitar abre de novo
@@ -6446,6 +6475,7 @@ projetos com o nome certo).
 		};
 
 		$('ed-atracao').addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') leituraDoEditor.desiste(); // o Enter ou o Tab à espera não completa mais
 			if (e.key !== 'Escape' || $('ed-atr-list').hidden) return;
 			e.preventDefault();
 			e.stopPropagation();
@@ -6466,18 +6496,15 @@ projetos com o nome certo).
 
 			var typed = $('ed-atracao').value;
 			// digitou e deu Enter antes de a lista abrir: é o Enter da lista, não o que salva
-			var antesDaLista = !mod && !!state.edBusy && !state.edAuto && !state.edTyped && !state.edLevelsDone && !state.edPicked;
+			var antesDaLista = !mod && leituraDoEditor.noAr() && !state.edAuto && !state.edTyped && !state.edLevelsDone && !state.edPicked;
 
 			if ($('ed-atr-list').hidden && !antesDaLista) return enterSalva(e);
 
 			// a lista do texto de agora (a busca e, com a barra, a leitura das pastas): nunca a de antes
-			if ((edParts().deep || antesDaLista) && aepName(edParts().first) && state.edWalkFor !== typed) {
-				if (!state.edBusy) edLookup(typed);
-				await waitUntil(function () {
-					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
-				});
-				if ($('ed-atracao').value !== typed) return;
-				if (state.edWalkFor !== typed) {
+			if ((edParts().deep || antesDaLista) && aepName(edParts().first) && !edDoTexto(typed)) {
+				if (!leituraDoEditor.noAr()) edLookup(typed);
+				if (await leituraDoEditor.espera(PASTAS_ESPERA_MS, true) === 'largada' || $('ed-atracao').value !== typed) return;
+				if (!edDoTexto(typed)) {
 					// não respondeu: fica o digitado, e o Salvar espera pelas pastas dele
 					state.edTyped = true;
 
@@ -6490,21 +6517,10 @@ projetos com o nome certo).
 
 			// o nome pela metade: a primeira pasta da lista
 			if (first) {
-				clearTimeout(state.edTimer);
-
-				var seq = state.edSeq = (state.edSeq || 0) + 1;
-
-				state.edBusy = true;
 				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
+				leituraDoEditor.le($('ed-atracao').value, { p: edParts(), first: p.first, soPastas: true });
 
-				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
-					if (seq !== state.edSeq) return; // digitou de novo, ou o projeto é outro
-					state.edBusy = false;
-					walk.dono = aepName(p.first);
-					state.edWalk = walk;
-					avisaNomes();
-					edAcceptLevels();
-				});
+				return;
 			}
 			// com a barra: fica o caminho digitado (o que existe é usado, o resto é novo)
 			if (p.deep && edAcceptLevels()) return;

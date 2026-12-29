@@ -99,6 +99,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
   - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
+  - CS15: o Esc com o Enter ou o Tab à espera das pastas (output e editor) larga os dois: o digitado fica como está;
   - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
     do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
   - AN4 a AN8: o ano trocado é só do projeto novo em andamento (não passa para o editor, para o pedido da janela PROMeiro nem
@@ -3956,6 +3957,23 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.ok(recusado.test(await avisoDoRodape(page)), 'output: ' + await avisoDoRodape(page));
 				assert.ok(await page.isVisible('#out-in'), 'o campo do output não apareceu');
 				await page.context().close();
+			}
+		});
+
+		await check('CS15: o Esc com o Enter ou o Tab à espera das pastas: o digitado fica como está (output e editor)', async () => {
+			for (const tecla of ['Enter', 'Tab']) {
+				for (const [abre, campo, texto] of [[() => noOutput(), '#out-in', 'DANÇA DOS FAMOSOS/SEM'], [() => noEditor('domingao com huck/'), '#ed-atracao', 'domingao com huck/DANÇA DOS FAMOSOS/sem']]) {
+					const page = await abre();
+
+					await redeLenta(page, 1200);
+					await colar(page, campo, texto);
+					await page.press(campo, tecla);
+					await page.waitForTimeout(100);
+					await page.press(campo, 'Escape');
+					await page.waitForTimeout(4000);
+					assert.strictEqual(await page.inputValue(campo), texto, campo + ' ' + tecla);
+					await page.context().close();
+				}
 			}
 		});
 
