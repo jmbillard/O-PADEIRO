@@ -137,7 +137,7 @@ Instalar / atualizar:
 
 		file.close();
 
-		return text;
+		return text || '';
 	}
 
 	// literal de string JavaScript (o ExtendScript antigo não tem JSON)
@@ -150,6 +150,21 @@ Instalar / atualizar:
 		file.open('w');
 		file.write(text);
 		file.close();
+	}
+
+	// o que está no arquivo é o texto? sem os acentos, o BOM e as quebras de linha, que mudam na leitura
+	function sameText(file, text) {
+		var clean = function (t) {
+			return String(t).replace(/[^\x20-\x7e]/g, '');
+		};
+
+		return file.exists && clean(readText(file)) === clean(text);
+	}
+
+	function createFolder(folder) {
+		if (folder.exists) return;
+		if (folder.parent) createFolder(folder.parent);
+		folder.create();
 	}
 
 	// Windows: remoção pelo próprio ExtendScript
@@ -277,7 +292,21 @@ Instalar / atualizar:
 		return removed;
 	}
 
-	// O carregador: o manifest da rede e, para cada janela, uma página que abre a página de verdade na rede.
+	// Grava os arquivos ([{ path, text }]) na pasta e confere cada um. → o caminho do que não ficou inteiro, ou ''
+	function writeExtension(folder, files) {
+		for (var i = 0; i < files.length; i++) {
+			var file = new File(folder.fsName + files[i].path);
+
+			createFolder(file.parent);
+			writeText(file, files[i].text);
+			if (!sameText(new File(file.fsName), files[i].text)) return file.fsName;
+		}
+
+		return '';
+	}
+
+	// O carregador: o manifest da rede e, para cada janela, uma página que abre a página de verdade na rede. a instalação
+	// de antes só sai depois que a nova está inteira na pasta de passagem, ao lado. → [os erros]
 	function installExtension() {
 		var manifest = new File(src.fsName + '/CSXS/manifest.xml');
 		var stub = new File(src.fsName + '/loader/stub.html');
@@ -287,15 +316,17 @@ Instalar / atualizar:
 		var xml = readText(manifest);
 		var template = readText(stub);
 		var pages = xml.match(/<MainPath>\.\/client\/[^<]+<\/MainPath>/g) || [];
+		var kept = new File(dest.fsName + '/CSXS/manifest.xml').exists ? ' a instalação de antes continua como estava.' : '';
 
-		removeExtension();
-		new Folder(dest.fsName + '/CSXS').create();
-		new Folder(dest.fsName + '/client').create();
-		writeText(new File(dest.fsName + '/CSXS/manifest.xml'), xml);
+		// a rede pode cair entre o 'existe' e a leitura: o texto vem vazio ou cortado
+		if (!pages.length || !/<\/ExtensionManifest>\s*$/.test(xml)) return ['não foi possível ler ' + manifest.fsName + ' inteiro (a rede caiu?). tente de novo.' + kept];
+		if (!/__PADEIRO_ROOT__/.test(template) || !/__PADEIRO_PAGE__/.test(template) || !/<\/html>\s*$/i.test(template)) return ['não foi possível ler ' + stub.fsName + ' inteiro (a rede caiu?). tente de novo.' + kept];
 
 		var debug = new File(src.fsName + '/.debug');
+		var debugText = debug.exists ? readText(debug) : '';
+		var files = [];
 
-		if (debug.exists) debug.copy(dest.fsName + '/.debug');
+		if (debugText) files.push({ path: '/.debug', text: debugText });
 
 		for (var i = 0; i < pages.length; i++) {
 			var page = pages[i].replace(/^<MainPath>\.\/client\//, '').replace(/<\/MainPath>$/, '');
@@ -307,10 +338,42 @@ Instalar / atualizar:
 					return jsString(page);
 				});
 
-			writeText(new File(dest.fsName + '/client/' + page), html);
+			files.push({ path: '/client/' + page, text: html });
 		}
 
-		return new File(dest.fsName + '/CSXS/manifest.xml').exists ? [] : ['não foi possível gravar em ' + dest.fsName];
+		files.push({ path: '/CSXS/manifest.xml', text: xml }); // por último: sem ele, o After não vê a pasta
+
+		var stage = new Folder(dest.fsName + '.nova');
+
+		removeExtensionFolder(stage);
+
+		var failed = writeExtension(stage, files);
+
+		if (failed) {
+			removeExtensionFolder(stage);
+
+			return ['não foi possível gravar ' + failed + ' (disco cheio ou sem permissão?).' + kept];
+		}
+
+		removeExtension();
+
+		var left = new Folder(dest.fsName);
+
+		// o link que não saiu: gravar nele mexeria na pasta que ele aponta
+		if (left.exists && left.alias) {
+			removeExtensionFolder(stage);
+
+			return ['não foi possível tirar o link ' + dest.fsName + ' (apague à mão e instale de novo).' + kept];
+		}
+		if (!left.exists && new Folder(stage.fsName).rename(EXT_ID)) return [];
+
+		// a pasta de antes não saiu inteira (em uso, no Windows) ou a nova não trocou de nome: grava direto. se falhar, a de
+		// passagem fica: tem tudo, o After também a lê, e a próxima instalação a tira
+		failed = writeExtension(dest, files);
+		if (failed) return ['não foi possível gravar ' + failed + ' (em uso ou sem permissão?). feche o After Effects, abra e instale de novo.'];
+		removeExtensionFolder(stage);
+
+		return [];
 	}
 
 	function enableDebugMode() {

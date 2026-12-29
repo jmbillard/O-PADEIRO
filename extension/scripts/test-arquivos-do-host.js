@@ -20,6 +20,8 @@ conteúdo e a data de modificação, e confere:
   desfazer que não grava vira aviso;
 - abrir pasta no Windows: o caminho vai entre aspas para o explorer;
 - o instalador: a limpeza das cópias do padeiro nas pastas de extensões pula um clone do repositório (com .git).
+- o instalador: a instalação de antes só sai com a nova inteira (lida da rede, gravada e conferida).
+- o índice da busca pelo curl (plano B): só o JSON inteiro troca a cópia, e a de antes fica até a nova estar no lugar.
 
 Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
 
@@ -571,6 +573,214 @@ test('webhook do projeto: o erro ao montar o envio vira aviso (#PAD_152), não n
 	} finally {
 		vm.runInContext('PAD_WEBHOOK_DO_PROJETO.envio = envioAntes; PADX_alerts = null;', ctx);
 	}
+});
+
+// installExtension do instalador, com as funções de arquivo dele, no disco de mentira. os casos mexem no File e no Folder
+// (outras: as funções trocadas) → { errors, installed(caminho) }
+const REDE_EXT = '/rede/padeiro/extension';
+const EXTENSOES = '/userdata/Adobe/CEP/extensions';
+const INSTALADO = EXTENSOES + '/com.jmbillard.opadeiro.panel';
+const MANIFEST = '<ExtensionManifest ExtensionBundleId="com.jmbillard.opadeiro">\n<MainPath>./client/index.html</MainPath>\n<MainPath>./client/bar.html</MainPath>\n</ExtensionManifest>\n';
+const STUB = '<html><script>var ROOT = __PADEIRO_ROOT__; var PAGE = __PADEIRO_PAGE__;</script></html>\n';
+
+function apagarPasta(p) {
+	[disk.files, disk.folders].forEach(function (o) {
+		Object.keys(o).forEach(function (f) { if (f === p || f.indexOf(p + '/') === 0) delete o[f]; });
+	});
+}
+
+function instala(prepara, mac) {
+	const src = readSource(INSTALADOR);
+	const code = src.slice(src.indexOf('\tfunction quote('), src.indexOf('\tfunction enableDebugMode('));
+	const proto = { open: File.prototype.open, read: File.prototype.read, write: File.prototype.write, remove: Folder.prototype.remove, exists: Object.getOwnPropertyDescriptor(File.prototype, 'exists') };
+
+	apagarPasta('/rede');
+	apagarPasta('/userdata');
+	['/userdata', EXTENSOES, INSTALADO, INSTALADO + '/CSXS', INSTALADO + '/client', REDE_EXT].forEach(function (f) { disk.folders[f] = true; });
+	put(REDE_EXT + '/CSXS/manifest.xml', MANIFEST);
+	put(REDE_EXT + '/loader/stub.html', STUB);
+	put(REDE_EXT + '/.debug', '<debug/>');
+	put(INSTALADO + '/CSXS/manifest.xml', 'manifest de antes');
+	put(INSTALADO + '/client/index.html', 'página de antes');
+	put(INSTALADO + '/client/velha.html', 'página que saiu');
+
+	// como no After: o rename troca só o nome, na mesma pasta, e recusa o nome que existe
+	Folder.prototype.rename = function (nome) {
+		const from = this.fsName;
+		const to = this.path + '/' + nome;
+
+		if (!this.exists || disk.folders[to]) return false;
+		[disk.files, disk.folders].forEach(function (o) {
+			Object.keys(o).forEach(function (f) { if (f === from || f.indexOf(from + '/') === 0) { o[to + f.slice(from.length)] = o[f]; delete o[f]; } });
+		});
+
+		return true;
+	};
+	if (prepara) prepara();
+
+	try {
+		// eslint-disable-next-line no-new-func
+		return new Function('EXT_ID', 'OLD_IDS', 'IS_MAC', 'dest', 'src', 'userData', 'File', 'Folder', 'system', code + '\nreturn installExtension();')(
+			'com.jmbillard.opadeiro.panel', [], mac !== false, new Folder(INSTALADO), new Folder(REDE_EXT), '/userdata', File, Folder,
+			{ callSystem: function (cmd) { const m = /^rm -rf "(.*)"$/.exec(cmd); if (m) apagarPasta(m[1]); return ''; } });
+	} finally {
+		File.prototype.open = proto.open;
+		File.prototype.read = proto.read;
+		File.prototype.write = proto.write;
+		Folder.prototype.remove = proto.remove;
+		Object.defineProperty(File.prototype, 'exists', proto.exists);
+		delete Folder.prototype.rename;
+		delete Folder.prototype.alias;
+	}
+}
+
+function dados(p) {
+	return disk.files[p] ? disk.files[p].data : null;
+}
+
+function comoAntes() {
+	ok(dados(INSTALADO + '/CSXS/manifest.xml') === 'manifest de antes' && dados(INSTALADO + '/client/index.html') === 'página de antes', 'a instalação de antes mudou: ' + JSON.stringify([dados(INSTALADO + '/CSXS/manifest.xml'), dados(INSTALADO + '/client/index.html')]));
+	ok(!disk.folders[INSTALADO + '.nova'] && !dados(INSTALADO + '.nova/CSXS/manifest.xml'), 'sobrou a pasta de passagem');
+}
+
+function instalouInteiro(errors) {
+	ok(JSON.stringify(errors) === '[]', 'erros: ' + JSON.stringify(errors));
+	ok(dados(INSTALADO + '/CSXS/manifest.xml') === MANIFEST, 'o manifest: ' + dados(INSTALADO + '/CSXS/manifest.xml'));
+	['index.html', 'bar.html'].forEach(function (p) {
+		ok(dados(INSTALADO + '/client/' + p) === STUB.replace('__PADEIRO_ROOT__', '"' + REDE_EXT + '"').replace('__PADEIRO_PAGE__', '"' + p + '"'), p + ': ' + dados(INSTALADO + '/client/' + p));
+	});
+	ok(dados(INSTALADO + '/.debug') === '<debug/>', 'o .debug');
+	ok(!disk.folders[INSTALADO + '.nova'], 'sobrou a pasta de passagem');
+}
+
+test('instalador: instala por cima da de antes (Mac e Windows) e na máquina sem nada, sem sobra', function () {
+	[true, false].forEach(function (mac) {
+		instalouInteiro(instala(null, mac));
+		ok(!dados(INSTALADO + '/client/velha.html'), 'a página que saiu continua');
+	});
+	instalouInteiro(instala(function () { apagarPasta('/userdata/Adobe'); }));
+	ok(disk.folders['/userdata/Adobe/CEP'], 'as pastas de cima não foram criadas');
+});
+
+[
+	['a rede cai entre o "existe" e a leitura (tudo volta vazio)', function () { const read = File.prototype.read; File.prototype.read = function () { return this.fsName.indexOf('/rede/') === 0 ? '' : read.apply(this, arguments); }; }],
+	['a rede não deixa abrir o manifest', function () { const open = File.prototype.open; File.prototype.open = function () { return /^\/rede\/.*manifest/.test(this.fsName) ? false : open.apply(this, arguments); }; const read = File.prototype.read; File.prototype.read = function () { return /^\/rede\/.*manifest/.test(this.fsName) ? '' : read.apply(this, arguments); }; }],
+	['o manifest veio cortado', function () { put(REDE_EXT + '/CSXS/manifest.xml', MANIFEST.slice(0, -30)); }],
+	['o manifest sem nenhuma página', function () { put(REDE_EXT + '/CSXS/manifest.xml', '<ExtensionManifest></ExtensionManifest>'); }],
+	['o stub veio cortado', function () { put(REDE_EXT + '/loader/stub.html', STUB.slice(0, -12)); }],
+	['o stub sem uma das marcas', function () { put(REDE_EXT + '/loader/stub.html', STUB.replace('__PADEIRO_PAGE__', '""')); }],
+	['o disco não grava', function () { File.prototype.write = function () { return false; }; }],
+	['o disco enche no meio (a gravação diz que deu certo)', function () { let n = 0; const write = File.prototype.write; File.prototype.write = function (t) { return write.call(this, ++n > 1 ? t.slice(0, 10) : t); }; }]
+].forEach(function (c) {
+	test('instalador: ' + c[0] + ': erro claro, e a instalação de antes fica', function () {
+		const errors = instala(c[1]);
+
+		ok(errors.length === 1 && /continua como estava/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+		comoAntes();
+	});
+});
+
+test('instalador: a pasta de antes que não sai (Windows, em uso) ou não troca de nome: grava dentro dela, como antes', function () {
+	instalouInteiro(instala(function () {
+		const remove = Folder.prototype.remove;
+
+		Folder.prototype.remove = function () { return this.fsName === INSTALADO ? false : remove.call(this); };
+	}, false));
+	instalouInteiro(instala(function () { Folder.prototype.rename = function () { return false; }; }));
+});
+
+test('instalador: nem a troca nem a gravação direta: o erro aparece, e a nova fica inteira na pasta de passagem', function () {
+	const errors = instala(function () {
+		const open = File.prototype.open;
+
+		Folder.prototype.rename = function () { return false; };
+		const write = File.prototype.write;
+		const preso = function (f) { return f.fsName.indexOf(INSTALADO + '/') === 0; };
+
+		File.prototype.open = function (mode) { return mode === 'w' && preso(this) ? false : open.apply(this, arguments); };
+		File.prototype.write = function (t) { return preso(this) ? false : write.call(this, t); };
+	});
+
+	ok(errors.length === 1 && /não foi possível gravar/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+	ok(dados(INSTALADO + '.nova/CSXS/manifest.xml') === MANIFEST, 'a nova não ficou');
+});
+
+test('instalador: a de antes é um link que não saiu (o repositório de quem desenvolve): nada é gravado dentro dele', function () {
+	const errors = instala(function () { Object.defineProperty(Folder.prototype, 'alias', { configurable: true, get() { return this.fsName === INSTALADO; } }); }, false);
+
+	ok(errors.length === 1 && /link/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+	comoAntes();
+});
+
+// o plano B da busca: o curl grava o índice baixado no arquivo que a linha dele diz (-o)
+const INDICE = JSON.stringify({ v: 2, generated: '2026-01-01', roots: { p: '//srv/VFX' }, items: [{ n: 'BOA {' }, { n: 'NOVA' }] });
+
+function baixaIndice(baixado, prepara) {
+	const copia = vm.runInContext('psCopyFile().fsName', ctx);
+	const pasta = parentOf(copia) + '/';
+	const callSystem = ctx.system.callSystem;
+	const rename = File.prototype.rename;
+	const res = {};
+
+	Object.keys(disk.files).forEach(function (f) { if (f.indexOf(copia) === 0) delete disk.files[f]; });
+	put(copia, 'A BOA');
+	vm.runInContext("var urlAntes = PS_INDEX_URL, localAntes = padLocalMode, aplicaAntes = padApplyConfig; padApplyConfig = function () {}; PS_INDEX_URL = 'https://n8n.exemplo.com/webhook/buscar'; padLocalMode = function () { return false; };", ctx);
+	ctx.system.callSystem = function (cmd) {
+		const m = /-o '([^']+)'/.exec(cmd);
+
+		if (m && baixado !== null) put(m[1], baixado);
+
+		return '';
+	};
+	if (prepara) prepara(copia);
+
+	try {
+		res.res = run('searchDownload');
+	} finally {
+		ctx.system.callSystem = callSystem;
+		File.prototype.rename = rename;
+		vm.runInContext('PS_INDEX_URL = urlAntes; padLocalMode = localAntes; padApplyConfig = aplicaAntes;', ctx);
+	}
+	res.copia = dados(copia);
+	res.sobras = Object.keys(disk.files).filter(function (f) { return f.indexOf(pasta) === 0 && f.indexOf(copia) === 0 && f !== copia; });
+
+	return res;
+}
+
+test('busca (plano B): o índice inteiro troca a cópia, sem sobra', function () {
+	const r = baixaIndice(INDICE);
+
+	ok(r.res.ok && r.res.data.downloaded === true && r.res.data.text === INDICE, JSON.stringify(r.res).slice(0, 200));
+	ok(r.copia === INDICE && !r.sobras.length, JSON.stringify([r.copia, r.sobras]));
+});
+
+[
+	['cortado no meio', INDICE.slice(0, 70)],
+	['cortado logo depois de um }', INDICE.slice(0, INDICE.indexOf('},{') + 1)],
+	['uma página de erro', '<html>502</html>'],
+	['vazio', ''],
+	['que não veio', null]
+].forEach(function (c) {
+	test('busca (plano B): o índice ' + c[0] + ' não troca a cópia boa', function () {
+		const r = baixaIndice(c[1]);
+
+		ok(r.copia === 'A BOA', 'a cópia virou: ' + r.copia);
+		ok(r.res.ok && r.res.data.downloaded === false && r.res.data.text === 'A BOA', JSON.stringify(r.res).slice(0, 200));
+		ok(!r.sobras.length, 'sobras: ' + r.sobras);
+	});
+});
+
+test('busca (plano B): a nova que não entra no lugar não apaga a boa', function () {
+	const r = baixaIndice(INDICE, function (copia) {
+		const rename = File.prototype.rename;
+
+		// o arquivo baixado está preso: só a cópia boa troca de nome
+		File.prototype.rename = function (nome) { return copia.indexOf('/' + nome) > 0 && dados(this.fsName) === INDICE ? false : rename.call(this, nome); };
+	});
+
+	ok(r.copia === 'A BOA', 'a cópia virou: ' + r.copia);
+	ok(r.res.ok && r.res.data.text === INDICE, 'o índice baixado inteiro vale nesta busca: ' + JSON.stringify(r.res).slice(0, 200));
+	ok(!r.sobras.length, 'sobras: ' + r.sobras);
 });
 
 console.log('');

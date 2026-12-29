@@ -22,6 +22,9 @@ Folder, $, app, system) num Mac sem nenhum volume montado, e confere:
 E o plano do projeto novo (PADX.projectPlan) com o caminho do tipo terminando numa pasta de projetos de outra grafia
 (…/01 PROJETOS, existe …/01_PROJETOS): a de projetos é a que existe, e o .aep que já está nela aparece.
 
+E o que vai ao disco no Criar e no Salvar d'O PROJETISTA: o "… N" (mode: increment) nunca salva por cima de um .aep, e
+o output que não pôde ser criado vira aviso, sem ir para os dados do projeto.
+
 Roda em Node, sem dependências, sem navegador e sem After: não é teste no After de verdade.
 
 uso: node extension/scripts/test-montagem.js   (sai com 1 se algum caso falhar)
@@ -76,7 +79,7 @@ function File(p) {
 	this.path = parentOf(this.fsName);
 	this.encoding = 'UTF-8';
 }
-Object.defineProperty(File.prototype, 'exists', { get() { return disk.files.hasOwnProperty(this.fsName); } });
+Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return disk.files.hasOwnProperty(this.fsName); } });
 Object.defineProperty(File.prototype, 'parent', { get() { return new Folder(this.path); } });
 Object.defineProperty(File.prototype, 'modified', { get() { return new Date(1000); } });
 Object.defineProperty(File.prototype, 'length', { get() { return (disk.files[this.fsName] || '').length; } });
@@ -519,6 +522,111 @@ test('o servidor do EDIT_IN_PLACE (e do -2) vem da letra do mapa de drives; fora
 	} finally {
 		vm.runInContext('DRIVE_MAP = mapaAntes; PAD_SHARE_SERVERS = sharesAntes; PAD_DEFAULT_SERVER = padraoAntes; PAD_MAPA_DE_DRIVES = mapaDeDrivesAntes;', ctx);
 	}
+});
+
+// O PROJETISTA gravando: o After de mentira põe o .aep no disco, e os dados do padeiro ficam num objeto
+function gravando(fn) {
+	const project = ctx.app.project;
+	const saves = [];
+
+	vm.runInContext('var metaReadAntes = padMetaRead, metaWriteAntes = padMetaWrite, DADOS = {}; padMetaRead = function () { return DADOS; };' +
+		'padMetaWrite = function (d) { for (var k in d) if (d[k] != null) DADOS[k] = d[k]; };', ctx);
+	project.save = function (f) {
+		const to = f || project.file;
+
+		saves.push(to.fsName);
+		disk.files[to.fsName] = 'novo';
+		project.file = to;
+	};
+
+	try {
+		fn(saves);
+	} finally {
+		vm.runInContext('padMetaRead = metaReadAntes; padMetaWrite = metaWriteAntes;', ctx);
+		delete project.save;
+		project.file = null;
+	}
+}
+
+[99, 100, 250].forEach(function (last) {
+	test('criar com o nome repetido (increment), com BASE e BASE 2 a ' + last + ' na pasta: salva no próximo livre, nunca por cima', function () {
+		fimDeAno();
+
+		const dir = ATR_FIM + '/01_PROJETOS/';
+
+		for (let n = 2; n <= last; n++) disk.files[dir + 'ATRACAO TESTE ' + n + '.aep'] = 'de antes';
+
+		try {
+			gravando(function (saves) {
+				const res = run('projectCreate', { atracao: 'ATRACAO TESTE', path: ATR_FIM, what: '', mode: 'increment' });
+
+				if (!res.ok) throw new Error(res.error);
+				if (saves.join() !== dir + 'ATRACAO TESTE ' + (last + 1) + '.aep') throw new Error('salvou em ' + saves.join());
+				if (disk.files[dir + 'ATRACAO TESTE ' + last + '.aep'] !== 'de antes') throw new Error('gravou por cima do ' + last);
+			});
+		} finally {
+			for (let n = 2; n <= last + 1; n++) delete disk.files[dir + 'ATRACAO TESTE ' + n + '.aep'];
+		}
+	});
+});
+
+test('criar com o nome repetido: sem achar um nome livre (tudo responde "existe"), erro claro, e nada é salvo', function () {
+	fimDeAno();
+
+	const exists = Object.getOwnPropertyDescriptor(File.prototype, 'exists');
+
+	Object.defineProperty(File.prototype, 'exists', { configurable: true, get() { return /ATRACAO TESTE( \d+)?\.aep$/.test(this.fsName) || exists.get.call(this); } });
+	try {
+		gravando(function (saves) {
+			const res = run('projectCreate', { atracao: 'ATRACAO TESTE', path: ATR_FIM, what: '', mode: 'increment' });
+
+			if (res.ok || !/^#PAD_092/.test(res.error)) throw new Error(JSON.stringify(res).slice(0, 200));
+			if (saves.length) throw new Error('salvou em ' + saves.join());
+		});
+	} finally {
+		Object.defineProperty(File.prototype, 'exists', exists);
+	}
+});
+
+// o Salvar do editor com o output da atração nova (outputCreate)
+const OUT_NOVO = '/Volumes/share_exemplo/OUT/ATRACAO TESTE';
+
+function salvarComOutput(recusa, fn) {
+	fimDeAno();
+	disk.folders['/Volumes/share_exemplo/OUT'] = true;
+
+	const create = Folder.prototype.create;
+
+	Folder.prototype.create = function () { return recusa && this.fsName.indexOf(OUT_NOVO) === 0 ? false : create.call(this); };
+	try {
+		gravando(function (saves) {
+			vm.runInContext('DADOS = { atracao: "OUTRA", output: "/Volumes/share_exemplo/OUT/OUTRA" };', ctx);
+
+			const res = run('projectSave', { atracao: 'ATRACAO TESTE', what: 'VT', root: ATR_FIM, output: OUT_NOVO, outputCreate: true });
+
+			if (!res.ok) throw new Error(res.error);
+			if (saves.join() !== ATR_FIM + '/01_PROJETOS/ATRACAO TESTE VT.aep') throw new Error('salvou em ' + saves.join());
+			fn(res.data, vm.runInContext('DADOS', ctx));
+		});
+	} finally {
+		Folder.prototype.create = create;
+		delete disk.files[ATR_FIM + '/01_PROJETOS/ATRACAO TESTE VT.aep'];
+	}
+}
+
+test('salvar o projeto aberto com a pasta de output que não pôde ser criada: salva, avisa, e o output não vai para os dados', function () {
+	salvarComOutput(true, function (cur, dados) {
+		if (dados.output !== '' || cur.output !== '') throw new Error('o output nos dados: ' + JSON.stringify([dados.output, cur.output]));
+		if (!cur.warnings || cur.warnings.length !== 1 || !/^#PAD_091/.test(cur.warnings[0]) || cur.warnings[0].indexOf(OUT_NOVO) < 0) throw new Error('o aviso: ' + JSON.stringify(cur.warnings));
+	});
+});
+
+test('salvar o projeto aberto com o output novo que pôde ser criado: a pasta existe, está nos dados, e nenhum aviso', function () {
+	salvarComOutput(false, function (cur, dados) {
+		if (!disk.folders[OUT_NOVO]) throw new Error('a pasta não foi criada');
+		if (dados.output !== OUT_NOVO || cur.output !== OUT_NOVO) throw new Error('o output: ' + JSON.stringify([dados.output, cur.output]));
+		if (cur.warnings) throw new Error('aviso: ' + JSON.stringify(cur.warnings));
+	});
 });
 
 console.log('');
