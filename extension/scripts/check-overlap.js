@@ -31,6 +31,7 @@ const { rodarTelas } = require('./ui-states');
 const EXCECOES = {
 	criador: ['li por cima de '],
 	'criador: atração nova escolhida na lista': ['li por cima de '],
+	'criador: nome de outro template': ['li por cima de '],
 	'criador: caixa de texto aberta': ['li por cima de ']
 };
 

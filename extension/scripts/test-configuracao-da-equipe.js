@@ -149,7 +149,12 @@ File.prototype.rename = function (nome) {
 
 	return true;
 };
-File.decode = function (s) { return decodeURI(s); };
+// o que não é um código válido fica como está, sem erro, como no ExtendScript
+File.decode = function (s) {
+	return String(s).replace(/(%[0-9a-f]{2})+/gi, function (part) {
+		try { return decodeURI(part); } catch (err) { return part; }
+	});
+};
 
 function Folder(p) {
 	if (!(this instanceof Folder)) return new Folder(p);
@@ -166,7 +171,7 @@ Folder.prototype.getFiles = function () {
 
 	return daPasta.map(function (f) { return new File(f); });
 };
-Folder.decode = function (s) { return decodeURI(s); };
+Folder.decode = File.decode;
 
 function novoContexto() { return vm.createContext({
 	File, Folder,
@@ -2347,6 +2352,7 @@ test('O CONFEITEIRO por cima de um template que já existe, em pasta com % e #: 
 
 	disk.folders[pasta] = true;
 	put(pasta + '/T 100%_config.json', '{"configName":"DE ANTES"}');
+	put(pasta + '/T 100%.aet', 'x');
 	ctx.__pasta = pasta;
 	vm.runInContext(`(function () {
 		var comp = new CompItem();
