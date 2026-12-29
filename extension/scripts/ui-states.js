@@ -78,6 +78,24 @@ async function projectSimilar(page, nova) {
 	await page.waitForTimeout(1500);
 }
 
+// O PROJETISTA com o JÁ NA PASTA cheio, pelo pedido da janela PROMeiro: dois .aep do card (em amarelo) e os comuns, com
+// um marcado pelo nome que o "o que é" dá: o do card ('g5') ou o comum ('servico')
+async function projectFolder(page, what) {
+	await page.evaluate(async () => {
+		window.PAD_MOCK_EXISTING = [
+			{ name: 'PREMIO REDE GLOBO G5 V2', sub: 'CHAMADAS' },
+			{ name: 'PREMIO REDE GLOBO G5', modified: Date.now() - 72 * 3600000 },
+			{ name: 'PREMIO REDE GLOBO REGIONAL' },
+			{ name: 'PREMIO REDE GLOBO SERVICO', modified: Date.now() - 30 * 3600000 }
+		];
+		await window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recUi', claq: 'Premio Rede Globo G5', atr: 'Prêmio Rede Globo', card: '6750aa11bb22cc33dd44ee01', filme: '' } });
+	});
+	await page.waitForTimeout(5000);
+	await page.fill('#arq-what', what);
+	await page.waitForSelector('.wz-file.is-on', { timeout: 4000 });
+	await page.waitForTimeout(500);
+}
+
 // O ARQUIVISTA abre vazio: a pasta é digitada no campo (o mock responde com uma pasta de exemplo)
 async function filesFolder(page) {
 	await page.fill('#fl-path', '/Volumes/VFX/imagem/drive_l/Fileserver_3/SHOWS/PREMIO MULTISHOW/2026/_serviço');
@@ -542,6 +560,9 @@ const CHECKS = [
 		});
 		await p.waitForTimeout(5000);
 	}],
+	// o JÁ NA PASTA com as linhas todas: a do card, as comuns e a marcada (o nome do projeto novo)
+	['projeto: já na pasta, com uma marcada', 'projetista.html?mock', (p) => projectFolder(p, 'servico')],
+	['projeto: já na pasta, com a do card marcada', 'projetista.html?mock', (p) => projectFolder(p, 'g5')],
 	// a pasta nova (R7 da revisão do #79): o nome em azul e a etiqueta no fim da linha do projeto e da do output.
 	// uma pasta nova abaixo da atração
 	['projeto: pasta nova no caminho', 'projetista.html?mock', async (p) => {
@@ -727,6 +748,12 @@ const CHECKS = [
 	['templates: produção aberta', 'index.html?mock', async (p) => {
 		await p.locator('.picker-prod .dropdown-trigger').click();
 		await p.waitForTimeout(300);
+	}],
+	['criador: atração nova escolhida na lista', 'confeiteiro.html?mock', async (p) => {
+		await p.fill('#atr-picker input', 'domingao');
+		await p.waitForTimeout(900);
+		await p.locator('.combo-item', { hasText: 'nova atração' }).click();
+		await p.waitForTimeout(700);
 	}],
 	['criador: caixa de texto aberta', 'confeiteiro.html?mock', async (p) => {
 		await p.locator('.confeiteiro-glass .dropdown-trigger').first().click();

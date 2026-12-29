@@ -267,6 +267,16 @@
   color: var(--blue-500);
 }
 
+/* a escolhida continua marcada com o realce em cima: o ✓ dos seletores (.dropdown-item) */
+.combo-item.is-on::after {
+  flex: 0 0 auto;
+  content: "✓";
+}
+
+.combo-item.is-on > .combo-title:last-child {
+  margin-right: auto; /* sem o detalhe, o ✓ também fica à direita */
+}
+
 .combo-item:hover,
 .combo-item.is-hover {
   background: var(--realce-da-linha);

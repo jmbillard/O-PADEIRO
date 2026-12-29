@@ -1296,9 +1296,9 @@ body.project-page {
   font-weight: 500;
 }
 
+/* o realce entra como um véu por cima do fundo que a linha já tem (o amarelo do card, o da marcada): qualquer uma muda */
 .wz-file:hover {
-  background: rgb(var(--accent-rgb) / 8%);
-  color: var(--text-secondary);
+  background-image: linear-gradient(var(--realce-da-linha), var(--realce-da-linha));
 }
 
 /* o foco do teclado: o anel do guia (1 px azul), por dentro (a lista rola e cortaria o de fora) */
@@ -1310,10 +1310,16 @@ body.project-page {
   box-shadow: inset 0 0 0 1px var(--blue-500);
 }
 
-/* o marcado: em destaque pelo fundo (os outros não apagam: o texto deles precisa ler) */
+/* o marcado: em destaque pelo fundo (os outros não apagam: o texto deles precisa ler) e com o ✓ dos seletores, que o
+   separa da linha com o mouse em cima (o contorno por dentro é do foco) */
 .wz-file.is-on {
-  background: rgb(var(--accent-rgb) / 14%);
+  background-color: var(--realce-da-linha);
   color: var(--text-primary);
+}
+
+.wz-file.is-on::after {
+  flex: 0 0 auto;
+  content: "✓";
 }
 
 .wz-file.is-on svg {
@@ -1324,6 +1330,13 @@ body.project-page {
 /* o que tem o nome do projeto que vai ser criado */
 .wz-file.is-same {
   color: var(--waiting);
+}
+
+/* com o véu por cima, o amarelo escuro do texto não lê mais, nem o secundário na marcada, que fica com dois véus */
+.wz-file.is-same:hover,
+.wz-file:hover .wz-file-tag,
+.wz-file.is-on:hover .wz-file-name > * {
+  color: var(--text-primary);
 }
 
 .wz-files-note {
@@ -1967,7 +1980,7 @@ body.project-page {
 }
 
 .wz-file.is-card {
-  background: var(--waiting-bg);
+  background-color: var(--waiting-bg);
   color: var(--text-primary);
 }
 
@@ -1977,7 +1990,7 @@ body.project-page {
 }
 
 .wz-file.is-card.is-on {
-  background: rgb(var(--accent-rgb) / 14%);
+  background-color: var(--realce-da-linha);
 }
 
 .wz-file.is-card.is-on svg {

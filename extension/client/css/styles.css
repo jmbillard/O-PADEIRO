@@ -261,6 +261,12 @@ summary {
   --selecao-texto: rgb(var(--on-brand-contra));
 }
 
+/* a lista aberta dentro do vidro é opaca: a seleção de sempre */
+.confeiteiro-glass .combo.is-open {
+  --selecao-fundo: rgb(var(--accent-rgb) / 34%);
+  --selecao-texto: var(--text-primary);
+}
+
 button,
 summary {
   -webkit-tap-highlight-color: transparent;

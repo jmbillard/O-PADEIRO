@@ -364,8 +364,13 @@ ul {
   transition: background 0.1s;
 }
 
+/* a linha realçada, na paleta do PROMeiro: a --neutro quase não aparece sobre o cartão escuro */
 .pr-menu-item:hover {
-  background: var(--neutro);
+  background: rgb(var(--tinta-rgb) / 10%);
+}
+
+.pr-menu-item:hover small {
+  color: var(--tinta2);
 }
 
 .pr-menu-item small {

@@ -37,6 +37,8 @@ const EXCECOES = {
 	'configuração: rascunho recuperado': X_DO_AVISO,
 	'configuração: conflito': X_DO_AVISO,
 	'configuração: salvar sem a rede': X_DO_AVISO,
+	// a caixa da atração nova dentro da lista aberta (raio 12, a do campo): já era assim quando a tela entrou
+	'criador: atração nova escolhida na lista': ['div#atr-picker.atr-picker.combo (raio 12.0) ⊃ div.atr-nova-box'],
 	'arquivista: renomeando, janela mínima': ['div.fl-table (raio 16.0) ⊃ span.fl-st.is-use'],
 	// os cantos do balão do tour (passo da configuração) fora da conta: o balão tem raio 30 para a barra de 84 px, e o ícone
 	// (raio 20) e os botões (raio 14) de dentro não acompanham. Entram num mockup novo do tour, ainda por propor: até lá,

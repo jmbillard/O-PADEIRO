@@ -9,9 +9,10 @@ Abre as janelas no navegador (modo de teste, mock-host.js), passa pelas telas de
 fundo do campo (contraste de pelo menos 1.3) e a letra selecionada tem de ler bem sobre ele (4.5). Sobre o degradê
 (campos de letra clara ou escura da tinta --on-brand) o fundo do campo é cada ponta do degradê.
 
-Nas listas (as sugestões, os seletores, os menus e os textos da busca), a linha com o mouse ou com a seta em cima: ela
-ocupa a largura toda da lista, o realce aparece (contraste de pelo menos 1.15 com o fundo) e o texto em cima dele lê
-bem (4.5).
+Nas listas (as sugestões, os seletores, os menus, os textos da busca, o JÁ NA PASTA e o menu da praça do PROMeiro), a
+linha com o mouse ou com a seta em cima: ela ocupa a largura toda da lista, o realce aparece (contraste de pelo menos 1.15
+com o fundo), muda a linha como ela estava parada (a do card é amarela, a escolhida tem fundo) e o texto em cima dele lê bem (4.5). A escolhida se
+distingue de uma linha comum com o realce por algo além do fundo e da cor do texto: um ✓, um contorno ou o peso da letra.
 
 Roda no tema claro, no escuro e num tema de cores claras (amarelo), como na lista "antes de enviar" do guia de UI.
 
@@ -97,7 +98,7 @@ function medirSelecao(temas) {
 }
 
 // as linhas das listas e a classe com que as setas marcam cada uma (os menus e a busca só têm o mouse)
-const LINHAS = [['.combo-item', 'is-hover'], ['.tipo-chip', 'is-hover'], ['.dropdown-item', 'is-active'], ['.menu-popover button', ''], ['.comp-title', ''], ['.text-row', '']];
+const LINHAS = [['.combo-item', 'is-hover'], ['.tipo-chip', 'is-hover'], ['.dropdown-item', 'is-active'], ['.menu-popover button', ''], ['.comp-title', ''], ['.text-row', ''], ['.wz-file', ''], ['.pr-menu-item', '']];
 
 // a largura de cada linha e, da primeira linha de cada lista (e da escolhida), onde pôr o mouse
 function acharLinhas(tipos) {
@@ -117,9 +118,10 @@ function acharLinhas(tipos) {
 			// os tipos ficam numa grade de três colunas (a largura é a da coluna); offsetWidth: sem a escala de um menu abrindo
 			if (t[0] !== '.tipo-chip' && e.offsetWidth < largura - 1) problemas.push(nome + ': a linha não ocupa a lista toda (' + e.offsetWidth + ' de ' + Math.round(largura) + ' px)');
 
-			const escolhida = e.matches('.is-on, .is-selected');
+			const escolhida = e.matches('.is-on, .is-selected, [aria-checked="true"]');
+			const jeito = t[0] + (escolhida ? ' escolhida' : '') + (e.matches('.is-card') ? ' do card' : '');
 
-			if (vistas.some((v) => v.lista === lista && v.tipo === t[0] && v.escolhida === escolhida)) return;
+			if (vistas.some((v) => v.lista === lista && v.jeito === jeito)) return;
 			e.scrollIntoView({ block: 'nearest' });
 
 			const p = e.getBoundingClientRect();
@@ -127,9 +129,9 @@ function acharLinhas(tipos) {
 			const y = p.top + p.height / 2;
 
 			if (!e.contains(document.elementFromPoint(x, y))) return; // coberta por outra coisa
-			vistas.push({ lista: lista, tipo: t[0], escolhida: escolhida });
+			vistas.push({ lista: lista, jeito: jeito });
 			e.setAttribute('data-linha', linhas.length);
-			linhas.push({ x: x, y: y, nome: nome, classe: t[1] });
+			linhas.push({ nome: nome, classe: t[1], escolhida: escolhida, lista: vistas.findIndex((v) => v.lista === lista) });
 		});
 	});
 
@@ -152,14 +154,15 @@ function lerLinha(i) {
 	const fundo = (n) => {
 		if (!n) return [255, 255, 255];
 
-		const c = cor(getComputedStyle(n).backgroundColor);
+		const cs = getComputedStyle(n);
+		const c = cor(cs.backgroundColor);
 		const a = c.length > 3 ? c[3] : 1;
+		const cheio = a === 1 ? c : fundo(n.parentElement).map((x, k) => c[k] * a + x * (1 - a));
+		// o véu por cima do fundo da linha: um degradê de uma cor só
+		const veu = /^linear-gradient\((rgba?\([^)]*\)), \1\)$/.exec(cs.backgroundImage);
+		const v = veu ? cor(veu[1]) : null;
 
-		if (a === 1) return c;
-
-		const base = fundo(n.parentElement);
-
-		return base.map((x, k) => c[k] * a + x * (1 - a));
+		return v ? cheio.map((x, k) => v[k] * (v.length > 3 ? v[3] : 1) + x * (1 - (v.length > 3 ? v[3] : 1))) : cheio;
 	};
 	const textos = [];
 	const andar = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -171,7 +174,11 @@ function lerLinha(i) {
 	}
 	textos.sort((a, b) => a.k - b.k);
 
-	return { realce: contraste(fundo(e), fundo(e.parentElement)), texto: textos[0] };
+	// o que marca a escolhida além do fundo e da cor do texto (um contorno transparente não conta)
+	const cs = getComputedStyle(e);
+	const marca = [getComputedStyle(e, '::after').content, parseFloat(cs.borderTopWidth) ? cs.borderTopColor : '', cs.boxShadow, cs.fontWeight].join(' | ');
+
+	return { realce: contraste(fundo(e), fundo(e.parentElement)), cores: fundo(e).concat(cor(cs.color).slice(0, 3)), acesa: e.matches('.is-hover, .is-active'), marca: marca, texto: textos[0] };
 }
 
 async function medirRealce(page) {
@@ -182,8 +189,15 @@ async function medirRealce(page) {
 		if (!achadas.linhas.length) break;
 		await page.evaluate((t) => PAD_THEME.apply(Object.assign({}, PAD_THEME.defaults, t)), tema[1]);
 
+		const comuns = {}; // a marca de uma linha comum, por lista e modo
+		const escolhidas = [];
+
 		for (let i = 0; i < achadas.linhas.length; i++) {
 			const linha = achadas.linhas[i];
+
+			await page.mouse.move(1, 1);
+
+			const parada = await page.evaluate(lerLinha, i);
 
 			for (const modo of linha.classe ? ['mouse', 'setas'] : ['mouse']) {
 				if (modo === 'mouse') {
@@ -222,10 +236,18 @@ async function medirRealce(page) {
 
 				const nome = linha.nome + ' (' + modo + ', ' + tema[0] + ')';
 
+				const onde = linha.lista + ' ' + modo;
+
+				if (linha.escolhida) escolhidas.push({ onde: onde, marca: lido.marca, nome: nome });
+				else comuns[onde] = lido.marca;
+				if (parada && !parada.acesa && Math.max(...lido.cores.map((x, k) => Math.abs(x - parada.cores[k]))) < 6) problemas.push(nome + ': nada muda com o realce');
 				if (lido.realce < 1.15) problemas.push(nome + ': o realce quase não aparece (' + lido.realce.toFixed(2) + ':1)');
 				if (lido.texto && lido.texto.k < 4.5) problemas.push(nome + ': o texto ' + lido.texto.quem + ' lê mal sobre o realce (' + lido.texto.k.toFixed(2) + ':1)');
 			}
 		}
+		escolhidas.forEach((e) => {
+			if (comuns[e.onde] === e.marca) problemas.push(e.nome + ': a escolhida fica igual a uma linha comum');
+		});
 	}
 
 	return problemas;
