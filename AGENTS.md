@@ -23,12 +23,10 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - Regra de parada: se uma tarefa começada direto pedir uma segunda investigação (mais uma leitura de código para
   achar a causa, ou um script de teste), o gestor para e passa a um subagente, com o que já descobriu.
 - Mudança de interface: mockup primeiro, aprovado antes de implementar.
-- Precisou de uma decisão do usuário: abrir a tela de perguntas com opções (`AskUserQuestion`), com o contexto na própria
-  pergunta e a recomendada primeiro; juntar as pendentes numa tela só. Nunca deixar a pergunta só no texto.
 - Respostas em português.
 - Quando precisar do usuário, o gestor abre a caixa de perguntas (`AskUserQuestion`), com opções prontas e a
-  recomendada primeiro. Pergunta escrita só no meio da mensagem não vale como feita: ele não acompanha o texto na
-  velocidade em que os agentes trabalham. O que não depende dele, o gestor decide e segue.
+  recomendada primeiro, o contexto na própria pergunta e as pendentes juntas numa tela só. Pergunta escrita só no meio
+  da mensagem não vale como feita: ele não acompanha o texto na velocidade em que os agentes trabalham. O que não depende dele, o gestor decide e segue.
 
 ## Regras do código
 
