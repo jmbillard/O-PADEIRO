@@ -1982,7 +1982,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 				c.video.concat(c.audio).forEach(function (faixa) { clipes += faixa.length; });
 			});
 
-			return { name: a.name, comps: a.aaf.comps.length, clipes: clipes, faltam: a.aaf.midias.length - embutidas, recusadas: 0, embutidas: embutidas, cortadas: 0 };
+			return { name: a.name, comps: a.aaf.comps.length, clipes: clipes, faltam: a.aaf.midias.length - embutidas, recusadas: 0, embutidas: embutidas, semMidia: 0, cortados: 0, cortadas: 0, meiaTaxa: 0 };
 		},
 
 		// O VERSIONADOR: ?mock=unsaved simula um projeto nunca salvo

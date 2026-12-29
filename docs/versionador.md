@@ -21,14 +21,16 @@ a ferramenta **importar** da barra: traz um projeto do After de qualquer versão
 
 `◖ clique esquerdo` em **importar** → escolha um `.aaf` exportado do Premiere ou do Avid. o padeiro recria no After o que estiver nele, numa pasta com o nome do arquivo:
 
-- **as comps** → uma por sequência, com o nome, a taxa, a duração e o timecode dela. o tamanho é o da mídia (o AAF não guarda o da sequência).
+- **as comps** → uma por sequência, com o nome, a taxa, a duração e o timecode dela. o tamanho é o que cobre mais quadros nas faixas de vídeo (o AAF não guarda o da sequência), já em pixel quadrado: a mídia de 1440x1080 em 16:9 dá uma comp de 1920x1080. a sequência só de som usa a taxa do timecode ou, sem ele, 30.
 - **os layers** → um por clipe, com os cortes no lugar, na ordem das faixas: o vídeo em cima, o som embaixo. o vídeo entra mudo quando o AAF tem faixas de som.
-- **as mídias** → cada arquivo uma vez só. o padeiro procura no caminho que o AAF guarda (convertido entre Windows e Mac pelo mapa de drives, como n'O CATADOR) e, sem achar, na pasta do `.aaf`. a que falta vira um **placeholder** com o nome e a duração dela: clique direito nele > Replace Footage (Substituir metragem) e os cortes continuam no lugar.
+- **as mídias** → cada arquivo uma vez só. o padeiro procura no caminho que o AAF guarda (convertido entre Windows e Mac pelo mapa de drives, como n'O CATADOR) e, sem achar, na pasta do `.aaf`. o acento escrito dos dois jeitos (Mac e Windows) conta. a que falta vira um **placeholder** com o nome e a duração dela: clique direito nele > Replace Footage (Substituir metragem) e os cortes continuam no lugar.
+- **o trecho que a mídia não tem** → o arquivo achado é mais curto do que a edição usava (trocado, ou com o timecode da fita): o clipe que passa do fim é cortado ali, e o que começa fora dele fica num placeholder. o resto entra normalmente, e o aviso conta quantos.
 - **o que fica de fora** → efeitos, títulos, correção de cor e mudança de velocidade. a transição vira um corte. a mídia embutida no AAF não é extraída: vira placeholder. o aviso no fim diz o que faltou e o que ficou de fora.
 
 > 🚩 *obs:*\
 > • só entra o que está no AAF: se o Premiere exportou a sequência já renderizada (um arquivo de vídeo só), vem um clipe só, sem os cortes. para ter os cortes, exporte sem renderizar o vídeo (sem '*mixdown*').\
 > • o Premiere escreve 60 quadros onde a sequência é 59,94: a comp usa a taxa da mídia, e o clipe continua no mesmo quadro.\
+> • limites do After: a comp vai até 3 horas (o resto é cortado) e até 99 quadros por segundo (acima disso ela fica com a metade da taxa, com os cortes no mesmo tempo).\
 > • o `.aaf` nunca é alterado, e o `Ctrl+Z` / `Cmd+Z` tira tudo o que entrou.
 
 <br>

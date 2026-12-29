@@ -144,6 +144,11 @@ function novoAfter(sistema, arquivos, mapa) {
 	const projeto = { itens: [], importados: [], falhaNoLayer: 0, layers: 0, naoRemove: false };
 	let ids = 0;
 
+	// o que o After recusa (a documentação do addComp e do importPlaceholder)
+	const limites = (qual, w, h, dur, fps) => {
+		if (!(Number.isInteger(w) && Number.isInteger(h) && w >= 4 && h >= 4 && w <= 30000 && h <= 30000 && dur > 0 && dur <= 10800 && fps >= 1 && fps <= 99)) throw new Error(qual + ' fora dos limites: ' + [w, h, dur, fps]);
+	};
+
 	function Item() { }
 	Item.prototype.remove = function () {
 		if (projeto.naoRemove) throw new Error('não removeu');
@@ -157,18 +162,22 @@ function novoAfter(sistema, arquivos, mapa) {
 	const CompItem = classeDeItem();
 
 	// o layer como o After faz: o startTime leva o in e o out junto, e o out não passa do fim da mídia
+	const noAlcance = (v) => { if (!(v >= -10800 && v <= 10800)) throw new Error('fora de -10800 a 10800: ' + v); };
+	const comp = (layer) => layer.comp.lista;
+
 	class Layer {
 		constructor(comp, item) {
 			Object.assign(this, { comp, source: item, name: item.name, enabled: true, audioEnabled: true, st: 0, i: 0, o: item.parada ? comp.duration : item.duration });
 		}
 		get hasVideo() { return this.source.hasVideo; }
 		get hasAudio() { return this.source.hasAudio; }
+		remove() { comp(this).splice(comp(this).indexOf(this), 1); }
 		get startTime() { return this.st; }
-		set startTime(v) { assert.ok(Number.isFinite(v)); this.i += v - this.st; this.o += v - this.st; this.st = v; }
+		set startTime(v) { noAlcance(v); this.i += v - this.st; this.o += v - this.st; this.st = v; }
 		get inPoint() { return this.i; }
-		set inPoint(v) { this.i = Math.max(v, this.source.parada ? -Infinity : this.st); }
+		set inPoint(v) { noAlcance(v); this.i = Math.max(v, this.source.parada ? -Infinity : this.st); }
 		get outPoint() { return this.o; }
-		set outPoint(v) { this.o = this.source.parada ? v : Math.min(v, this.st + this.source.duration); }
+		set outPoint(v) { noAlcance(v); this.o = this.source.parada ? v : Math.min(v, this.st + this.source.duration); }
 	}
 
 	FolderItem.prototype.items = null;
@@ -176,13 +185,14 @@ function novoAfter(sistema, arquivos, mapa) {
 		const folder = this;
 
 		return { addComp(name, width, height, pixelAspect, duration, frameRate) {
-			assert.ok(width >= 4 && height >= 4 && duration > 0 && duration <= 10800 && frameRate >= 1, 'addComp: ' + [width, height, duration, frameRate]);
+			limites('addComp', width, height, duration, frameRate);
 
 			const comp = new CompItem({ name, width, height, pixelAspect, duration, frameRate, parentFolder: folder, lista: [] });
 
 			comp.layers = { add(item) {
 				assert.ok(item instanceof FootageItem && projeto.itens.includes(item), 'layer sem item');
-				if (++projeto.layers === projeto.falhaNoLayer) throw new Error('o After recusou o layer');
+				projeto.layers++;
+				if ((projeto.falhaNoLayer && projeto.layers >= projeto.falhaNoLayer) || (item.file && /recusa-no-layer/.test(item.file.p))) throw new Error('o After recusou o layer');
 
 				const layer = new Layer(comp, item);
 
@@ -219,7 +229,7 @@ function novoAfter(sistema, arquivos, mapa) {
 					return new FootageItem({ name: o.file.p.replace(/.*\//, ''), file: o.file, width: a.w || 0, height: a.h || 0, hasVideo: !!a.w, hasAudio: !!a.som, frameRate: a.fps || 0, duration: a.parada ? 0 : a.dur, parada: !!a.parada, mainSource: { isStill: !!a.parada } });
 				},
 				importPlaceholder(name, width, height, frameRate, duration) {
-					assert.ok(width >= 4 && height >= 4 && frameRate >= 1 && frameRate <= 99 && duration > 0 && duration <= 10800, 'placeholder: ' + [width, height, frameRate, duration]);
+					limites('importPlaceholder', width, height, duration, frameRate);
 
 					return new FootageItem({ name, width, height, frameRate, duration, hasVideo: true, hasAudio: false, placeholder: true, mainSource: { isStill: false } });
 				}
@@ -255,6 +265,8 @@ function novoAfter(sistema, arquivos, mapa) {
 	};
 }
 
+// a resposta do host, só com o que muda
+const RES = (o) => Object.assign({ name: 'EXEMPLO.aaf', comps: 1, clipes: 0, faltam: 0, recusadas: 0, embutidas: 0, semMidia: 0, cortados: 0, cortadas: 0, meiaTaxa: 0 }, o);
 const perto = (a, b, oque) => assert.ok(Math.abs(a - b) < 1e-6, (oque || '') + ' ' + a + ' ≠ ' + b);
 // [nome, primeiro quadro, quadro depois do último, segundo da mídia no primeiro quadro]
 const layers = (comp) => comp.lista.map((l) => [l.source.name, Math.round(l.inPoint * comp.frameRate * 1000) / 1000, Math.round(l.outPoint * comp.frameRate * 1000) / 1000, Math.round((l.inPoint - l.startTime) * 1e5) / 1e5]);
@@ -273,7 +285,7 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		const c = a.comps[0];
 
 		assert.strictEqual(a.comps.length, 1);
-		assert.deepStrictEqual([c.nome, c.taxa, c.largura, c.altura, c.duracao], ['SEQUÊNCIA DE EXEMPLO', [30000, 1001], 1920, 1080, 140]);
+		assert.deepStrictEqual([c.nome, c.taxa, c.duracao], ['SEQUÊNCIA DE EXEMPLO', [30000, 1001], 140]);
 		assert.deepStrictEqual(c.timecode, { inicio: 107892, fps: 30, drop: true });
 		assert.deepStrictEqual(c.video.map((f) => resumo(a, f)), [
 			[['TOMADA #1 & A.mxf', 10, 44, 100], ['TOMADA 2.mov', 54, 56, 24], ['TOMADA #1 & A.mxf', 110, 30, 300]],
@@ -281,7 +293,7 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		]);
 		assert.deepStrictEqual(c.audio.map((f) => resumo(a, f)), [[['TRILHA.wav', 0, 140, 48048]]]); // 30 quadros a 29,97, em amostras
 		assert.deepStrictEqual(a.midias.map((m) => m.fontes.map((f) => f.caminhos)), [[['//servidor.exemplo/VFX/PASTA UM/TOMADA #1 & A.mxf']], [['C:/MATERIAL/TOMADA 2.mov']], [[]], [['/Volumes/VFX/SOM/TRILHA.wav']]]);
-		assert.deepStrictEqual(a.fora, { efeitos: 0, transicoes: 1, velocidades: 0, titulos: 0, som: 0 });
+		assert.deepStrictEqual(a.fora, { efeitos: 0, transicoes: 1, velocidades: 0, titulos: 0, som: 0, ilegiveis: 0 });
 	});
 
 	await test('o AAF do Avid: a ordem das faixas pelo número, a fita no fim da cadeia, efeito, seletor, sequência dentro da outra e taxas diferentes', () => {
@@ -289,14 +301,14 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		const c = a.comps[0];
 
 		assert.strictEqual(a.comps.length, 1, 'a sequência de dentro não é uma comp');
-		assert.deepStrictEqual([c.nome, c.taxa, c.largura, c.altura, c.duracao], ['CENA MONTADA', [24000, 1001], 1280, 720, 100]);
+		assert.deepStrictEqual([c.nome, c.taxa, c.duracao], ['CENA MONTADA', [24000, 1001], 100]);
 		assert.deepStrictEqual(c.video.map((f) => resumo(a, f)), [
 			[['cena1.mxf', 0, 40, 200], ['cena1.mxf', 40, 30, 400], ['cena1.mxf', 70, 10, 20], ['cenação.mxf', 80, 20, 125]],
 			[['EMBUTIDA', 24, 30, 5]]
 		]);
 		assert.deepStrictEqual(c.audio.map((f) => resumo(a, f)), [[['fala.wav', 24, 48, 96096]]]);
 		assert.deepStrictEqual(a.midias.map((m) => [m.nome, m.embutida]), [['cena1.mxf', false], ['cenação.mxf', false], ['EMBUTIDA', true], ['fala.wav', false]]);
-		assert.deepStrictEqual(a.fora, { efeitos: 1, transicoes: 0, velocidades: 1, titulos: 1, som: 0 });
+		assert.deepStrictEqual(a.fora, { efeitos: 1, transicoes: 0, velocidades: 1, titulos: 1, som: 0, ilegiveis: 0 });
 	});
 
 	await test('o arquivo que não é AAF, o vazio, o que não existe, o em círculo e o que só tem mídia: um erro claro', () => {
@@ -374,7 +386,7 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		const res = ae.importar(ler('premiere'), '/Volumes/VFX/EDICAO/EXEMPLO.aaf');
 		const [comp] = ae.comps();
 
-		assert.deepStrictEqual(res, { name: 'EXEMPLO.aaf', comps: 1, clipes: 5, faltam: 1, recusadas: 0, embutidas: 0, cortadas: 0 });
+		assert.deepStrictEqual(res, RES({ clipes: 5, faltam: 1 }));
 		assert.strictEqual(ae.projeto.importados.length, 3, 'cada arquivo uma vez');
 		assert.strictEqual(ae.projeto.grupo, 1, 'um grupo de desfazer');
 		assert.ok(ae.projeto.itens.slice(1).every((i) => i.parentFolder === ae.projeto.itens[0]), 'tudo na pasta do AAF');
@@ -472,7 +484,7 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		const aaf = ler('sessenta');
 
 		aaf.comps[0].audio = [];
-		aaf.comps[0].largura = aaf.comps[0].altura = 0;
+		aaf.midias[0].largura = aaf.midias[0].altura = 0;
 		ae.importar(aaf, '/Users/x/EXEMPLO.aaf');
 
 		const [comp] = ae.comps();
@@ -485,7 +497,7 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 	await test('o arquivo que o After não abre vira placeholder; um projeto citado no AAF não é importado; o segundo arquivo da mídia vale', () => {
 		const ae = novoAfter('Mac', { '/Volumes/VFX/ENTREVISTA.mov': { recusa: true } }, MAPA);
 
-		assert.deepStrictEqual(ae.importar(ler('sessenta'), '/Users/x/EXEMPLO.aaf'), { name: 'EXEMPLO.aaf', comps: 1, clipes: 2, faltam: 0, recusadas: 1, embutidas: 0, cortadas: 0 });
+		assert.deepStrictEqual(ae.importar(ler('sessenta'), '/Users/x/EXEMPLO.aaf'), RES({ clipes: 2, recusadas: 1 }));
 
 		const projeto = novoAfter('Mac', { '/Volumes/VFX/a.prproj': VIDEO, '/Volumes/VFX/original.mov': Object.assign({}, VIDEO, { fps: 60 }) }, MAPA);
 		const aaf = ler('sessenta');
@@ -519,6 +531,175 @@ const MAPA = { drives: [{ letter: 'L', path: '//servidor.exemplo/VFX/imagem/driv
 		const res = ae.importar(aaf, '/Users/x/EXEMPLO.aaf');
 
 		assert.deepStrictEqual([res.cortadas, res.clipes, ae.comps()[0].duration], [1, 2, 10800]);
+	});
+
+	// ----- um clipe ruim não derruba a importação -----
+
+	// um AAF de um clipe só (o de 'sessenta', sem som): os quadros dele e a mídia achada
+	const um = (clipe, midia) => {
+		const aaf = ler('sessenta');
+
+		aaf.comps[0].audio = [];
+		aaf.comps[0].taxa = [25, 1];
+		Object.assign(aaf.comps[0].video[0][0], { inicio: 0, duracao: 100, entradas: [{ quadros: 0, taxa: [25, 1] }] }, clipe);
+		aaf.comps[0].duracao = aaf.comps[0].video[0][0].inicio + aaf.comps[0].video[0][0].duracao;
+		Object.assign(aaf.midias[0], midia);
+
+		return aaf;
+	};
+	const MOV = '/Volumes/VFX/ENTREVISTA.mov';
+	const V25 = { w: 1920, h: 1080, fps: 25, dur: 100 };
+	const monta = (aaf, arquivos) => {
+		const ae = novoAfter('Mac', arquivos, MAPA);
+
+		return { ae, res: ae.importar(aaf, '/Users/x/EXEMPLO.aaf'), comp: ae.comps()[0] };
+	};
+
+	await test('1. a mídia achada é a de origem, e a entrada é o timecode da fita: vale a do arquivo de cima da cadeia', () => {
+		const aaf = ler('fita');
+
+		assert.deepStrictEqual(aaf.comps[0].video[0][0].entradas, [{ quadros: 100, taxa: [24000, 1001] }, { quadros: 1728100, taxa: [24000, 1001], antes: [{ quadros: 100, taxa: [24000, 1001] }] }]);
+
+		const { comp, res } = monta(aaf, { '/Volumes/VFX/original.mov': Object.assign({}, V25, { fps: N24, dur: 200 }) });
+
+		assert.deepStrictEqual(layers(comp), [['original.mov', 0, 50, 4.17083]]);
+		assert.deepStrictEqual(res, RES({ clipes: 1 }));
+	});
+
+	await test('2. o trecho que não existe na mídia achada vai para um placeholder; o que passa do fim é cortado; a tolerância é de 1 quadro', () => {
+		// começa depois do fim
+		let r = monta(um({ entradas: [{ quadros: 5000, taxa: [25, 1] }] }), { [MOV]: V25 });
+
+		assert.deepStrictEqual(r.res, RES({ clipes: 1, semMidia: 1 }));
+		assert.ok(r.comp.lista[0].source.placeholder);
+		assert.deepStrictEqual(layers(r.comp), [['ENTREVISTA.mov', 0, 100, 200]]);
+
+		// 10 h de entrada, e um arquivo de 12 h: o After não aceita o startTime
+		r = monta(um({ entradas: [{ quadros: 25 * 36000, taxa: [25, 1] }] }), { [MOV]: Object.assign({}, V25, { dur: 43200 }) });
+		assert.deepStrictEqual(r.res, RES({ clipes: 1, semMidia: 1 }));
+		assert.deepStrictEqual(layers(r.comp), [['ENTREVISTA.mov', 0, 100, 0]]);
+
+		// dois clipes bons e um ruim: os bons continuam na mídia
+		const aaf = um({}, {});
+
+		aaf.comps[0].video[0].push({ nome: 'B', midia: 0, inicio: 100, duracao: 50, entradas: [{ quadros: 9000, taxa: [25, 1] }] }, { nome: 'C', midia: 0, inicio: 150, duracao: 50, entradas: [{ quadros: 500, taxa: [25, 1] }] });
+		aaf.comps[0].duracao = 200;
+		r = monta(aaf, { [MOV]: V25 });
+		assert.deepStrictEqual(r.comp.lista.map((l) => !!l.source.placeholder), [false, true, false]);
+
+		// passa do fim por 10 quadros (cortado e dito), por 1 (só cortado) e por nada
+		[[2410, 90, 1], [2401, 99, 0], [2400, 100, 0]].forEach(([quadros, fim, cortados]) => {
+			r = monta(um({ entradas: [{ quadros, taxa: [25, 1] }] }), { [MOV]: V25 });
+			assert.deepStrictEqual([r.res.cortados, r.res.semMidia, layers(r.comp)[0][2]], [cortados, 0, fim], 'entrada ' + quadros);
+		});
+
+		// a imagem parada não tem fim
+		r = monta(um({ entradas: [{ quadros: 900000, taxa: [25, 1] }] }), { [MOV]: { w: 1920, h: 1080, parada: true } });
+		assert.deepStrictEqual([r.res, layers(r.comp)], [RES({ clipes: 1 }), [['ENTREVISTA.mov', 0, 100, 0]]]);
+	});
+
+	await test('2. sem a mídia, trechos com 10 horas de distância: mais de um placeholder, todos no lugar', () => {
+		const aaf = um({}, {});
+
+		aaf.comps[0].video[0].push({ nome: 'B', midia: 0, inicio: 100, duracao: 100, entradas: [{ quadros: 25 * 36000, taxa: [25, 1] }] });
+		aaf.comps[0].duracao = 200;
+
+		const r = monta(aaf, {});
+
+		assert.deepStrictEqual(r.res, RES({ clipes: 2, faltam: 1 }));
+		assert.deepStrictEqual(layers(r.comp).map((l) => l.slice(1, 3)), [[100, 200], [0, 100]]);
+	});
+
+	await test('2. o clipe que o After recusa vira placeholder, e os outros entram', () => {
+		const r = monta(um({}, { fontes: [{ caminhos: ['/Volumes/VFX/recusa-no-layer.mov'] }] }), { '/Volumes/VFX/recusa-no-layer.mov': V25 });
+
+		assert.deepStrictEqual(r.res, RES({ clipes: 1, semMidia: 1 }));
+		assert.ok(r.comp.lista.length === 1 && r.comp.lista[0].source.placeholder);
+	});
+
+	await test('3. o clipe que cruza as 3 horas é cortado no fim da comp', () => {
+		const r = monta(um({ inicio: 25 * 10790, duracao: 25 * 60 }), { [MOV]: V25 });
+
+		assert.deepStrictEqual(r.res, RES({ clipes: 1, cortadas: 1 }));
+		perto(r.comp.lista[0].outPoint, 10800);
+		perto(r.comp.duration, 10800);
+	});
+
+	await test('4. o acento junto ou separado, na pasta, no nome e na pasta do .aaf', () => {
+		const c = (p) => p.normalize('NFC');
+		const d = (p) => p.normalize('NFD');
+		const aaf = ler('acento'); // a pasta e o nome separados, como o Mac grava
+
+		[c('/Volumes/VFX/SEQUÊNCIA/ação.mov'), d('/Volumes/VFX/SEQUÊNCIA/ação.mov'), c('/Volumes/VFX/SEQUÊNCIA/') + d('ação.mov'), d('/Volumes/VFX/SEQUÊNCIA/') + c('ação.mov'), c('/Users/x/ação.mov')].forEach((p) => {
+			const { res, ae } = monta(JSON.parse(JSON.stringify(aaf)), { [p]: V25 });
+
+			assert.deepStrictEqual([res.faltam, ae.projeto.importados], [0, [p]]);
+		});
+	});
+
+	await test('5. a mídia anamórfica dá uma comp (e um placeholder) de pixel quadrado; as que já são quadradas ficam', () => {
+		const r = monta(ler('anamorfico'), {});
+
+		assert.deepStrictEqual([r.comp.width, r.comp.height, r.comp.lista[r.comp.lista.length - 1].source.width], [1920, 1080, 1920]);
+		assert.deepStrictEqual(ler('anamorfico').midias.map((m) => [m.nome, m.largura, m.altura]), [
+			['1440x1080.mxf', 1920, 1080], ['720x486.mxf', 648, 486], ['720x576.mxf', 1024, 576], ['4096x2160.mxf', 4096, 2160], ['1080x1920.mxf', 1080, 1920], ['1280x720.mxf', 1280, 720]
+		]);
+	});
+
+	await test('6. o tamanho da comp é o que cobre mais quadros, não o do primeiro clipe', () => {
+		const aaf = um({ duracao: 25 }, { largura: 300, altura: 200 });
+
+		aaf.midias.push({ nome: 'b.mov', embutida: false, largura: 0, altura: 0, duracao: 0, fontes: [{ caminhos: ['/Volumes/VFX/b.mov'] }] });
+		aaf.comps[0].video[0].push({ nome: 'B', midia: 1, inicio: 25, duracao: 500, entradas: [{ quadros: 0, taxa: [25, 1] }] });
+		aaf.comps[0].duracao = 525;
+
+		const { comp } = monta(aaf, { '/Volumes/VFX/b.mov': Object.assign({}, V25, { w: 4096, h: 1716 }) });
+
+		assert.deepStrictEqual([comp.width, comp.height], [4096, 1716]);
+	});
+
+	await test('8. só som: a taxa do timecode; sem ele, 30; nunca a do som', () => {
+		const a = ler('so-som');
+
+		assert.deepStrictEqual(a.comps.map((c) => [c.nome, c.taxa, c.duracao, c.audio[0][0].duracao]).sort(), [['COM TIMECODE', [25, 1], 50, 50], ['SEM TIMECODE', [30, 1], 60, 60]]);
+
+		const { ae, res } = monta(a, { '/Volumes/VFX/s.wav': { som: true, dur: 10 } });
+
+		assert.deepStrictEqual(res, RES({ comps: 2, clipes: 2 }));
+		ae.comps().forEach((c) => perto(c.duration, 2));
+	});
+
+	await test('9. mais de 99 quadros por segundo: a comp na metade, com os cortes no mesmo tempo', () => {
+		[[120, 1, 60], [240, 1, 60], [120000, 1001, N60]].forEach(([n, d, fps]) => {
+			const r = monta(um({}, {}), { [MOV]: V25 });
+			const aaf = um({ inicio: 120, duracao: 240, entradas: [{ quadros: 360, taxa: [n, d] }] }, {});
+
+			assert.strictEqual(r.res.meiaTaxa, 0);
+			aaf.comps[0].taxa = [n, d];
+
+			const m = monta(aaf, {});
+			const [l] = m.comp.lista;
+
+			assert.deepStrictEqual([m.res.meiaTaxa, m.res.clipes], [1, 1]);
+			perto(m.comp.frameRate, fps);
+			perto(l.inPoint, (120 * d) / n);
+			perto(l.outPoint, (360 * d) / n);
+			perto(l.inPoint - l.startTime, (360 * d) / n);
+		});
+	});
+
+	await test('10. o som do vídeo é desligado também no placeholder', () => {
+		const { comp } = monta(ler('sessenta'), {});
+
+		assert.ok(comp.lista[0].source.placeholder);
+		assert.deepStrictEqual(comp.lista.map((l) => [l.enabled, l.audioEnabled]), [[true, false], [false, true]]);
+	});
+
+	await test('o clipe em círculo no meio de uma sequência boa fica de fora, e o resto entra', () => {
+		const a = ler('circulo-no-meio');
+
+		assert.deepStrictEqual(a.comps[0].video.map((f) => resumo(a, f)), [[['a.mov', 0, 10, 0], ['a.mov', 20, 10, 50]]]);
+		assert.strictEqual(a.fora.ilegiveis, 1);
 	});
 
 	fs.rmSync(TMP, { recursive: true, force: true });

@@ -413,26 +413,32 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 	async function importAaf(path) {
 		var aaf = PAD_AAF.read(path);
 		var res = await call('importAaf', { path: path, name: PAD_NODE.path.basename(path), aaf: aaf });
-		var nome = res.name.length > 24 ? res.name.slice(0, 22) + '…' : res.name; // o aviso tem de caber na altura da barra
 		var placeholders = res.faltam + res.recusadas + res.embutidas;
+		var clipes = counted(res.clipes, 'clipe', 'clipes') + (res.comps > 1 ? ' em ' + res.comps + ' comps' : '') + '.';
 		var motivos = [];
+		var faltas = '';
 		var fora = [];
 
 		if (res.recusadas) motivos.push(res.recusadas + (res.recusadas === 1 ? ' não abre' : ' não abrem'));
 		if (res.embutidas) motivos.push(counted(res.embutidas, 'embutida', 'embutidas'));
+		if (placeholders) faltas += ' ' + counted(placeholders, 'mídia em placeholder', 'mídias em placeholder') + (motivos.length ? ' (' + motivos.join(', ') + ')' : '') + '.';
+		if (res.semMidia) faltas += ' ' + counted(res.semMidia, 'trecho fora da mídia', 'trechos fora da mídia') + '.';
+		if (res.cortados) faltas += ' ' + counted(res.cortados, 'cortado', 'cortados') + ' no fim da mídia.';
+		if (aaf.fora.ilegiveis) faltas += ' ' + counted(aaf.fora.ilegiveis, 'ilegível', 'ilegíveis') + '.';
+		if (res.meiaTaxa) faltas += ' comp com metade da taxa.';
 		if (aaf.fora.efeitos) fora.push('efeitos');
 		if (aaf.fora.titulos) fora.push('títulos');
 		if (aaf.fora.velocidades) fora.push('velocidade');
 		if (aaf.fora.som) fora.push('volume');
 		if (res.cortadas) fora.push('o que passa de 3 h');
 
-		var text = 'importado: ' + nome + ', ' + counted(res.clipes, 'clipe', 'clipes') + (res.comps > 1 ? ' em ' + res.comps + ' comps' : '') + '.';
+		var transicoes = aaf.fora.transicoes ? ' transições viraram corte.' : '';
+		var parcial = faltas || fora.length || transicoes;
+		var nome = parcial && res.name.length > 24 ? res.name.slice(0, 22) + '…' : res.name;
+		var text = 'importado: ' + nome + ', ' + clipes + faltas + (fora.length ? ' de fora: ' + fora.join(', ') + '.' : '') + transicoes;
 
-		if (placeholders) text += ' ' + counted(placeholders, 'mídia em placeholder', 'mídias em placeholder') + (motivos.length ? ' (' + motivos.join(', ') + ')' : '') + '.';
-		if (fora.length) text += ' de fora: ' + fora.join(', ') + '.';
-		if (aaf.fora.transicoes) text += ' transições viraram corte.';
-
-		var parcial = placeholders || fora.length || aaf.fora.transicoes;
+		// o aviso tem de caber na altura da barra (três linhas): com tudo junto, o que faltou é o que importa
+		if (text.length > 160) text = 'importado: ' + clipes + faltas.replace(/ \([^)]*\)| no fim da mídia| comp com(?= metade)/g, '') + (fora.length || transicoes ? ' de fora: ' + (fora[0] || 'transições') + (fora.length + (transicoes ? 1 : 0) > 1 ? ' e outros' : '') + '.' : '');
 
 		toast(parcial ? 'warn' : 'success', text, parcial ? 20000 : 0);
 	}

@@ -39,14 +39,14 @@ def operacao(f, auid, nome, tempo=False, tipo="picture"):
     return op
 
 
-def midia(f, nome, url, tipo="picture", taxa=25, tamanho=(1920, 1080), duracao=5000, fita=None, faixas=1):
+def midia(f, nome, url, tipo="picture", taxa=25, tamanho=(1920, 1080), duracao=5000, fita=None, faixas=1, aspecto="16/9"):
     """MasterMob -> SourceMob (com o Locator) -> a fita, se houver: (o mob da fita, a entrada nela)"""
     fonte = f.create.SourceMob(nome + ".fonte")
     if tipo == "picture":
         d = f.create.CDCIDescriptor()
         d["ComponentWidth"].value = 8
         d["HorizontalSubsampling"].value = 2
-        d["ImageAspectRatio"].value = "16/9"
+        d["ImageAspectRatio"].value = aspecto
         d["VideoLineMap"].value = [42, 0]
         d["FrameLayout"].value = "FullFrame"
         d["StoredWidth"].value, d["StoredHeight"].value = tamanho
@@ -203,7 +203,58 @@ def so_midia(f):
     midia(f, "SOLTA.mov", "file:///Volumes/VFX/SOLTA.mov")
 
 
+def com_fita(f):
+    """A fita com um Locator (o original), e a entrada nela somada ao timecode: 20 h"""
+    taxa = "24000/1001"
+    fita = f.create.SourceMob("FITA")
+    fita.create_tape_slots("FITA", taxa, 24, media_kind="picture")
+    l = f.create.NetworkLocator()
+    l["URLString"].value = "file:///Volumes/VFX/original.mov"
+    fita.descriptor["Locator"].append(l)
+    f.content.mobs.append(fita)
+    a = midia(f, "A", "file:///Volumes/VFX/a.mxf", taxa=taxa, fita=(fita, 864000 * 2))
+    s = composicao(f, "FITA").create_timeline_slot(taxa)
+    s.segment = clipe(f, a, 100, 50)
+
+
+def acento(f):
+    a = midia(f, "ACENTO", "file:///Volumes/VFX/SEQUE%CC%82NCIA/ac%CC%A7a%CC%83o.mov")
+    s = composicao(f, "ACENTO").create_timeline_slot(25)
+    s.segment = clipe(f, a, 0, 50)
+
+
+def anamorfico(f):
+    s = composicao(f, "ANAMORFICO").create_timeline_slot(25)
+    partes = []
+    for w, h, aspecto, n in ((1440, 1080, "16/9", 60), (720, 486, "4/3", 10), (720, 576, "16/9", 10), (4096, 2160, "16/9", 10), (1080, 1920, "16/9", 10), (1280, 720, "16/9", 10)):
+        nome = "%dx%d" % (w, h)
+        partes.append(clipe(f, midia(f, nome, "file:///Volumes/VFX/%s.mxf" % nome, tamanho=(w, h), aspecto=aspecto), 0, n))
+    s.segment = sequencia(f, partes, 110)
+
+
+def so_som(f):
+    a = midia(f, "S", "file:///Volumes/VFX/s.wav", "sound", 48000, duracao=480000)
+    for nome in ("COM TIMECODE", "SEM TIMECODE"):
+        c = composicao(f, nome)
+        s = c.create_timeline_slot(48000)
+        s.segment = clipe(f, a, 0, 96000, "sound")
+        if nome == "COM TIMECODE":
+            timecode(f, c, 25, 25, 90000)
+
+
+def circulo_no_meio(f):
+    a = midia(f, "A", "file:///Volumes/VFX/a.mov")
+    c = composicao(f, "QUASE BOA")
+    s = c.create_timeline_slot(25)
+    s.segment = sequencia(f, [clipe(f, a, 0, 10), clipe(f, c, 0, 10), clipe(f, a, 50, 10)], 30)
+
+
 if __name__ == "__main__":
+    gravar("fita.aaf", com_fita)
+    gravar("acento.aaf", acento)
+    gravar("anamorfico.aaf", anamorfico)
+    gravar("so-som.aaf", so_som)
+    gravar("circulo-no-meio.aaf", circulo_no_meio)
     gravar("premiere.aaf", premiere, 512)
     gravar("avid.aaf", avid)
     gravar("sessenta.aaf", som_e_foto)

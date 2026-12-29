@@ -622,12 +622,13 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 
 		await check('Importar: o .aaf vira comps, com o que faltou e o que ficou de fora no aviso; o .aep continua como antes; o erro aparece', async () => {
 			const page = await open(browser, 'bar.html?mock=localfiles', 1400, 86, { init: discoEmMemoria });
-			const importa = (arquivo, aaf) => page.evaluate(async (a) => {
+			const importa = (arquivo, aaf, conta) => page.evaluate(async (a) => {
 				window.CHAMADAS = [];
 				if (!window.REAL) {
 					window.REAL = window.PAD_MOCK_HOST.call;
-					window.PAD_MOCK_HOST.call = function (m, x) { if (/^(import|aeVersion)/.test(m)) window.CHAMADAS.push([m, x.path, x.name]); return window.REAL.call(this, m, x); };
+					window.PAD_MOCK_HOST.call = function (m, x) { if (/^(import|aeVersion)/.test(m)) window.CHAMADAS.push([m, x.path, x.name]); const res = window.REAL.call(this, m, x); return m === 'importAaf' ? Promise.resolve(res).then((v) => Object.assign(v, window.CONTA)) : res; };
 				}
+				window.CONTA = a.conta;
 				window.PAD_BRIDGE.pickFile = (titulo, tipos) => { window.PEDIDO = [titulo, tipos.join()]; return a.arquivo; };
 				window.PAD_AAF.read = () => { if (!a.aaf) throw new Error('#PAD_196 - importar AAF: o arquivo não é um AAF.'); return a.aaf; };
 				document.getElementById('toast').hidden = true;
@@ -635,15 +636,19 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 				for (let i = 0; i < 100 && document.getElementById('toast').hidden; i++) await new Promise((r) => setTimeout(r, 30));
 
 				return { chamadas: window.CHAMADAS, pedido: window.PEDIDO, aviso: document.querySelector('.toast-text').textContent, tipo: document.getElementById('toast').className, topo: document.getElementById('toast').getBoundingClientRect().top };
-			}, { arquivo, aaf });
+			}, { arquivo, aaf, conta });
 			const clipe = { nome: 'A', midia: 0, inicio: 0, duracao: 1, entradas: [{ quadros: 0, taxa: [25, 1] }] };
-			const nada = { efeitos: 0, transicoes: 0, velocidades: 0, titulos: 0, som: 0 };
+			const nada = { efeitos: 0, transicoes: 0, velocidades: 0, titulos: 0, som: 0, ilegiveis: 0 };
 			const comp = { nome: 'C', taxa: [25, 1], largura: 1920, altura: 1080, duracao: 1, timecode: null, video: [[clipe, clipe]], audio: [] };
 			const midia = { nome: 'A.mov', embutida: false, largura: 0, altura: 0, duracao: 0, fontes: [{ caminhos: [] }] };
 			const embutida = Object.assign({}, midia, { embutida: true });
 
 			let r = await importa('/vfx/PROJ/' + 'NOME '.repeat(40) + '.aaf', { comps: [comp, comp], midias: [midia, midia, embutida], fora: { efeitos: 300, transicoes: 100, velocidades: 200, titulos: 100, som: 4 } });
 
+			assert.ok(r.topo >= 0, 'o aviso passa do alto da barra: ' + r.topo + '\n' + r.aviso);
+			// tudo o que pode faltar, junto: o aviso encolhe, e as contagens ficam
+			r = await importa('/vfx/PROJ/' + 'NOME '.repeat(40) + '.aaf', { comps: [comp, comp], midias: [midia], fora: { efeitos: 300, transicoes: 100, velocidades: 200, titulos: 100, som: 4, ilegiveis: 12 } }, { comps: 12, clipes: 1200, faltam: 12, recusadas: 13, embutidas: 14, semMidia: 120, cortados: 130, cortadas: 2, meiaTaxa: 1 });
+			assert.strictEqual(r.aviso, 'importado: 1200 clipes em 12 comps. 39 mídias em placeholder. 120 trechos fora da mídia. 130 cortados. 12 ilegíveis. metade da taxa. de fora: efeitos e outros.');
 			assert.ok(r.topo >= 0, 'o aviso passa do alto da barra: ' + r.topo + '\n' + r.aviso);
 			r = await importa('/vfx/PROJ/CORTE.AAF', { comps: [comp, comp], midias: [midia], fora: { efeitos: 3, transicoes: 1, velocidades: 2, titulos: 1, som: 4 } });
 

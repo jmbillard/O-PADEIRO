@@ -13,14 +13,18 @@ Duas camadas:
      'properties' (as referências fortes são as pastas de dentro).
 
   PAD_AAF.available()       → há Node (no navegador de teste, não)
-  PAD_AAF.read(path)        → { comps, midias, fora }
-     comps   [{ nome, taxa: [n, d], largura, altura (0 sem descritor), duracao, timecode: { inicio, fps, drop } | null,
-              video: [[clipe]], audio: [[clipe]] }] (a primeira faixa é a de baixo; os tempos em quadros da comp)
-     clipe   { nome, midia (o índice em midias), inicio, duracao, entradas: [{ quadros, taxa: [n, d] }] } (uma entrada por fonte
-              da mídia, na mesma ordem: onde o clipe começa dentro daquele arquivo)
-     midias  [{ nome, embutida, largura, altura, duracao (segundos; 0 sem ela), fontes: [{ caminhos }] }]: a primeira fonte é o
-              arquivo que a edição usava; as outras, os arquivos de que ele saiu (a importação ou a transcodificação do Avid)
-     fora    { efeitos, transicoes, velocidades, titulos, som }: quantos de cada ficaram de fora
+  PAD_AAF.read(path)        → { comps, midias, formas, fora }
+     comps   [{ nome, taxa: [n, d], duracao, timecode: { inicio, fps, drop } | null, video: [[clipe]], audio: [[clipe]] }]
+              (a primeira faixa é a de baixo; os tempos em quadros da comp)
+     clipe   { nome, midia (o índice em midias), inicio, duracao, entradas: [{ quadros, taxa: [n, d], antes }] } (uma entrada por
+              fonte da mídia, na mesma ordem: onde o clipe começa dentro daquele arquivo. antes, se houver: as entradas nos
+              arquivos de cima da cadeia, do mais perto para o mais longe, sem o start da fita)
+     midias  [{ nome, embutida, largura, altura (em pixel quadrado; 0 sem descritor), duracao (segundos; 0 sem ela),
+              fontes: [{ caminhos }] }]: a primeira fonte é o arquivo que a edição usava; as outras, os arquivos de que ele saiu
+              (a importação ou a transcodificação do Avid)
+     formas  { caminho: [os outros jeitos de escrever o acento dele: junto (NFC) e separado (NFD)] } (só dos que têm; o
+              ExtendScript não tem o normalize)
+     fora    { efeitos, transicoes, velocidades, titulos, som, ilegiveis (clipes) }: quantos de cada ficaram de fora
   PAD_AAF.caminho(url)      → o caminho de um Locator ('file://servidor/pasta/a%20b.mov' → '//servidor/pasta/a b.mov'), sem trocar
                               de sistema: quem faz isso é o host (regras/caminhos.js)
 
@@ -293,7 +297,7 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 		SCOPE_SLOTS: 0x0c01, SELECTED: 0x0f01, CHOICES: 0x0501, STILL: 0x0502, PULLDOWN_INPUT: 0x0d01,
 		OPERATION: 0x0b01, INPUTS: 0x0b02, CUT_POINT: 0x1802, TC_START: 0x1501, TC_FPS: 0x1502, TC_DROP: 0x1503,
 		LOCATOR: 0x2f01, URL: 0x4001, TEXT_PATH: 0x4101, SAMPLE_RATE: 0x3001, FILE_LENGTH: 0x3002, FILE_DESCRIPTORS: 0x3f01,
-		STORED_H: 0x3202, STORED_W: 0x3203, SAMPLED_H: 0x3204, SAMPLED_W: 0x3205, DISPLAY_H: 0x3208, DISPLAY_W: 0x3209, LAYOUT: 0x320c
+		STORED_H: 0x3202, STORED_W: 0x3203, SAMPLED_H: 0x3204, SAMPLED_W: 0x3205, DISPLAY_H: 0x3208, DISPLAY_W: 0x3209, LAYOUT: 0x320c, ASPECT: 0x320e
 	};
 
 	var STRONG = 0x22;
@@ -495,7 +499,8 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 		var mobs = new Map();
 		var embedded = new Set();
 		var warps = null;
-		var fora = { efeitos: 0, transicoes: 0, velocidades: 0, titulos: 0, som: 0 };
+		var fora = { efeitos: 0, transicoes: 0, velocidades: 0, titulos: 0, som: 0, ilegiveis: 0 };
+		var circular = 'o arquivo tem uma sequência que aponta para ela mesma.';
 		var midias = [];
 		var midiaByKey = new Map();
 		var visits = 0;
@@ -529,8 +534,15 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			var w = d.int(P.DISPLAY_W, 0) || d.int(P.SAMPLED_W, 0) || d.int(P.STORED_W, 0);
 			var h = d.int(P.DISPLAY_H, 0) || d.int(P.SAMPLED_H, 0) || d.int(P.STORED_H, 0);
 
-			// os dois campos guardados separados: a altura é a de um campo só
-			return w > 0 && h > 0 ? { w: w, h: d.int(P.LAYOUT, 0) === 1 ? h * 2 : h } : null;
+			if (!(w > 0 && h > 0)) return null;
+			if (d.int(P.LAYOUT, 0) === 1) h *= 2; // os dois campos guardados separados: a altura é a de um campo só
+
+			// o anamórfico (1440x1080 em 16:9, o 720x486) na largura que se vê. só nos tamanhos em que ele existe: há quem escreva
+			// 16:9 em qualquer mídia, também na vertical e no 4096x2160
+			var aspect = d.rate(P.ASPECT);
+			var pixel = aspect ? (h * aspect[0]) / aspect[1] / w : 1;
+
+			return { w: w < 1920 && Math.abs(pixel - 1) > 0.01 && pixel > 0.8 && pixel < 1.6 ? Math.round(w * pixel) : w, h: h };
 		}
 
 		function describe(mob) {
@@ -579,7 +591,7 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			var seen = new Set();
 
 			while (mob && mob.type === 'SourceMob') {
-				if (seen.has(mob.id)) throw fail('o arquivo tem uma mídia que aponta para ela mesma.');
+				if (seen.has(mob.id)) break; // aponta para ela mesma: valem os arquivos até aqui
 				seen.add(mob.id);
 
 				var slot = slotOf(mob, slotId, kind);
@@ -628,7 +640,17 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			});
 			if (fontes.length) m.duracao = Math.max(m.duracao, fontes[0].desc.duracao);
 
-			return { index: index, entradas: fontes.map(function (s) { return { quadros: s.quadros, taxa: s.taxa }; }) };
+			return {
+				index: index,
+				entradas: fontes.map(function (s) {
+					var out = { quadros: s.quadros, taxa: s.taxa };
+					var above = sources.slice(0, sources.indexOf(s)).reverse().filter(function (o) { return convert(o.quadros, o.taxa, s.taxa) !== s.quadros; });
+
+					if (above.length) out.antes = above.map(function (o) { return { quadros: o.quadros, taxa: o.taxa }; });
+
+					return out;
+				})
+			};
 		}
 
 		// ----- da composição até os clipes -----
@@ -640,8 +662,14 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			var t = 0;
 			var cut = null;
 
-			sequence.many(P.COMPONENTS).forEach(function (c) {
+			sequence.many(P.COMPONENTS).forEach(function (c, i, all) {
 				var len = lengthOf(c);
+
+				// sem duração, só o último pode ir até o fim: os outros saem, e os seguintes continuam no lugar
+				if (len === Infinity && i < all.length - 1 && c.type !== 'Transition') {
+					fora.ilegiveis++;
+					len = 0;
+				}
 
 				if (c.type === 'Transition') {
 					t -= len === Infinity ? 0 : len;
@@ -725,7 +753,12 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			if (mob && mob.type !== 'SourceMob') {
 				var slot = slotOf(mob, slotId, ctx.kind);
 
-				if (ctx.active.indexOf(mob.id) >= 0) throw fail('o arquivo tem uma sequência que aponta para ela mesma.');
+				// a sequência dentro dela mesma: o clipe fica de fora, e o resto entra
+				if (ctx.active.indexOf(mob.id) >= 0) {
+					fora.ilegiveis++;
+
+					return;
+				}
 
 				if (slot) {
 					var rate = slot.rate(P.EDIT_RATE) || ctx.rate;
@@ -738,9 +771,17 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 				mob = null; // o MasterMob sem o arquivo: o clipe entra mesmo assim, sem a mídia
 			}
 
-			if (len === Infinity || len > 1e12) throw damaged('clipe sem duração');
+			var sources = sourcesOf(mob, slotId, pos, ctx.rate, ctx.kind);
 
-			var midia = midiaOf(ctx.name || name, sourcesOf(mob, slotId, pos, ctx.rate, ctx.kind), id);
+			// sem a duração do clipe, até o fim da mídia
+			if (len > 1e12) len = sources.length ? Math.floor((sources[0].desc.duracao * ctx.rate[0]) / ctx.rate[1]) - pos : 0;
+			if (!(len > 0)) {
+				fora.ilegiveis++;
+
+				return;
+			}
+
+			var midia = midiaOf(ctx.name || name, sources, id);
 
 			ctx.out.push({
 				nome: ctx.name || name, midia: midia.index, inicio: tidy(at), duracao: convert(len, ctx.rate, ctx.comp),
@@ -781,11 +822,20 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 
 			if (!main) return null;
 
-			var rate = main.rate(P.EDIT_RATE);
+			// só som: a taxa do timecode ou, sem ele, 30. a do som (48000) não é a de uma comp
+			var rate = video.length ? main.rate(P.EDIT_RATE) : [30, 1];
+
+			if (!video.length && tc) {
+				var tcFps = tc.one(P.SEGMENT).int(P.TC_FPS, 0);
+
+				rate = tc.rate(P.EDIT_RATE);
+				if (rate[0] / rate[1] > 1000) rate = tcFps > 0 && tcFps <= 1000 ? [tcFps, 1] : [30, 1];
+			}
+
 			var tracks = function (list, kind) {
 				return list.reduce(function (all, s) { return all.concat(tracksOf(s, kind, rate, mob)); }, []).filter(function (t) { return t.length; });
 			};
-			var comp = { nome: mob.text(P.MOB_NAME), taxa: rate, largura: 0, altura: 0, duracao: 0, timecode: null, video: tracks(video, 'video'), audio: tracks(audio, 'audio') };
+			var comp = { nome: mob.text(P.MOB_NAME), taxa: rate, duracao: 0, timecode: null, video: tracks(video, 'video'), audio: tracks(audio, 'audio') };
 
 			sameSound(comp);
 			comp.video.concat(comp.audio).forEach(function (t) {
@@ -795,14 +845,6 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 				var len = lengthOf(s.one(P.SEGMENT));
 
 				if (len !== Infinity) comp.duracao = Math.max(comp.duracao, Math.ceil(convert(len, s.rate(P.EDIT_RATE), rate)));
-			});
-			comp.video.some(function (t) {
-				return t.some(function (c) {
-					comp.largura = midias[c.midia].largura;
-					comp.altura = midias[c.midia].altura;
-
-					return comp.largura;
-				});
 			});
 			if (tc) comp.timecode = { inicio: tc.one(P.SEGMENT).int(P.TC_START, 0) + tc.int(P.ORIGIN, 0), fps: tc.one(P.SEGMENT).int(P.TC_FPS, 0), drop: !!tc.one(P.SEGMENT).int(P.TC_DROP, 0) };
 
@@ -834,14 +876,32 @@ convertendo a taxa de uma faixa para a da outra. A transição sobrepõe os dois
 			var used = usedBy(all);
 
 			top = all.filter(function (m) { return !used.has(m.hex(P.MOB_ID)); });
-			if (!top.length && all.length) throw fail('o arquivo tem uma sequência que aponta para ela mesma.');
+			if (!top.length && all.length) throw fail(circular);
 		}
 
 		var comps = top.map(compOf).filter(Boolean);
 
 		if (!comps.length) throw fail('o arquivo não tem nenhuma sequência, só mídia. exporte o AAF da sequência.');
 
-		return { comps: comps, midias: midias, fora: fora };
+		if (!midias.length && fora.ilegiveis) throw fail(circular);
+
+		return { comps: comps, midias: midias, formas: formsOf(midias), fora: fora };
+	}
+
+	function formsOf(midias) {
+		var out = {};
+
+		midias.forEach(function (m) {
+			m.fontes.forEach(function (f) {
+				f.caminhos.forEach(function (c) {
+					var others = [c.normalize('NFC'), c.normalize('NFD')].filter(function (v) { return v !== c; });
+
+					if (others.length) out[c] = others;
+				});
+			});
+		});
+
+		return out;
 	}
 
 	// os mobs citados por algum clipe das composições
