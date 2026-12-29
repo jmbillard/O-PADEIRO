@@ -802,7 +802,7 @@ body.bar-page {
 
 .has-drawer-w .bar-btn .bar-label {
   overflow: hidden;
-  /* o nome pode entrar 6 de cada lado no respiro do botão antes de ganhar reticências (Importar AEP, deitada) */
+  /* o nome pode entrar 6 de cada lado no respiro do botão antes de ganhar reticências (deitada) */
   max-width: calc(100% + 12px);
   margin-inline: -6px;
   padding-block: 1px; /* a linha é justa (line-height 1): sem isto o corte come os acentos e as pernas das letras */

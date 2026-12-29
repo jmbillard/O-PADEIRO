@@ -12,7 +12,7 @@ A barra de hoje (o padrão; a ordem e o que aparece vêm da aba LAYOUT da config
   - a gaveta Templates: Preencher (A FORMA), Duplicar (A FORMINHA) e Criar (O CONFEITEIRO);
   - a gaveta Projeto: Projetos (O PROJETISTA), Fontes (O TIPÓGRAFO), Coletar (O CATADOR) e Render (O FORNO);
   - a gaveta Organização: Renomear (O ETIQUETADOR), Organizar (O CONTRARREGRA) e Arquivos (O ARQUIVISTA);
-  - soltas: Pastas (O ADAPTADOR), Copiar output (O CONTINUÍSTA), Buscar (O ACESSORISTA), Importar AEP (O VERSIONADOR)
+  - soltas: Pastas (O ADAPTADOR), Copiar output (O CONTINUÍSTA), Buscar (O ACESSORISTA), Importar (O VERSIONADOR)
     e Logo Globo;
   - na ponta, o botão da rede (rede / modo local) e o pãozinho (ajuda e tour).
 O clique numa gaveta abre as ferramentas dela; o clique direito faz a primeira. A configuração (O PRODUTOR) abre

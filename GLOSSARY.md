@@ -410,7 +410,7 @@ Minhas) e a Produção aberta, com Abrir projeto, Preencher templates, as artes,
 | renomear (comps e outputs) | O ETIQUETADOR |
 | organizar | O CONTRARREGRA |
 | arquivos | O ARQUIVISTA |
-| importar AEP (versões do After) | O VERSIONADOR |
+| importar (versões do After e AAF) | O VERSIONADOR |
 | pastas (e o conversor de caminhos) | O ADAPTADOR |
 | copiar output (o último render na área de transferência) | O CONTINUÍSTA |
 | buscar | O ACESSORISTA |
