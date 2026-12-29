@@ -603,14 +603,23 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 			assert.strictEqual(dirs, 1, 'continuou a ler depois de solto');
 		});
 
-		await test('Copiar output: a sequência longa e lenta que anda não é cortada (4 s por quadro); a que passa de 3 minutos, sim', async () => {
-			const D = (n) => comRelogio({
-				readdir: (p, cb) => setImmediate(cb, null, Array.from({ length: n }, (x, i) => 'A_' + ('0000' + i).slice(-5) + '.png')),
-				stat: (p, cb) => setTimeout(cb, 40, null, ARQUIVO)
+		await test('Copiar output: a sequência longa e lenta que anda vai até o fim (4 s por quadro, mais de 3 minutos); a que se cala no meio é solta', async () => {
+			const D = (calaEm) => comRelogio({
+				readdir: (p, cb) => setImmediate(cb, null, Array.from({ length: 110 }, (x, i) => 'A_' + ('0000' + i).slice(-5) + '.png')),
+				stat: (p, cb) => { if (Number(p.match(/(\d+)\.png/)[1]) < calaEm) setTimeout(cb, 40, null, ARQUIVO); }
 			}).PAD_COPIAR_OUTPUT;
 
-			assert.strictEqual(await noPrazo(D(64).disco(['/Volumes/V/A_[#####].png']), 175), 'lido64');
-			assert.strictEqual(await noPrazo(D(400).disco(['/Volumes/V/A_[#####].png']), 300), 'ETIMEDOUT');
+			assert.strictEqual(await noPrazo(D(110).disco(['/Volumes/V/A_[#####].png']), 400), 'lido110');
+			assert.strictEqual(await noPrazo(D(20).disco(['/Volumes/V/A_[#####].png']), 100), 'ETIMEDOUT');
+		});
+
+		await test('Copiar output: 4 volumes lentos que respondem dividem as vagas, e nenhum passa por mudo (2 s por quadro)', async () => {
+			const D = comRelogio({
+				readdir: (p, cb) => setImmediate(cb, null, Array.from({ length: 40 }, (x, i) => 'A_' + ('0000' + i).slice(-5) + '.png')),
+				stat: (p, cb) => setTimeout(cb, 20, null, ARQUIVO)
+			}).PAD_COPIAR_OUTPUT;
+
+			assert.strictEqual(await noPrazo(D.disco([1, 2, 3, 4].map((n) => '/Volumes/V' + n + '/A_[#####].png')), 400), 'lido40 lido40 lido40 lido40');
 		});
 
 		await test('Copiar output: 30 sequências na mesma pasta: a pasta lida uma vez, e no máximo 64 quadros à espera da rede', async () => {

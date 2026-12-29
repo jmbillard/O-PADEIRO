@@ -14,7 +14,8 @@ caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULT
   PAD_COPIAR_OUTPUT.disco(caminhos)       → Promise [{ existe, bytes, criado (ms), quadros, erro }], na ordem dos caminhos.
                                             erro: o código do que não deu para ler (EACCES, EIO…; ETIMEDOUT: o
                                             volume não respondeu), que não é o mesmo que não existir; os outros
-                                            são lidos do mesmo jeito. sempre termina: 3 minutos no máximo
+                                            são lidos do mesmo jeito. termina sempre que o disco lê tudo ou
+                                            se cala (15 s sem ler nada): enquanto ele lê, não há prazo
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
@@ -52,26 +53,23 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira). a leitura presa num volume que caiu pode
 	// nunca voltar (o prazo do bridge.js é só o de quem espera a vaga): o relógio daqui fecha o volume que fica MUDO batidas
-	// sem ler nada, e todos no fim do TETO. o que faltava ler nele sai como ETIMEDOUT, e a resposta atrasada não vale mais. só
-	// o que foi lido conta como resposta: 30 pastas que demoram para dar erro não somam 30 esperas
+	// sem ler nada. o que faltava ler nele sai como ETIMEDOUT, e a resposta atrasada não vale mais. só o que foi lido conta
+	// como resposta: 30 pastas que demoram para dar erro não somam 30 esperas. sem teto: a sequência longa que anda vai até o fim
 	// as sequências de um volume vão uma de cada vez, e a pasta com várias é listada uma vez só: 30 juntas punham milhares
 	// de quadros na espera da vaga da rede, que desiste em 60 s, e as outras leituras do painel esperavam atrás
 	var BATIDA = 3000; // ms: em batidas, e não numa espera só, o painel que ficou parado (o computador dormiu) não fecha tudo
 	var MUDO = 5; // 15 s sem ler nada
-	var TETO = 60; // 3 minutos no total
 
 	function disco(caminhos) {
 		var volumes = {};
 		var abertos = 0;
-		var batidas = 0;
 		var relogio = null;
 
 		function bate() {
-			batidas++;
 			Object.keys(volumes).forEach(function (nome) {
 				var v = volumes[nome];
 
-				if (!v.fechado && (++v.silencio >= MUDO || batidas >= TETO)) v.fechar();
+				if (!v.fechado && ++v.silencio >= MUDO) v.fechar();
 			});
 			relogio = abertos ? setTimeout(bate, BATIDA) : null;
 		}
@@ -102,6 +100,10 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 					return res;
 				});
+			};
+			// os quadros por vez: os volumes dividem as mesmas vagas, e o que só espera a vez pareceria mudo
+			v.quadros = function () {
+				return Math.max(2, Math.floor(16 / abertos));
 			};
 			abertos++;
 
@@ -187,7 +189,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 		var i = 0;
 
 		function lote() {
-			var parte = meus.slice(i, i + 16);
+			var parte = meus.slice(i, i + v.quadros());
 
 			i += parte.length;
 			if (!parte.length) return R.juntarQuadros(lidos);

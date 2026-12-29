@@ -172,7 +172,7 @@ PADX.openProjectFolder = function () {
 // O começo e o fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds
 // (Integer, null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles (ou com
 // um Date inválido), a data de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; na
-// sequência de imagens, a de um quadro (padHoraDaSequencia); sem nada, nenhum dos dois. O render que falhou ou foi interrompido só conta como tempo de fila andando: a data do arquivo dele
+// sequência de imagens, a de um quadro (padHorasDosArquivos); sem nada, nenhum dos dois. O render que falhou ou foi interrompido só conta como tempo de fila andando: a data do arquivo dele
 // não serve.
 // A seleção da fila de render não entra: o ExtendScript não diz quais itens estão selecionados no painel Render Queue
 // (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
@@ -200,114 +200,239 @@ function padHoraDaFila(item) {
 	return { comeco: null, fim: null };
 }
 
-// a da fila ou, sem ela, a do arquivo → { comeco, fim } (ms, ou null)
-function padHoraDoRender(item) {
-	var hora = padHoraDaFila(item);
-
-	if (hora.fim != null) return hora;
-
-	try {
-		for (var k = 1; k <= item.numOutputModules; k++) {
-			var f = item.outputModule(k).file;
-
-			if (f && f.exists && f.modified) return { comeco: null, fim: f.modified.getTime() };
-		}
-	} catch (err) { }
-
-	return { comeco: null, fim: null };
-}
-
-// Um arquivo que o render escreveu (o nome com o marcador dos quadros não existe no disco): a data do último quadro. o número
-// dele sai da comp (o quadro da linha do tempo, como o After numera, ou a partir de 0 ou de 1), sem listar a pasta. nenhum
-// deles lá: a pasta é listada, só os nomes desta sequência, e vale a data mais nova entre o primeiro, o do meio e o último
-// (o último pode ser a sobra de um render mais longo). listar trava o After: busca.ms é o que resta para isso no clique, e a
-// mesma pasta não é listada duas vezes
-// → { fim (ms ou null), duvida: true quando não deu para saber (a lista não coube no tempo, a pasta não está acessível) }
+// O item sem a hora da fila (o projeto reaberto): a data de um arquivo que o render escreveu. são perguntas ao disco, que
+// travam o After: cada uma vai uma vez por clique, dos itens mais recentes para os mais antigos (de baixo para cima na fila),
+// e param no volume que não está no ar ou que já gastou o tempo dele (PAD_PERGUNTAR_MS). o tempo é por volume: um servidor
+// caído não gasta o dos outros. listar pastas tem um tempo só para o clique (PAD_LISTAR_QUADROS_MS)
+var PAD_PERGUNTAR_MS = 5000;
 var PAD_LISTAR_QUADROS_MS = 2000;
 
-function padHoraDaSequencia(file, seq, item, busca) {
-	var pasta = file.parent;
-	var data = function (f) {
-		var ms = f && f.exists && f.modified ? f.modified.getTime() : NaN;
+// → a data do arquivo (ms), null: ele não existe, ou NaN: não deu para saber
+function padHoraDoArquivo(file, busca) {
+	var caminho = file.fsName;
 
-		return isNaN(ms) ? null : ms;
+	if (busca.datas.hasOwnProperty(caminho)) return busca.datas[caminho];
+
+	var nome = (/^(\/Volumes\/[^\/]+|\/\/[^\/]+\/[^\/]+|[A-Za-z]:\/)/.exec(padSlash(caminho)) || [''])[0];
+	var volume = busca.volumes[nome];
+
+	if (!volume) volume = busca.volumes[nome] = { ms: PAD_PERGUNTAR_MS, montado: null };
+	if (volume.ms <= 0) return NaN;
+
+	var antes = new Date().getTime();
+	var hora = null;
+
+	if (file.exists) {
+		hora = file.modified ? file.modified.getTime() : NaN;
+	} else {
+		if (volume.montado == null) volume.montado = !nome || padVolumeMontado(nome, padSlash(caminho));
+		if (!volume.montado) hora = NaN;
+	}
+
+	// a resposta demorada gasta no máximo metade: o disco que estava dormindo e acordou ainda tem a segunda chance
+	volume.ms = volume.montado === false ? 0 : volume.ms - Math.max(0, Math.min(new Date().getTime() - antes, PAD_PERGUNTAR_MS / 2));
+
+	return busca.datas[caminho] = hora;
+}
+
+// o volume está no ar? no Mac, o que saiu pode deixar a pasta vazia em /Volumes: com a primeira pasta do caminho, ou com
+// alguma coisa dentro, é ele mesmo
+function padVolumeMontado(volume, caminho) {
+	var raiz = new Folder(padLiteralPath(volume));
+
+	if (!raiz.exists) return false;
+	if (!/^\/Volumes\//.test(volume)) return true;
+
+	var primeira = /^\/([^\/]+)\//.exec(caminho.substr(volume.length));
+
+	if (primeira && new Folder(padLiteralPath(volume + '/' + primeira[1])).exists) return true;
+
+	return (raiz.getFiles() || []).length > 0;
+}
+
+// a data mais nova da lista, ou null
+function padMaisNova(horas) {
+	var nova = null;
+
+	for (var i = 0; i < horas.length; i++) {
+		if (horas[i] != null && !isNaN(horas[i]) && (nova == null || horas[i] > nova)) nova = horas[i];
+	}
+
+	return nova;
+}
+
+// Preenche fim, ou semHora (não deu para saber), dos itens prontos sem a hora da fila. o arquivo apagado não é dúvida.
+// na sequência de imagens, o nome com o marcador não existe no disco: o número do último quadro sai da comp (o da linha do
+// tempo, como o After numera, ou a partir de 0 ou de 1). só a sequência sem nenhum deles lista a pasta, no fim
+function padHorasDosArquivos(fila, itens, busca) {
+	var listar = [];
+	var i;
+
+	for (i = itens.length - 1; i >= 0; i--) {
+		if (itens[i].status != 'DONE' || !itens[i].arquivos || itens[i].fim != null) continue;
+
+		var it = fila.item(i + 1);
+		var faltam = [];
+
+		for (var k = 1; k <= it.numOutputModules && itens[i].fim == null; k++) {
+			try {
+				var f = it.outputModule(k).file;
+
+				if (!f) continue;
+
+				var seq = PAD_ULTIMO_RENDER.sequencia(padDecodedName(f));
+				var pasta = f.parent ? f.parent.fsName : '';
+
+				if (busca.apagadas.hasOwnProperty(pasta)) continue;
+
+				var hora = seq ? padHoraDaSequencia(itens[i], it, pasta, seq, busca) : padHoraDoArquivo(f, busca);
+
+				if (hora == null && seq) {
+					if (!busca.pastas.hasOwnProperty(pasta)) busca.pastas[pasta] = f.parent.exists;
+					if (busca.pastas[pasta]) faltam.push({ item: itens[i], pasta: f.parent, seq: seq });
+					else busca.apagadas[pasta] = true;
+				} else if (hora != null && isNaN(hora)) {
+					itens[i].semHora = true;
+				} else {
+					itens[i].fim = hora;
+				}
+			} catch (err) {
+				itens[i].semHora = true;
+			}
+		}
+		if (itens[i].fim == null) listar = listar.concat(faltam);
+	}
+
+	for (i = 0; i < listar.length; i++) {
+		if (listar[i].item.fim != null) continue;
+
+		try {
+			var achada = padHoraPelaLista(listar[i], listar, busca);
+
+			if (achada != null && isNaN(achada)) listar[i].item.semHora = true;
+			else listar[i].item.fim = achada;
+		} catch (err) {
+			listar[i].item.semHora = true;
+		}
+	}
+	// outro arquivo do item deu a hora
+	for (i = 0; i < itens.length; i++) {
+		if (itens[i].fim != null) itens[i].semHora = false;
+	}
+}
+
+// a data do último quadro, pelo número calculado; item.chute guarda onde ela pode ser conferida (padConferirSobras).
+// → como a padHoraDoArquivo
+function padHoraDaSequencia(item, rq, pasta, seq, busca) {
+	var fps = rq.comp ? rq.comp.frameRate : 0;
+	var quadros = Math.round(rq.timeSpanDuration * fps);
+	var naLinha = Math.round((Number(rq.comp ? rq.comp.displayStartTime : 0) + rq.timeSpanStart) * fps);
+	var ultimos = [naLinha + quadros - 1, quadros - 1, quadros];
+	var arquivo = function (n) {
+		return new File(padLiteralPath(pasta + '/' + PAD_ULTIMO_RENDER.nomeDoQuadro(seq, n)));
 	};
 
-	if (!pasta || !pasta.exists) return { fim: null, duvida: true };
-
-	var base = padLiteralPath(pasta.fsName) + '/';
-	var fps = item.comp ? item.comp.frameRate : 0;
-	var quadros = Math.round(item.timeSpanDuration * fps);
-	var ultimos = [Math.round((Number(item.comp ? item.comp.displayStartTime : 0) + item.timeSpanStart) * fps) + quadros - 1, quadros - 1, quadros];
-
 	for (var i = 0; i < ultimos.length; i++) {
-		var achada = ultimos[i] >= 0 ? data(new File(base + padLiteralPath(PAD_ULTIMO_RENDER.nomeDoQuadro(seq, ultimos[i])))) : null;
+		var hora = ultimos[i] >= 0 ? padHoraDoArquivo(arquivo(ultimos[i]), busca) : null;
 
-		if (achada != null) return { fim: achada, duvida: false };
+		if (hora == null) continue;
+		if (!isNaN(hora)) item.chute = [arquivo(Math.max(0, quadros - 1)), arquivo(quadros), arquivo(Math.max(0, naLinha)), arquivo(0)];
+
+		return hora;
 	}
 
-	// o acento junto ou separado: * na busca, e a comparação com ele junto
-	var acento = PAD_ACENTO_DO_MAC.consertar;
-	var filtro = (seq.prefixo + '*' + seq.sufixo).replace(/[^\x20-\x7e]+/g, '*');
-	var chave = base + filtro;
+	return null;
+}
 
-	if (!busca.pastas.hasOwnProperty(chave)) {
-		if (busca.ms <= 0) return { fim: null, duvida: true };
+// a pasta é lida inteira a cada busca, com ou sem filtro; o que pesa a mais é um File por nome achado. por isso uma busca só por
+// pasta, com o começo e o fim comuns às sequências que faltam nela (uma só: o nome dela). a data mais nova entre o primeiro,
+// o do meio e o último quadro: o último pode ser a sobra de um render mais longo
+// → como a padHoraDoArquivo
+function padHoraPelaLista(falta, listar, busca) {
+	var acento = PAD_ACENTO_DO_MAC.consertar;
+	var pasta = falta.pasta.fsName;
+
+	if (!busca.listas.hasOwnProperty(pasta)) {
+		if (busca.ms <= 0) return NaN;
+
+		var comeco = null;
+		var final = null;
+
+		for (var i = 0; i < listar.length; i++) {
+			if (listar[i].item.fim != null || listar[i].pasta.fsName != pasta) continue;
+			comeco = comeco == null ? listar[i].seq.prefixo : padComecoComum(comeco, listar[i].seq.prefixo);
+			final = final == null ? listar[i].seq.sufixo : padAoContrario(padComecoComum(padAoContrario(final), padAoContrario(listar[i].seq.sufixo)));
+		}
 
 		var antes = new Date().getTime();
+		var achados = falta.pasta.getFiles((comeco + '*' + final).replace(/[^\x20-\x7e]+/g, '*')) || []; // o acento junto ou separado: *
+		var nomes = [];
 
-		busca.pastas[chave] = pasta.getFiles(filtro) || [];
-		busca.ms -= new Date().getTime() - antes;
+		for (var a = 0; a < achados.length; a++) {
+			if (achados[a] instanceof File) nomes.push({ nome: acento(padDecodedName(achados[a])), file: achados[a] });
+		}
+		nomes.sort(function (x, y) {
+			if (x.nome == y.nome) return 0;
+
+			return x.nome < y.nome ? -1 : 1;
+		});
+		busca.listas[pasta] = nomes;
+		busca.ms -= Math.max(0, new Date().getTime() - antes);
 	}
 
-	var lista = busca.pastas[chave];
-	var limpa = { prefixo: acento(seq.prefixo), digitos: seq.digitos, sufixo: acento(seq.sufixo) };
+	var lista = busca.listas[pasta];
+	var limpa = { prefixo: acento(falta.seq.prefixo), digitos: falta.seq.digitos, sufixo: acento(falta.seq.sufixo) };
 	var meus = [];
 
 	for (var k = 0; k < lista.length; k++) {
-		var nome = lista[k] instanceof File ? acento(padDecodedName(lista[k])) : '';
-
-		if (nome && PAD_ULTIMO_RENDER.quadroDaSequencia(limpa, nome)) meus.push({ nome: nome, file: lista[k] });
+		if (PAD_ULTIMO_RENDER.quadroDaSequencia(limpa, lista[k].nome)) meus.push(lista[k].file);
 	}
-	if (!meus.length) return { fim: null, duvida: false };
+	if (!meus.length) return null;
 
-	meus.sort(function (a, b) {
-		if (a.nome == b.nome) return 0;
+	var hora = padMaisNova([padHoraDoArquivo(meus[meus.length - 1], busca), padHoraDoArquivo(meus[0], busca), padHoraDoArquivo(meus[Math.floor(meus.length / 2)], busca)]);
 
-		return a.nome < b.nome ? -1 : 1;
-	});
-
-	var amostra = [meus[meus.length - 1], meus[0], meus[Math.floor(meus.length / 2)]];
-	var fim = null;
-
-	for (var m = 0; m < amostra.length; m++) {
-		var ms = data(amostra[m].file);
-
-		if (ms != null && (fim == null || ms > fim)) fim = ms;
-	}
-
-	return { fim: fim, duvida: fim == null };
+	return hora == null ? NaN : hora;
 }
 
-// o item pronto sem a hora da fila nem a de um arquivo comum: a das sequências dele. → como a padHoraDaSequencia. o arquivo
-// que saiu de uma pasta que existe foi apagado: não há dúvida
-function padHoraPelosQuadros(item, busca) {
-	var duvida = false;
+function padComecoComum(a, b) {
+	var n = 0;
 
-	for (var k = 1; k <= item.numOutputModules; k++) {
-		try {
-			var f = item.outputModule(k).file;
-			var seq = f ? PAD_ULTIMO_RENDER.sequencia(padDecodedName(f)) : null;
-			var hora = seq ? padHoraDaSequencia(f, seq, item, busca) : null;
+	while (n < a.length && n < b.length && a.charAt(n) == b.charAt(n)) n++;
 
-			if (hora && hora.fim != null) return hora;
-			if (hora ? hora.duvida : f && (f.exists || !f.parent || !f.parent.exists)) duvida = true;
-		} catch (err) {
-			duvida = true;
+	return a.substr(0, n);
+}
+
+function padAoContrario(texto) {
+	return texto.split('').reverse().join('');
+}
+
+// O quadro do número calculado pode ser a sobra de um render antigo mais longo: a sequência com data velha sairia do lote
+// calada. confere só quem ficou de fora: a data dos outros quadros calculados e do primeiro. acima do lote na fila, para na
+// primeira data confirmada (dali para trás é antigo mesmo). → o lote
+function padConferirSobras(itens, busca) {
+	for (;;) {
+		var escolha = PAD_ULTIMO_RENDER.lote(itens);
+		var alvo = null;
+		var dentro = {};
+		var i;
+
+		if (!escolha) return null;
+		for (i = 0; i < escolha.indices.length; i++) dentro[escolha.indices[i]] = true;
+		for (i = itens.length - 1; i >= 0 && alvo == null; i--) {
+			if (itens[i].chute && !dentro[i]) alvo = i;
 		}
-	}
+		if (alvo == null) return escolha;
 
-	return { fim: null, duvida: duvida };
+		var horas = [itens[alvo].fim];
+
+		for (i = 0; i < itens[alvo].chute.length; i++) horas.push(padHoraDoArquivo(itens[alvo].chute[i], busca));
+		itens[alvo].chute = null;
+
+		var nova = padMaisNova(horas);
+
+		if (nova > itens[alvo].fim) itens[alvo].fim = nova;
+		else if (alvo < escolha.indices[0]) return escolha;
+	}
 }
 
 PADX.ultimoRender = function () {
@@ -337,7 +462,7 @@ PADX.ultimoRender = function () {
 			}
 			if (it.status == RQItemStatus.DONE) {
 				st = 'DONE';
-				hora = padHoraDoRender(it);
+				hora = padHoraDaFila(it);
 			} else if (it.status == RQItemStatus.ERR_STOPPED || it.status == RQItemStatus.USER_STOPPED) {
 				st = it.status == RQItemStatus.ERR_STOPPED ? 'ERR_STOPPED' : 'USER_STOPPED';
 				hora = padHoraDaFila(it);
@@ -347,19 +472,11 @@ PADX.ultimoRender = function () {
 		itens.push({ status: st, arquivos: conta, comeco: hora.comeco, fim: hora.fim, caminhos: caminhos });
 	}
 
-	// de baixo para cima: o tempo de listar pastas vai primeiro para os mais recentes
-	var busca = { ms: PAD_LISTAR_QUADROS_MS, pastas: {} };
+	var busca = { ms: PAD_LISTAR_QUADROS_MS, volumes: {}, datas: {}, pastas: {}, apagadas: {}, listas: {} };
 
-	for (i = itens.length - 1; i >= 0; i--) {
-		if (itens[i].status != 'DONE' || !itens[i].arquivos || itens[i].fim != null) continue;
+	padHorasDosArquivos(fila, itens, busca);
 
-		var pelosQuadros = padHoraPelosQuadros(fila.item(i + 1), busca);
-
-		itens[i].fim = pelosQuadros.fim;
-		itens[i].semHora = pelosQuadros.duvida;
-	}
-
-	var escolha = PAD_ULTIMO_RENDER.lote(itens);
+	var escolha = padConferirSobras(itens, busca);
 
 	if (!escolha) throw new Error('#PAD_125 - a fila de render está vazia (ou sem arquivo do render): renderize antes de copiar.');
 
