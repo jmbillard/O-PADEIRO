@@ -1853,12 +1853,16 @@ projetos com o nome certo).
 			ATR.anosDe(pasta).forEach(function (para) {
 				[false, true].forEach(function (deCima) {
 					[true, false].forEach(function (curto) {
-						var troca = function (path, saida) {
-							var p = deCima ? ATR.semVolume(path) : ATR.pastasDoAno(path, m.name, m.base, saida);
+						var leva = function (a, b) {
+							return function (path, saida) {
+								var p = deCima ? ATR.semVolume(path) : ATR.pastasDoAno(path, m.name, m.base, saida);
 
-							return p.antes + ATR.swapYear(p.dela, de, para, curto);
+								return p.antes + ATR.swapYear(p.dela, a, b, curto);
+							};
 						};
+						var troca = leva(de, para);
 
+						troca.volta = leva(para, de); // da gravada para a da atração
 						if (!achada && semProjetos(troca(m.path)) === gravada) achada = troca;
 					});
 				});
@@ -4893,7 +4897,7 @@ projetos com o nome certo).
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
 			// o gravado no projeto (quadro: o último nível, o começo do nome do .aep; pasta: a da atração, sem o quadro)
-			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '', pasta: pastaDaAtracao(cur) };
+			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '', root: cur.root || '', niveis: String(cur.quadro || '').split('/').filter(Boolean), pasta: pastaDaAtracao(cur) };
 			semAnoTrocado(); // o projeto novo que estava sendo montado saiu da tela
 			$('ed-designer').value = cur.designer;
 			$('ed-atr-list').hidden = true;
@@ -5608,7 +5612,7 @@ projetos com o nome certo).
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name), segs.length > 0 || noutroAno(attr));
+		edOutputOf(attr, segs);
 		edRenderList();
 		edFile();
 
@@ -5634,28 +5638,81 @@ projetos com o nome certo).
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		edOutputOf(match.out || '', atr, noutroAno(match));
+		edOutputOf(match, []);
 		edRenderList();
 		edFile();
 	}
 
-	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, como no projeto novo),
-	// a não ser que tenha sido escolhido à mão aqui. de volta à atração gravada sem pasta abaixo (ou sem output nela),
-	// volta o output gravado. sem output na atração, fica sem output. doMatch: há pasta abaixo, ou a atração é a de outro ano
-	function edOutputOf(out, atr, doMatch) {
+	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, segs, como no projeto novo),
+	// a não ser que tenha sido escolhido à mão aqui. de volta à pasta gravada, ou à atração gravada sem pasta abaixo (ou sem
+	// output nela), volta o output gravado. a mesma atração noutro ano: outputDoAno. sem output na atração, fica sem output
+	function edOutputOf(m, segs) {
 		if (state.edOutputHand) return;
 
 		var saved = state.edSaved || { atracao: '', output: '' };
+		var out = outWithSegs(m.out || '', segs);
 
-		if (saved.atracao && atr === saved.atracao && saved.output && !(doMatch && out)) {
-			state.edOutput = saved.output;
-			state.edOutputAuto = false;
-		} else {
-			// sem output na atração nova, fica sem output (nunca o da atração de antes)
-			state.edOutput = out || '';
-			state.edOutputAuto = !!out;
+		if (saved.output && aepName(m.name) === saved.atracao) {
+			if (noutroAno(m)) out = outputDoAno(m, segs) || saved.output;
+			else if (!segs.length || !out || semProjetos(state.edRoot) === semProjetos(saved.root)) out = saved.output;
 		}
+		// o gravado fica como está; sem output na atração nova, fica sem output (nunca o da atração de antes)
+		state.edOutput = out;
+		state.edOutputAuto = !!out && out !== saved.output;
 		pathValue($('ed-output'), displayPath(state.edOutput));
+	}
+
+	// a mesma atração noutro ano: o output padrão dela (o do ano gravado, com as pastas do quadro) vai para o ano escolhido, e
+	// a subpasta que ele tinha a mais fica (…/2026/PROMO → …/2027/PROMO). '' com um output fora do padrão: esse não muda
+	function outputDoAno(m, segs) {
+		var saved = state.edSaved;
+		var gravada = semProjetos(saved.pasta);
+		var troca = trocaDoAno(m, saved.pasta, gravada);
+		// o output da atração no ano gravado: o do índice, se ele tem essa pasta, ou o da escolhida com o ano trocado
+		var padroes = ((state.edRes && state.edRes.matches) || []).filter(function (x) {
+			return !x.isFilm && aepName(x.name) === saved.atracao && !!x.path && semProjetos(x.path) === gravada;
+		}).map(function (x) {
+			return x.out;
+		}).concat(troca(m.out || '', true)).filter(Boolean);
+
+		for (var i = 0; i < padroes.length; i++) {
+			var resto = pastasDepoisDe(saved.output, padroes[i]);
+
+			if (resto) {
+				var quadro = saved.niveis;
+				var segue = quadro.length > 0 && quadro.every(function (nome, n) {
+					return aepName(resto[n]) === aepName(nome);
+				});
+				// a escolhida sem output no índice: o do ano gravado, no ano dela
+				var out = m.out || troca.volta(padroes[i], true);
+
+				// o output que seguia o quadro segue o de agora; o que não seguia fica com a subpasta dele
+				if (segue || !resto.length) out = outWithSegs(out, segs);
+
+				return (segue ? resto.slice(quadro.length) : resto).reduce(joinPath, out);
+			}
+		}
+
+		return '';
+	}
+
+	// as pastas de path depois de base ([] quando são a mesma), ou null se path não está nela
+	function pastasDepoisDe(path, base) {
+		var alvo = PAD_CAMINHOS.chave(String(base).replace(/[\\\/]+$/, ''));
+		var resto = [];
+
+		path = String(path).replace(/[\\\/]+$/, '');
+		while (path) {
+			if (PAD_CAMINHOS.chave(path) === alvo) return resto;
+
+			var m = /^(.*?)[\\\/]+([^\\\/]+)$/.exec(path);
+
+			if (!m) return null;
+			resto.unshift(m[2]);
+			path = m[1];
+		}
+
+		return null;
 	}
 
 	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar

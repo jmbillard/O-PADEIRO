@@ -109,6 +109,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     da pasta gravada no projeto;
   - AN9 e AN10: o ano do volume ou das pastas de cima não é o da atração; e, no editor, com a atração em duas pastas de ano no
     índice, as duas continuam na lista, com a gravada antes;
+  - AN13: no editor, a mesma atração noutro ano leva o output padrão (com a subpasta), nunca o especial nem o escolhido à mão;
   - AN12: a atração repetida na lista (BBB 2026 e BBB 2027) diz o ano da pasta ao lado do tipo;
   - AN11: o chip troca o ano só da pasta da atração para baixo, nunca o do volume ou o das pastas de cima; só com o ano lá, sem chip;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
@@ -4755,6 +4756,60 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.fill('#ed-atracao', 'BBB');
 			await page.waitForTimeout(1500);
 			assert.deepStrictEqual(await notas('#ed-atr-list'), ['SHOWS · 2027', 'SHOWS · 2025', 'SHOWS · 2026']);
+			await page.context().close();
+		});
+
+		await check('AN13: no editor, a mesma atração noutro ano: o output padrão vai junto, com a subpasta; o especial e o escolhido à mão ficam', async () => {
+			const pasta = (ano) => BBB.path.replace('2026', ano);
+			const out = (ano) => BBB.out.replace('2026', ano);
+			const page = await comORelogio('2027-01-05', BBB);
+			// escolhe o BBB do ano na lista do editor (e, com texto, as pastas abaixo) e devolve o output na tela
+			const escolhe = async (ano, resto) => {
+				await page.fill('#ed-atracao', 'BBB');
+				await page.waitForTimeout(1300);
+				await page.locator('#ed-atr-list .combo-item[title$="' + ano + '"], #ed-atr-list .combo-item[data-tip$="' + ano + '"]').first().click();
+				await page.waitForTimeout(1300);
+				if (resto) {
+					await page.fill('#ed-atracao', 'BBB/' + resto);
+					await page.waitForTimeout(1300);
+					await page.press('#ed-atracao', 'Enter');
+				} else await page.locator('#ed-atr-list .combo-item.is-on').click({ timeout: 500 }).catch(() => {});
+				await page.waitForTimeout(700);
+
+				return page.evaluate(() => document.getElementById('ed-output').title);
+			};
+			const casos = [
+				// [o output gravado, o quadro gravado, o que se escolhe abaixo, o output em 2027]
+				[out('2026'), '', '', out('2027')],
+				[out('2026') + '/PROMO', '', '', out('2027') + '/PROMO'],
+				[out('2026') + '/PROVA/PROMO', 'PROVA', 'CASA', out('2027') + '/CASA/PROMO'],
+				['/Volumes/ESPECIAL/ENTREGA', '', '', '/Volumes/ESPECIAL/ENTREGA'],
+				['/Volumes/ESPECIAL/ENTREGA', '', 'CASA', '/Volumes/ESPECIAL/ENTREGA'],
+				['/Volumes/ESPECIAL/BBB/2026', '', '', '/Volumes/ESPECIAL/BBB/2026']
+			];
+
+			// com e sem output no índice para a de 2027 (sem ele, o do tipo)
+			for (const out27 of [out('2027'), '']) {
+				await page.evaluate((b) => { window.OUTRAS = [b]; }, { name: 'BBB', path: pasta('2027'), out: out27 });
+				for (const [gravado, quadro, abaixo, esperado] of out27 ? casos : casos.slice(0, 2)) {
+					const nota = gravado + ' ' + out27;
+
+					await abreProjeto(page, '/Volumes/VFX/OUTRO', ''); // outro arquivo no meio: o editor relê o projeto
+					await abreProjeto(page, pasta('2026') + (quadro ? '/' + quadro : ''), gravado, quadro);
+					assert.strictEqual(await escolhe('2027', abaixo), out27 ? esperado : esperado.replace(out('2027'), '/Volumes/OUT/SHOWS/BBB 2027'), nota);
+					assert.strictEqual(await escolhe('2026', quadro), gravado, nota + ': de volta ao gravado');
+				}
+			}
+
+			// o escolhido à mão aqui fica
+			await abreProjeto(page, '/Volumes/VFX/OUTRO', '');
+			await abreProjeto(page, pasta('2026'), out('2026'));
+			await page.evaluate(() => { PAD_BRIDGE.pickFolder = () => '/Volumes/MAO'; });
+			await page.click('#ed-output');
+			assert.strictEqual(await escolhe('2027', ''), '/Volumes/MAO');
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1800);
+			assert.deepStrictEqual(await page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]), [pasta('2027'), '/Volumes/MAO']);
 			await page.context().close();
 		});
 
