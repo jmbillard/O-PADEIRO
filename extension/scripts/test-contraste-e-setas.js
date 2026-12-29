@@ -122,14 +122,15 @@ function themeVars(theme, mode) {
 // texto → os fundos em que ele aparece
 const FOLHAS = ['--surface', '--surface-soft', '--blue-50'];
 const PARES = {
-	'--text-primary': FOLHAS.concat('--surface-muted'),
-	'--text-secondary': FOLHAS.concat('--surface-muted'),
+	'--text-primary': FOLHAS.concat('--surface-muted', '--waiting-bg-realce'),
+	'--text-secondary': FOLHAS.concat('--surface-muted', '--waiting-bg-realce'),
 	'--text-tertiary': FOLHAS.concat('--surface-muted'),
 	'--text-label': FOLHAS.concat('--surface-muted'),
 	'--text-control': FOLHAS.concat('--surface-muted'),
 	'--blue-500': FOLHAS,
 	'--blue-ink': FOLHAS,
 	'--waiting': ['--surface', '--waiting-bg'],
+	'--waiting-no-realce': ['--waiting-bg-realce'],
 	'--success': ['--surface', '--success-bg', '--success-surface'],
 	'--danger': ['--surface', '--danger-bg', '--danger-surface']
 };

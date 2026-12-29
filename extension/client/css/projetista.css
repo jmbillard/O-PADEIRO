@@ -1296,7 +1296,8 @@ body.project-page {
   font-weight: 500;
 }
 
-/* o realce entra como um véu por cima do fundo que a linha já tem (o amarelo do card, o da marcada): qualquer uma muda */
+/* o realce entra como um véu por cima do fundo que a linha já tem (o da marcada): qualquer uma muda. a do card, amarela, tem o
+   dela, mais abaixo */
 .wz-file:hover {
   background-image: linear-gradient(var(--realce-da-linha), var(--realce-da-linha));
 }
@@ -1982,6 +1983,16 @@ body.project-page {
 .wz-file.is-card {
   background-color: var(--waiting-bg);
   color: var(--text-primary);
+}
+
+/* com o mouse: um amarelo mais forte, sem o véu azul (os dois juntos davam um cinza) */
+.wz-file.is-card:hover:not(.is-on) {
+  background-color: var(--waiting-bg-realce);
+  background-image: none;
+}
+
+.wz-file.is-card:hover:not(.is-on) .wz-file-tag {
+  color: var(--waiting-no-realce);
 }
 
 .wz-file.is-card svg {

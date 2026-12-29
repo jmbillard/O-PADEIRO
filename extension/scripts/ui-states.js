@@ -766,6 +766,15 @@ const CHECKS = [
 		await p.locator('.combo-item', { hasText: 'nova atração' }).click();
 		await p.waitForTimeout(700);
 	}],
+	['criador: o tipo da atração nova aberto', 'confeiteiro.html?mock', async (p) => {
+		await p.fill('#atr-picker input', 'XPTO');
+		await p.waitForTimeout(900);
+		await p.press('#atr-picker input', 'Enter');
+		await p.waitForTimeout(700);
+		await p.click('#atr-picker .combo-panel .dropdown-trigger');
+		await p.waitForSelector('.dropdown-popover');
+		await p.waitForTimeout(300);
+	}],
 	['criador: nome de outro template', 'confeiteiro.html?mock=mesmo-nome', (p) => criadorMesmoNome(p)],
 	['criador: caixa de texto aberta', 'confeiteiro.html?mock', async (p) => {
 		await p.locator('.confeiteiro-glass .dropdown-trigger').first().click();

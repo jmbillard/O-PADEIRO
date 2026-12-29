@@ -198,6 +198,15 @@
   color: var(--text-primary);
 }
 
+/* a busca da lista aberta sobre o vidro: a caixa já é opaca (o que aparece no campo vazio também) */
+.confeiteiro-glass .combo.is-open .combo-field .cfg-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.confeiteiro-glass .combo.is-open .combo-field .cfg-input:hover:not(:disabled) {
+  border-color: transparent;
+}
+
 .combo.is-open .combo-field > .field-icon,
 .confeiteiro-glass .combo.is-open .combo-field > .field-icon {
   stroke: var(--blue-500);
@@ -395,9 +404,34 @@
   stroke: var(--blue-500);
 }
 
+.confeiteiro-glass .combo-panel .cfg-input:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
 .combo-panel .cfg-input:focus,
-.confeiteiro-glass .combo-panel .cfg-input:focus {
+.confeiteiro-glass .combo-panel .cfg-input:focus:not(:disabled) {
   border-color: var(--blue-500);
+}
+
+/* o tipo da atração nova: o seletor da folha, com as cores dele em cada estado */
+.confeiteiro-glass .combo-panel .dropdown-trigger {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text-control);
+}
+
+.confeiteiro-glass .combo-panel .dropdown-trigger:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--surface-soft);
+}
+
+.confeiteiro-glass .combo-panel .dropdown-trigger[aria-expanded="true"]:not(:disabled),
+.confeiteiro-glass .combo-panel .dropdown-trigger:focus-visible:not(:disabled) {
+  border-color: var(--blue-500);
+}
+
+.confeiteiro-glass .combo-panel .select::after {
+  border-color: var(--text-tertiary);
 }
 
 .confeiteiro-glass .combo-panel .has-field-icon:focus-within > .field-icon {
