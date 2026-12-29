@@ -54,8 +54,9 @@ projetos com o nome certo).
 		what: ''
 	};
 	// card: o card do Trello escolhido (só aponta a atração: ADR 0001); cardNova: o card sem atração (a atração nova
-	// com o nome tirado da claquete, { name, base }); yearBy: 'card' quando o ano do projeto veio da claquete do card
-	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
+	// com o nome tirado da claquete, { name, base }); paraEsteAno: as pastas do ano passado que o chip do ano trouxe para
+	// este (noAnoDoProjeto); yearBy: 'card' quando o ano do projeto veio da claquete do card
+	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, paraEsteAno: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
 
 	function $(id) {
 		return document.getElementById(id);
@@ -1737,8 +1738,8 @@ projetos com o nome certo).
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
 				var yearly = yearlyBase(base);
-				var here = ATR.shiftYear(m.path, yearly);
-				var outHere = m.out ? ATR.shiftYear(m.out, yearly) : indexOut(base, name, here);
+				var here = noAnoDoProjeto(m.path, m.path, m.out, yearly);
+				var outHere = m.out ? noAnoDoProjeto(m.out, m.path, m.out, yearly) : indexOut(base, name, here);
 
 				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearly) });
 			}
@@ -1749,6 +1750,29 @@ projetos com o nome certo).
 
 			return Object.assign({}, m, { oldPath: m.path, path: path, display: displayPath(path), out: typeOut(base, name), base: base, tipo: base.label, newOrg: true });
 		});
+	}
+
+	// a pasta da atração do índice (oldPath e oldOut) é a do ano passado? num tipo com {ano}, não: ela já vem sozinha para
+	// o ano do projeto. sem o ano na pasta, vale o do output
+	function doAnoPassado(oldPath, oldOut, yearly) {
+		var now = new Date().getFullYear();
+		var onde = temAno(oldPath, now) || temAno(oldPath, now - 1) ? oldPath : oldOut;
+
+		return !yearly && temAno(onde, now - 1) && !temAno(onde, now);
+	}
+
+	function temAno(path, y) {
+		return new RegExp('(^|[^0-9])' + y + '(?![0-9])').test(path || '');
+	}
+
+	// path (a pasta ou o output da atração do índice) no ano do projeto. na virada do ano, a pasta do ano passado fica
+	// como está até o clique no chip do ano (state.paraEsteAno, pela pasta do índice), que leva os dois para este ano
+	function noAnoDoProjeto(path, oldPath, oldOut, yearly) {
+		if (!doAnoPassado(oldPath, oldOut, yearly)) return ATR.shiftYear(path, yearly);
+
+		var now = new Date().getFullYear();
+
+		return state.paraEsteAno[oldPath] ? ATR.swapYear(path, now - 1, now, true) : path;
 	}
 
 	// a pasta da atração do índice que é o nome dela com o ano (FESTA ANUAL 2026), num tipo com {ano}: o .aep leva o
@@ -2913,9 +2937,9 @@ projetos com o nome certo).
 
 		if (a.fromIndex && a.oldPath) {
 			var yearly = yearlyBase(a.base);
-			var here = ATR.shiftYear(a.oldPath, yearly);
+			var here = noAnoDoProjeto(a.oldPath, a.oldPath, a.oldOut, yearly);
 
-			out = a.oldOut ? ATR.shiftYear(a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
+			out = a.oldOut ? noAnoDoProjeto(a.oldOut, a.oldPath, a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
 			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearly) });
 		}
@@ -3640,6 +3664,17 @@ projetos com o nome certo).
 		var base = attr.base;
 		var monthly = attr.isFixed && base && (MONTH_TOKENS.test(base.pattern) || MONTH_TOKENS.test(base.filePattern || ''));
 
+		// a pasta do ano passado, na virada: o chip diz o ano da pasta, e o clique vai e volta (só nesta atração)
+		if (!monthly && attr.fromIndex && doAnoPassado(attr.oldPath, attr.oldOut, yearlyBase(base))) {
+			var trouxe = !!state.paraEsteAno[attr.oldPath];
+
+			box.appendChild(ruleChip(CAL_SVG, String(trouxe ? now : now - 1), trouxe ? 'trocado' : 'ano passado', 'o ano da pasta: clique para trocar (o que passou, o de agora)', trouxe, function () {
+				state.paraEsteAno[attr.oldPath] = !trouxe;
+				reYear();
+			}));
+
+			return;
+		}
 		// no tipo fixo com mês, o ano vem do mês (o próximo janeiro): o chip do mês diz os dois. sem o ano no caminho,
 		// sem chip (ele não mudaria nada)
 		if (!monthly && !yearInPath(attr)) return;
@@ -3660,14 +3695,14 @@ projetos com o nome certo).
 	}
 
 	// o ano entra no caminho do projeto? o do tipo com {ano}; a atração do índice, se a pasta dela tem o ano de agora
-	// (é ele que o chip troca: BBB 2026 → BBB 2027)
+	// (é ele que o chip troca: BBB 2026 → BBB 2027). a pasta do ano passado tem o chip dela (doAnoPassado)
 	function yearInPath(attr) {
 		if (attr.isCustom) return false;
 		if (attr.fromIndex && attr.oldPath) {
 			var here = attr.oldPath + ' ' + (attr.oldOut || '');
 
 			// o ano de agora na pasta ou, no tipo com {ano}, a pasta de um ano que passou (vem para o do projeto)
-			return new RegExp('(^|[^0-9])' + new Date().getFullYear() + '(?![0-9])').test(here) || (yearlyBase(attr.base) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
+			return temAno(here, new Date().getFullYear()) || (yearlyBase(attr.base) && /(^|[^0-9])20\d\d(?![0-9])/.test(here));
 		}
 
 		return yearlyBase(attr.base);
@@ -3704,6 +3739,10 @@ projetos com o nome certo).
 
 	function changeYear(y) {
 		ATR.setYear(y);
+		reYear();
+	}
+
+	function reYear() {
 		state.folderCache = {}; // as pastas do ano novo
 		state.newTails = {};
 		// a atração escolhida continua: só a pasta dela vai para o ano novo

@@ -99,6 +99,8 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
   - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
+  - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
+    do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -4276,6 +4278,140 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.ok(/SEMIFINAL\/$/.test(await page.inputValue(campo)), await page.inputValue(campo));
 				await page.context().close();
 			}
+		});
+
+		// a virada do ano: o caso fixa o próprio relógio (dia) e a pasta da atração no índice
+		const comORelogio = async (dia, atracao, tipos) => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: (a) => {
+					const Real = Date;
+					const agora = Real.now.bind(Real);
+					const ms = new Real(a.dia + 'T12:00:00').getTime() - agora();
+
+					Real.now = () => agora() + ms;
+					window.Date = new Proxy(Real, { construct: (alvo, args) => Reflect.construct(alvo, args.length ? args : [agora() + ms]) });
+					localStorage.setItem('pad.mock.tiposDeProjeto', JSON.stringify({ tipos: a.tipos }));
+					window.OUTRAS = [];
+
+					let host;
+
+					Object.defineProperty(window, 'PAD_MOCK_HOST', { configurable: true, get: () => host, set: (v) => {
+						const call = v.call;
+
+						v.call = async function (method, args) {
+							const r = await call.apply(this, arguments);
+
+							if (method === 'projectLookup') r.matches = window.OUTRAS.concat(a.atracao).map((m) => Object.assign({ display: m.path, tipo: '', score: 9, patterns: [] }, m));
+
+							return r;
+						};
+						host = v;
+					} });
+				},
+				arg: { dia: dia, atracao: atracao, tipos: tipos || [{ name: 'SHOWS', path: '/Volumes/VFX/SHOWS/{atracao}', output: '/Volumes/OUT/SHOWS/{atracao}', icon: 'tv' }] }
+			});
+
+			await escolheAtracao(page, atracao.name);
+
+			return page;
+		};
+		const escolheAtracao = async (page, nome) => {
+			await page.click('#claq');
+			await page.fill('#claq', nome);
+			await page.waitForTimeout(1300);
+			await page.locator('#atr-list .combo-item').first().click();
+			await page.waitForTimeout(1300);
+			await page.keyboard.press('Escape'); // recolhe a lista das pastas
+			await page.waitForTimeout(900);
+		};
+		const chipEPastas = (page) => page.evaluate(() => {
+			const limpo = (id) => document.getElementById(id).textContent.replace(/\u200E/g, '');
+			const chips = document.getElementById('claq-rules');
+
+			return {
+				chip: chips.hidden ? '' : chips.textContent + (chips.querySelector('.is-on') ? ' *' : ''),
+				pasta: document.getElementById('claq-path').title.replace(/^[^:]*: /, '').replace(/\/01.PROJETOS\/?$/, ''),
+				output: limpo('out-card-path')
+			};
+		});
+		const trocaOAno = async (page) => {
+			await page.locator('#claq-rules button').first().click();
+			await page.waitForTimeout(1200);
+		};
+		const BBB = { name: 'BBB', path: '/Volumes/VFX/SHOWS/BBB/BBB 2026', out: '/Volumes/OUT/SHOWS/BBB/2026' };
+
+		await check('AN1: em janeiro, a pasta do ano passado fica como está, e o chip leva a pasta e o output para este ano (e volta)', async () => {
+			// com o tipo sem {ano} e sem tipo nenhum que sirva
+			for (const atracao of [BBB, Object.assign({}, BBB, { path: '/Volumes/VFX/SOLTAS/BBB/BBB 2026' })]) {
+				const page = await comORelogio('2027-01-01', atracao);
+				const antes = { chip: '2026· ano passado', pasta: atracao.path, output: atracao.out };
+				const depois = { chip: '2027· trocado *', pasta: atracao.path.replace('2026', '2027'), output: atracao.out.replace('2026', '2027') };
+
+				assert.deepStrictEqual(await chipEPastas(page), antes);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), depois);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), antes);
+
+				// o ano trocado continua com uma pasta digitada depois da barra, e o clique não a perde
+				await trocaOAno(page);
+				await page.click('#claq');
+				await page.fill('#claq', 'BBB/FINAL');
+				await page.waitForTimeout(1500);
+				await page.press('#claq', 'Escape');
+				await page.waitForTimeout(900);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: depois.chip, pasta: depois.pasta + '/FINAL', output: depois.output + '/FINAL' });
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: antes.chip, pasta: antes.pasta + '/FINAL', output: antes.output + '/FINAL' });
+
+				// a troca é só desta atração: outra com a pasta do ano passado continua na dela
+				await trocaOAno(page);
+				await page.evaluate(() => { window.OUTRAS = [{ name: 'CALDEIRAO', path: '/Volumes/VFX/SHOWS/CALDEIRAO/2026', out: '/Volumes/OUT/SHOWS/CALDEIRAO/2026' }]; });
+				await escolheAtracao(page, 'CALDEIRAO');
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2026· ano passado', pasta: '/Volumes/VFX/SHOWS/CALDEIRAO/2026', output: '/Volumes/OUT/SHOWS/CALDEIRAO/2026' });
+				await page.context().close();
+			}
+		});
+
+		await check('AN2: dezembro continua igual, e só o ano passado conta (o mais velho, o número que não é ano)', async () => {
+			let page = await comORelogio('2026-12-15', BBB);
+
+			assert.deepStrictEqual(await chipEPastas(page), { chip: '2026· este ano', pasta: BBB.path, output: BBB.out });
+			await trocaOAno(page);
+			assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: BBB.path.replace('2026', '2027'), output: BBB.out.replace('2026', '2027') });
+			await page.context().close();
+
+			// sem chip, na pasta como está
+			for (const pasta of ['/Volumes/VFX/SHOWS/BBB/BBB 2023', '/Volumes/VFX/SHOWS/BBB/PASTA 1080', '/Volumes/VFX/SHOWS/BBB/12026', '/Volumes/VFX/SHOWS/BBB/20260101']) {
+				page = await comORelogio('2027-01-01', { name: 'BBB', path: pasta, out: '/Volumes/OUT/SHOWS/BBB' });
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '', pasta: pasta, output: '/Volumes/OUT/SHOWS/BBB' });
+				await page.context().close();
+			}
+
+			// o ano no meio do nome e o curto ao lado dele
+			page = await comORelogio('2027-01-01', { name: 'FOLIA', path: '/Volumes/VFX/SHOWS/FOLIA 2026 RJ/FOLIA 26', out: '' });
+			assert.strictEqual((await chipEPastas(page)).pasta, '/Volumes/VFX/SHOWS/FOLIA 2026 RJ/FOLIA 26');
+			await trocaOAno(page);
+			assert.strictEqual((await chipEPastas(page)).pasta, '/Volumes/VFX/SHOWS/FOLIA 2027 RJ/FOLIA 27');
+			await page.context().close();
+
+			// o tipo com {ano}: vem sozinha para este ano, como sempre
+			page = await comORelogio('2027-01-01', { name: 'BBB', path: '/Volumes/VFX/SHOWS/BBB/2026', out: '/Volumes/OUT/SHOWS/BBB/2026' }, [{ name: 'SHOWS', path: '/Volumes/VFX/SHOWS/{atracao}/{ano}', output: '/Volumes/OUT/SHOWS/{atracao}/{ano}', icon: 'tv' }]);
+			assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· este ano', pasta: '/Volumes/VFX/SHOWS/BBB/2027', output: '/Volumes/OUT/SHOWS/BBB/2027' });
+			await page.context().close();
+		});
+
+		await check('AN3: o card com o ano novo na claquete, em janeiro: a pasta do ano passado fica até o clique no chip', async () => {
+			const page = await comORelogio('2027-01-01', BBB);
+
+			await page.evaluate(() => window.PAD_MOCK_HOST.call('promeiroPedir', { para: 'projeto', dados: { producao: 'recAN3', claq: 'BBB 2027 VT', atr: 'BBB', card: 'cardAN3', filme: '' } }));
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await page.waitForTimeout(4000);
+			assert.ok(/BBB 2027 VT/.test(await page.$eval('#card-info', (e) => e.textContent)), 'o pedido não entrou');
+			assert.deepStrictEqual(await chipEPastas(page), { chip: '2026· ano passado', pasta: BBB.path, output: BBB.out });
+			await trocaOAno(page);
+			assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: BBB.path.replace('2026', '2027'), output: BBB.out.replace('2026', '2027') });
+			await page.context().close();
 		});
 	} finally {
 		await browser.close();
