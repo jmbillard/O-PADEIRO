@@ -9,6 +9,7 @@ Os casos da janela, no navegador com o mock-host.js (não é o After de verdade)
   - o --- como padrão do separador; quem já mexeu nele neste computador continua com o dele, também vazio;
   - a dica quando sobra ou falta uma parte (ou uma linha, com o separador vazio);
   - o texto colado com espaço ou tab na linha vazia: o botão, a tabela e o que vai ao host batem, como n'A FORMA;
+  - os nomes do texto de antes, que chegam atrasados, não entram; apagar o input limpa os nomes na hora;
   - o foco no input ao abrir; a tabela à vista na janela mínima;
   - o fim: a contagem, o Desfazer num clique, o que falhou por extenso e a recusa com outro projeto aberto; o foco no fim
     (A FORMINHA e A FORMA) e a produção sem templates d'A FORMA (U4, U13).
@@ -89,6 +90,88 @@ const duplica = async (page, t) => {
 
 (async () => {
 	browser = await chromium.launch();
+
+	/* ---------- os nomes: a resposta atrasada ---------- */
+
+	// o duplicarPlan fica preso até o teste responder: PLANOS[i].responde() dá a cada versão o nome "N:" + texto dela
+	const prendeNomes = (p) => p.evaluate(() => {
+		const antes = PAD_MOCK_HOST.call;
+
+		window.PLANOS = [];
+		PAD_MOCK_HOST.call = (m, a) => (m !== 'duplicarPlan' ? antes(m, a) : new Promise((ok, erro) => {
+			window.PLANOS.push({
+				responde: () => ok({ names: a.versions.map((v) => ({ name: 'N:' + v.join('+'), taken: false })), existing: [] }),
+				erra: (msg) => erro(new Error(msg))
+			});
+		}));
+		window.ESPERA = (ms) => new Promise((r) => setTimeout(r, ms));
+		window.ESCREVE = (t) => {
+			const i = document.getElementById('lt-input');
+
+			i.value = t;
+			i.dispatchEvent(new Event('input'));
+		};
+		window.NOMES = () => Array.from(document.querySelectorAll('#lt-rows .fl-new')).map((i) => i.value || i.placeholder);
+	});
+
+	await check('os nomes do texto de antes não entram: nem na pausa do texto novo, nem depois da resposta dele', LINHAS, async (p) => {
+		await prendeNomes(p);
+		assert.deepStrictEqual(await p.evaluate(async () => {
+			const visto = [];
+
+			ESCREVE('ANA');
+			await ESPERA(300);
+			ESCREVE('ANA\n\nBIA');
+			PLANOS[0].responde();
+			await ESPERA(20); // ainda na pausa
+			visto.push(NOMES().indexOf('N:ANA'));
+			await ESPERA(300);
+			ESCREVE('ANA\n\nBIA\n\nLEO');
+			await ESPERA(300);
+			PLANOS[2].responde();
+			await ESPERA(20);
+			PLANOS[1].erra('#PAD_058 - atrasado');
+			await ESPERA(20);
+			visto.push(NOMES(), document.getElementById('fw-status').textContent, PLANOS.length);
+
+			return visto;
+		}), [-1, ['N:ANA', 'N:BIA', 'N:LEO'], '', 3]);
+	});
+
+	await check('apagar o input limpa os nomes na hora: o texto seguinte não nasce com o nome do que saiu', LINHAS, async (p) => {
+		await prendeNomes(p);
+		assert.deepStrictEqual(await p.evaluate(async () => {
+			ESCREVE('ANA');
+			await ESPERA(300);
+			PLANOS[0].responde();
+			await ESPERA(20);
+
+			const antes = NOMES();
+
+			ESCREVE('');
+			ESCREVE('BIA');
+
+			return [antes, NOMES().indexOf('N:ANA')];
+		}), [['N:ANA'], -1]);
+	});
+
+	await check('o erro dos nomes aparece no rodapé, e a comp relida no meio da pausa pede os nomes uma vez só', LINHAS, async (p) => {
+		await prendeNomes(p);
+		assert.deepStrictEqual(await p.evaluate(async () => {
+			ESCREVE('ANA');
+			await ESPERA(300);
+			PLANOS[0].erra('#PAD_058 - sem os nomes');
+			await ESPERA(20);
+
+			const erro = /sem os nomes/.test(document.getElementById('fw-status').textContent);
+
+			ESCREVE('BIA');
+			document.getElementById('lt-reread').click();
+			await ESPERA(500);
+
+			return [erro, PLANOS.length];
+		}), [true, 2]);
+	});
 
 	/* ---------- o separador ---------- */
 

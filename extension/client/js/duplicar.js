@@ -46,14 +46,12 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 	// run: duplicando ou feito → { lote, layers: quantos, unit, rows: [{ lines, name, st: 'wait'|'go'|'ok'|'warn'|'err', id, error }],
 	// done, finished, erro (do Desfazer) }
 	// turn: a última leitura pedida; shown: a que está na tela; reler: a próxima resposta refaz a tela, mesmo igual
-	var planTimer = null;
 	var dicaTimer = null;
 	var digitandoTimer = null;
 	var digitando = false; // no input, tecla a tecla
 	var enterEm = null; // onde o Enter que está apertado começou
 	var trocouEm = 0; // quando o botão da direita do rodapé trocou (Duplicar, Desfazer): vale para o DUPLO_MS
 	var focarInput = true; // ao abrir: o foco vai para o input assim que ele puder ser usado
-	var planSeq = 0;
 
 	function $(id) {
 		return document.getElementById(id);
@@ -633,34 +631,37 @@ mesmo do preenchimento completo: linha vazia separa as versões), confere os nom
 
 	/* ---------- ler, planejar, duplicar ---------- */
 
-	// os nomes que as versões vão ter: o host aplica a regra do renomear e confere o que já existe no projeto
-	async function plan() {
-		var seq = ++planSeq;
-		var list = ready() ? versions() : [];
-
-		if (!list.length) {
-			state.plan = { names: [], existing: state.plan.existing || [] };
-
-			return render(true);
-		}
-
-		try {
-			var res = await call('duplicarPlan', { versions: list });
-
-			if (seq !== planSeq) return; // já pediram outro: este ficou velho
+	// os nomes que as versões vão ter: o host aplica a regra do renomear e confere o que já existe no projeto. o contexto da
+	// vez são as versões do input (sem nenhuma, não há o que pedir)
+	var nomes = PAD_UTIL.leituraDoDigitado({
+		pausa: PLAN_MS,
+		vazio: function (vez) {
+			return !vez.contexto.length;
+		},
+		ler: function (vez) {
+			return call('duplicarPlan', { versions: vez.contexto });
+		},
+		mostrar: function (res) {
 			state.plan = { names: res.names || [], existing: res.existing || [] };
-		} catch (err) {
-			if (seq !== planSeq) return;
+			render(true);
+		},
+		falhou: function (err) {
 			state.note = err.message;
 			state.noteKind = 'error';
+			render(true);
+		},
+		apagou: function () {
+			state.plan = { names: [], existing: state.plan.existing || [] };
+			render(true);
 		}
+	});
 
-		render(true);
+	function plan() {
+		nomes.le($('lt-input').value, ready() ? versions() : []);
 	}
 
 	function schedulePlan() {
-		clearTimeout(planTimer);
-		planTimer = setTimeout(plan, PLAN_MS);
+		nomes.digitou($('lt-input').value, ready() ? versions() : []);
 	}
 
 	// a comp aberta e a seleção: a tela só é refeita quando elas mudam (não apaga o que está sendo digitado)
