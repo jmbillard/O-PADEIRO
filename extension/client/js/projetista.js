@@ -4955,6 +4955,7 @@ projetos com o nome certo).
 
 	function edMarcar() {
 		state.edBase = edEstado();
+		state.edPastaDe = state.edCampoDe = aepName(edParts().first); // a atração do campo, e a da pasta do projeto
 	}
 
 	function edPendente() {
@@ -5306,8 +5307,9 @@ projetos com o nome certo).
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
-		// a atração foi digitada ou escolhida: o "escolha a atração" não vale mais (com a barra, só a escolhida)
-		if (name && (!edParts().deep || state.edAttr || state.edLevelsDone) && /PAD_090/.test($('proj-status').textContent)) status('');
+		// a atração foi digitada ou escolhida: o "escolha a atração" não vale mais (com a barra, só a escolhida). com o texto que
+		// o Salvar recusou (edAvisoDe), fica
+		if (name && (edParts().deep ? state.edAttr || state.edLevelsDone : !edSoDigitada() || $('ed-atracao').value !== state.edAvisoDe) && /PAD_090/.test($('proj-status').textContent)) status('');
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
 		span.appendChild(document.createTextNode('.aep'));
@@ -5614,6 +5616,7 @@ projetos com o nome certo).
 		var segs = walk.segs;
 
 		state.edLevelsDone = true;
+		state.edPastaDe = aepName(attr.name);
 		state.edRoot = segs.length ? walk.path : attr.path;
 		pathValue($('ed-root'), displayPath(state.edRoot));
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
@@ -5642,6 +5645,7 @@ projetos com o nome certo).
 		$('ed-atracao').value = match.name.toUpperCase();
 		if (typed && !$('ed-what').value && rest.indexOf(atr + ' ') === 0) $('ed-what').value = rest.slice(atr.length + 1);
 		if (match.path) {
+			state.edPastaDe = atr;
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
@@ -5723,6 +5727,15 @@ projetos com o nome certo).
 		$('ed-save').disabled = ocupado;
 	}
 
+	// outra atração só digitada, sem escolher na lista? a pasta e o output na tela ainda são os de antes: o nome mudaria e o
+	// projeto ficaria na pasta antiga. a do projeto (ou a que a busca sozinha marcou), não mexida ou digitada de novo, vale
+	function edSoDigitada() {
+		var first = aepName(edParts().first);
+		var escolhida = state.edPicked || (state.edLevelsDone && state.edAttr && aepName(state.edAttr.name) === first);
+
+		return !!first && !escolhida && !(first === state.edCampoDe && first === state.edPastaDe);
+	}
+
 	// → true quando o Salvar pode seguir com o que está no campo. antes das pastas do texto de agora, ele espera por elas;
 	// sem elas (não respondeu, não deu para ler ou não se sabe de qual atração são), nada é gravado e o aviso fica no rodapé
 	async function edPodeSalvar() {
@@ -5757,10 +5770,11 @@ projetos com o nome certo).
 		}
 
 		// as pastas digitadas e ainda não aceitas: fica o digitado (o que existe é usado, o resto é novo)
-		if (!edParts().deep || state.edLevelsDone || edAcceptLevels()) return true;
-		// outra atração, que a busca não achou (ou achou mais de uma): a pasta e o output na tela ainda são os de antes
-		if (aepName(edParts().first) === state.edSaved.atracao) return true;
+		if (edParts().deep ? state.edLevelsDone || edAcceptLevels() : !edSoDigitada()) return true;
+		// outra atração, só digitada ou, com a barra, que a busca não achou (ou achou mais de uma)
+		if (edParts().deep && aepName(edParts().first) === state.edSaved.atracao) return true;
 		state.edTyped = false;
+		state.edAvisoDe = $('ed-atracao').value;
 		edRenderList();
 		status('#PAD_090 - escolha a atração do projeto.', 'error');
 		$('ed-atracao').focus();

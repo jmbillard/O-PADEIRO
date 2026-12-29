@@ -100,6 +100,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
   - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
+  - SE1 e SE2: no editor, outra atração só digitada não salva (o campo pede a escolha na lista); a do projeto salva direto;
   - CS15: o Esc com o Enter ou o Tab à espera das pastas (output e editor) larga os dois: o digitado fica como está;
   - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
     do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
@@ -4024,6 +4025,64 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.ok(await page.isVisible('#out-in'), 'o campo do output não apareceu');
 				await page.context().close();
 			}
+		});
+
+		await check('SE1: editor: outra atração só digitada não salva: o campo pede a escolha na lista; escolhida, salva na pasta dela', async () => {
+			const aberta = (page) => page.isVisible('#ed-atr-list');
+
+			for (const [texto, enter] of [['domingao com huck', false], ['domingao com huck', true], ['ZZZ QWE', false]]) {
+				const page = await noEditor(texto);
+
+				await contaGravacoes(page);
+				if (enter) {
+					await page.press('#ed-atracao', 'Enter'); // fica com o digitado e fecha a lista
+					await page.waitForTimeout(400);
+					await page.press('#ed-atracao', 'Enter');
+				} else await clica(page, '#ed-save');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await salvo(page), null, texto + ' gravou');
+				assert.ok(/escolha a atração do projeto/.test(await avisoDoRodape(page)), texto + ' ' + enter + ': o aviso é "' + await avisoDoRodape(page) + '"');
+				assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'ed-atracao');
+				assert.ok(await aberta(page), 'a lista não abriu');
+
+				// a escolha: a do índice (o Tab) ou, sem ela, o chip do tipo da atração nova
+				if (/ZZZ/.test(texto)) await page.locator('#ed-atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).first().click();
+				else await page.press('#ed-atracao', 'Tab');
+				await page.waitForTimeout(1500);
+				await clica(page, '#ed-save');
+				await page.waitForTimeout(1500);
+
+				const foi = await salvo(page);
+
+				assert.ok(foi && foi.vezes === 1 && foi.root.toUpperCase().includes(texto.toUpperCase()), texto + ': ' + JSON.stringify(foi));
+				await page.context().close();
+			}
+		});
+
+		await check('SE2: editor: a atração do projeto não mexida, ou digitada de novo, salva direto; depois de escolher outra, a pasta seria a dela', async () => {
+			const page = await open(browser, 'projetista.html?mock=created');
+			const [campo, root] = await page.evaluate(() => [document.getElementById('ed-atracao').value, document.getElementById('ed-root').value.replace(/\u200E/g, '')]);
+			const atracao = campo.split('/')[0];
+
+			await contaGravacoes(page);
+			await page.fill('#ed-atracao', 'domingao com huck');
+			await page.waitForTimeout(1200);
+			await page.fill('#ed-atracao', atracao.toLowerCase());
+			await clica(page, '#ed-save');
+			await page.waitForTimeout(1500);
+			assert.ok((await salvo(page)) && root.includes((await salvo(page)).root.split('/').slice(-2).join('/')), root + ' ' + JSON.stringify(await salvo(page)));
+			await page.context().close();
+
+			const outra = await noEditor('domingao com huck');
+
+			await contaGravacoes(outra);
+			await outra.press('#ed-atracao', 'Tab');
+			await outra.waitForTimeout(1500);
+			await outra.fill('#ed-atracao', atracao);
+			await clica(outra, '#ed-save');
+			await outra.waitForTimeout(1500);
+			assert.strictEqual(await salvo(outra), null);
+			await outra.context().close();
 		});
 
 		await check('CS15: o Esc com o Enter ou o Tab à espera das pastas: o digitado fica como está (output e editor)', async () => {
