@@ -5485,6 +5485,8 @@ projetos com o nome certo).
 			// ligado a um card: o aviso ao n8n, em segundo plano (o projeto já foi salvo)
 			var sending = startEnvio(cur);
 			var moved = cur.moved ? 'salvo como ' + cur.fileName + '. o arquivo antigo continua em ' + cur.moved + '.' : '';
+			// o que o host não conseguiu (a pasta de output nova): fica à vista, com a janela aberta
+			var falhou = (cur.warnings || []).map(PAD_UTIL.errorText).join(' · ');
 
 			delete cur.envio;
 			state.editorKey = null;
@@ -5494,7 +5496,8 @@ projetos com o nome certo).
 			// salvo com outro nome ou em outro lugar: o arquivo antigo continua lá (a janela fica aberta para avisar)
 			if (moved) status(moved, 'success');
 			if (sending) await waitAvisos(sending, moved);
-			if (!moved) PAD_BRIDGE.closePanel();
+			if (falhou) status([falhou, moved].filter(Boolean).join(' · '), 'warn');
+			else if (!moved) PAD_BRIDGE.closePanel();
 		} catch (err) {
 			status(err.message, 'error');
 		} finally {

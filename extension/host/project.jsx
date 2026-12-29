@@ -734,7 +734,9 @@ PADX.projectCreate = function (a) {
 	padCheckWritable(projects);
 
 	if (file.exists && a.mode == 'increment') {
-		for (var n = 2; file.exists && n < 100; n++) file = padLiteralFile(projects + '/' + base + ' ' + n + '.aep');
+		for (var n = 2; file.exists && n < 1000; n++) file = padLiteralFile(projects + '/' + base + ' ' + n + '.aep');
+		// sem um nome livre, não salva: o último tentado é de outro projeto
+		if (file.exists) throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + padDecodedName(new Folder(padLiteralPath(projects))) + ', e também do ' + base + ' 2 ao ' + (n - 1) + ': mude o "o que é".');
 	} else if (file.exists) {
 		throw new Error('#PAD_092 - já existe ' + base + '.aep em ' + padDecodedName(new Folder(padLiteralPath(projects))) + '.');
 	}
@@ -906,11 +908,12 @@ PADX.projectCurrent = function () {
 // Editor (Salvar): grava os dados e salva o .aep onde ele deve ficar: na pasta de projetos da estrutura (criada se
 // faltar; as outras pastas, o coletar cria), com o nome da atração + o que é. com outro nome ou em outro lugar, salva lá (o arquivo antigo continua onde estava).
 // a: { atracao, quadro, what, designer, root, output, fileBase, fileName, tipo, card, aberto } → projectCurrent +
-// { moved: caminho antigo, envio }
+// { moved: caminho antigo, envio, warnings }
 // aberto: o projeto que a janela mostra (projectCurrent). se o designer abriu outro depois da última leitura, recusa
 // (#PAD_160): os dados na tela são do outro
 // envio: com o card (o Alterar ligou o projeto a um card), o aviso ao n8n para pôr o designer no card, ou null. o card
 // só vai no envio, nunca nos metadados do projeto (ADR 0001); o Alterar nunca cadastra a atração (nova: false)
+// warnings: só quando a pasta de output nova (outputCreate) não pôde ser criada: o projeto é salvo sem output
 // fileBase: o nome de hoje, num projeto antigo fora do padrão (a atração e o o que é não mudaram)
 // fileName: o nome do tipo (aba TIPOS DE PROJETO > ARQUIVO, com {o_que_e}), como no projeto novo: o tipo fixo (MOOD MENSAL)
 // mantém o nome pelo padrão dele ao salvar, em vez de virar a atração + o que é
@@ -933,6 +936,21 @@ PADX.projectSave = function (a) {
 	padCheckWritable(projects);
 	if (!same && dest.exists) throw new Error('#PAD_092 - já existe ' + plan.fileBase + '.aep em ' + padDisplayPath(projects) + (file ? '.' : ' (o original, da versão antiga do After): mude o "o que é" para salvar o convertido ao lado dele.'));
 
+	var output = a.output != null ? (a.output ? padDisplayPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))) : '') : null;
+	var warning = '';
+
+	// o output que veio da atração com a subpasta nova (outputCreate): criado antes, como no projeto novo; o que não pôde
+	// ser criado não vai para os dados, e o projeto é salvo do mesmo jeito
+	if (a.output && a.outputCreate) {
+		var folder = padFolderFromText(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))));
+
+		if (!folder.exists) folder = padCreateFolder(folder);
+		if (!folder.exists) {
+			warning = '#PAD_091 - o projeto foi salvo, mas sem output: não foi possível criar a pasta ' + output + ' (sem permissão ou rede fora?). escolha a pasta de output e salve de novo.';
+			output = '';
+		}
+	}
+
 	var packet = app.project.xmpPacket;
 
 	padMetaWrite({
@@ -941,7 +959,7 @@ PADX.projectSave = function (a) {
 		oQueE: String(a.what || ''),
 		designer: PAD_CONFIGURACAO.limpar('sigla', a.designer) || padSigla(),
 		pasta: padDisplayPath(plan.root),
-		output: a.output != null ? (a.output ? padDisplayPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))) : '') : null,
+		output: output,
 		criado: padMetaRead().criado || padToday()
 	}, plan.fileBase);
 
@@ -953,15 +971,9 @@ PADX.projectSave = function (a) {
 		throw new Error('#PAD_091 - não foi possível salvar o projeto em ' + padDisplayPath(projects) + padMacPrivacyHint() + '.');
 	}
 
-	// o output que veio da atração com a subpasta nova (outputCreate): criado depois de salvar, como no projeto novo
-	if (a.output && a.outputCreate) {
-		var output = padFolderFromText(padMountedPath(padPath(PAD_CONFIGURACAO.semEspacosAMais(a.output))));
-
-		if (!output.exists) padCreateFolder(output);
-	}
-
 	var cur = PADX.projectCurrent();
 
+	if (warning) cur.warnings = [warning];
 	if (file && !same) cur.moved = padDisplayPath(file.fsName);
 	cur.envio = a.card ? padEnvioDoProjeto('alterado', { atracao: cur.atracao, quadro: cur.quadro, tipo: a.tipo, card: a.card }, cur.root, cur.output, cur.file) : null;
 

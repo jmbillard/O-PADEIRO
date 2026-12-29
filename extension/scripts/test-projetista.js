@@ -3969,6 +3969,37 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			}
 		});
 
+		await check('CS8b: editor: a pasta de output que o host não criou: o aviso fica no rodapé e a janela não fecha; sem aviso, fecha', async () => {
+			for (const aviso of ['#PAD_091 - o projeto foi salvo, mas sem output: não foi possível criar a pasta /V/OUT/X.', '']) {
+				const page = await noQuadroDoEditor();
+
+				await page.evaluate((texto) => {
+					const real = window.PAD_MOCK_HOST.call;
+
+					window.FECHOU = 0;
+					window.PAD_BRIDGE.closePanel = function () { window.FECHOU++; };
+					window.PAD_MOCK_HOST.call = async function (method) {
+						const res = await real.apply(this, arguments);
+
+						if (method === 'projectSave') {
+							delete res.moved; // salvo no mesmo arquivo: é quando a janela fecha
+							if (texto) res.warnings = [texto];
+						}
+
+						return res;
+					};
+				}, aviso);
+				await clica(page, '#ed-save');
+				await page.waitForTimeout(4500);
+
+				const texto = await avisoDoRodape(page);
+
+				assert.strictEqual(await page.evaluate(() => window.FECHOU), aviso ? 0 : 1, 'fechou');
+				assert.strictEqual(/sem output/.test(texto) && /PAD_091/.test(texto), !!aviso, texto);
+				await page.context().close();
+			}
+		});
+
 		await check('CS9: editor: o Salvar que demora, com outro clique no meio, grava uma vez; outro projeto aberto na espera cancela', async () => {
 			let page = await noQuadroDoEditor();
 

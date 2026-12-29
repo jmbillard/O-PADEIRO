@@ -85,12 +85,43 @@ PADX.searchCopy = function () {
 	return { text: readFileContent(copy), modified: copy.modified.getTime() };
 };
 
+// O texto baixado é o índice da equipe inteiro? o começo descarta barato a página de erro; o resto só o JSON.parse prova
+// (o download cortado pode acabar num '}'). o 'v' é um campo do JSON da equipe (montado no n8n), não um nome do padeiro
+function padIndiceInteiro(text) {
+	if (!/^\s*\{\s*"v"\s*:\s*2/.test(text)) return false;
+
+	try {
+		return JSON.parse(text).v == 2;
+	} catch (err) {
+		return false;
+	}
+}
+
+// O índice baixado (já conferido) entra no lugar da cópia. a de antes só sai do lado depois que o novo entrou, e volta se
+// ele não entrar. sem gravar de novo o texto, como faria o padGravarTrocando: ele é grande, e o arquivo já está pronto
+function padTrocarCopiaDaBusca(part, copy) {
+	var name = padNomeDoCaminho(copy.fsName);
+	var side = copy.fsName + '.antes';
+
+	if (copy.exists) {
+		padApagar(side);
+		if (!padTrocarNome(copy.fsName, padNomeDoCaminho(side))) return false;
+	}
+
+	var entered = padTrocarNome(part.fsName, name);
+
+	if (entered) padApagar(side);
+	else padTrocarNome(side, name);
+
+	return entered;
+}
+
 // Plano B: baixa o índice da busca pelo curl (quando o painel não conseguir sozinho) e devolve o texto.
 // →  { text, downloaded }
 function padSearchDownload() {
 	var copy = psCopyFile();
-	var part = new File(copy.fsName + '.part');
-	var downloaded = false;
+	var part = new File(copy.fsName + '.curl'); // o '.part' é o do painel (search-index.js): outra janela pode estar gravando
+	var text = '';
 
 	if (!padLocalMode() && PS_INDEX_URL) {
 		if (part.exists) part.remove();
@@ -98,25 +129,23 @@ function padSearchDownload() {
 		padCurl({ url: PS_INDEX_URL, saida: part.fsName, conectar: 5, maximo: 25, redirecionar: true });
 
 		if (part.exists && part.length > 0) {
-			var text = readFileContent(part);
-
-			// o "v": 2 é um campo do JSON da equipe (o índice montado no n8n), não um nome do padeiro
-			if (/^\s*\{\s*"v"\s*:\s*2/.test(text)) {
-				if (copy.exists) copy.remove();
-				part.rename(copy.name);
-				downloaded = true;
-			} else {
-				part.remove();
-			}
+			text = readFileContent(part);
+			if (!padIndiceInteiro(text)) text = '';
+			if (text) padTrocarCopiaDaBusca(part, copy);
 		}
+
+		padApagar(copy.fsName + '.curl'); // o que não entrou no lugar
 	}
+
+	// sem conseguir trocar a cópia, o que veio inteiro vale nesta busca
+	if (text) return { text: text, downloaded: true };
 
 	var read = psCopyToRead();
 
 	if (!read.exists && !PS_INDEX_URL) throw new Error('#PAD_058 - a busca da equipe não tem endereço: confira a aba BUSCAR da configuração da equipe.');
 	if (!read.exists) throw new Error('#PAD_058 - não foi possível carregar o índice. verifique a conexão e o workflow.');
 
-	return { text: readFileContent(read), downloaded: downloaded };
+	return { text: readFileContent(read), downloaded: false };
 }
 
 PADX.searchDownload = padSearchDownload;
