@@ -468,9 +468,12 @@ projetos com o nome certo).
 		return walk;
 	}
 
-	// os nomes entre as barras, para comparar dois textos do campo: a barra do fim, a caixa e o acento não contam
+	// os nomes entre as barras, para comparar dois textos do campo: a barra do fim, a caixa e o acento não contam. o nome que
+	// não vale (.., CON, só ?*) conta como foi digitado: sem ele, o campo pareceria vazio, e a leitura, a do texto de antes
 	function nomesDoCampo(parts) {
-		return parts.map(aepName).filter(Boolean).join('/');
+		return parts.map(function (t) {
+			return folderName(t) || String(t).trim();
+		}).filter(Boolean).join('/');
 	}
 
 	// a lista de pastas ainda é da atração do campo: trocada a atração (colada por cima), uma linha dela não completa nada

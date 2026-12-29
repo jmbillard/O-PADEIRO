@@ -1037,6 +1037,38 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.context().close();
 		});
 
+		await check('leitura atrasada (ADAPTADOR): a conversão que chega depois do "demorou" tira esse aviso, e nenhum outro', async () => {
+			for (const outro of [false, true]) {
+				const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+				await page.fill('#cv-win', '\\\\srv\\ARTE\\ANTES');
+				await page.waitForTimeout(1000);
+				await page.evaluate(() => {
+					const real = window.PAD_MOCK_HOST.call;
+
+					window.PAD_MOCK_HOST.call = async function (method, args) {
+						if (method === 'convertPaths') await new Promise((r) => { window.SOLTA = r; });
+						if (method === 'openConvertedPath') return Promise.reject(new Error('#PAD_099 - outro aviso.'));
+
+						return real.call(this, method, args);
+					};
+				});
+				await page.fill('#cv-win', '\\\\srv\\ARTE\\AGORA');
+				await page.click('#cv-copy-mac');
+				await page.waitForTimeout(5400);
+				assert.ok(/a conversão demorou/.test(await page.textContent('#cv-status')), await page.textContent('#cv-status'));
+				if (outro) {
+					await page.evaluate(() => document.querySelector('#cv-crumbs .crumb.is-last').click());
+					await page.waitForTimeout(200);
+				}
+				await page.evaluate(() => window.SOLTA());
+				await page.waitForTimeout(300);
+				assert.strictEqual(await page.inputValue('#cv-mac'), '/Volumes/ARTE/AGORA');
+				assert.strictEqual(await page.textContent('#cv-status'), outro ? 'outro aviso · PAD_099' : '');
+				await page.context().close();
+			}
+		});
+
 		await check('leitura atrasada (ADAPTADOR): a digitação invalida na hora a conversão no ar (o copiar logo depois, e o outro campo digitado)', async () => {
 			const lento = () => {
 				const real = window.PAD_MOCK_HOST.call;

@@ -14,6 +14,8 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
 1. `INSTALAR O PADEIRO.jsx` roda no After: `installExtension` grava em `<dados do usuário>/Adobe/CEP/extensions/com.jmbillard.opadeiro.panel`
    o `CSXS/manifest.xml` e, para cada página, uma cópia de `extension/loader/stub.html` com a raiz da rede dentro.
    Monta tudo antes em `….panel.nova`, ao lado, confere, e só então tira a de antes e troca o nome.
+   A `.nova` que sobrou de uma instalação parada no meio pode ser a única cópia inteira: volta para o lugar antes de
+   tudo ou, se não der, fica até a nova entrar (a passagem dessa vez é a `.nova2`).
    `enableDebugMode` liga o PlayerDebugMode; `saveSharedListPath` grava `shared_config.txt`, que aponta a configuração da equipe.
 2. A página local (o stub) procura a raiz na rede (no Mac, também nos volumes `VFX`, `VFX-1`…`VFX-5`) e troca o
    endereço para `<rede>/extension/client/<janela>.html`.
