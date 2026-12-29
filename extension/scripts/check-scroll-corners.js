@@ -13,6 +13,7 @@ const EXCECOES = {
 	'templates: preset aberto': ['dropdown-popover'],
 	'templates: preset aberto (340 px)': ['dropdown-popover'],
 	'criador: caixa de texto aberta': ['dropdown-popover'],
+	'criador: o tipo da atração nova aberto': ['dropdown-popover'],
 	'configuração: tipos-de-projeto, as categorias': ['dropdown-popover']
 };
 
