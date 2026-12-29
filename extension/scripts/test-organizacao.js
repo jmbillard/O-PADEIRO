@@ -63,6 +63,15 @@ async function abrir(browser, url, size, init) {
 
 			return real.call(this, method, args);
 		};
+
+		// o callComAvisos (o Salvar d'O CONFEITEIRO, por exemplo) não passa pelo call
+		const comAvisos = window.PAD_MOCK_HOST.callComAvisos;
+
+		window.PAD_MOCK_HOST.callComAvisos = async function (method, args) {
+			window.CHAMADAS.push({ method, args: JSON.parse(JSON.stringify(args || {})) });
+
+			return comAvisos.call(this, method, args);
+		};
 	});
 
 	return page;
@@ -971,13 +980,13 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				return page;
 			};
 			const salvou = (page) => page.evaluate(() => !!window.PAD_MOCK_SAVED);
-			const dica = (page) => page.textContent('#save-hint');
+			const dica = (page) => page.evaluate(() => (document.querySelector('#save-hint .confeiteiro-dica') || {}).textContent || '');
 
 			let page = await preencher('mesmo-nome');
 
 			await duplo(page, page.locator('#btn-save'));
 			assert.ok(!await salvou(page), 'o clique duplo salvou por cima');
-			assert.strictEqual(await dica(page), 'TARJA TEMPLATE.aep já usa esse nome: clique de novo para trocar a configuração e o preview dele');
+			assert.strictEqual(await dica(page), 'clique de novo: troca a configuração e o preview de TARJA TEMPLATE.aep');
 			assert.ok(await page.evaluate(() => document.querySelector('#toast').hidden || !/cancelado/.test(document.querySelector('#toast').textContent)), 'disse que foi cancelado');
 
 			// a tecla presa não confirma
@@ -992,10 +1001,37 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.click('#btn-save');
 			await page.waitForTimeout(500);
 			assert.ok(!await salvou(page), 'o nome novo valeu como confirmado');
-			assert.ok(!(await chamadas(page, 'confeiteiroSave')).some((c) => (c.args || c).confirmado), 'mandou a confirmação');
+			assert.deepStrictEqual((await chamadas(page, 'confeiteiroSave')).map((c) => !!c.args.confirmado), [false, false], 'mandou a confirmação');
+
+			// tirar um layer, mudar o jeito dele, pôr uma variação ou capturar de novo também tira a pergunta da tela
+			for (const [o, mexer] of [
+				['um layer a menos', () => page.locator('#layers .row-del').last().click()],
+				['um layer a mais', () => page.click('#btn-layers')],
+				['uma variação', () => page.click('#btn-fx')],
+				['outra atração', () => page.fill('#atr-picker input', 'x')]
+			]) {
+				if (!await dica(page)) {
+					await page.waitForTimeout(900);
+					await page.click('#btn-save');
+					await page.waitForTimeout(500);
+				}
+				assert.ok(await dica(page), 'sem a pergunta para tirar: ' + o);
+				await mexer();
+				await page.waitForTimeout(700);
+				assert.strictEqual(await dica(page), '', o + ': a pergunta ficou na tela');
+				if (o === 'uma variação') await page.locator('#fx-box .fx-line .row-del').first().click();
+			}
+			await page.fill('#atr-picker input', 'domingao');
+			await page.waitForTimeout(900);
+			await page.press('#atr-picker input', 'Enter');
+			await page.waitForTimeout(900);
+			await page.click('#btn-save');
+			await page.waitForTimeout(500);
+			assert.ok(await dica(page));
+			assert.ok(!await salvou(page));
 
 			// a pasta mudou no meio: outra pergunta, com a mesma pausa
-			await page.evaluate(() => { window.PAD_MOCK_CHAVE = 'depois'; });
+			await page.evaluate(() => { window.PAD_MOCK_PERGUNTA = { chave: 'depois' }; });
 			await page.waitForTimeout(900);
 			await duplo(page, page.locator('#btn-save'));
 			assert.ok(!await salvou(page), 'salvou o que não foi perguntado');
@@ -1013,7 +1049,7 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				await page.locator('#layers .row-del').first().click();
 				await page.waitForTimeout(700);
 			}
-			for (const texto of [/nenhum layer/, /^essa pasta já tem a configuração e o preview de TARJA TEMPLATE, sem o template/]) {
+			for (const texto of [/nenhum layer/, /^clique de novo: troca a configuração e o preview de TARJA TEMPLATE, que ficou sem o template$/]) {
 				await page.click('#btn-save');
 				await page.waitForTimeout(1000);
 				assert.ok(texto.test(await dica(page)), await dica(page));
@@ -1023,6 +1059,62 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.keyboard.press('Control+s');
 			await page.waitForTimeout(600);
 			assert.ok(await salvou(page), 'o atalho não confirmou');
+			await page.context().close();
+		});
+
+		await check('nome de outro template (CONFEITEIRO): a dica cabe em duas linhas, diz o que troca e o que fica, e não move os botões', async () => {
+			const page = await abrir(browser, 'confeiteiro.html?mock=mesmo-nome', { width: 1150, height: 820 });
+			const caixas = () => page.evaluate(() => ['#btn-test', '#btn-save'].map((q) => JSON.stringify(document.querySelector(q).getBoundingClientRect())).join());
+
+			await page.fill('#atr-picker input', 'domingao');
+			await page.waitForTimeout(900);
+			await page.press('#atr-picker input', 'Enter');
+			await page.fill('#f-config', 'SERVICO');
+			await page.waitForTimeout(500);
+
+			const antes = await caixas();
+			const C = ['configuracao'];
+			const CP = ['configuracao', 'preview'];
+			const casos = [];
+
+			for (const troca of [CP, C, ['preview'], []]) for (const fica of ['video', 'preview', '']) for (const script of [true, false]) for (const template of [true, false]) {
+				const herda = (fica ? [fica] : []).concat(script ? ['script'] : []);
+
+				if (fica === 'preview' && troca.includes('preview')) continue; // o preview fica ou é trocado
+				if (!template && !troca.length && !herda.length) continue;
+				casos.push({ template, troca, herda, passaAUsar: template && !troca.includes('configuracao') ? (troca.includes('preview') || fica === 'preview' ? C : CP) : [] });
+			}
+			assert.ok(casos.length > 25);
+
+			for (const caso of casos) for (const nome of ['X', 'TARJA TEMPLATE', 'A'.repeat(224), 'PALAVRAS '.repeat(24).trim()]) {
+				const lido = await page.evaluate(async (a) => {
+					window.PAD_MOCK_PERGUNTA = Object.assign({}, a.caso, { nome: a.nome, template: a.caso.template ? a.nome + '.aep' : '', chave: 'c' + Math.random() });
+					document.querySelector('#btn-save').click();
+					for (let i = 0; i < 60; i++) {
+						await new Promise((r) => setTimeout(r, 25));
+						if (!document.querySelector('#btn-save').disabled) break;
+					}
+
+					const box = document.querySelector('#save-hint');
+					const e = box.querySelector('.confeiteiro-dica');
+
+					return { texto: e.textContent, cortou: e.scrollHeight > e.clientHeight + 1, linhas: Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)), title: box.title || box.getAttribute('data-tip'), leitor: box.querySelector('.confeiteiro-dica-inteira').textContent, oculto: e.getAttribute('aria-hidden') };
+				}, { caso, nome });
+				const onde = JSON.stringify(caso) + ' ' + nome.slice(0, 14) + ': ' + lido.texto;
+
+				if (process.env.TEXTOS && nome === 'TARJA TEMPLATE') console.log(JSON.stringify([caso, lido.texto, lido.title]));
+				assert.ok(lido.linhas <= 2 && !lido.cortou, 'não coube: ' + onde);
+				assert.strictEqual(await caixas(), antes, 'moveu os botões: ' + onde);
+				assert.ok(/^clique de novo/.test(lido.texto), onde);
+				assert.strictEqual(/script/.test(lido.texto), caso.herda.includes('script'), onde);
+				assert.strictEqual(/vídeo/.test(lido.texto), caso.herda.includes('video'), onde);
+				assert.strictEqual(/troca/.test(lido.texto), caso.troca.length > 0, onde);
+				assert.ok(lido.title.includes(nome) && lido.leitor === lido.title && lido.oculto === 'true', 'o nome inteiro sumiu: ' + onde);
+				if (nome.length < 15) assert.ok(lido.texto.includes(nome.slice(0, 5)), onde);
+				await page.evaluate(() => { document.querySelector('#f-tip').value += '.'; document.querySelector('#f-tip').dispatchEvent(new Event('input', { bubbles: true })); });
+				await page.waitForTimeout(40);
+				assert.strictEqual(await page.evaluate(() => document.querySelector('#save-hint').textContent + (document.querySelector('#save-hint').title || document.querySelector('#save-hint').getAttribute('data-tip') || '')), '', 'sobrou da dica: ' + onde);
+			}
 			await page.context().close();
 		});
 

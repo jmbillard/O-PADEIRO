@@ -1583,6 +1583,7 @@ console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 		['com o nome corrigido depois da janela', { 'X.aep': 'p', ...DE_ANTES }, 'X', 'X.aep'],
 		['com o %20 no nome', { 'X%20Y.aep': 'p', 'X%20Y_config.json': 'c', 'X%20Y_preview.png': 'p' }, 'X%20Y.aet', 'X%20Y.aep'],
 		['com o X.aep aberto', { 'X.aep': 'p', ...DE_ANTES }, 'X.aet', 'X.aep', 'X.aep'],
+		['por cima do próprio projeto aberto, com o X.aep ao lado', { 'X.aet': 'p', 'X.aep': 'p', ...DE_ANTES }, 'X.aet', 'X.aep', 'X.aet'],
 		['os dois na pasta', { 'X.aep': 'p', 'X.aet': 'p', ...DE_ANTES }, 'X.aet', 'X.aep'],
 		['a configuração e o preview sem o template', DE_ANTES, 'X.aet', '']
 	].forEach(([quando, files, devolve, outro, aberto]) => test(sistema + ': salvar o template, ' + quando + ': pergunta antes, e só o segundo clique troca', () => {
@@ -1605,9 +1606,8 @@ console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 
 	[
 		['o próprio projeto aberto', { 'X.aet': 'p', ...DE_ANTES }, 'X.aet', 'X.aet'],
-		['o próprio projeto aberto, com o X.aep ao lado', { 'X.aet': 'p', 'X.aep': 'p', ...DE_ANTES }, 'X.aet', 'X.aet'],
+		['o próprio projeto aberto, com o script dele', { 'X.aet': 'p', 'X_script.js': 's', ...DE_ANTES }, 'X.aet', 'X.aet'],
 		['o que a janela do sistema já perguntou', { 'X.aet': 'p', ...DE_ANTES }, 'X.aet'],
-		['o X.aep sem configuração nem preview', { 'X.aep': 'p' }, 'X.aet', 'X.aep'],
 		['um nome que só começa igual', { 'X 2.aep': 'p', 'X 2_config.json': 'c' }, 'X.aet']
 	].forEach(([quando, files, devolve, aberto]) => test(sistema + ': salvar o template, ' + quando + ': não pergunta', () => {
 		assert.ok(cena(files, devolve, aberto).save().saved);
@@ -1618,6 +1618,7 @@ console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 		const { pergunta } = c.save();
 
 		assert.deepStrictEqual(pergunta.troca, ['configuracao']);
+		assert.deepStrictEqual(pergunta.herda, ['preview']);
 		c.host.addFile('/tmp/novo.png', 'PREVIEW NOVO'); // capturou no meio: o preview entra na troca
 		assert.deepStrictEqual(c.save(pergunta).pergunta.troca, ['configuracao', 'preview']);
 		c.intacto();
@@ -1638,6 +1639,74 @@ console.log('\nO CONFEITEIRO numa pasta com símbolos (confeiteiro.jsx)');
 		c.host.addFile(folder + '/X_preview.mp4', 'v');
 		c.host.disk.delete([...c.host.disk.keys()].find((k) => /x\.aep$/.test(k)));
 		assert.deepStrictEqual(c.save(outra.pergunta), { saved: false });
+	});
+
+	// o que o salvar faz de verdade com cada arquivo do outro: [quando, arquivos, template, troca, herda, passaAUsar, sem captura]
+	[
+		['só o script do outro', { 'X.aep': 'p', 'X_script.js': 's' }, 'X.aep', '', 'script', 'configuracao preview'],
+		['o script que sobrou', { 'X_SCRIPT.js': 's' }, '', '', 'script', ''],
+		['por cima do X.aet de outra pessoa, que tem um script', { 'X.aet': 'p', 'X_script.js': 's', ...DE_ANTES }, 'X.aet', 'configuracao preview', 'script', ''],
+		['o outro sem nada', { 'X.aep': 'p' }, 'X.aep', '', '', 'configuracao preview'],
+		['o outro sem nada, sem um preview capturado', { 'X.aep': 'p' }, 'X.aep', '', '', 'configuracao', true],
+		['o mp4 do outro', { 'X.aep': 'p', 'X_preview.mp4': 'v', ...DE_ANTES }, 'X.aep', 'configuracao preview', 'video', ''],
+		['o webm do outro', { 'X.aep': 'p', 'X_config.json': 'c', 'X_preview.webm': 'v' }, 'X.aep', 'configuracao', 'video', 'preview'],
+		['sem um preview capturado, com o do outro', { 'X.aep': 'p', ...DE_ANTES }, 'X.aep', 'configuracao', 'preview', '', true],
+		['tudo do outro', { 'X.aep': 'p', 'X_preview.webm': 'v', 'X_preview.mp4': 'v', 'X_script.js': 's', ...DE_ANTES }, 'X.aep', 'configuracao preview', 'video script', '']
+	].forEach(([quando, files, template, troca, herda, passa, semCaptura]) => test(sistema + ': salvar o template, ' + quando + ': a pergunta diz o que troca e o que fica', () => {
+		const c = cena(files, 'X.aet', '', semCaptura);
+		const { pergunta } = c.save();
+
+		assert.ok(pergunta, 'salvou sem perguntar');
+		assert.deepStrictEqual([pergunta.template, pergunta.troca.join(' '), pergunta.herda.join(' '), pergunta.passaAUsar.join(' ')], [template, troca, herda, passa]);
+		c.intacto();
+		assert.ok(c.save(pergunta).saved);
+
+		// a verdade do disco: o que foi dito que fica está igual; o que foi dito que troca, não
+		const depois = c.dentro();
+
+		Object.keys(files).filter((f) => /_/.test(f)).forEach((f) => {
+			const troca1 = /_config/.test(f) ? troca.includes('configuracao') : /\.png$/.test(f) && troca.includes('preview');
+
+			assert.strictEqual(depois[f] !== files[f], troca1, f + (troca1 ? ' não foi trocado' : ' mudou'));
+		});
+	}));
+
+	test(sistema + ': o script que aparece entre a pergunta e o segundo clique: pergunta de novo, com ele', () => {
+		const files = { 'X.aep': 'p', ...DE_ANTES };
+		const c = cena(files, 'X.aet');
+		const { pergunta } = c.save();
+
+		c.host.addFile(folder + '/X_script.js', 's');
+		assert.deepStrictEqual(c.save(pergunta).pergunta.herda, ['script']);
+		c.intacto({ ...files, 'X_script.js': 's' });
+	});
+
+	test(sistema + ': outro projeto aberto entre a pergunta e o segundo clique: pergunta de novo, sem salvar esse no nome do outro', () => {
+		const c = cena({ 'X.aep': 'p', ...DE_ANTES }, 'X.aet', 'MEU.aep');
+		const { pergunta } = c.save();
+
+		c.host.project.file = new c.host.ctx.File({ fsName: folder + '/OUTRO.aep' });
+
+		const outra = c.save(pergunta);
+
+		assert.ok(!outra.saved && outra.pergunta, JSON.stringify(outra));
+		assert.strictEqual(c.janelas(), 2);
+		assert.ok(!c.host.has(folder + '/X.aet'), 'salvou o outro projeto');
+		assert.ok(c.save(outra.pergunta).saved, 'a pergunta nova não vale');
+		assert.ok(!c.save({ path: outra.pergunta.path, chave: 'inventada' }).saved || c.janelas() === 3, 'uma chave inventada salvou direto');
+	});
+
+	test(sistema + ': o After que não salva o template: #PAD_091, a etiqueta da comp volta, e a configuração do outro fica', () => {
+		const c = cena({ 'X.aep': 'p', ...DE_ANTES }, 'X.aet');
+		const { pergunta } = c.save();
+
+		c.host.project.save = () => { throw new Error('acesso negado'); };
+
+		const res = c.host.run('confeiteiroSave', { compId: 1, layers: [], confirmado: pergunta, config: { configName: 'NOVA', atracao: { name: 'X' }, outputPath: [], importPath: '~/' } });
+
+		assert.ok(!res.ok && /^#PAD_091 .*acesso negado/.test(res.error), JSON.stringify(res));
+		assert.strictEqual(c.host.eval('COMP.comment'), 'MINHA');
+		assert.deepStrictEqual(c.dentro(), { 'X.aep': 'p', ...DE_ANTES });
 	});
 });
 

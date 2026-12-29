@@ -347,17 +347,22 @@ function padConfeiteiroSaveFilter(f) {
 	return f instanceof Folder || /\.ae[pt]$/i.test(f.name);
 }
 
-// O que o template novo trocaria, sem ninguém ter dito que sim: o X.aet e o X.aep da mesma pasta usam o mesmo
-// X_config.json e os mesmos X_preview.png e .mp4. null sem nada a trocar, por cima do próprio projeto aberto, e por cima
-// de um template que não divide o nome (esse a janela do sistema já perguntou).
-// → { path, nome, template: o outro ('' se sobrou só a configuração ou o preview), troca: ['configuracao', 'preview'], chave }
+// O que salvar neste arquivo faz com o outro template de mesmo nome, sem ninguém ter dito que sim. o X.aet e o X.aep da
+// mesma pasta usam os mesmos X_config.json, X_preview.png, .mp4, .webm e X_script.js (padTemplateFiles). null: nada a
+// perguntar (sem outro e sem sobras; por cima do próprio projeto aberto, sem o outro ao lado; ou por cima de um que a janela
+// do sistema já perguntou, a não ser que ele tenha um script).
+// → { path, nome, template, troca, herda, passaAUsar, chave }
+//   template: o arquivo que já usa o nome ('' se só sobraram os de ao lado)
+//   troca: ['configuracao', 'preview'], os dele que saem
+//   herda: ['video' ou 'preview', 'script'], os dele que ficam e passam a valer neste (o salvar não os troca)
+//   passaAUsar: ['configuracao', 'preview'], os deste que ele não tinha e passa a ler
+//   chave: tudo o que a pergunta viu. o que mudar nela pergunta de novo
 function padTrocaDeOutroTemplate(target) {
-	if (app.project.file && padSamePath(app.project.file.fsName, target.fsName)) return null;
-
 	var nome = padDecodedName(target).replace(/\.ae[pt]$/i, '');
-	var procurados = ['.aep', '.aet', '_config.json', '_preview.png', '_preview.mp4'];
+	var procurados = ['.aep', '.aet', '_config.json', '_preview.png', '_preview.mp4', '_preview.webm', '_script.js'];
 	var achados = {}; // o final → o nome como está na pasta
 	var items = target.parent.getFiles() || []; // lê a pasta: o nome vale em qualquer caixa e em qualquer grafia do acento
+	var vistos = [];
 
 	for (var p = 0; p < procurados.length; p++) {
 		for (var i = 0; i < items.length; i++) {
@@ -366,20 +371,51 @@ function padTrocaDeOutroTemplate(target) {
 
 		// a pasta que não deu para ler: pergunta por um
 		if (!items.length && new File(padLiteralPath(target.parent.fsName + '/' + nome + procurados[p])).exists) achados[procurados[p]] = nome + procurados[p];
+		if (achados[procurados[p]]) vistos.push(procurados[p]);
 	}
 
 	var aet = /\.aet$/i.test(padDecodedName(target));
 	var outro = achados[aet ? '.aep' : '.aet'] || '';
-	var existe = !!achados[aet ? '.aet' : '.aep'];
+	var mesmo = achados[aet ? '.aet' : '.aep'] || '';
+	var proprio = !!app.project.file && padSamePath(app.project.file.fsName, target.fsName);
+	var script = !!achados['_script.js'];
+	var capturado = !!PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists; // sem captura, o _preview.png fica
 	var troca = [];
+	var herda = [];
+	var passaAUsar = [];
+
+	if (!vistos.length || (!outro && (proprio || (mesmo && !script)))) return null;
 
 	if (achados['_config.json']) troca.push('configuracao');
-	// a imagem só é trocada com um preview capturado; o vídeo, ao gerar o deste template
-	if (achados['_preview.mp4'] || (achados['_preview.png'] && PADX_confeiteiroPreview && new File(PADX_confeiteiroPreview).exists)) troca.push('preview');
+	else if (outro) passaAUsar.push('configuracao');
 
-	if (!troca.length || (existe && !outro)) return null;
+	if (achados['_preview.png'] && capturado) troca.push('preview');
+	else if (outro && capturado) passaAUsar.push('preview');
 
-	return { path: target.fsName, nome: nome, template: outro, troca: troca, chave: [PAD_CAMINHOS.chave(target.fsName, padMapaDeDrives()), outro, existe, troca.join('+')].join('|') };
+	// o vídeo vence a imagem na janela de templates, e o salvar não mexe nele
+	if (achados['_preview.mp4'] || achados['_preview.webm']) herda.push('video');
+	else if (achados['_preview.png'] && !capturado) herda.push('preview');
+	if (script) herda.push('script');
+
+	return {
+		path: target.fsName,
+		nome: nome,
+		template: outro || mesmo,
+		troca: troca,
+		herda: herda,
+		passaAUsar: passaAUsar,
+		chave: [PAD_CAMINHOS.chave(target.fsName, padMapaDeDrives()), vistos.join('+'), capturado, proprio].join('|')
+	};
+}
+
+var PADX_confeiteiroPergunta = null; // a última pergunta: { chave, guarda } (a guarda do projeto aberto na hora dela)
+
+// O segundo clique vale? a pasta e o projeto aberto são os da pergunta
+function padTrocaConfirmada(target, chave) {
+	var pergunta = padTrocaDeOutroTemplate(target);
+	var antes = PADX_confeiteiroPergunta;
+
+	return !!pergunta && !!antes && pergunta.chave == chave && antes.chave == chave && padMesmoProjeto(antes.guarda);
 }
 
 // A janela de salvar do sistema → o File do template, com a extensão uma vez só; null se cancelou
@@ -451,13 +487,12 @@ PADX.confeiteiroSave = function (a) {
 	var target = null;
 	var pergunta = null;
 
-	// o segundo clique salva no arquivo da pergunta, sem abrir a janela do sistema outra vez. o que mudou na pasta nesse
-	// meio-tempo não foi perguntado: começa de novo
+	// o segundo clique salva no arquivo da pergunta, sem abrir a janela do sistema outra vez. com a pasta diferente, ou
+	// outro projeto aberto, nada disso foi perguntado: começa de novo
 	if (a.confirmado) {
 		target = new File(padLiteralPath(a.confirmado.path));
-		pergunta = padTrocaDeOutroTemplate(target);
 
-		if (!pergunta || pergunta.chave != a.confirmado.chave) target = null;
+		if (!padTrocaConfirmada(target, a.confirmado.chave)) target = null;
 	}
 
 	if (!target) {
@@ -467,14 +502,25 @@ PADX.confeiteiroSave = function (a) {
 
 		pergunta = padTrocaDeOutroTemplate(target);
 
-		if (pergunta) return { saved: false, pergunta: pergunta }; // nada mudou, nem no projeto aberto
+		if (pergunta) {
+			PADX_confeiteiroPergunta = { chave: pergunta.chave, guarda: padGuardarProjeto() };
+
+			return { saved: false, pergunta: pergunta }; // nada mudou, nem no projeto aberto
+		}
 	}
+
+	var previousComment = comp.comment;
+
+	PADX_confeiteiroPergunta = null; // cada pergunta vale para um salvar
 
 	padUndoBegin('PADEIRO - criar template');
 
 	try {
 		comp.comment = 'TEMPLATE';
 		app.project.save(target);
+	} catch (err) {
+		comp.comment = previousComment;
+		throw new Error('#PAD_091 - o After não salvou o projeto do template em ' + padDisplayPath(target.parent.fsName) + ' (' + err.message + '). nada mudou: veja se o arquivo está em uso ou a pasta, sem permissão, e salve de novo.');
 	} finally {
 		padUndoEnd();
 	}

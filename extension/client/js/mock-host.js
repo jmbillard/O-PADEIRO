@@ -1414,11 +1414,12 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 
 			if (/cancel/.test(location.search)) return { saved: false };
 
-			// ?mock=mesmo-nome: a pasta já tem o TARJA TEMPLATE.aep; ?mock=sem-template: só a configuração e o preview
+			// ?mock=mesmo-nome: a pasta já tem o TARJA TEMPLATE.aep; ?mock=sem-template: só a configuração e o preview.
+			// window.PAD_MOCK_PERGUNTA troca pedaços da pergunta (o template, troca, herda, passaAUsar, chave)
 			var igual = /mesmo-nome|sem-template/.exec(location.search);
-			var chave = window.PAD_MOCK_CHAVE || 'antes'; // o que está na pasta (o teste troca, para mudar no meio)
+			var pergunta = Object.assign({ path: '/mock/TARJA/TARJA TEMPLATE.aet', nome: 'TARJA TEMPLATE', template: igual && igual[0] === 'mesmo-nome' ? 'TARJA TEMPLATE.aep' : '', troca: ['configuracao', 'preview'], herda: [], passaAUsar: [], chave: 'antes' }, window.PAD_MOCK_PERGUNTA);
 
-			if (igual && (a.confirmado || {}).chave !== chave) return { saved: false, pergunta: { path: '/mock/TARJA/TARJA TEMPLATE.aet', nome: 'TARJA TEMPLATE', template: igual[0] === 'mesmo-nome' ? 'TARJA TEMPLATE.aep' : '', troca: ['configuracao', 'preview'], chave: chave } };
+			if (igual && (a.confirmado || {}).chave !== pergunta.chave) return { saved: false, pergunta: pergunta };
 
 			window.PAD_MOCK_SAVED = a;
 

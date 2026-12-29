@@ -351,6 +351,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	function updateChecklist() {
 		var box = $('checklist');
 
+		conferirTroca();
 		if (!box) return;
 
 		box.textContent = '';
@@ -523,6 +524,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			state.comp = { id: res.compId, name: res.compName, time: res.time, fps: res.frameRate };
 			showComp();
 			showPreview(res.preview);
+			esquecerTroca(); // outro preview: o que seria trocado mudou
 			loadFonts();
 
 			return res;
@@ -885,8 +887,22 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		};
 	}
 
-	function setHint(text) {
-		$('save-hint').textContent = text || '';
+	// A dica do rodapé. inteira: a versão completa, na dica do mouse e no leitor de tela (a da tela pode vir encurtada)
+	function setHint(text, inteira) {
+		var box = $('save-hint');
+
+		box.removeAttribute('title');
+		box.removeAttribute('data-tip'); // o title de antes, já visto pelo tooltip.js
+		box.textContent = '';
+		if (!text) return;
+
+		var shown = box.appendChild(el('span', 'confeiteiro-dica', text));
+
+		if (!inteira) return;
+
+		shown.setAttribute('aria-hidden', 'true');
+		box.appendChild(el('span', 'confeiteiro-dica-inteira', inteira));
+		box.title = inteira;
 	}
 
 	// Depois de salvar: o aviso fica até a escolha (gerar o preview em vídeo ou não) e só então a pasta do
@@ -947,25 +963,99 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 	var trocar = PAD_UTIL.segundoClique(); // o segundo clique do Salvar com o nome de outro template
 	var efeito = PAD_UTIL.segundoClique(); // o "+ efeito" vira "+ opção" no mesmo lugar
 
-	// O nome já é de outro template: o rodapé diz qual e o que seria trocado, e o próximo clique troca. a pergunta
+	// a frase com os itens: 'a', 'a e b', 'a, b e c'
+	function juntar(items) {
+		return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' e ' + items[items.length - 1];
+	}
+
+	var DA_TROCA = { configuracao: 'a configuração', preview: 'o preview', video: 'o vídeo', script: 'o script' };
+
+	function daTroca(keys) {
+		return juntar(keys.map(function (key) {
+			return DA_TROCA[key];
+		}));
+	}
+
+	// O que salvar faz com o outro template de mesmo nome (o padTrocaDeOutroTemplate do host), numa frase curta. nome: o
+	// nome do outro, inteiro ou cortado; comSobra: diz também que só sobraram os arquivos de ao lado, sem o template
+	function textoDaTroca(p, nome, comSobra) {
+		var fica = p.herda.filter(function (key) {
+			return key !== 'script';
+		});
+		var acts = [];
+
+		if (p.troca.length) acts.push('troca ' + daTroca(p.troca));
+		if (fica.length) acts.push('herda ' + daTroca(fica));
+		if (p.herda.indexOf('script') >= 0) acts.push('também roda o script');
+
+		if (!acts.length) return 'clique de novo: ' + nome + ' passa a usar ' + daTroca(p.passaAUsar) + ' deste';
+
+		return 'clique de novo: ' + (p.troca.length === 2 && acts.length === 2 ? acts.join(', e ') : juntar(acts)) + ' de ' + nome + (p.passaAUsar.indexOf('configuracao') >= 0 ? ', que lê a configuração deste' : comSobra ? ', que ficou sem o template' : '');
+	}
+
+	// a mesma coisa por extenso, para a dica do mouse e o leitor de tela
+	function textoInteiroDaTroca(p) {
+		var out = [p.template ? p.template + ' já usa esse nome nesta pasta.' : 'esta pasta já tem arquivos de ' + p.nome + ', sem o template.'];
+
+		if (p.troca.length) out.push('salvar troca ' + daTroca(p.troca) + ' dele.');
+		if (p.herda.indexOf('video') >= 0) out.push('o vídeo dele não é trocado: é o que aparece neste template até você gerar outro.');
+		if (p.herda.indexOf('preview') >= 0) out.push('o preview dele não é trocado: é o que aparece neste template, que ainda não tem um capturado.');
+		if (p.herda.indexOf('script') >= 0) out.push('o script dele (' + p.nome + '_script.js) não é trocado e também vai rodar neste template.');
+		if (p.passaAUsar.length) out.push('ele não tem ' + daTroca(p.passaAUsar).replace(' e ', ' nem ') + ': passa a usar ' + daTroca(p.passaAUsar) + ' deste.');
+		out.push('clique de novo em Salvar template para salvar assim.');
+
+		return out.join(' ');
+	}
+
+	// o nome cortado no meio: o começo e o fim (com a extensão) continuam à vista
+	function cortarNome(nome, max) {
+		if (nome.length <= max) return nome;
+
+		var fim = Math.max(6, Math.floor((max - 1) / 2));
+
+		return nome.slice(0, max - 1 - fim) + '…' + nome.slice(-fim);
+	}
+
+	// a pergunta em até duas linhas, em qualquer largura: primeiro sai o "sem o template", depois o nome encurta
+	function caberTroca() {
+		var shown = state.troca && $('save-hint').querySelector('.confeiteiro-dica');
+
+		if (!shown) return;
+
+		var p = state.troca.pergunta;
+		var nome = p.template || p.nome;
+		var cabe = function (max, comSobra) {
+			shown.textContent = textoDaTroca(p, cortarNome(nome, max), comSobra);
+
+			return shown.scrollHeight <= shown.clientHeight + 1;
+		};
+
+		if (cabe(nome.length, !p.template)) return;
+		for (var max = Math.min(nome.length, 80); max >= Math.min(nome.length, 12); max--) {
+			if (cabe(max, false)) return;
+		}
+		// a frase mais longa de todas (o preview, o vídeo, o script e a configuração): sem o "também", que a dica inteira diz
+		shown.textContent = shown.textContent.replace('também roda', 'roda');
+	}
+
+	// O nome já é de outro template: o rodapé diz qual e o que acontece com o dele, e o próximo clique salva. a pergunta
 	// vale para o formulário como estava (pedido) e some sozinha; depois dela, o Salvar volta a abrir a janela do sistema
 	function perguntarTroca(pergunta, pedido) {
-		var config = pergunta.troca.indexOf('configuracao') >= 0;
-		var preview = pergunta.troca.indexOf('preview') >= 0;
-		var what = [config ? 'a configuração' : '', preview ? 'o preview' : ''].filter(Boolean).join(' e ');
-
 		esquecerTroca();
-		setHint(
-			pergunta.template
-				? pergunta.template + ' já usa esse nome: clique de novo para trocar ' + what + ' dele'
-				: 'essa pasta já tem ' + what + ' de ' + pergunta.nome + ', sem o template: clique de novo para trocar'
-		);
 		state.troca = {
+			pergunta: pergunta,
 			confirmado: { path: pergunta.path, chave: pergunta.chave },
 			pedido: pedido,
 			timer: setTimeout(esquecerTroca, 15000)
 		};
+		setHint(textoDaTroca(pergunta, pergunta.template || pergunta.nome), textoInteiroDaTroca(pergunta));
+		caberTroca();
 		trocar.armar();
+	}
+
+	// qualquer parte do pedido que mude (um campo, um layer, uma pasta de output) tira a pergunta da tela
+	function conferirTroca() {
+		if (state.troca && JSON.stringify(montarPedido()) !== state.troca.pedido) esquecerTroca();
 	}
 
 	function esquecerTroca() {
@@ -974,6 +1064,18 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		clearTimeout(state.troca.timer);
 		state.troca = null;
 		setHint('');
+	}
+
+	// o que vai ao host para salvar
+	function montarPedido() {
+		return {
+			compId: state.comp && state.comp.id,
+			layers: state.layers.map(function (l) {
+				return { id: l.id, method: l.method };
+			}),
+			fx: state.fx ? { layerId: state.fx.layerId, fxName: state.fx.fxName, optionIndex: state.fx.optionIndex, kind: state.fx.kind || 'menu', options: state.fx.options.map(cleanSuffix) } : null,
+			config: buildConfig()
+		};
 	}
 
 	async function save(e) {
@@ -998,17 +1100,10 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			return toast('error', '#PAD_097 - variações de layout: falta ' + fxProblem() + '.');
 		}
 
-		var args = {
-			compId: state.comp.id,
-			layers: state.layers.map(function (l) {
-				return { id: l.id, method: l.method };
-			}),
-			fx: state.fx ? { layerId: state.fx.layerId, fxName: state.fx.fxName, optionIndex: state.fx.optionIndex, kind: state.fx.kind || 'menu', options: state.fx.options.map(cleanSuffix) } : null,
-			config: cfg
-		};
+		var args = montarPedido();
 		var pedido = JSON.stringify(args);
 
-		if (state.troca && state.troca.pedido !== pedido) esquecerTroca(); // o formulário mudou: pergunta de novo
+		conferirTroca(); // o formulário mudou: pergunta de novo
 		if (state.troca && !trocar.vale(e)) return; // o clique duplo só pergunta
 
 		// sem layers editáveis o template não terá inputs: pede um segundo clique (já dado, se a pergunta é a do nome)
@@ -1052,7 +1147,7 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 			state.saving = false;
 			$('btn-save').disabled = false;
 			$('btn-save').textContent = 'Salvar template';
-			if (state.troca && document.activeElement === document.body) $('btn-save').focus(); // o botão desligado perde o foco
+			if (state.troca && e && e.detail === 0 && document.activeElement === document.body) $('btn-save').focus(); // pelo teclado: o botão desligado perde o foco
 		}
 	}
 
@@ -1210,7 +1305,13 @@ selecionados viram os layers editáveis e, ao salvar, o projeto vai para a pasta
 		});
 		animateDetails(document.querySelector('.confeiteiro-help'));
 		$('btn-save').addEventListener('click', save);
-		$('confeiteiro').addEventListener('input', esquecerTroca); // mexeu no formulário: a pergunta do nome não vale mais
+		// a pergunta do nome não vale mais se o formulário mudou (o que muda sem digitar passa pelo updateChecklist)
+		['input', 'change', 'click', 'keyup'].forEach(function (type) {
+			$('confeiteiro').addEventListener(type, function () {
+				setTimeout(conferirTroca, 0);
+			});
+		});
+		window.addEventListener('resize', caberTroca);
 		$('btn-save').title = PAD_KEYS.modLabel + '+S';
 		// começar de novo apaga o formulário inteiro: pede um segundo clique (em até 4 s), como o descartar da
 		// configuração. o primeiro só avisa

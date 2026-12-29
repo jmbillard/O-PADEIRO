@@ -698,6 +698,29 @@ body.confeiteiro-page {
   font-weight: 700;
 }
 
+.confeiteiro-dica {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* o texto já vem encurtado para caber (confeiteiro.js): o rodapé não cresce */
+  line-height: 1.45;
+}
+
+/* na dica do mouse, o nome longo e sem espaços quebra em vez de sair do balão */
+.pad-tooltip {
+  overflow-wrap: anywhere;
+}
+
+/* só para o leitor de tela: a dica sem cortes */
+.confeiteiro-dica-inteira {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* o aviso flutuante (.toast, componentes.css) nesta janela: acima do rodapé */
 :root {
   --toast-bottom: 76px;
