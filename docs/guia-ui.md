@@ -196,6 +196,8 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 
 ## 📍 antes de enviar
 
+`node extension/scripts/rodar.js` roda as checagens que a mudança pede; a que mexe no layout pelo `.js`, com `--layout`.
+
 - [ ] modo **claro e escuro**, com um tema de cores bem diferentes do azul padrão (ex: laranja → roxo);
 - [ ] **nenhuma cor nova fixa** no CSS (procure por `#` e por `rgb(255 255 255`);
 - [ ] **campos**: nenhum com ícone antes e botão dentro; lixeira fora;
@@ -204,7 +206,7 @@ cada tipo de item e de arquivo (comps de render, vídeos, imagens, sequências, 
 - [ ] **rodapés na mesma linha**: `node extension/scripts/check-footers.js` sem nenhum botão fora;
 - [ ] **texto selecionado** aparece em todo campo, sobre o degradê também (o `::selection` mora na base do `styles.css`): `node extension/scripts/check-selecao.js` sem nenhum campo com a seleção que some e sem linha de lista com o realce fraco ou cortado;
 - [ ] **sem halos** (nenhuma sombra ou anel em volta dos componentes) e **o foco aparece inteiro** ([acima](#-foco-um-contorno-fino-nada-cortado)): `node extension/scripts/check-focus-crop.js` sem nenhum corte;
-- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `NODE_PATH=$(npm root -g) node extension/scripts/check-overlap.js` passa por todas as telas (com um filtro do nome, só as que batem: `check-overlap.js '^projeto'`); as sobreposições que já existiam ficam como exceção conhecida no começo do script;
+- [ ] **nada por cima de nada**: nenhum texto vaza da caixa nem cai em cima de outro texto ou campo; o que não cabe rola, nada encolhe: `node extension/scripts/rodar.js check-overlap` passa por todas as telas (só nas de uma janela: `node extension/scripts/rodar.js check-overlap --layout='^projeto'`; sem o nome da checagem, as seis); as sobreposições que já existiam ficam como exceção conhecida no começo do script;
 - [ ] **a barra nos dois sentidos**, com 86 px (horizontal e vertical): as telas `barra: horizontal 86 px` e `barra: vertical 86 px` das checagens;
 - [ ] **mensagens com código** `#PAD_`;
 - [ ] **o mesmo componente** que já existe em outra janela;

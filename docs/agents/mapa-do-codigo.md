@@ -1,7 +1,7 @@
 # Mapa do código
 
 Onde cada coisa mora e por onde ela passa, para começar uma tarefa sem reler o repositório. Os termos são os do
-`GLOSSARY.md`; as regras de trabalho e **quais** checagens rodar, as do `AGENTS.md`. Os pontos são nomes de função:
+`GLOSSARY.md`; as regras de trabalho, as do `AGENTS.md`. Os pontos são nomes de função:
 ache com `grep -n "nome" -r extension`.
 
 **Mudou a estrutura (janela, módulo do host, regra, chamada ao sistema, relógio, arquivo guardado)? Atualize a linha
@@ -277,39 +277,44 @@ configuração de novo se ela tinha caído na cópia deste computador. A leitura
 
 ## Checagens
 
-Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de navegador. Quando rodar cada uma: `AGENTS.md`.
+`node extension/scripts/rodar.js` roda as que cobrem o que mudou (`rodar.js`: a escolha, o prazo, a fila; `chromium-escolhido.js` e
+`outro-dia.js` são carregados antes de um teste, sem mexer nele). A tabela `bateria.js` diz, para cada uma, os arquivos que cobre, o tempo e se usa
+o navegador: o `rodar.js --tudo --quais` mostra os tempos. Aqui, o assunto de cada uma: o caso novo entra no teste dele.
 
-| script (`extension/scripts/`) | tempo | cobre |
-| --- | --- | --- |
-| `test-regras` | 0,2 s | todas as regras e as entradas de `REGRAS` |
-| `test-contraste-e-setas` | 0,2 s | 4,5:1 do texto pelas variáveis de cor, nos dois temas e em alguns temas de cores; a seta de voltar e a de desfazer |
-| `test-configuracao-da-equipe` | 0,2 s | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
-| `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host`, `test-fontes-do-projeto` | 0,1 s cada | o host de verdade em `vm`, com After, Mac ou disco de mentira |
-| `test-coletar-e-migrar` | 0,3 s | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
-| `test-arquivista-no-host` | 4 s | O ARQUIVISTA: o `files.js` com o host de verdade em `vm`, num disco que cai e volta: parar, continuar, desfazer, outro projeto aberto e cenas ao acaso de semente fixa |
-| `test-mac-e-windows` | 1 s | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado, a pasta com `%` no nome), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
-| `test-fontes-e-foco` (navegador) | 40 s | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta |
-| `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | até 1 s cada | análise do texto do host e das regras (os códigos `#PAD_xxx` contra a tabela do README) |
-| `test-arquivos-do-host` | 0,2 s | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
-| `test-painel` | 64 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
-| `test-contrato-dos-webhooks` | 1,5 s | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
-| `conferir-webhooks-reais` | à mão | chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
-| `check-glossario` | 3 s | código, telas e documentos |
-| `test-desempenho` | 89 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
-| `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
-| `check-overlap`, `check-scroll-corners`, `check-selecao` | não medido | idem (o `check-selecao` confere o realce do texto selecionado nos campos e o da linha com o mouse ou a seta nas listas) |
-| `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
-| `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
-| `test-forminha` | 2 min | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
-| `test-projetista` | 28 min | O PROJETISTA no navegador com o mock (`SO=R1`: só os casos que começam assim): rodar em segundo plano |
-| `test-categoria`, `test-ja-na-pasta`, `test-output-da-subpasta`, `test-barra` | não medido | janelas no navegador com o mock |
-| `test-arquivista`, `test-organizacao` | não medido | O ARQUIVISTA (o Parar, o segundo clique, o caminho colado, o foco) e as janelas vizinhas (O CATADOR, O CONTRARREGRA, O TIPÓGRAFO, O VERSIONADOR), no navegador com o mock |
-| `e2e-promeiro`, `e2e-janela` | pede o repositório TEXTAO (`PROMEIRO=`) | o servidor do PROMeiro de verdade |
+| script (`extension/scripts/`) | cobre |
+| --- | --- |
+| `check-bateria`, `test-rodar` | a tabela inteira (todo script nela, todo arquivo do painel, do host e das regras coberto); o `rodar.js` com checagens de mentira |
+| `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | análise do texto do host e das regras (os códigos `#PAD_xxx` contra a tabela do README) |
+| `check-glossario` | código, telas e documentos |
+| `test-regras` | todas as regras e as entradas de `REGRAS` |
+| `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host` | o host de verdade em `vm`, com After, Mac ou disco de mentira: o `fillBegin`/`fillStep`/`fillFinish` e o que o desfazer do lote apaga (`duplicarDesfazer`); o projeto novo (`projectPlan`, `padNewProjectPlan`) e os volumes; os `_script.js`; os avisos do coletar |
+| `test-arquivos-do-host` | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
+| `test-coletar-e-migrar` | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
+| `test-configuracao-da-equipe` | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
+| `test-arquivista-no-host` | O ARQUIVISTA: o `files.js` com o host de verdade em `vm`, num disco que cai e volta: parar, continuar, desfazer, outro projeto aberto e cenas ao acaso de semente fixa |
+| `test-mac-e-windows` | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado, a pasta com `%` no nome, as fontes no Windows), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
+| `test-contraste-e-setas` | 4,5:1 do texto pelas variáveis de cor, nos dois temas e em alguns temas de cores; a seta de voltar e a de desfazer |
+| `test-fontes-do-projeto` | onde procurar a fonte que falta na pasta do projeto, o que conta como instalada e o aviso |
+| `test-contrato-dos-webhooks` | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
+| `test-salvar-por-secao` | O PRODUTOR sem navegador (`juntar.js` e `rascunho.js`): a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas: `[cenas] [semente]`), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
+| `test-painel` | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
+| `test-desempenho` | conta as chamadas ao host, as idas ao disco e os pedidos na fila, e não o tempo: a ponte, a carga do host (`loader.jsx`), os pedidos, os relógios, a árvore de templates, as fontes do projeto, os ícones e as listas longas |
+| `test-barra` | a barra no navegador: o tamanho do manifest (cabe tudo, também com o enfeite de fim de ano), os avisos e o tour (texto numa linha, `Esc`, a ferramenta acesa à vista) |
+| `test-fontes-e-foco` | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta (`dropdown.js`) |
+| `test-janela-de-configuracao` | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
+| `test-categoria` | a linha da categoria da atração nova (aba TIPOS DE PROJETO) |
+| `test-forminha` | A FORMINHA no navegador com o mock: o input, o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
+| `test-arquivista`, `test-organizacao` | O ARQUIVISTA e as janelas vizinhas (O CATADOR, O CONTRARREGRA, O TIPÓGRAFO, O VERSIONADOR…): o Parar, o segundo clique (`PAD_UTIL.segundoClique`), o caminho colado e o foco depois da ação |
+| `test-projetista` | O PROJETISTA no navegador com o mock: o editor, os pedidos da janela PROMeiro, o Tab (`SO=R1`: só os casos que começam assim) |
+| `test-ja-na-pasta`, `test-output-da-subpasta` | o .aep que já existe na pasta fica marcado (o plano do projeto novo e a lista); o output segue a subpasta da pasta do projeto |
+| `check-corners`, `check-footers`, `check-focus-crop`, `check-overlap`, `check-scroll-corners`, `check-selecao` | as telas de `ui-states.js` (o `rodarTelas`; falham também quando uma tela não deu para medir). O `check-selecao` confere o realce do texto selecionado nos campos e o da linha com o mouse ou a seta nas listas |
+| `conferir-webhooks-reais` | à mão, fora do `rodar.js`: chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
+| `e2e-promeiro`, `e2e-janela` | à mão: o servidor do PROMeiro de verdade (pede o repositório TEXTAO, `PROMEIRO=`) |
 
 O que nenhuma cobre: o After, o ExtendScript, a rede e os comandos de cada sistema. `ui-states.js` não tem telas do `promeiro.html`.
 As telas de documentação saem de `doc-media.js`.
-`DIA=2027-01-01 node -r ./extension/scripts/outro-dia.js <teste>` roda qualquer teste (Node ou navegador) com o relógio noutro dia: o ano de um
-caso ou do `mock-host.js` que dependa de hoje sai do relógio, nunca escrito.
+O ano de um caso ou do `mock-host.js` que dependa de hoje sai do relógio, nunca escrito: o `--dia=2027-01-01` acha o que está escrito.
+Um teste à mão: `NODE_PATH=$(npm root -g) node extension/scripts/<teste>.js` (o NODE_PATH, só nos de navegador).
 
 ## Armadilhas
 
@@ -325,8 +330,8 @@ caso ou do `mock-host.js` que dependa de hoje sai do relógio, nunca escrito.
 - **Pasta de rede e internet:** preferir o Node do painel (ADR 0003); o host fica com o plano B.
 - **CSS do After 2022:** o CEP 11 é o Chromium 88 (sem `color-mix()`, `:has()`, `scrollbar-gutter`, `accent-color`); o plano B é uma
   classe, um token `rgb(var(--x-rgb) / n%)` ou um `@supports not`. O `<button>` do 88 não estica: pede `align-items: stretch` e, com `inset: 0`,
-  largura e altura. Para ver uma tela nele: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com o snapshot 827102
-  (`storage.googleapis.com/chromium-browser-snapshots/Linux_x64/827102/chrome-linux.zip`).
+  largura e altura. Os testes nele: `rodar.js --chromium=88` (baixa o snapshot 827102 na
+  primeira vez, em `~/.cache/o-padeiro`). Para ver uma tela: `chromium.launch({ executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] })` com ele.
 - **Caminho em texto no host:** `new File(texto)` e `new Folder(texto)` decodificam: um `%20` de verdade no nome viraria espaço. O ponto único é o `padFolderFromText` (`file system lib.js`): sem `%XX`, é o `new Folder`; com ele, a leitura que existe ou a que chega mais fundo no disco. O `padEnsureFolder`, o `padPathOnDisk` e o `padDisplayPath` passam por ele; para o caminho já lido do disco (um `fsName`, ou montado a partir de um), `padLiteralFile` ou `new Folder(padLiteralPath(…))`. O ARQUIVISTA, o coletar, o migrar, o desfazer, o projeto novo e o salvar usam a pasta com `%20` de verdade no nome.
 - **Rede que recusa criar pasta:** o `padEnsureFolder` lembra a recusa por 15 s (`PAD_PASTA_RECUSADA`) e as outras pastas do mesmo lugar são tentadas uma vez só, sem as esperas. Vale só dentro da operação (`PAD_OPERACAO`, no `PADX_call`) e do compartilhamento; no render e n'A FORMA, cada output começa do zero (`padReachOutputFolder`).
 - **CEP no Mac:** `title` não mostra dica (`tooltip.js`) e as teclas precisam de registro (`keys.js`).
