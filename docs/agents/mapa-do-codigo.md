@@ -44,6 +44,9 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
   sistema devolvê-la (o Node não cancela): quem lê põe um prazo no que espera e aceita a primeira resposta (`readExisting`, `projetista.js`).
 - Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
   O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
+- Leitura assíncrona do que a pessoa digita (`PAD_UTIL.leituraDoDigitado`, `util.js`): a pausa, a resposta velha descartada já na tecla,
+  a falha e quem espera por ela (o Enter, o copiar) ficam no módulo; a janela diz só o `ler`, o `mostrar` e o `falhou`. Não é para o
+  filtro na memória, que usa o `depoisDeDigitar`.
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
 - No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
   Dentro do After o `mock-host.js` nem é pedido.
@@ -84,7 +87,7 @@ grava com `promeiroPedir` (o `para` é `buscar`, `conversor`, `configuracao`, `p
 
 | lib | para quê |
 | --- | --- |
-| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela) |
+| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela), `leituraDoDigitado` (a leitura disparada por um campo de texto) |
 | `dropdown`, `combo`, `sortable`, `keys`, `tooltip`, `motion` | seletor, campo com lista de sugestões, arrastar, teclado, dicas, animação do `hidden` |
 | `configuracao/*.js` | as abas d'O PRODUTOR (uma por assunto), `juntar.js` (o que gravar por seção) e `rascunho.js` (o que não foi salvo) |
 | `clique-duplo.js` | o clique duplo que vale um só nas listas de escolha, nos menus e nas lixeiras (`UM_CLIQUE`), em toda janela (também no PROMeiro) |
@@ -289,7 +292,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `test-fontes-e-foco` (navegador) | 40 s | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta |
 | `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | até 1 s cada | análise do texto do host e das regras (os códigos `#PAD_xxx` contra a tabela do README) |
 | `test-arquivos-do-host` | 0,2 s | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
-| `test-painel` | 64 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
+| `test-painel` | 64 s | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a leitura do digitado (`PAD_UTIL.leituraDoDigitado`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
 | `test-contrato-dos-webhooks` | 1,5 s | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
 | `conferir-webhooks-reais` | à mão | chama os webhooks de verdade (só GET; o de `buscar` importa as mensagens novas do Teams, como toda busca); a base vem do argumento; o gestor roda antes de cada envio ao main |
 | `check-glossario` | 3 s | código, telas e documentos |

@@ -1046,7 +1046,205 @@
 		return later;
 	}
 
+	var leiturasNoAr = []; // o larga() de cada leitura do digitado na pausa ou lendo: a janela fechando larga todas
+
+	window.addEventListener('pagehide', function () {
+		leiturasNoAr.slice().forEach(function (larga) {
+			larga();
+		});
+	});
+
+	// a leitura assíncrona do que a pessoa digita (a busca, a conversão, os nomes): espera a pausa, lê, e só a resposta do
+	// texto de agora entra. o filtro na memória, sem resposta a esperar, usa o depoisDeDigitar.
+	//   var busca = PAD_UTIL.leituraDoDigitado({
+	//       pausa: 220,                               // ms depois da última letra
+	//       ler: function (vez) { return call(…); },  // devolve a Promise do valor. entre um await e outro, conferir o vez.vale()
+	//       mostrar: function (valor, vez) { … },     // mostrar, falhou e apagou: só para a vez de agora, e uma vez cada
+	//       falhou: function (err, vez) { … },        // obrigatório: calar a falha é uma escolha escrita. também mostra o defeito do mostrar
+	//       apagou: function (vez) { … },             // opcional: o texto ficou vazio (na hora, sem pausa e sem ler)
+	//       vazio: function (vez) { … }               // opcional: o que conta como vazio (só espaços, por padrão)
+	//   });
+	//   busca.digitou(texto, contexto) → vez   // lê depois da pausa. a vez muda já na tecla: a resposta no ar não entra mais
+	//   busca.le(texto, contexto) → vez        // lê já (a releitura, a comp que mudou)
+	//   busca.larga() → vez                    // nada a ler: a de antes não vale mais, e quem espera é solto
+	//   busca.noAr(), busca.vez(), busca.lida() // na pausa ou lendo; a de agora; a última respondida (null: nenhuma, ou largada)
+	//   await busca.espera(prazo, desteTexto)  // 'pronta' | 'falhou' | 'demorou' | 'largada', depois do mostrar. prazo 0: sem prazo
+	// vez: { texto, contexto, falhou, vale() }; o contexto é o que a leitura precisa além do texto (de qual campo, a pasta).
+	// o prazo é da espera: estourado, a leitura continua, e a resposta entra. desteTexto (o Enter): digitar outro texto, ou
+	// outra espera dessas, larga esta; sem ele (o botão), ela segue até a resposta do texto novo
+	function leituraDoDigitado(o) {
+		if (!o.falhou) throw new Error('leituraDoDigitado: falta o falhou');
+
+		var vez = null;
+		var lida = null;
+		var noAr = false;
+		var mostrando = false; // dentro do mostrar, do falhou ou do apagou: quem espera só é solto no fim dele
+		var timer = null;
+		var esperas = [];
+
+		function marcaNoAr(sim) {
+			noAr = sim;
+			leiturasNoAr = leiturasNoAr.filter(function (fn) {
+				return fn !== larga;
+			});
+			if (sim) leiturasNoAr.push(larga);
+		}
+
+		// solta as esperas (as que passam no quais; sem ele, todas) com o resultado
+		function solta(res, quais) {
+			esperas = esperas.filter(function (e) {
+				if (quais && !quais(e)) return true;
+				clearTimeout(e.timer);
+				e.resolve(res);
+
+				return false;
+			});
+		}
+
+		function resultado() {
+			if (!lida) return 'largada';
+
+			return lida.falhou ? 'falhou' : 'pronta';
+		}
+
+		function nova(texto, contexto) {
+			var v = {
+				texto: texto,
+				contexto: contexto,
+				falhou: false,
+				vale: function () {
+					return v === vez;
+				}
+			};
+
+			clearTimeout(timer);
+			marcaNoAr(false);
+			vez = v;
+
+			return v;
+		}
+
+		// o defeito da janela não vira uma rejeição sem dono nem prende quem espera: sai à parte, como erro da página
+		function tenta(fn) {
+			try {
+				fn();
+
+				return null;
+			} catch (err) {
+				setTimeout(function () {
+					throw err;
+				}, 0);
+
+				return { err: err };
+			}
+		}
+
+		function fim(v, falhou, fn) {
+			if (!v.vale()) return;
+
+			var dentro = mostrando;
+
+			marcaNoAr(false); // antes de mostrar: ele pode começar outra leitura, e quem espera segue esperando
+			v.falhou = falhou;
+			lida = v;
+			mostrando = true;
+
+			var defeito = tenta(fn);
+
+			if (defeito) v.falhou = true;
+			if (defeito && !falhou && v.vale()) tenta(function () {
+				o.falhou(defeito.err, v);
+			});
+			mostrando = dentro;
+			if (!dentro && !noAr) solta(resultado());
+		}
+
+		function ler(v) {
+			new Promise(function (resolve) {
+				resolve(o.ler(v)); // o que ele lançar na hora também é falha
+			}).then(function (valor) {
+				fim(v, false, function () {
+					o.mostrar(valor, v);
+				});
+			}, function (err) {
+				fim(v, true, function () {
+					o.falhou(err, v);
+				});
+			});
+		}
+
+		function comeca(texto, contexto, pausa) {
+			var v = nova(texto, contexto);
+
+			solta('largada', function (e) {
+				return e.desteTexto && e.texto !== texto;
+			});
+
+			if (o.vazio ? o.vazio(v) : !String(texto).trim()) {
+				fim(v, false, function () {
+					if (o.apagou) o.apagou(v);
+				});
+
+				return v;
+			}
+
+			marcaNoAr(true);
+			if (pausa) timer = setTimeout(function () {
+				ler(v);
+			}, pausa);
+			else ler(v);
+
+			return v;
+		}
+
+		function larga() {
+			var v = nova('');
+
+			lida = null;
+			solta('largada');
+
+			return v;
+		}
+
+		return {
+			digitou: function (texto, contexto) {
+				return comeca(texto, contexto, o.pausa);
+			},
+			le: function (texto, contexto) {
+				return comeca(texto, contexto, 0);
+			},
+			larga: larga,
+			noAr: function () {
+				return noAr;
+			},
+			vez: function () {
+				return vez;
+			},
+			lida: function () {
+				return lida;
+			},
+			espera: function (prazo, desteTexto) {
+				if (!noAr && !mostrando) return Promise.resolve(resultado());
+				if (desteTexto) solta('largada', function (e) {
+					return e.desteTexto;
+				});
+
+				return new Promise(function (resolve) {
+					var e = { texto: vez.texto, desteTexto: !!desteTexto, resolve: resolve, timer: null };
+
+					if (prazo) e.timer = setTimeout(function () {
+						solta('demorou', function (x) {
+							return x === e;
+						});
+					}, prazo);
+					esperas.push(e);
+				});
+			}
+		};
+	}
+
 	window.PAD_UTIL.depoisDeDigitar = depoisDeDigitar;
+	window.PAD_UTIL.leituraDoDigitado = leituraDoDigitado;
 	window.PAD_UTIL.vigiar = PAD_BRIDGE.vigiar; // o vigia periódico: js/bridge.js (as páginas sem o util.js também usam)
 	window.PAD_UTIL.codeFilesOf = codeFilesOf;
 })();
