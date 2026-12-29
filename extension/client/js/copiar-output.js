@@ -49,13 +49,28 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 	// o disco pelo PAD_NODE (stat e readdir: no modo de teste, o disco de mentira). rejeita se não deu para ler (a rede
 	// fora): não é o mesmo que não existir
+	// as sequências vão uma de cada vez, e a pasta com várias é listada uma vez só: 30 juntas punham milhares de quadros
+	// na espera da vaga da rede, que desiste em 60 s (bridge.js), e as outras leituras do painel esperavam atrás
 	function disco(caminhos) {
+		var pastas = {};
+		var vez = Promise.resolve();
+
 		return Promise.all(caminhos.map(function (caminho) {
 			var seq = R.sequencia(nomeDe(caminho));
 
 			if (!seq) return lerArquivo(caminho);
 
-			return lerSequencia(caminho.replace(/[\\\/][^\\\/]*$/, ''), seq);
+			var pasta = caminho.replace(/[\\\/][^\\\/]*$/, '');
+
+			vez = vez.then(function () {
+				if (!pastas[pasta]) pastas[pasta] = PAD_NODE.readdir(pasta, true);
+
+				return pastas[pasta];
+			}).then(function (nomes) {
+				return lerSequencia(pasta, seq, nomes);
+			});
+
+			return vez;
 		}));
 	}
 
@@ -75,33 +90,31 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
 	// longa tem milhares de quadros na rede
-	function lerSequencia(pasta, seq) {
-		return PAD_NODE.readdir(pasta, true).then(function (nomes) {
-			var meus = (nomes || []).filter(function (n) {
-				return R.quadroDaSequencia(seq, n);
-			});
-			var lidos = [];
-			var i = 0;
-
-			function lote() {
-				var parte = meus.slice(i, i + 64);
-
-				i += parte.length;
-				if (!parte.length) return R.juntarQuadros(lidos);
-
-				return Promise.all(parte.map(function (n) {
-					return lerArquivo(pasta + '/' + n);
-				})).then(function (res) {
-					res.forEach(function (r) {
-						if (r.existe) lidos.push(r);
-					});
-
-					return lote();
-				});
-			}
-
-			return lote();
+	function lerSequencia(pasta, seq, nomes) {
+		var meus = (nomes || []).filter(function (n) {
+			return R.quadroDaSequencia(seq, n);
 		});
+		var lidos = [];
+		var i = 0;
+
+		function lote() {
+			var parte = meus.slice(i, i + 64);
+
+			i += parte.length;
+			if (!parte.length) return R.juntarQuadros(lidos);
+
+			return Promise.all(parte.map(function (n) {
+				return lerArquivo(pasta + '/' + n);
+			})).then(function (res) {
+				res.forEach(function (r) {
+					if (r.existe) lidos.push(r);
+				});
+
+				return lote();
+			});
+		}
+
+		return lote();
 	}
 
 	/* =========================================================

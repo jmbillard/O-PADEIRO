@@ -2947,7 +2947,7 @@ REGRAS.push({
 			eq(api.escolher([{ status: 'DONE', arquivos: 0 }]), null);
 		});
 
-		test('o lote: os DONE com o fim a até 5 minutos do mais recente, na ordem da fila', function () {
+		test('o lote: os DONE com pausa de até 5 minutos entre um e o próximo, na ordem da fila (sem o começo, vale o fim)', function () {
 			const M = 60000;
 			const T = 1000 * M; // o fim mais recente
 
@@ -2961,8 +2961,52 @@ REGRAS.push({
 			eq(api.MINUTOS, 5);
 		});
 
-		test('o lote vale mesmo clicando depois: a janela conta do fim do render mais recente, não da hora do clique', function () {
+		test('o lote vale mesmo clicando depois: a conta é entre os renders, não da hora do clique', function () {
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 10 }, { status: 'DONE', arquivos: 1, fim: 20 }]), { indices: [0, 1], feito: true, fora: 0 });
+		});
+
+		test('o lote inteiro: a pausa de 5 minutos conta do fim de um render ao começo do próximo', function () {
+			const M = 60000;
+			// a partir de [pausa antes, duração] em minutos, um atrás do outro; de 23h em diante, para passar da meia-noite
+			const fila = (lista) => {
+				let t = new Date(2026, 11, 31, 23, 50).getTime();
+
+				return lista.map(([pausa, dura]) => {
+					const comeco = (t += pausa * M);
+
+					return { status: 'DONE', arquivos: 2, comeco: comeco, fim: (t += dura * M) };
+				});
+			};
+			const indices = (itens) => api.lote(itens).indices;
+			const todos = (n) => Array.from({ length: n }, (x, i) => i);
+
+			eq(indices(fila(todos(30).map(() => [0, 40 / 60]))), todos(30)); // 30 comps de 40 s: 20 min no total
+			eq(indices(fila([[0, 1], [6, 1], [0, 1]])), [1, 2]); // a pausa de 6 min separa
+			eq(indices(fila([[0, 1], [4, 1], [4, 1]])), [0, 1, 2]); // a de 4 min, não
+			eq(indices(fila([[0, 1], [5, 1]])), [0, 1]); // no limite: entra
+			eq(indices(fila([[0, 1], [0, 20], [0, 1]])), [0, 1, 2]); // o render de 20 min no meio não separa
+			eq(indices(fila([[0, 1], [1, 1], [6, 1], [1, 1]])), [2, 3]); // depois da pausa maior, nada mais entra
+		});
+
+		test('o lote: renders sobrepostos, fora da ordem da fila, na mesma hora e com o começo que não serve', function () {
+			const M = 60000;
+			const T = 1000 * M;
+			const r = (comeco, fim, caminhos) => ({ status: 'DONE', arquivos: 1, comeco: comeco, fim: fim, caminhos: caminhos });
+			const indices = (itens) => api.lote(itens).indices;
+
+			// um render de 20 min com um curto dentro dele: a pausa conta do começo do longo
+			eq(indices([r(T - 5 * M, T - 3 * M), r(T, T + 20 * M), r(T + 15 * M, T + 16 * M)]), [0, 1, 2]);
+			// fora da ordem da fila, e dois na mesma hora
+			eq(indices([r(T + 2 * M, T + 3 * M), r(T, T + M), r(T, T + M), r(T - 60 * M, T - 59 * M)]), [0, 1, 2]);
+			// sem o começo, inválido ou depois do fim: vale o fim
+			[null, undefined, NaN, '', 'x', 0, -1, T + 99 * M].forEach((ruim) => {
+				eq(indices([r(0, T), r(ruim, T + 6 * M)]), [1]);
+				eq(indices([r(0, T), r(ruim, T + 4 * M)]), [0, 1]);
+			});
+			// o relógio que voltou uma hora no meio: a ordem é a das horas, e a pausa separa
+			eq(indices([r(T, T + M), r(T + M, T + 2 * M), r(T - 60 * M, T - 59 * M)]), [0, 1]);
+			// o render substituído sai do lote, mas o tempo dele conta: a fila não parou
+			eq(indices([r(T, T + M, ['a/']), r(T + M, T + 11 * M, ['b/']), r(T + 11 * M, T + 12 * M, ['b/'])]), [0, 2]);
 		});
 
 		test('o lote de um item só (ou sem o fim de nenhum): como antes, o último render', function () {
@@ -2972,13 +3016,20 @@ REGRAS.push({
 			eq(api.lote([]), null);
 		});
 
-		test('o teto de arquivos (12): entram os mais recentes, o mais recente sempre, e fora conta os que ficaram', function () {
+		test('o teto de arquivos (60): 30 comps com dois arquivos cada entram todas; a 31ª, a mais antiga, fica de fora', function () {
+			const fila = (n) => Array.from({ length: n }, (x, i) => ({ status: 'DONE', arquivos: 2, fim: 1000 * i, caminhos: [i + 'final/', i + 'preview/'] }));
+
+			eq(api.lote(fila(30)), { indices: fila(30).map((x, i) => i), feito: true, fora: 0 });
+			eq(api.lote(fila(31)), { indices: fila(30).map((x, i) => i + 1), feito: true, fora: 1 });
+			eq(api.TETO, 60);
+		});
+
+		test('o teto: entram os mais recentes, o mais recente sempre, e fora conta os que ficaram', function () {
 			const itens = [];
 
 			for (let i = 0; i < 8; i++) itens.push({ status: 'DONE', arquivos: 2, fim: 100 + i });
-			eq(api.lote(itens), { indices: [2, 3, 4, 5, 6, 7], feito: true, fora: 2 });
-			eq(api.TETO, 12);
-			eq(api.lote([{ status: 'DONE', arquivos: 20, fim: 1 }]), { indices: [0], feito: true, fora: 0 });
+			eq(api.lote(itens, 5, 12), { indices: [2, 3, 4, 5, 6, 7], feito: true, fora: 2 });
+			eq(api.lote([{ status: 'DONE', arquivos: 80, fim: 1 }]), { indices: [0], feito: true, fora: 0 });
 			eq(api.lote([{ status: 'DONE', arquivos: 1, fim: 1 }, { status: 'DONE', arquivos: 1, fim: 1 }], 5, 1), { indices: [1], feito: true, fora: 1 });
 		});
 

@@ -90,7 +90,8 @@ function page(files, opt) {
 		console, clearTimeout, Promise, URL, Buffer,
 		// fast: as esperas de meio minuto ou mais viram 40 ms (as da ponte, sem esperar por elas)
 		setTimeout: (f, ms, ...a) => setTimeout(f, opt.fast && ms >= 30000 && ms < 1e7 ? 40 : ms, ...a),
-		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : m === 'os' && opt.os ? opt.os : require(m)) : undefined,
+		process: opt.process,
+		require: opt.fs ? (m) => (m === 'fs' ? opt.fs : m === 'os' && opt.os ? opt.os : m === 'child_process' && opt.cp ? opt.cp : require(m)) : undefined,
 		localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
 		document: { write() { }, hidden: false, addEventListener() { }, querySelector: () => null, querySelectorAll: () => [], documentElement: {} },
 		location: { search: '', href: 'file://' + opt.root + '/client/bar.html', pathname: encodeURI(opt.root + '/client/bar.html'), host: opt.server || '' },
@@ -542,6 +543,61 @@ const calls = (list, name) => list.filter((m) => m === name).length;
 				await assert.rejects(D.disco([p]), { code: 'ETIMEDOUT' }, p);
 				code = 'ENOENT';
 				assert.ok(!(await D.disco([p]))[0].existe, p);
+			}
+		});
+
+		await test('Copiar output: 30 sequências na mesma pasta: a pasta lida uma vez, e no máximo 64 quadros à espera da rede', async () => {
+			const nomes = [];
+			const n = { dirs: 0, agora: 0, mais: 0, stats: 0 };
+
+			for (let s = 10; s < 40; s++) for (let q = 0; q < 100; q++) nomes.push('CHAMADA ' + s + '_' + ('0000' + q).slice(-5) + '.png');
+
+			const own = Object.assign({}, fs, {
+				readdir: (p, cb) => { n.dirs++; setTimeout(cb, 1, null, nomes); },
+				stat: (p, cb) => setTimeout(cb, 0, null, { size: 10, birthtimeMs: 5, mtimeMs: 5, isFile: () => true })
+			});
+			const ctx = page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], { root: EXT, fs: own, host: () => 'ok' });
+			const stat = ctx.PAD_NODE.stat;
+
+			ctx.PAD_NODE.stat = (p, strict) => {
+				n.stats++;
+				n.mais = Math.max(n.mais, ++n.agora);
+
+				return stat(p, strict).then((st) => { n.agora--; return st; });
+			};
+
+			const caminhos = Array.from({ length: 30 }, (x, i) => '/Volumes/V/CHAMADA ' + (39 - i) + '_[#####].png');
+			const lidos = await ctx.PAD_COPIAR_OUTPUT.disco(caminhos.concat('/Volumes/V/UM.mov'));
+
+			assert.deepStrictEqual([n.dirs, n.stats], [1, 3001]);
+			assert.ok(n.mais <= 65, n.mais + ' leituras à espera ao mesmo tempo');
+			assert.ok(lidos.length === 31 && lidos.slice(0, 30).every((l) => l.existe && l.quadros === 100 && l.bytes === 1000) && lidos[30].bytes === 10);
+		});
+
+		await test('Copiar output: o texto de 60 arquivos com caminhos longos vai inteiro por arquivo, e só o caminho dele como argumento', async () => {
+			for (const system of ['darwin', 'win32']) {
+				const vistos = [];
+				const cp = { execFile: (programa, args, o, cb) => { vistos.push(args); setTimeout(cb, 0, null, 'ok', ''); } };
+				const ctx = page(['client/js/bridge.js', 'regras/ultimo-render.js', 'client/js/copiar-output.js'], {
+					root: EXT, fs: fs, cp: cp, os: { platform: () => system, tmpdir: () => TMP }, process: { platform: system, env: {} }, host: () => 'ok'
+				});
+				const fila = Array.from({ length: 30 }, (x, i) => ({ status: 'DONE', arquivos: 2, fim: i }));
+				const pasta = 'PROMO/cdesign_output/PROGRAMAS/DOMINGÃO COM HUCK/2026/DANÇA DOS FAMOSOS/CHAMADAS DE ESTREIA COM AÇÃO DE PATROCÍNIO/ENTREGA DEFINITIVA/';
+				const arquivos = [].concat(...ctx.PAD_ULTIMO_RENDER.lote(fila).indices.map((k) => ['.mov', '_preview.mp4'].map((fim) => {
+					const nome = 'DOMINGÃO COM HUCK DANÇA DOS FAMOSOS CHAMADA ' + (k + 1) + fim;
+
+					return { nome: nome, mac: '/Volumes/EDIT_IN_PLACE/' + pasta + nome, win: '\\\\srv\\EDIT_IN_PLACE\\' + pasta.replace(/\//g, '\\') + nome, segundos: 30, fps: 30, bytes: 1000, criado: 1 };
+				})));
+
+				assert.strictEqual(arquivos.length, 60);
+				await ctx.PAD_COPIAR_OUTPUT.copiarTexto(ctx.PAD_ULTIMO_RENDER.texto(arquivos, system === 'win32' ? 'Win' : 'Mac'));
+
+				const args = vistos[0];
+				const gravado = fs.readFileSync(args[args.length - 1], 'utf8');
+
+				assert.ok(args.join(' ').length < 1000 && args[args.length - 2] === 'texto', args.join(' '));
+				assert.ok(Buffer.byteLength(gravado) > 32767, 'o caso não passa dos 32 KB do Windows: ' + Buffer.byteLength(gravado));
+				arquivos.forEach((a) => assert.ok(gravado.split('\n').indexOf(a.mac) >= 0 && gravado.split('\n').indexOf(a.win) >= 0, a.nome));
 			}
 		});
 

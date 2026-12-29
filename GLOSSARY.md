@@ -196,11 +196,11 @@ O render que vai para o output.
 O render de avaliação, que vai para a saída; também a imagem ou o vídeo que mostra um template na lista.
 
 **Último render**:
-Os renders dos últimos 5 minutos da fila: os itens que já renderizaram (status DONE) cujo fim fica a até 5 minutos do
-fim do mais recente, até 12 arquivos (sem a hora de nenhum, o mais embaixo que já renderizou; sem nenhum, o último com
-arquivo do render), com um arquivo por output module (o render final e o preview). É o que o botão Copiar output (O
-CONTINUÍSTA) copia: o clique esquerdo, o texto com os dados e os caminhos do Mac e do Windows; o direito, a imagem da
-pasta.
+O último lote de renders da fila: os itens que já renderizaram (status DONE), do mais recente para trás, até a primeira
+pausa de mais de 5 minutos entre o fim de um e o começo do próximo, até 60 arquivos (sem a hora de nenhum, o mais
+embaixo que já renderizou; sem nenhum, o último com arquivo do render), com um arquivo por output module (o render final
+e o preview). É o que o botão Copiar output (O CONTINUÍSTA) copia: o clique esquerdo, o texto com os dados e os caminhos
+do Mac e do Windows; o direito, a imagem da pasta.
 
 ### Templates
 

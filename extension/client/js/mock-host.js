@@ -1074,11 +1074,13 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { path: '/mock/output' };
 		},
 
-		// O CONTINUÍSTA (Copiar output): os renders dos últimos 5 minutos da fila. ?mock=win: o designer no Windows;
+		// O CONTINUÍSTA (Copiar output): o último lote de renders da fila. ?mock=win: o designer no Windows;
 		// ?mock=mac1 ou win1: um arquivo só (sem o preview); ?mock=faltando: o preview não está no disco;
 		// ?mock=semrender: a fila vazia; ?mock=sequencia: o render final numa sequência de PNG; ?mock=local: o render
-		// num disco deste computador (sem o caminho do Windows); ?mock=lote ou winlote: dois renders nos 5 minutos (a
-		// CHAMADA 1 com o preview e a CHAMADA 2), 3 arquivos; ?mock=teto: o lote com 2 renders de fora pelo teto
+		// num disco deste computador (sem o caminho do Windows); ?mock=lote ou winlote: dois renders no lote (a
+		// CHAMADA 1 com o preview e a CHAMADA 2), 3 arquivos; ?mock=teto: o lote com 2 renders de fora pelo teto;
+		// ?mock=fila30, fila31 ou winfila30: uma fila com esse número de comps, cada uma com o render final e o preview,
+		// escolhidas pela regra de verdade (com faltando no nome, ex. filafaltando30: nenhum preview no disco)
 		ultimoRender: async function () {
 			await wait(delay);
 
@@ -1087,6 +1089,10 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			var mac = '/Volumes/EDIT_IN_PLACE/PROMO/cdesign_output/PROGRAMAS/DOMINGAO COM HUCK/' + ANO + '/';
 			var win = '\\\\srv-sp.exemplo.local\\EDIT_IN_PLACE\\PROMO\\cdesign_output\\PROGRAMAS\\DOMINGAO COM HUCK\\2026\\';
 			var sistema = /win/.test(mode) ? 'Win' : 'Mac';
+			var fila = /fila\D*(\d+)$/.exec(mode);
+
+			if (fila) return mockFila(Number(fila[1]), sistema, mac, win);
+
 			var arquivos = [
 				{ nome: 'DOMINGAO COM HUCK CHAMADA 1.mov', preset: 'ProRes 422 HQ', largura: 1920, altura: 1080 },
 				{ nome: 'DOMINGAO COM HUCK CHAMADA 1_preview.mp4', preset: 'H.264 preview', largura: 1280, altura: 720 }
@@ -2616,6 +2622,29 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 	// e os 900 quadros da sequência de PNG ('?mock=sequencia')
 	var QUADRO = /_\d{5}\.png$/i;
 
+	// a fila com n comps prontas, de 40 s cada uma e uma atrás da outra, com o final e o preview: a resposta do ultimoRender
+	function mockFila(n, sistema, mac, win) {
+		var prontas = [];
+
+		for (var i = 1; i <= n; i++) prontas.push({ status: 'DONE', arquivos: 2, comeco: (i - 1) * 40000, fim: i * 40000 });
+
+		var escolha = window.PAD_ULTIMO_RENDER.lote(prontas);
+		var itens = escolha.indices.map(function (k) {
+			return { indice: k + 1, comp: 'DOMINGÃO COM HUCK CHAMADA DE ESTREIA DA DANÇA DOS FAMOSOS ' + ('0' + (k + 1)).slice(-2), feito: true };
+		});
+		var arquivos = [];
+
+		itens.forEach(function (it) {
+			['.mov', '_preview.mp4'].forEach(function (fim, k) {
+				var nome = it.comp + fim;
+
+				arquivos.push({ nome: nome, caminho: (sistema === 'Win' ? win : mac) + nome, mac: mac + nome, win: win + nome, segundos: 900 / 29.97, fps: 29.97, largura: k ? 1280 : 1920, altura: k ? 720 : 1080, preset: k ? 'H.264 preview' : 'ProRes 422 HQ', item: it.indice });
+			});
+		});
+
+		return { sistema: sistema, item: itens[itens.length - 1], itens: itens, fora: escolha.fora, arquivos: arquivos };
+	}
+
 	function mockStat(path) {
 		var preview = /_preview/.test(path);
 		var em = function (min) {
@@ -2625,7 +2654,7 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return Promise.resolve({ isFile: true, size: size, birthtimeMs: em(min), mtimeMs: em(min) });
 		};
 
-		if (preview && mode === 'faltando') return Promise.resolve(null);
+		if (preview && /faltando/.test(mode)) return Promise.resolve(null);
 		if (QUADRO.test(path)) return arquivo(3100000, 31);
 		if (/CHAMADA 2/.test(path)) return arquivo(413700000, 35);
 

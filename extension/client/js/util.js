@@ -783,7 +783,7 @@
 			tourExtra: { l: ' (converte o mais novo)' } },
 		// o conversor de caminhos (a janela d'O ADAPTADOR) fica sem botão por enquanto
 		{ key: 'pastas', label: 'Pastas', icon: 'folders', name: 'O ADAPTADOR', leftTip: 'abrir a pasta do output (a do último item da fila de render)', rightTip: 'abrir a pasta do projeto' },
-		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar dados e caminhos dos renders dos últimos 5 minutos', rightTip: 'copiar a imagem dos renders dos últimos 5 minutos',
+		{ key: 'copiar-output', label: 'Copiar output', icon: 'clipboard', name: 'O CONTINUÍSTA', leftTip: 'copiar dados e caminhos do último lote de renders', rightTip: 'copiar a imagem do último lote de renders',
 			tourExtra: { r: ', para colar no Teams' } },
 		{ key: 'renomear', label: 'Renomear', icon: 'rename', name: 'O ETIQUETADOR', leftTip: 'renomear as comps selecionadas', rightTip: 'renomear todos os outputs da fila de render' },
 		{ key: 'organizar', label: 'Organizar', icon: 'organize', name: 'O CONTRARREGRA', win: 'right', leftTip: 'organizar o projeto (selecione antes as comps que vão para o render)', rightTip: 'aplicar etiquetas nos itens do projeto' },

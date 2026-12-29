@@ -205,6 +205,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		}
 	}
 
+	// os nomes no aviso, que não rola e tem de caber na barra: até dois; com mais, só o primeiro (cortado no meio) e
+	// quantos são os outros
+	function nomesDoAviso(nomes) {
+		if (nomes.length <= 2) return nomes.join(' · ');
+
+		return PAD_ULTIMO_RENDER.caber(nomes[0], 32, function (t) { return t.length; }, 'meio') + ' e mais ' + (nomes.length - 1);
+	}
+
 	// O CONTINUÍSTA (Copiar output): modo 'texto' (o clique esquerdo) ou 'imagem' (o direito)
 	async function copiarOutput(modo) {
 		var res = await call('ultimoRender');
@@ -222,7 +230,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		});
 
 		if (!existem.length) {
-			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do render não existe' : 'os arquivos dos renders não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + faltam.join(' · '));
+			throw new Error('#PAD_126 - ' + (res.arquivos.length === 1 ? 'o arquivo do render não existe' : 'os arquivos dos renders não existem') + (res.item.feito ? '' : ' (o item ainda não foi renderizado)') + ': ' + nomesDoAviso(faltam));
 		}
 
 		var como;
@@ -236,14 +244,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			what = como === 'baixado' ? 'texto baixado' : 'texto copiado';
 		}
 
-		// um render: o nome da comp; o lote (os renders dos últimos 5 minutos): quantos renders
+		// um render: o nome da comp; o lote: quantos renders
 		var itens = res.itens && res.itens.length ? res.itens : [res.item];
-		var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' dos últimos ' + PAD_ULTIMO_RENDER.MINUTOS + ' minutos' : res.item.comp || existem[0].nome;
+		var quem = itens.length > 1 ? counted(itens.length, 'render', 'renders') + ' do último lote' : res.item.comp || existem[0].nome;
 		var lines = [what + ': ' + quem + (existem.length > 1 ? ' · ' + counted(existem.length, 'arquivo', 'arquivos') : '')];
 		var avisar = faltam.length || res.fora;
 
-		if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + faltam.join(' · ')));
-		// o teto de arquivos (as linhas da imagem): os renders mais antigos dos 5 minutos ficaram de fora
+		if (faltam.length) lines.push(PAD_UTIL.errorText('#PAD_126 - ' + (faltam.length === 1 ? 'não existe e ficou de fora' : 'não existem e ficaram de fora') + ': ' + nomesDoAviso(faltam)));
+		// o teto de arquivos (as linhas da imagem): os renders mais antigos do lote ficaram de fora
 		if (res.fora) lines.push('mais de ' + PAD_ULTIMO_RENDER.TETO + ' arquivos: ' + (res.fora === 1 ? 'o render mais antigo ficou de fora' : 'os ' + res.fora + ' renders mais antigos ficaram de fora'));
 
 		toast(avisar ? 'warn' : 'success', lines.join('\n'));
@@ -389,10 +397,10 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 			await call('openProjectFolder');
 		},
 
-		// O CONTINUÍSTA: os renders dos últimos 5 minutos na área de transferência, um de cada vez (com os dois juntos, o
+		// O CONTINUÍSTA: o último lote de renders na área de transferência, um de cada vez (com os dois juntos, o
 		// app de chat escolhia o texto e a imagem não aparecia). o clique esquerdo copia só o texto (os dados e os
 		// caminhos do Mac e do Windows); o direito, só a imagem (a janela do Finder ou do Explorer, a de quem clica). o
-		// lote: os itens DONE da fila cujo fim fica a até 5 minutos do fim mais recente, até 12 arquivos
+		// lote: os itens DONE da fila até a primeira pausa de mais de 5 minutos entre um e o próximo, até 60 arquivos
 		// (regras/ultimo-render.js, lote); um arquivo por output module (o final e o preview). a seleção da fila não
 		// entra: o After não diz aos scripts quais itens estão selecionados
 		copyOutputText: function () {

@@ -161,42 +161,43 @@ PADX.openProjectFolder = function () {
 	return { path: folder.fsName };
 };
 
-// Os renders dos últimos 5 minutos da fila (o botão Copiar output, O CONTINUÍSTA): o lote escolhido pela regra
-// (regras/ultimo-render.js, PAD_ULTIMO_RENDER.lote: os itens DONE cujo fim fica a até 5 minutos do fim mais recente,
-// até 12 arquivos; sem o fim de nenhum, o mais embaixo com status DONE; sem nenhum pronto, o último com arquivo do
-// render) e um arquivo por output module de cada item (o final e o preview), com o caminho nos dois sistemas (o
+// O último lote de renders da fila (o botão Copiar output, O CONTINUÍSTA): o lote escolhido pela regra
+// (regras/ultimo-render.js, PAD_ULTIMO_RENDER.lote: os itens DONE, do mais recente para trás, até a primeira pausa de
+// mais de 5 minutos entre o fim de um e o começo do próximo, até 60 arquivos; sem o fim de nenhum, o mais embaixo com
+// status DONE; sem nenhum pronto, o último com arquivo do render) e um arquivo por output module de cada item (o final e o preview), com o caminho nos dois sistemas (o
 // conversor d'O ADAPTADOR: PAD_CAMINHOS.conversor, pelo mapa de drives) e as medidas do arquivo (a comp pelos Render
 // Settings e pelo output module: PAD_ULTIMO_RENDER.medidas). O render num disco deste computador
 // (regras/caminhos.js: desteComputador) leva só o caminho deste sistema: o outro não chega nele, e o conversor inventaria um. O
 // tamanho, a data e se o arquivo existe (na sequência de imagens, os quadros), o painel lê pelo Node (não trava o After).
-// O fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds (Integer,
-// null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles, a data
-// de modificação do primeiro arquivo do item que existe (File.modified); sem nada, o item fica sem fim.
+// O começo e o fim do render de um item: RenderQueueItem.startTime (Date, null antes de renderizar) + elapsedSeconds
+// (Integer, null antes de renderizar), os dois só de leitura (After Effects Scripting Guide, RenderQueueItem). Sem eles, a data
+// de modificação do primeiro arquivo do item que existe (File.modified) é o fim, sem o começo; sem nada, nenhum dos dois.
 // A seleção da fila de render não entra: o ExtendScript não diz quais itens estão selecionados no painel Render Queue
 // (RenderQueue e RenderQueueItem não têm selected nem selection; app.project.selection é só o painel Project).
 // → { sistema: 'Mac' | 'Win', item: { indice, comp, feito } (o mais recente do lote), itens: [{ indice, comp, feito }]
-//     (o lote, na ordem da fila), fora: quantos itens dos 5 minutos ficaram de fora pelo teto,
+//     (o lote, na ordem da fila), fora: quantos itens do lote ficaram de fora pelo teto,
 //     arquivos: [{ nome, caminho, mac, win, segundos, fps, largura, altura, preset, sequencia, item, chave, fim }] }
 //   o mesmo arquivo em dois itens (o render substituído): uma linha só, a do mais recente (PAD_ULTIMO_RENDER.unicos)
 //   mac / win: '' no do outro sistema quando o render está num disco deste computador; sequencia: true quando o nome
 //   tem o marcador dos quadros ([#####]); item: o indice do item do arquivo
-function padFimDoRender(item) {
+// → { comeco, fim } (ms, ou null)
+function padHoraDoRender(item) {
 	try {
 		var inicio = item.startTime;
 		var duracao = item.elapsedSeconds;
 
-		if (inicio && duracao != null) return inicio.getTime() + duracao * 1000;
+		if (inicio && duracao != null) return { comeco: inicio.getTime(), fim: inicio.getTime() + duracao * 1000 };
 	} catch (err) { }
 
 	try {
 		for (var k = 1; k <= item.numOutputModules; k++) {
 			var f = item.outputModule(k).file;
 
-			if (f && f.exists && f.modified) return f.modified.getTime();
+			if (f && f.exists && f.modified) return { comeco: null, fim: f.modified.getTime() };
 		}
 	} catch (err) { }
 
-	return null;
+	return { comeco: null, fim: null };
 }
 
 PADX.ultimoRender = function () {
@@ -208,7 +209,7 @@ PADX.ultimoRender = function () {
 	for (i = 1; i <= fila.numItems; i++) {
 		var conta = 0;
 		var st = '';
-		var fim = null;
+		var hora = { comeco: null, fim: null };
 		var caminhos = [];
 
 		try {
@@ -226,11 +227,11 @@ PADX.ultimoRender = function () {
 			}
 			if (it.status == RQItemStatus.DONE) {
 				st = 'DONE';
-				fim = padFimDoRender(it);
+				hora = padHoraDoRender(it);
 			}
 		} catch (err) { }
 
-		itens.push({ status: st, arquivos: conta, fim: fim, caminhos: caminhos });
+		itens.push({ status: st, arquivos: conta, comeco: hora.comeco, fim: hora.fim, caminhos: caminhos });
 	}
 
 	var escolha = PAD_ULTIMO_RENDER.lote(itens);

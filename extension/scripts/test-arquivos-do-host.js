@@ -959,6 +959,54 @@ test('busca (plano B): a nova que não entra no lugar não apaga a boa', functio
 	ok(!r.sobras.length, 'sobras: ' + r.sobras);
 });
 
+// a fila de render com 31 comps prontas, cada uma com o final e o preview
+test('Copiar output: 30 comps com dois arquivos saem todas da fila, a 31ª fica de fora, e o mount é lido uma vez só (o lote inteiro, pela hora da fila ou pela data do arquivo)', function () {
+	const antes = ctx.app.project.renderQueue;
+	const pasta = '/Volumes/EDIT_IN_PLACE/PROMO/';
+	const itens = Array.from({ length: 31 }, function (x, i) {
+		const oms = [' FINAL.mov', '_preview.mp4'].map(function (fim) {
+			return { name: 'preset', file: new File(pasta + 'CHAMADA ' + (i + 1) + fim), getSettings: function () { return {}; } };
+		});
+
+		return {
+			status: 3019, numOutputModules: 2, startTime: new Date(1e12 + i * 40000), elapsedSeconds: 40, timeSpanDuration: 30,
+			comp: { name: 'CHAMADA ' + (i + 1), width: 1920, height: 1080, frameRate: 30 },
+			outputModule: function (k) { return oms[k - 1]; }, getSettings: function () { return {}; }
+		};
+	});
+
+	ctx.RQItemStatus = { DONE: 3019 };
+	ctx.GetSettingsFormat = { STRING: 1, NUMBER: 2 };
+	ctx.app.project.renderQueue = { numItems: 31, item: function (i) { return itens[i - 1]; } };
+	calls.length = 0;
+
+	try {
+		const res = run('ultimoRender');
+
+		ok(res.ok, res.error);
+		ok(res.data.arquivos.length === 60 && res.data.itens.length === 30 && res.data.fora === 1, [res.data.arquivos.length, res.data.itens.length, res.data.fora].join(', '));
+		ok(res.data.itens[0].comp === 'CHAMADA 2' && res.data.arquivos[59].nome === 'CHAMADA 31_preview.mp4', JSON.stringify(res.data.itens[0]));
+		ok(calls.filter(function (c) { return /mount/.test(c); }).length === 1, calls.join('\n'));
+
+		// uma pausa de 6 minutos (do fim da 10 ao começo da 11), com um render de 20 minutos depois dela
+		itens.forEach(function (it, i) { if (i < 10) it.startTime = new Date(1e12 + i * 40000 - 360000); });
+		itens[20].startTime = new Date(1e12 + 20 * 40000);
+		itens[20].elapsedSeconds = 1200;
+		itens.slice(21).forEach(function (it, i) { it.startTime = new Date(1e12 + 20 * 40000 + 1200000 + i * 40000); });
+		ok(run('ultimoRender').data.itens.length === 21, 'com a hora da fila: ' + run('ultimoRender').data.itens.length);
+
+		// sem a hora da fila (o projeto reaberto): a data do arquivo, com a mesma regra
+		itens.forEach(function (it, i) {
+			it.startTime = it.elapsedSeconds = null;
+			put(it.outputModule(1).file.fsName, 'x', 1e12 + i * 240000 + (i < 25 ? 0 : 120000));
+		});
+		ok(run('ultimoRender').data.itens.length === 6, 'com a data do arquivo: ' + run('ultimoRender').data.itens.length);
+	} finally {
+		ctx.app.project.renderQueue = antes;
+		itens.forEach(function (it) { delete disk.files[it.outputModule(1).file.fsName]; });
+	}
+});
+
 console.log('');
 
 if (failed) {

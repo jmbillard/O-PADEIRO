@@ -17,13 +17,15 @@ texto. Não vai ao disco nem desenha: o host lê a fila e os caminhos; o painel 
     embaixo dos prontos é o mais recente). Sem nenhum pronto (a fila ainda não rodou, ou foi pelo Media Encoder), o
     último item com arquivo do render, como o botão Pastas faz (feito: false)
 
-  lote(itens, minutos, teto) → { indices, feito, fora } ou null: os renders dos últimos minutos da fila (o After não diz
-    aos scripts quais itens estão selecionados no Render Queue). itens: como no escolher, mais fim (ms: quando o
-    render do item acabou, startTime + elapsedSeconds; null quando não se sabe)
-    o lote: os itens DONE com arquivo cujo fim fica a até 'minutos' (5) do fim mais recente: vale mesmo se quem clica
-    vem 20 min depois. indices: na ordem da fila. Teto de arquivos (12, as linhas da imagem): passando, entram os mais
-    recentes (o mais recente sempre entra) e fora diz quantos itens ficaram de fora. Sem nenhum DONE com fim, o escolher
-    (um item só, como antes)
+  lote(itens, minutos, teto) → { indices, feito, fora } ou null: o último lote de renders da fila (o After não diz aos
+    scripts quais itens estão selecionados no Render Queue). itens: como no escolher, mais comeco e fim (ms: startTime e
+    startTime + elapsedSeconds; null quando não se sabe)
+    o lote: os itens DONE com arquivo, do fim mais recente para trás, enquanto a pausa entre um render e o próximo não
+    passa de 'minutos' (5). A pausa vai do fim de um ao começo do seguinte: um render longo não separa o lote, e a hora do
+    clique não conta. Sem o começo (ou com ele depois do fim), vale o fim. Com renders sobrepostos, o começo é o mais
+    antigo dos que já entraram. indices: na ordem da fila. Teto de arquivos (60, as linhas da imagem: 30 comps com o
+    render final e o preview): passando, entram os mais recentes (o mais recente sempre entra) e fora diz quantos itens
+    ficaram de fora. Sem nenhum DONE com fim, o escolher (um item só, como antes)
     caminhos (opcional, em cada item): as chaves dos arquivos do item (PAD_CAMINHOS.chave). O mesmo arquivo renderizado
     de novo (o render substituído, num item novo da fila) vale uma vez só, o do render mais recente: o item mais antigo
     cujos arquivos já vieram todos de um mais recente sai do lote sem contar no fora, e só os arquivos novos contam no teto
@@ -122,22 +124,20 @@ node extension/scripts/test-regras.js.
 		return null;
 	}
 
-	var MINUTOS = 5; // a janela do lote, contada do fim do render mais recente
-	var TETO = 12; // os arquivos do lote (as linhas da imagem)
+	var MINUTOS = 5; // a maior pausa dentro do lote: do fim de um render ao começo do próximo
+	var TETO = 60; // os arquivos do lote (as linhas da imagem): 30 comps com o render final e o preview
 
 	function lote(itens, minutos, teto) {
-		var janela = (Number(minutos) > 0 ? Number(minutos) : MINUTOS) * 60000;
+		var pausa = (Number(minutos) > 0 ? Number(minutos) : MINUTOS) * 60000;
 		var maximo = Number(teto) > 0 ? Number(teto) : TETO;
 		var feitos = [];
-		var recente = null;
 		var i;
 
 		for (i = 0; i < itens.length; i++) {
 			var it = itens[i];
 
 			if (!it || it.status != 'DONE' || !(it.arquivos > 0) || it.fim == null || isNaN(Number(it.fim))) continue;
-			feitos.push({ indice: i, fim: Number(it.fim), arquivos: it.arquivos, caminhos: it.caminhos || null });
-			if (recente == null || Number(it.fim) > recente) recente = Number(it.fim);
+			feitos.push({ indice: i, comeco: comecoDe(it), fim: Number(it.fim), arquivos: it.arquivos, caminhos: it.caminhos || null });
 		}
 
 		if (!feitos.length) {
@@ -148,20 +148,23 @@ node extension/scripts/test-regras.js.
 			return { indices: [um.indice], feito: um.feito, fora: 0 };
 		}
 
-		var dentro = [];
-
-		for (i = 0; i < feitos.length; i++) {
-			if (feitos[i].fim >= recente - janela) dentro.push(feitos[i]);
-		}
-
-		// do mais recente para o mais antigo (no empate, o mais embaixo na fila primeiro), até o teto de arquivos
-		dentro.sort(function (a, b) {
+		// do mais recente para o mais antigo (no empate, o mais embaixo na fila primeiro)
+		feitos.sort(function (a, b) {
 			if (b.fim != a.fim) return b.fim - a.fim;
 
 			return b.indice - a.indice;
 		});
 
-		// o arquivo que um render mais recente já trouxe não conta de novo: o item só com repetidos sai do lote
+		// a primeira pausa maior encerra o lote. o render substituído também conta: a fila estava andando
+		var dentro = [];
+		var limite = feitos[0].comeco; // o começo mais antigo dos que entraram (renders sobrepostos)
+
+		for (i = 0; i < feitos.length && feitos[i].fim >= limite - pausa; i++) {
+			dentro.push(feitos[i]);
+			if (feitos[i].comeco < limite) limite = feitos[i].comeco;
+		}
+
+		// até o teto de arquivos. o arquivo que um render mais recente já trouxe não conta de novo: o item só com repetidos sai
 		var escolhidos = [];
 		var vistos = {};
 		var soma = 0;
@@ -190,6 +193,13 @@ node extension/scripts/test-regras.js.
 		});
 
 		return { indices: escolhidos, feito: true, fora: fora };
+	}
+
+	// o começo do render, ou o fim quando não se sabe (ou não faz sentido: depois do fim)
+	function comecoDe(it) {
+		var c = it.comeco == null || it.comeco === '' ? NaN : Number(it.comeco);
+
+		return c > 0 && c <= Number(it.fim) ? c : Number(it.fim);
 	}
 
 	// as chaves do item que ainda não vieram (sem repetir dentro do item); null: o item não diz os caminhos

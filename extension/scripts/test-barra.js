@@ -11,6 +11,8 @@ No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no A
     qualquer época: o enfeite do pãozinho segue a data, e o teste passa pelas três (dia comum, o gorro e os fogos);
   - os fogos não aumentam a barra, também apertada e em pé, e continuam aparecendo;
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
+  - Copiar output com a fila cheia: 30 comps com dois arquivos cada entram todas, nos dois modos; a 31ª fica de fora com o
+    aviso; com 30 arquivos fora do disco, o aviso (um nome e quantos mais) cabe na barra;
   - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, as duas linhas dos cliques
     aparecem inteiras nos passos das ferramentas (e, em pé, com
     vão entre elas), o Esc sai (como o "pular" de cada passo) e a
@@ -335,6 +337,51 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 
 				await page.context().close();
 			}
+		});
+
+		await check('Copiar output: 30 comps com dois arquivos entram todas (texto e imagem); a 31ª e os que faltam vão para o aviso', async () => {
+			const copiar = async (modo, botao) => {
+				const page = await open(browser, 'bar.html?mock=' + modo, 1400, 86);
+				const visto = await page.evaluate(async (b) => {
+					const C = window.PAD_COPIAR_OUTPUT;
+					const saiu = {};
+
+					C.copiarTexto = async (t) => { saiu.texto = t; return 'sistema'; };
+					C.copiarImagem = async (c) => { saiu.imagem = [c.width, c.height, c.toDataURL('image/png').length > 1000]; return 'sistema'; };
+					document.getElementById('toast').hidden = true;
+					document.getElementById('btn-copiar-output').dispatchEvent(new MouseEvent(b === 'direito' ? 'contextmenu' : 'click', { bubbles: true, cancelable: true }));
+					for (let i = 0; i < 100 && document.getElementById('toast').hidden; i++) await new Promise((r) => setTimeout(r, 50));
+					saiu.aviso = document.querySelector('.toast-text').textContent;
+					await Promise.all(document.getElementById('toast').getAnimations().map((a) => a.finished));
+					saiu.topo = document.getElementById('toast').getBoundingClientRect().top;
+
+					return saiu;
+				}, botao);
+
+				await page.context().close();
+
+				return visto;
+			};
+			const arquivos = (t) => t.split('\n').filter((l) => /^\/Volumes\//.test(l)).length;
+			const trinta = await copiar('fila30', 'esquerdo');
+
+			assert.strictEqual(arquivos(trinta.texto), 60);
+			assert.strictEqual(trinta.aviso, 'texto copiado: 30 renders do último lote · 60 arquivos');
+
+			const mais = await copiar('fila31', 'esquerdo');
+
+			assert.strictEqual(arquivos(mais.texto), 60);
+			assert.ok(!/DOS FAMOSOS 01/.test(mais.texto), 'a mais antiga entrou');
+			assert.ok(/\nmais de 60 arquivos: o render mais antigo ficou de fora$/.test(mais.aviso), mais.aviso);
+
+			assert.deepStrictEqual((await copiar('fila30', 'direito')).imagem, [1600, 3074, true]);
+			assert.deepStrictEqual((await copiar('winfila30', 'direito')).imagem, [1600, 3140, true]);
+
+			const faltando = await copiar('filafaltando30', 'esquerdo');
+
+			assert.strictEqual(arquivos(faltando.texto), 30);
+			assert.ok(/ e mais 29(?!\d)/.test(faltando.aviso) && / DOMINGÃO COM.*…/.test(faltando.aviso), faltando.aviso);
+			assert.ok(faltando.topo >= 0, 'o aviso passa do alto da barra: ' + faltando.topo);
 		});
 
 		await check('tour: no passo "as ferramentas esperam" o Esc não fecha nem dá erro (esse passo não tem botão discreto)', async () => {
