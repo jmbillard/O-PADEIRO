@@ -955,6 +955,80 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		}).join('');
 	}
 
+	// os anos (20xx) escritos num caminho
+	function anosDe(path) {
+		return (String(path || '').match(/(?:^|[^0-9])20\d\d(?![0-9])/g) || []).map(function (m) {
+			return Number(m.slice(-4));
+		});
+	}
+
+	// o caminho em dois, no caractere at: antes (o que nunca muda de ano) e dela
+	function corta(path, at) {
+		return { antes: path.slice(0, at), dela: path.slice(at) };
+	}
+
+	// o volume (/Volumes/ON AIR 2026, \\servidor\pasta, L:) e o resto
+	function semVolume(path) {
+		path = String(path || '');
+
+		return corta(path, (/^(\/Volumes\/[^\/]+|[\\\/]{2}[^\\\/]+[\\\/][^\\\/]+|[A-Za-z]:)[\\\/]?/i.exec(path) || [''])[0].length);
+	}
+
+	// onde o ano da atração está no caminho, e onde o chip o troca. → { antes (o volume e as pastas de cima, como ON AIR
+	// 2021/BBB), dela }: da pasta da atração (a última com o nome dela, fora o ano: BBB, BBB 2026) para baixo ou, se vier antes,
+	// da que é só o ano (2026/BBB). com outro nome, da última com um ano (BBB 2025/CASA). num tipo com {ano} (base), do
+	// primeiro token do caminho dele para baixo. saida: o caminho é o do output
+	function pastasDoAno(path, name, base, saida) {
+		path = String(path || '');
+
+		var em = semVolume(path).antes.length;
+
+		if (base && /\{ano\}/.test(base.pattern || '')) {
+			var barras = function (t) {
+				return String(t || '').replace(/\\/g, '/').toLowerCase();
+			};
+			var fixo = barras(saida ? base.outPattern : base.pattern).split('{')[0].replace(/[^\/]*$/, '');
+
+			return corta(path, barras(path).indexOf(fixo) === 0 ? Math.max(em, fixo.length) : em);
+		}
+
+		var semAno = function (t) {
+			return aepName(t).replace(/(^| )20\d\d(?= |$)/g, '').trim();
+		};
+		var nome = semAno(name);
+		var pastas = [];
+		var re = /[^\\\/]+/g;
+		var m;
+
+		re.lastIndex = em;
+		while ((m = re.exec(path))) {
+			if (!/^0?1[ _]?PROJETOS?$/i.test(m[0])) pastas.push({ em: m.index, nome: m[0] });
+		}
+		if (!pastas.length) return corta(path, em);
+
+		// a última que serve com um ano dali para baixo; sem ano em nenhuma, a última que serve
+		var ultima = function (serve) {
+			var servem = pastas.filter(serve);
+
+			return servem.filter(function (x) {
+				return anosDe(path.slice(x.em)).length;
+			}).pop() || servem.pop();
+		};
+		var dela = (nome && (ultima(function (x) {
+			return semAno(x.nome) === nome;
+		}) || ultima(function (x) {
+			return (' ' + semAno(x.nome) + ' ').indexOf(' ' + nome + ' ') >= 0;
+		}))) || ultima(function () {
+			return true;
+		});
+		var anos = anosDe(path.slice(dela.em));
+		var soAno = pastas.filter(function (x) {
+			return x.em < dela.em && /^20\d\d$/.test(x.nome) && (!anos.length || anos.indexOf(Number(x.nome)) >= 0);
+		}).pop();
+
+		return corta(path, (soAno || dela).em);
+	}
+
 	// a sigla do designer deste computador ({designer}): a janela de projeto diz qual é (setDesigner), quando lê o
 	// projeto aberto
 	var designerSigla = '';
@@ -1070,7 +1144,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	   abre e fecha animada (motion.js, pelo hidden) e acompanha a altura quando o conteúdo muda. */
 
 	// um item: o ícone, o nome e, à direita, o detalhe; o marcado fica em destaque
-	function comboRow(icon, title, meta, selected, onPick, tip) {
+	// ano (notaComAno): o fim da nota, que nunca é cortado
+	function comboRow(icon, title, meta, selected, onPick, tip, ano) {
 		var item = el('button', 'combo-item' + (selected ? ' is-on' : ''));
 
 		item.type = 'button';
@@ -1078,7 +1153,12 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		item.setAttribute('aria-selected', String(!!selected));
 		if (icon) item.insertAdjacentHTML('afterbegin', icon);
 		item.appendChild(el('span', 'combo-title', title));
-		if (meta) item.appendChild(el('small', 'combo-meta', meta));
+		if (ano) {
+			var nota = item.appendChild(el('small', 'combo-meta tem-ano'));
+
+			if (meta) nota.appendChild(el('span', 'combo-meta-tipo', meta));
+			nota.appendChild(el('span', 'combo-meta-ano', (meta ? '\u00a0· ' : '') + ano));
+		} else if (meta) item.appendChild(el('small', 'combo-meta', meta));
 		if (tip) item.title = tip;
 		item.addEventListener('mousedown', function (e) {
 			e.preventDefault(); // o campo não perde o foco (a lista não fecha antes do clique)
@@ -1086,6 +1166,19 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		item.addEventListener('click', onPick);
 
 		return item;
+	}
+
+	// as atrações com o nome repetido na lista (BBB 2026 e BBB 2027) dizem o ano da pasta de cada uma. → (atração) => o ano ou ''
+	function anoDasRepetidas(matches) {
+		var vezes = {};
+
+		matches.forEach(function (m) {
+			if (!m.isFilm) vezes[aepName(m.name)] = (vezes[aepName(m.name)] || 0) + 1;
+		});
+
+		return function (m) {
+			return !m.isFilm && vezes[aepName(m.name)] > 1 ? String(anosDe(pastasDoAno(m.path || m.oldPath, m.name, m.base).dela).pop() || '') : '';
+		};
 	}
 
 	function group(label) {
@@ -1130,7 +1223,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function picker(root, opts) {
 		opts = opts || {};
 
-		var st = { matches: [], picked: null, choice: '', bases: null, pickedBase: null, seq: 0, timer: null, edited: false, lendo: false, enterPara: '' }; // lendo: a lista na tela ainda é a do texto de antes; enterPara: o texto do Enter à espera da lista dele
+		var st = { matches: [], picked: null, choice: '', bases: null, falha: '', lendoBases: null, pickedBase: null, edited: false }; // falha: o erro da busca que falhou; lendoBases: a leitura dos tipos, uma só
 		var field = el('div', 'has-field-icon atr-field combo-field');
 		var input = el('input', 'cfg-input');
 		var list = el('div', 'combo-panel atr-list');
@@ -1180,9 +1273,14 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			if (opts.onChange) opts.onChange(st.picked);
 		}
 
-		async function ensureBases() {
-			if (st.bases) return;
+		// os tipos de projeto (os ícones da lista e a nova atração), lidos uma vez só. ninguém mais espera por eles
+		function ensureBases() {
+			if (!st.lendoBases) st.lendoBases = lerBases();
 
+			return st.lendoBases;
+		}
+
+		async function lerBases() {
 			try {
 				st.bases = await newBases();
 			} catch (err) {
@@ -1216,6 +1314,20 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				});
 				PAD_DROPDOWN.refresh(select);
 			}
+			iconesDosTipos();
+		}
+
+		// os tipos chegaram com a lista já na tela: só os ícones trocam (o realce, o foco e a escolha ficam)
+		function iconesDosTipos() {
+			var titles = list.querySelectorAll('.combo-item > .combo-title');
+
+			st.matches.slice(0, LIST_MAX).forEach(function (m, i) {
+				var title = titles[i];
+
+				if (!title || i === titles.length - 1) return; // a última é a nova atração
+				while (title.previousSibling) title.previousSibling.remove();
+				title.insertAdjacentHTML('beforebegin', iconFor(m, st.bases));
+			});
 		}
 
 		function novaBase() {
@@ -1256,21 +1368,22 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			var shown = st.matches.slice(0, LIST_MAX);
 			var typed = aepName(input.value);
 			var open = !!typed && !(st.picked && !st.picked.isNew && st.choice !== 'new');
+			var ano = anoDasRepetidas(st.matches);
 
 			resize(list, function () {
 				list.textContent = '';
-				list.appendChild(group(shown.length ? 'atrações' : 'nenhuma atração com esse nome'));
+				list.appendChild(group(st.falha || (shown.length ? 'atrações' : 'nenhuma atração com esse nome')));
 				shown.forEach(function (m, i) {
 					list.appendChild(comboRow(iconFor(m, st.bases), m.name.toUpperCase(), m.tipo || '', st.choice === 'm' + i, function () {
 						choose('m' + i);
-					}, m.display));
+					}, m.display, ano(m)));
 				});
 				list.appendChild(sep());
 				list.appendChild(comboRow(ICONS.plus, 'nova atração', aepName(name.value) || typedName() || 'o nome digitado', st.choice === 'new', function () {
 					choose('new');
 				}));
 				list.appendChild(nova);
-				nova.classList.toggle('is-open', st.choice === 'new');
+				nova.classList.toggle('is-open', st.choice === 'new' && !!st.bases);
 			});
 			list.hidden = !open;
 			root.classList.toggle('is-open', open);
@@ -1281,6 +1394,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			if (key === 'new') {
 				await ensureBases();
+				if (st.choice !== 'new') return; // largada antes de os tipos chegarem
 				if (!st.edited) name.value = typedName();
 				render();
 				updateNova();
@@ -1296,47 +1410,60 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			emit();
 		}
 
+		function mostraAsAchadas(matches) {
+			st.matches = matches;
+			st.falha = '';
+			render();
+			ensureBases(); // a lista não espera os tipos
+			if (st.choice === 'new' && st.bases) updateNova();
+		}
+
+		// a nova atração escolhida, ainda sem os tipos (nada abriu): digitar outro texto ou sair do seletor larga a escolha
+		function largaANova() {
+			if (st.choice === 'new' && !st.bases) st.choice = '';
+		}
+
+		// a busca do texto digitado. no ar, a lista na tela ainda é a do texto de antes
+		var busca = PAD_UTIL.leituraDoDigitado({
+			pausa: LOOKUP_MS,
+			vazio: function (vez) {
+				return !aepName(vez.texto);
+			},
+			ler: async function (vez) {
+				return (await findAttractions(vez.texto)).matches;
+			},
+			mostrar: mostraAsAchadas,
+			// "nenhuma atração" levaria a criar uma que já existe
+			falhou: function (err) {
+				var codigo = /PAD_[A-Z0-9_]+$/.exec(PAD_UTIL.errorText(err && err.message));
+
+				st.matches = [];
+				st.falha = 'não deu para buscar as atrações · ' + codigo[0];
+				render();
+				ensureBases();
+				if (st.choice === 'new' && st.bases) updateNova();
+			},
+			apagou: function () {
+				st.matches = [];
+				st.falha = '';
+				render();
+			}
+		});
+
 		function lookup() {
-			clearTimeout(st.timer);
-
-			var text = input.value;
-			var seq = ++st.seq;
-
+			largaANova();
 			st.picked = null;
-			st.enterPara = '';
-			st.lendo = !!aepName(text);
 			if (st.choice !== 'new') st.choice = '';
 			if (st.choice === 'new' && !st.edited) name.value = typedName();
 			emit();
+			busca.digitou(input.value);
+		}
 
-			if (!aepName(text)) {
-				st.matches = [];
-				render();
-				return;
-			}
-
-			st.timer = setTimeout(async function () {
-				var res;
-				var falhou = false;
-
-				try {
-					res = await findAttractions(text);
-				} catch (err) {
-					falhou = true;
-					res = { matches: [] };
-				}
-
-				if (seq !== st.seq) return;
-
-				st.matches = res.matches;
-				st.lendo = false;
-				await ensureBases();
-				if (seq !== st.seq) return;
-				render();
-				if (st.choice === 'new') updateNova();
-				else if (!falhou && st.enterPara === text) choose(count() ? 'm0' : 'new');
-				st.enterPara = '';
-			}, LOOKUP_MS);
+		// a lista ainda é a do texto de antes: o Enter vale quando a deste chegar, se até lá ninguém escolheu nem saiu do seletor
+		async function enterNaQueVem() {
+			if (await busca.espera(0, true) !== 'pronta') return;
+			if (st.choice || !root.contains(document.activeElement)) return;
+			choose(count() ? 'm0' : 'new');
 		}
 
 		input.addEventListener('input', function () {
@@ -1347,7 +1474,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		root.addEventListener('focusout', function () {
 			setTimeout(function () {
 				if (root.contains(document.activeElement)) return;
-				st.enterPara = '';
+				busca.desiste(); // saiu: o Enter à espera não escolhe mais, nem se a pessoa voltar
+				largaANova();
 				if (st.choice === 'new') return;
 
 				list.hidden = true;
@@ -1367,7 +1495,11 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				return !list.hidden;
 			},
 			closedKey: function (e) {
-				return e.key === 'Enter' && st.lendo;
+				return e.key === 'Enter' && busca.noAr();
+			},
+			list: list,
+			rows: function () {
+				return Array.prototype.slice.call(list.querySelectorAll('.combo-item'));
 			},
 			first: 0,
 			count: function () {
@@ -1388,11 +1520,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				if (st.choice === 'new') return;
 				e.preventDefault();
 				if (e.repeat) return; // a tecla presa não é outro Enter
-				// a lista ainda é a do texto de antes: o Enter vale quando a deste chegar
-				if (st.lendo) {
-					st.enterPara = input.value;
-					return;
-				}
+				if (busca.noAr()) return enterNaQueVem();
 				choose(st.hover || (count() ? 'm0' : 'new'));
 			},
 			escape: function () {
@@ -1436,12 +1564,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			// uma atração já gravada (ex: a config do template): fica escolhida, sem lista
 			set: function (atr) {
 				st.matches = [];
+				st.falha = '';
 				st.choice = '';
 				st.edited = false;
-				clearTimeout(st.timer);
-				st.seq++; // a busca que estava no ar era do texto de antes
-				st.lendo = false;
-				st.enterPara = '';
+				busca.larga(); // a busca que estava no ar era do texto de antes
 				st.picked = atr && atr.name ? { name: String(atr.name), path: atr.path || '', out: atr.out || '', display: displayPath(atr.path || ''), isNew: false } : null;
 				input.value = st.picked ? st.picked.name : '';
 				render();
@@ -1480,6 +1606,10 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		setDesigner: setDesigner,
 		shiftYear: shiftYear,
 		swapYear: swapYear,
+		anosDe: anosDe,
+		semVolume: semVolume,
+		pastasDoAno: pastasDoAno,
+		anoDasRepetidas: anoDasRepetidas,
 		resolveNew: resolveNew,
 		iconFor: iconFor,
 		LIST_MAX: LIST_MAX,

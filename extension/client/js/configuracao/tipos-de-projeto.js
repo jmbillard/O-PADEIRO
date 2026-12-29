@@ -396,8 +396,8 @@ O arquivo registra a aba no janela-de-configuracao.js (C.registrarAba): as se√ß√
 					e.preventDefault();
 					escolher(c);
 				});
-				item.addEventListener('mousemove', function () {
-					marcar(n);
+				item.addEventListener('mousemove', function (e) {
+					if (PAD_COMBO.mexeu(e)) marcar(n);
 				});
 				popover.appendChild(item);
 

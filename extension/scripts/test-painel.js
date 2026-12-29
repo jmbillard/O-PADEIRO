@@ -13,6 +13,8 @@ Carrega pedaços do painel (client/js) num contexto à parte (vm), com o mínimo
 - o vigia periódico (util.js: PAD_UTIL.vigiar): nunca duas voltas ao mesmo tempo, a próxima só depois da resposta, e a
   chamada de fora (o foco) com uma volta em curso roda uma vez quando ela termina; os vigias das janelas usam ele, e
   não o setInterval;
+- a leitura do digitado (util.js: PAD_UTIL.leituraDoDigitado), com um relógio de mentira: só a resposta do texto de agora
+  entra, e quem espera (o Enter, o copiar) sabe se ela veio, falhou, demorou ou foi largada;
 - o banco de fontes (fontbank.js): a pasta criada pela pasta temporária leva o nome como argumento (o nome com $(…)
   não vira comando), e a fonte enviada nunca grava por cima de um arquivo do banco com o mesmo nome;
 - a chave do Padeiro (promeiro.js): a fila guardada fica quando a chave está pendente; um 401 passageiro não pede
@@ -66,7 +68,7 @@ function page(files, extra) {
 		navigator: { platform: 'MacIntel', userAgent: 'Mac' }
 	}, extra || {}));
 
-	vm.runInContext('var window = this; window.addEventListener = function () { };', ctx);
+	vm.runInContext('var window = this; window.addEventListener = window.addEventListener || function () { };', ctx);
 	// a ponte e o Node do painel (PAD_BRIDGE, PAD_NODE) vêm antes, como nas páginas; os de mentira do extra ficam no lugar
 	vm.runInContext(fs.readFileSync(path.join(EXT, 'client/js/bridge.js'), 'utf8'), ctx, { filename: 'client/js/bridge.js' });
 	['PAD_BRIDGE', 'PAD_NODE'].forEach((k) => {
@@ -344,6 +346,443 @@ function fakeDoc(html) {
 					assert.ok(new RegExp('PAD_UTIL\\.vigiar\\(\\s*' + fn + '\\b').test(src), file + ': ' + fn + ' sem o vigia');
 				});
 			});
+		});
+	}
+
+	// ---------------------------------------------------------------
+	console.log('\na leitura do digitado (util.js: PAD_UTIL.leituraDoDigitado)');
+	// ---------------------------------------------------------------
+	{
+		// a página com um relógio de mentira: anda(ms) roda o que venceu, na ordem. a leitura fica no ar até responde ou erra
+		const cena = (opts) => {
+			let agora = 0;
+			let id = 0;
+			let fila = [];
+			const saiu = []; // o que o mostrar, o falhou e o apagou receberam, na ordem
+			const lidos = []; // as leituras pedidas: { vez, responde, erra }
+			const ouvintes = [];
+			const ctx = page(['client/js/util.js'], {
+				setTimeout: (fn, ms) => { fila.push({ id: ++id, fn, em: agora + (ms || 0) }); return id; },
+				clearTimeout: (x) => { fila = fila.filter((t) => t.id !== x); },
+				addEventListener: (tipo, fn) => { if (tipo === 'pagehide') ouvintes.push(fn); }
+			});
+			const respira = () => new Promise((r) => setImmediate(r));
+			const cria = (mais) => ctx.PAD_UTIL.leituraDoDigitado(Object.assign({
+				pausa: 200,
+				ler: (vez) => new Promise((responde, erra) => { lidos.push({ vez, responde, erra }); }),
+				mostrar: (valor, vez) => { saiu.push('mostrou ' + vez.texto + '=' + valor); },
+				falhou: (err, vez) => { saiu.push('falhou ' + vez.texto + ': ' + err.message); },
+				apagou: () => { saiu.push('apagou'); }
+			}, mais));
+
+			return {
+				l: cria(opts),
+				cria, saiu, lidos, ouvintes, respira,
+				anda: async (ms) => {
+					const fim = agora + ms;
+
+					for (;;) {
+						const t = fila.filter((x) => x.em <= fim).sort((a, b) => a.em - b.em || a.id - b.id)[0];
+
+						if (!t) break;
+						fila = fila.filter((x) => x !== t);
+						agora = t.em;
+						t.fn();
+						await respira();
+					}
+					agora = fim;
+					await respira();
+				},
+				responde: (i, valor) => { lidos[i].responde(valor); return respira(); },
+				erra: (i, msg) => { lidos[i].erra(new Error(msg)); return respira(); },
+				// o que a espera deu: ouve(espera).res ('' enquanto ela não resolve)
+				ouve: (p) => { const o = { res: '' }; p.then((r) => { o.res = r; }); return o; },
+				relogios: () => fila.length
+			};
+		};
+
+		await test('leitura: digitar várias letras lê uma vez, depois da pausa, com o texto e o contexto da última; a vez muda na tecla', async () => {
+			const c = cena();
+
+			assert.deepStrictEqual([c.l.vez(), c.l.lida(), c.l.noAr()], [null, null, false]);
+			c.l.digitou('a', 1);
+			await c.anda(199);
+			const vez = c.l.digitou('ab', 2);
+
+			assert.ok(c.l.vez() === vez && c.l.noAr() && vez.vale());
+			await c.anda(199);
+			assert.strictEqual(c.lidos.length, 0);
+			await c.anda(1);
+			assert.deepStrictEqual(c.lidos.map((x) => [x.vez.texto, x.vez.contexto]), [['ab', 2]]);
+			assert.strictEqual(c.l.noAr(), true, 'lendo');
+			await c.responde(0, 7);
+			assert.deepStrictEqual(c.saiu, ['mostrou ab=7']);
+			assert.ok(!c.l.noAr() && c.l.lida() === vez && !vez.falhou);
+			assert.strictEqual(c.relogios(), 0);
+		});
+
+		await test('leitura: a resposta velha, e o erro velho, somem já na pausa do texto novo, e em qualquer ordem', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			await c.anda(200);
+			c.l.digitou('b');
+			assert.strictEqual(c.lidos[0].vez.vale(), false);
+			await c.responde(0, 1); // na pausa do b
+			assert.deepStrictEqual(c.saiu, []);
+			await c.anda(200);
+			c.l.digitou('c');
+			await c.anda(200);
+			await c.responde(2, 3);
+			await c.erra(1, 'velho');
+			assert.deepStrictEqual(c.saiu, ['mostrou c=3']);
+		});
+
+		await test('leitura: le() lê já, e tira da pausa a que esperava', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			c.l.le('a', 'de novo');
+			assert.strictEqual(c.lidos.length, 1);
+			await c.anda(500);
+			assert.strictEqual(c.lidos.length, 1, 'a da pausa leu também');
+			assert.strictEqual(c.lidos[0].vez.contexto, 'de novo');
+		});
+
+		await test('leitura: le() com a pausa: duas releituras seguidas leem uma vez, e o Enter do mesmo texto continua', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const enter = c.ouve(c.l.espera(0, true));
+
+			c.l.le('a', 1, true);
+			await c.anda(150);
+			c.l.le('a', 2, true);
+			await c.anda(199);
+			assert.deepStrictEqual([c.lidos.length, c.l.noAr(), enter.res], [0, true, '']);
+			await c.anda(1);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([c.lidos.length, c.lidos[0].vez.contexto, enter.res], [1, 2, 'pronta']);
+		});
+
+		await test('leitura: apagar chama o apagou na hora, sem ler, e o botão que esperava recebe "pronta"', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			await c.anda(200);
+			const botao = c.ouve(c.l.espera(5000));
+			const enter = c.ouve(c.l.espera(5000, true));
+
+			c.l.digitou('  ');
+			assert.deepStrictEqual(c.saiu, ['apagou']);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([c.saiu, botao.res, enter.res, c.lidos.length, c.relogios()], [['apagou'], 'pronta', 'largada', 1, 0]);
+		});
+
+		await test('leitura: vazio() troca o que conta como apagado; sem o apagou, apagar só não lê', async () => {
+			const c = cena({ vazio: () => false });
+
+			c.l.le('');
+			assert.strictEqual(c.lidos.length, 1);
+			const semApagou = c.cria({ apagou: undefined });
+
+			semApagou.digitou('');
+			assert.ok(!semApagou.noAr() && semApagou.lida() === semApagou.vez());
+		});
+
+		await test('espera: resolve depois do mostrar; sem nada no ar, na hora; o erro dá "falhou"', async () => {
+			const c = cena();
+
+			assert.strictEqual(await c.l.espera(0), 'largada', 'nunca leu');
+			c.l.digitou('a');
+			const e = c.l.espera(5000).then((r) => { c.saiu.push('espera ' + r); });
+
+			await c.anda(200);
+			await c.responde(0, 1);
+			await e;
+			assert.deepStrictEqual(c.saiu, ['mostrou a=1', 'espera pronta']);
+			assert.strictEqual(await c.l.espera(0), 'pronta');
+			c.l.le('b');
+			const erro = c.ouve(c.l.espera(5000));
+
+			await c.erra(1, 'caiu');
+			assert.deepStrictEqual([erro.res, c.l.lida().falhou, await c.l.espera(0)], ['falhou', true, 'falhou']);
+			assert.strictEqual(c.saiu.pop(), 'falhou b: caiu');
+			assert.strictEqual(c.relogios(), 0);
+		});
+
+		await test('espera: digitar no meio: a do botão segue até o texto novo; a do Enter é largada; reler o mesmo texto não larga', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const botao = c.ouve(c.l.espera(5000));
+			const enter = c.ouve(c.l.espera(0, true));
+
+			c.l.le('a', 'os filmes chegaram');
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res], ['', '']);
+			c.l.digitou('ab');
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res], ['', 'largada']);
+			await c.anda(200);
+			await c.responde(1, 2);
+			assert.strictEqual(botao.res, 'pronta');
+		});
+
+		await test('espera: o prazo dá "demorou" uma vez, não cancela a leitura, e a resposta atrasada entra', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const curta = c.ouve(c.l.espera(1000));
+			const longa = c.ouve(c.l.espera(3000));
+			const semPrazo = c.ouve(c.l.espera(0));
+
+			await c.anda(1000);
+			assert.deepStrictEqual([curta.res, longa.res, semPrazo.res], ['demorou', '', '']);
+			assert.strictEqual(c.l.noAr(), true);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([curta.res, longa.res, semPrazo.res, c.saiu], ['demorou', 'pronta', 'pronta', ['mostrou a=1']]);
+			assert.strictEqual(c.relogios(), 0, 'o prazo que não venceu ficou no relógio');
+		});
+
+		await test('espera: o segundo Enter substitui o primeiro; as dos botões são independentes', async () => {
+			const c = cena();
+
+			c.l.le('a');
+			const [b1, b2] = [c.ouve(c.l.espera(0)), c.ouve(c.l.espera(0))];
+			const e1 = c.ouve(c.l.espera(0, true));
+			const e2 = c.ouve(c.l.espera(0, true));
+
+			await c.respira();
+			assert.strictEqual(e1.res, 'largada');
+			await c.responde(0, 1);
+			assert.deepStrictEqual([b1.res, b2.res, e2.res], ['pronta', 'pronta', 'pronta']);
+		});
+
+		await test('espera: digitar de novo o mesmo texto (colar por cima) larga a do Enter, e só ela; a releitura da janela, le(), não', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const botao = c.ouve(c.l.espera(0));
+			const enter = c.ouve(c.l.espera(0, true));
+
+			c.l.le('a');
+			await c.respira();
+			assert.strictEqual(enter.res, '');
+			c.l.digitou('a');
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res], ['', 'largada']);
+		});
+
+		await test('espera: desiste() larga só a do Enter; a leitura continua, entra, e o botão recebe "pronta"', async () => {
+			const c = cena();
+
+			c.l.desiste(); // sem nada no ar, nada acontece
+			c.l.le('a');
+			const botao = c.ouve(c.l.espera(0));
+			const enter = c.ouve(c.l.espera(5000, true));
+
+			c.l.desiste();
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res, c.l.noAr(), c.relogios()], ['', 'largada', true, 0]);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([botao.res, c.saiu], ['pronta', ['mostrou a=1']]);
+		});
+
+		await test('vazio que lança conta como falha: a vez é a nova, a resposta velha não entra e ninguém fica preso', async () => {
+			for (const faz of ['le', 'digitou']) {
+				const c = cena({ vazio: (vez) => { if (vez.texto === 'b') throw new Error('sem contexto'); return false; } });
+
+				c.l.le('a');
+				const botao = c.ouve(c.l.espera(0));
+
+				c.l[faz]('b');
+				assert.deepStrictEqual([c.saiu, c.l.noAr(), c.l.vez().texto], [[], true, 'b'], 'nunca dentro da chamada');
+				await c.responde(0, 1);
+				await c.anda(200);
+				assert.deepStrictEqual([c.saiu, botao.res, c.l.noAr(), c.lidos.length, c.relogios()], [['falhou b: sem contexto'], 'falhou', false, 1, 0]);
+			}
+		});
+
+		await test('vazio que chama a leitura de dentro: vale a vez de fora, a última, e quem espera recebe a resposta dela', async () => {
+			for (const [dentro, texto] of [[(l) => l.digitou('x'), 'b'], [(l) => l.le('x'), 'b'], [(l) => l.larga(), 'b'], [(l) => l.le('x'), '']]) {
+				let c = null;
+				let uma = true;
+
+				c = cena({ vazio: (vez) => { if (vez.texto === texto && uma) { uma = false; dentro(c.l); } return !vez.texto; } });
+				c.l.le('a');
+				const vez = c.l.le(texto);
+				const e = c.ouve(c.l.espera(0));
+
+				assert.ok(c.l.vez() === vez, String(dentro));
+				for (let i = 0; i < c.lidos.length; i++) await c.responde(i, i);
+				await c.anda(500);
+				assert.deepStrictEqual([e.res, c.l.noAr(), c.l.lida() === vez], ['pronta', false, true], String(dentro));
+				assert.deepStrictEqual(c.saiu, [texto ? 'mostrou b=' + (c.lidos.length - 1) : 'apagou'], String(dentro));
+			}
+		});
+
+		await test('espera chamada dentro do vazio: é da vez que vai começar, não da de antes', async () => {
+			let c = null;
+			let e = null;
+
+			c = cena({ vazio: (vez) => { e = c.ouve(c.l.espera(0)); return !vez.texto; } });
+			for (const texto of ['a', 'b']) {
+				c.l.le(texto);
+				await c.respira();
+				assert.strictEqual(e.res, '', texto);
+				await c.responde(c.lidos.length - 1, 1);
+				assert.strictEqual(e.res, 'pronta', texto);
+			}
+			c.l.le('');
+			await c.respira();
+			assert.strictEqual(e.res, 'pronta');
+		});
+
+		await test('leitura: larga() solta quem espera, a resposta no ar some e a lida volta a ser null', async () => {
+			const c = cena();
+
+			c.l.le('a');
+			const e = c.ouve(c.l.espera(5000));
+			const vez = c.l.larga();
+
+			assert.ok(c.l.vez() === vez && vez.vale());
+			await c.responde(0, 1);
+			assert.deepStrictEqual([e.res, c.saiu, c.l.noAr(), c.l.lida(), c.relogios()], ['largada', [], false, null, 0]);
+			c.l.digitou('b');
+			c.l.larga();
+			await c.anda(500);
+			assert.strictEqual(c.lidos.length, 1, 'a da pausa ainda leu');
+		});
+
+		await test('mostrar que começa outra leitura: quem esperava segue até ela, e o noAr() já é false ao entrar', async () => {
+			let c = null;
+			let aoEntrar = null;
+			const visto = [];
+
+			c = cena({
+				mostrar: (valor, vez) => {
+					if (aoEntrar === null) aoEntrar = c.l.noAr();
+					visto.push(valor);
+					if (vez.texto === 'a') c.l.le('a/b');
+				}
+			});
+			c.l.le('a');
+			const botao = c.ouve(c.l.espera(0));
+
+			await c.responde(0, 1);
+			assert.deepStrictEqual([aoEntrar, botao.res, c.l.noAr(), visto], [false, '', true, [1]]);
+			await c.responde(1, 2);
+			assert.deepStrictEqual([botao.res, visto], ['pronta', [1, 2]]);
+		});
+
+		await test('espera chamada dentro do mostrar: também só resolve no fim dele, com o que valer lá', async () => {
+			const casos = [
+				[() => { }, 'pronta', 'pronta'],
+				[(l) => { l.le('b'); }, '', 'pronta'], // outra leitura: espera a dela
+				[(l) => { l.larga(); }, 'largada', 'largada'],
+				[(l) => { l.digitou(''); }, 'pronta', 'pronta'],
+				[() => { throw new Error('quebrou'); }, 'falhou', 'falhou']
+			];
+
+			for (const [faz, res, depois] of casos) {
+				let c = null;
+				let e = null;
+
+				c = cena({
+					mostrar: (valor, vez) => {
+						if (vez.texto !== 'a') return;
+						e = c.ouve(c.l.espera(0));
+						faz(c.l);
+					}
+				});
+				c.l.le('a');
+				await c.responde(0, 1);
+				assert.strictEqual(e.res, res, String(faz));
+				if (c.lidos[1]) await c.responde(1, 2);
+				assert.strictEqual(e.res, depois, String(faz));
+			}
+
+			// pedida depois do larga(), ainda dentro do mostrar: não fica esperando para sempre
+			let c = null;
+			let e = null;
+
+			c = cena({ mostrar: () => { c.l.larga(); e = c.ouve(c.l.espera(0)); } });
+			c.l.le('a');
+			await c.responde(0, 1);
+			assert.strictEqual(e.res, 'largada');
+		});
+
+		await test('ler que lança na hora, ou que devolve o valor sem Promise', async () => {
+			const c = cena({ ler: (vez) => { if (vez.texto === 'a') throw new Error('sem host'); return 5; } });
+
+			c.l.le('a');
+			assert.deepStrictEqual(c.saiu, [], 'nunca dentro do le()');
+			const e = c.ouve(c.l.espera(0));
+
+			await c.respira();
+			assert.deepStrictEqual([c.saiu, e.res], [['falhou a: sem host'], 'falhou']);
+			c.l.le('b');
+			await c.respira();
+			assert.strictEqual(c.saiu.pop(), 'mostrou b=5');
+		});
+
+		await test('mostrar que lança: o falhou mostra, quem espera recebe "falhou", e o defeito sai como erro da página, não como rejeição', async () => {
+			const rejeicoes = [];
+			const anota = (err) => rejeicoes.push(err.message);
+
+			process.on('unhandledRejection', anota);
+			try {
+				let c = cena({ mostrar: () => { throw new Error('quebrou'); } });
+
+				c.l.le('a');
+				let e = c.ouve(c.l.espera(0));
+
+				await c.responde(0, 1);
+				assert.deepStrictEqual([c.saiu, e.res, c.l.noAr()], [['falhou a: quebrou'], 'falhou', false]);
+				await assert.rejects(c.anda(0), /quebrou/);
+
+				// o próprio falhou lança: a espera sai do mesmo jeito, e a leitura seguinte funciona
+				c = cena({ falhou: () => { throw new Error('falhou o falhou'); } });
+				c.l.le('a');
+				e = c.ouve(c.l.espera(0));
+				await c.erra(0, 'x');
+				assert.strictEqual(e.res, 'falhou');
+				await assert.rejects(c.anda(0), /falhou o falhou/);
+				c.l.le('b');
+				await c.responde(1, 2);
+				assert.deepStrictEqual(c.saiu, ['mostrou b=2']);
+
+				// o que lança depois de começar outra leitura não mostra a falha da que já saiu
+				c = cena({ mostrar: (valor, vez) => { if (vez.texto === 'a') { c.l.le('b'); throw new Error('quebrou'); } } });
+				c.l.le('a');
+				await c.responde(0, 1);
+				assert.deepStrictEqual([c.saiu, c.l.noAr()], [[], true]);
+				await sleep(20);
+			} finally {
+				process.removeListener('unhandledRejection', anota);
+			}
+			assert.deepStrictEqual(rejeicoes, []);
+		});
+
+		await test('a janela fechando (pagehide) larga o que está no ar, com um ouvinte só para todas as leituras', async () => {
+			const c = cena();
+			const outra = c.cria();
+
+			for (let i = 0; i < 50; i++) c.cria();
+			assert.strictEqual(c.ouvintes.length, 1, 'o seletor refeito deixaria um ouvinte a cada vez');
+			c.l.le('a');
+			outra.digitou('b');
+			const [e1, e2] = [c.ouve(c.l.espera(5000)), c.ouve(outra.espera(5000, true))];
+
+			c.ouvintes[0]();
+			await c.responde(0, 1);
+			await c.anda(9000);
+			assert.deepStrictEqual([e1.res, e2.res, c.saiu, c.lidos.length], ['largada', 'largada', [], 1]);
+		});
+
+		await test('sem o falhou, criar a leitura lança: calar a falha é uma escolha escrita', () => {
+			assert.throws(() => cena({ falhou: undefined }), /leituraDoDigitado: falta o falhou/);
 		});
 	}
 

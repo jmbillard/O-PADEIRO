@@ -18,7 +18,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	var DOCS_URL = 'https://github.com/jmbillard/O-PADEIRO/blob/main/docs/conversor.md';
 		var REQUEST_TTL = 15000; // ms: um pedido da barra feito há pouco vale ao abrir o painel
 
-	var state = { os: 'Mac', seq: 0, lastStamp: 0, timer: null, opening: false };
+	var state = { os: 'Mac', lastStamp: 0, opening: false, demorou: '' }; // demorou: o aviso da conversão que demorou, enquanto ela não chega
 
 	function $(id) {
 		return document.getElementById(id);
@@ -98,66 +98,86 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		nav.classList.remove('is-measuring');
 	}
 
-	// Um campo mudou: converte para o outro (sem realimentar o campo digitado).
-	function convertFrom(from) {
-		clearTimeout(state.timer);
-		status('');
+	// A conversão do campo digitado para o outro. o contexto da vez é o campo de origem: 'mac' ou 'win'.
+	var conversao = PAD_UTIL.leituraDoDigitado({
+		pausa: 220,
+		ler: function (vez) {
+			parouDeDigitar('cv-' + vez.contexto);
 
-		var seq = ++state.seq; // já aqui, e não no fim da pausa: a resposta no ar é do texto de antes
+			return call('convertPaths', { text: vez.texto, from: vez.contexto });
+		},
+		mostrar: function (res, vez) {
+			poeNoOutro(vez, vez.contexto === 'mac' ? res.win : res.mac);
+			if (state.demorou && $('cv-status').textContent === state.demorou) status(''); // chegou: o "demorou" não vale mais
+			state.demorou = '';
+		},
+		falhou: function (err, vez) {
+			poeNoOutro(vez, ''); // o de antes não é este caminho
+			status(err.message, true);
+		},
+		apagou: function (vez) {
+			poeNoOutro(vez, '');
+		}
+	});
 
-		state.convertendo = from; // até a resposta, o outro campo ainda é o do caminho de antes
+	var aEspera = []; // o copiar e o abrir à espera: { id, solta }, soltos se a pessoa digitar no próprio campo id e parar
 
-		state.timer = setTimeout(async function () {
-			var source = $(from === 'mac' ? 'cv-mac' : 'cv-win');
-			var target = $(from === 'mac' ? 'cv-win' : 'cv-mac');
-
-			if (source.value.trim() === '') {
-				target.value = '';
-				state.convertendo = '';
-				renderCrumbs();
-				return;
-			}
-
-			try {
-				var res = await call('convertPaths', { text: source.value, from: from });
-
-				if (seq !== state.seq) return; // chegou uma digitação mais nova
-
-				target.value = from === 'mac' ? res.win : res.mac;
-				state.convertendo = '';
-				if (state.demorou && $('cv-status').textContent === state.demorou) status(''); // chegou: o "demorou" não vale mais
-				state.demorou = '';
-				renderCrumbs();
-			} catch (err) {
-				if (seq !== state.seq) return;
-				target.value = ''; // o de antes não é este caminho
-				state.convertendo = '';
-				renderCrumbs();
-				status(err.message, true);
-			}
-		}, 220);
+	function parouDeDigitar(id) {
+		aEspera.forEach(function (e) {
+			if (e.id === id) e.solta('pronta');
+		});
 	}
 
-	// o campo id já é o do caminho de agora? o copiar e o abrir logo depois de digitar esperam a conversão, até 5 s. feito: o
-	// que não aconteceu se ela demorar mais (copiado, aberto), para o aviso
-	function convertido(id, feito) {
-		return new Promise(function (resolve) {
-			var fim = Date.now() + 5000;
-			var tick = function () {
-				var espera = state.convertendo && id !== 'cv-' + state.convertendo;
+	// a conversão (5 s), ou a pessoa digitar no campo id e parar: aí o texto dele já é o de agora, sem conversão
+	async function convertidoOuDigitado(id) {
+		var e = { id: id, solta: null };
 
-				if (!espera) return resolve(true);
-				if (Date.now() > fim) {
-					status('#PAD_195 - a conversão demorou: nada foi ' + feito + '. tente de novo.', true);
-					state.demorou = $('cv-status').textContent;
-
-					return resolve(false);
-				}
-				setTimeout(tick, 40);
-			};
-
-			tick();
+		var digitado = new Promise(function (resolve) {
+			e.solta = resolve;
 		});
+
+		aEspera.push(e);
+
+		var res = await Promise.race([conversao.espera(5000), digitado]);
+
+		aEspera.splice(aEspera.indexOf(e), 1);
+
+		return res;
+	}
+
+	function poeNoOutro(vez, path) {
+		$(vez.contexto === 'mac' ? 'cv-win' : 'cv-mac').value = path;
+		renderCrumbs();
+	}
+
+	// Um campo mudou: converte para o outro (sem realimentar o campo digitado).
+	function convertFrom(from) {
+		status('');
+		conversao.digitou($('cv-' + from).value, from);
+	}
+
+	// o copiar e o abrir logo depois de digitar esperam a conversão, até 5 s (o campo digitado não espera: já é o de agora).
+	// → o campo id já é o do caminho de agora? feito: o que não aconteceu se ela demorar mais (copiado, aberto), para o aviso
+	async function convertido(id, feito) {
+		var digitando = function () {
+			return id === 'cv-' + conversao.vez().contexto;
+		};
+
+		if (digitando()) return true;
+
+		var res;
+
+		// passou dos 5 s no meio da digitação do próprio campo: espera a pessoa parar
+		do {
+			res = await convertidoOuDigitado(id);
+		} while (res === 'demorou' && digitando());
+
+		if (res === 'demorou') {
+			status('#PAD_195 - a conversão demorou: nada foi ' + feito + '. tente de novo.', true);
+			state.demorou = $('cv-status').textContent;
+		}
+
+		return res === 'pronta' || res === 'falhou'; // na falha, o outro campo está vazio (nada a copiar), e o digitado vale
 	}
 
 	// Caminho vindo de fora (última saída): entra no campo do sistema atual e converte o outro.
@@ -217,9 +237,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	}
 
 	function clearAll() {
-		clearTimeout(state.timer);
-		state.seq++;
-		state.convertendo = '';
+		conversao.larga();
 		$('cv-mac').value = '';
 		$('cv-win').value = '';
 		status('');
@@ -230,7 +248,8 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	async function copyField(id, btn, label) {
 		var field = $(id);
 
-		if (state.convertendo && !await convertido(id, 'copiado')) return;
+		// sem conversão no ar, nenhum await antes do execCommand: ele só copia dentro do gesto do clique
+		if (conversao.noAr() && !await convertido(id, 'copiado')) return;
 		if (field.value === '') return;
 
 		var copied = false;
@@ -262,7 +281,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	async function openFolder() {
 		var id = state.os === 'Mac' ? 'cv-mac' : 'cv-win';
 
-		if (state.convertendo && !await convertido(id, 'aberto')) return;
+		if (conversao.noAr() && !await convertido(id, 'aberto')) return;
 		openPath($(id).value);
 	}
 

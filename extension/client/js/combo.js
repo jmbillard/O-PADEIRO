@@ -1,7 +1,7 @@
 /*
 
 ---------------------------------------------------------------
-> o campo com lista de sugestões: o teclado
+> o campo com lista de sugestões: o teclado e a linha marcada
 ---------------------------------------------------------------
 
 O campo em que se digita e a lista de sugestões abre embaixo (a atração d'O PROJETISTA e do criador, a pasta do
@@ -17,6 +17,11 @@ dropdown.js.
     o.openOnArrow() → a seta com a lista fechada abre a lista (e a seta anda nela)
     o.enter(i, e), o.tab(i, e), o.escape(e) → o que Enter, Tab (sem Shift) e Esc fazem, com a marcada (i); cada um
       chama o e.preventDefault() quando trata a tecla
+    o.list, o.rows() → a lista (o elemento) e as linhas dela. o Enter vale para a última linha usada: com uma marcada, o
+      mouse que se mexe em cima de outra leva a marca (o.markRow(linha), ou o.mark(i, true)). sem nenhuma marcada, o mouse
+      não marca: o Enter é o do texto digitado
+  PAD_COMBO.mexeu(e) → o mouse se mexeu de verdade? a lista que abre ou rola por baixo dele também solta um mousemove
+  PAD_COMBO.teclado(doc) → a marca veio sem o mouse: a linha embaixo dele não aparece realçada até ele se mexer
 
 */
 
@@ -24,6 +29,7 @@ dropdown.js.
 	'use strict';
 
 	function keys(input, o) {
+		if (o.list) mouse(o);
 		input.addEventListener('keydown', function (e) {
 			if (!o.isOpen() && !(o.closedKey && o.closedKey(e)) && !(o.openOnArrow && isArrow(e))) return;
 
@@ -31,6 +37,26 @@ dropdown.js.
 			if (e.key === 'Enter' && o.enter) o.enter(o.current(), e);
 			else if (e.key === 'Tab' && !e.shiftKey && o.tab) o.tab(o.current(), e);
 			else if (e.key === 'Escape' && o.escape) o.escape(e);
+		});
+	}
+
+	function mexeu(e) {
+		return !!(e.movementX || e.movementY);
+	}
+
+	// a marca segue o mouse, para o Enter e o realce serem sempre da mesma linha
+	function mouse(o) {
+		o.list.addEventListener('mousemove', function (e) {
+			if (!mexeu(e) || !o.isOpen() || o.current() < 0) return;
+
+			var rows = o.rows();
+			var at = rows.findIndex(function (row) {
+				return row.contains(e.target);
+			});
+
+			if (at < 0 || rows[at].disabled || rows[at].classList.contains('is-hover')) return;
+			if (o.markRow) o.markRow(rows[at]);
+			else o.mark(at, true);
 		});
 	}
 
@@ -71,12 +97,12 @@ dropdown.js.
 
 		root.classList.add('is-teclado');
 		doc.addEventListener('mousemove', function solta(e) {
-			if (!e.movementX && !e.movementY) return;
+			if (!mexeu(e)) return;
 
 			root.classList.remove('is-teclado');
 			doc.removeEventListener('mousemove', solta);
 		});
 	}
 
-	window.PAD_COMBO = { keys: keys };
+	window.PAD_COMBO = { keys: keys, mexeu: mexeu, teclado: teclado };
 })();

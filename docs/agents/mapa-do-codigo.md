@@ -44,6 +44,10 @@ O código vive na rede; no computador de cada designer só ficam o manifest e um
   sistema devolvê-la (o Node não cancela): quem lê põe um prazo no que espera e aceita a primeira resposta (`readExisting`, `projetista.js`).
 - Filtro com espera (`PAD_UTIL.depoisDeDigitar`): a lista tem de chamar o `guard`, ou o clique vale para a linha de antes.
   O clique cancelado leva junto só o segundo de um clique duplo rápido (200 ms).
+- Leitura assíncrona do que a pessoa digita (`PAD_UTIL.leituraDoDigitado`, `util.js`): a pausa, a resposta velha descartada já na tecla,
+  a falha e quem espera por ela (o Enter, o copiar) ficam no módulo; a janela diz só o `ler`, o `mostrar` e o `falhou`. Não é para o
+  filtro na memória, que usa o `depoisDeDigitar`. N'O PROJETISTA: `leituraDoCampo` (a claquete), `leituraDoOutput` e a do editor; o
+  Criar, o Tab e o Enter perguntam ao `noAr()`.
 - A barra se recarrega sozinha quando mudam os arquivos da página dela, de `host/` ou de `regras/` (`watchCode`, `bar.js`); as outras janelas, ao reabrir.
 - No navegador, com `?mock` na página, `modo-de-teste.js` carrega o `mock-host.js`, que troca o `call` da ponte. Também não há Node.
   Dentro do After o `mock-host.js` nem é pedido.
@@ -84,8 +88,8 @@ grava com `promeiroPedir` (o `para` é `buscar`, `conversor`, `configuracao`, `p
 
 | lib | para quê |
 | --- | --- |
-| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela) |
-| `dropdown`, `combo`, `sortable`, `keys`, `tooltip`, `motion` | seletor, campo com lista de sugestões, arrastar, teclado, dicas, animação do `hidden` |
+| `util.js` | ícones, menus, avisos do host (`pad-notes`), loader, `syncFonts`; `segundoClique` (o segundo clique de toda confirmação: sem clique duplo, com pausa), `limparCaminho` (caminho colado com aspas), `guardarFoco` (o foco depois de refazer a tela), `leituraDoDigitado` (a leitura disparada por um campo de texto) |
+| `dropdown`, `combo`, `sortable`, `keys`, `tooltip`, `motion` | seletor, campo com lista de sugestões (as teclas e a linha marcada: a última usada, setas ou mouse), arrastar, teclado, dicas, animação do `hidden` |
 | `configuracao/*.js` | as abas d'O PRODUTOR (uma por assunto), `juntar.js` (o que gravar por seção) e `rascunho.js` (o que não foi salvo) |
 | `clique-duplo.js` | o clique duplo que vale um só nas listas de escolha, nos menus e nas lixeiras (`UM_CLIQUE`), em toda janela (também no PROMeiro) |
 | `theme.js` | a aparência, relida a cada 5 s em toda janela |
@@ -297,7 +301,7 @@ o navegador: o `rodar.js --tudo --quais` mostra os tempos. Aqui, o assunto de ca
 | `test-fontes-do-projeto` | onde procurar a fonte que falta na pasta do projeto, o que conta como instalada e o aviso |
 | `test-contrato-dos-webhooks` | `projetos-recentes`, `filmes-recentes` e `buscar` contra o formato e as respostas gravadas de `scripts/contrato/` |
 | `test-salvar-por-secao` | O PRODUTOR sem navegador (`juntar.js` e `rascunho.js`): a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas: `[cenas] [semente]`), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
-| `test-painel` | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
+| `test-painel` | pedaços do painel em Node, sem navegador: o vigia (`PAD_UTIL.vigiar`), a leitura do digitado (`PAD_UTIL.leituraDoDigitado`), a cópia do índice da busca, o banco de fontes, a chave do Padeiro e a fila do `mock-host.js` |
 | `test-desempenho` | conta as chamadas ao host, as idas ao disco e os pedidos na fila, e não o tempo: a ponte, a carga do host (`loader.jsx`), os pedidos, os relógios, a árvore de templates, as fontes do projeto, os ícones e as listas longas |
 | `test-barra` | a barra no navegador: o tamanho do manifest (cabe tudo, também com o enfeite de fim de ano), os avisos e o tour (texto numa linha, `Esc`, a ferramenta acesa à vista) |
 | `test-fontes-e-foco` | resolver as fontes na barra e n'O TIPÓGRAFO (já instaladas, sem confirmação), o foco depois do clique na barra, a dica do botão principal, a lista aberta (`dropdown.js`) |

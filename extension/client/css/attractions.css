@@ -349,6 +349,22 @@
   white-space: nowrap;
 }
 
+/* a nota com o ano (SHOWS · 2026): o nome e o tipo encolhem, o ano fica */
+.combo-meta.tem-ano:not(.is-aviso) {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.combo-meta-tipo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combo-meta-ano {
+  flex: none;
+}
+
 /* a atração nova dentro da lista: o nome e o tipo logo abaixo do item */
 .combo-panel .atr-nova {
   margin: 0;

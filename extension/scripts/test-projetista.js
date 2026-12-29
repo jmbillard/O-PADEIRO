@@ -91,6 +91,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - NW1: o nome que o Windows não aceita (NUL, ponto no fim) não entra no caminho, e o aviso diz;
   - CD1 a CD4: o clique duplo numa pasta da lista (o campo do projeto, o output, o editor) entra nela uma vez; na rede
     lenta, clicar de novo na lista de antes não repete a pasta; um clique por nível e a pasta A/A continuam valendo;
+  - LM1: nas listas, o Enter vale para a última linha usada (setas ou mouse), a única realçada; o mouse parado não marca;
   - CD5 a CD7: outra atração colada por cima (ou outra pasta de output) tira a lista da de antes; o Tab do output e do
     editor espera a lista do texto de agora, sem apagar o digitado; dentro da mesma atração, a lista não pisca;
   - CS1 a CS9: o Criar, o Abrir e o Salvar com a leitura do texto de agora no ar: esperam por ela e valem uma vez só; o
@@ -99,11 +100,18 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
   - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
+  - SE1 e SE2: no editor, outra atração só digitada não salva (o campo pede a escolha na lista); a do projeto salva direto;
+  - CS15: o Esc com o Enter ou o Tab à espera das pastas (output e editor) larga os dois: o digitado fica como está;
   - AN1 a AN3: a virada do ano (o caso fixa o relógio): a atração do índice com a pasta do ano passado fica nela, com o chip
     do ano, até o clique, que leva a pasta e o output para este ano, e o outro volta; dezembro continua igual;
   - AN4 a AN8: o ano trocado é só do projeto novo em andamento (não passa para o editor, para o pedido da janela PROMeiro nem
     para outro projeto novo); a pasta manda no ano do chip, também a do pedido; e, no editor, a mesma atração fica no ano
     da pasta gravada no projeto;
+  - AN9 e AN10: o ano do volume ou das pastas de cima não é o da atração; e, no editor, com a atração em duas pastas de ano no
+    índice, as duas continuam na lista, com a gravada antes;
+  - AN13: no editor, a mesma atração noutro ano leva o output padrão (com a subpasta), nunca o especial nem o escolhido à mão;
+  - AN12: a atração repetida na lista (BBB 2026 e BBB 2027) diz o ano da pasta ao lado do tipo;
+  - AN11: o chip troca o ano só da pasta da atração para baixo, nunca o do volume ou o das pastas de cima; só com o ano lá, sem chip;
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -3664,6 +3672,69 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			return page;
 		};
 
+		await check('LM1: o Enter vale para a última linha usada, setas ou mouse, e só ela fica realçada; o mouse parado ou a lista que rola não marcam', async () => {
+			const realcadas = (page, lista) => page.evaluate((l) => {
+				const fundo = (e) => getComputedStyle(e).backgroundColor;
+				const linhas = Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)')).filter((e) => e.offsetParent);
+
+				return linhas.filter((e) => fundo(e) !== 'rgba(0, 0, 0, 0)').map((e) => e.querySelector('.combo-title').textContent);
+			}, lista);
+			const nome = (page, lista, i) => page.evaluate(([l, n]) => Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)')).filter((e) => e.offsetParent)[n].querySelector('.combo-title').textContent, [lista, i]);
+			const sobre = async (page, lista, i) => {
+				const r = await page.locator(lista + ' .combo-item:not(.is-on)').nth(i).boundingBox();
+
+				await page.mouse.move(r.x + 30, r.y + r.height / 2 - 3);
+				await page.mouse.move(r.x + 34, r.y + r.height / 2);
+				await page.waitForTimeout(250);
+			};
+
+			for (const [abre, campo, lista] of [
+				[() => noCampo('domingao com huck/DANÇA DOS FAMOSOS/'), '#claq', '#atr-list'],
+				[() => noOutput('DANÇA DOS FAMOSOS/'), '#out-in', '#out-list'],
+				[() => noEditor('domingao com huck/DANÇA DOS FAMOSOS/'), '#ed-atracao', '#ed-atr-list']
+			]) {
+				const page = await abre();
+				const antes = await page.inputValue(campo);
+
+				// o mouse parado em cima, e a seta: a da seta
+				await page.focus(campo);
+				await sobre(page, lista, 1);
+				assert.strictEqual(await page.evaluate((l) => document.querySelectorAll(l + ' .is-hover').length, lista), 0, campo + ': o mouse sozinho marcou');
+				await page.press(campo, 'ArrowDown');
+				await page.waitForTimeout(250);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 0)], campo + ': a seta');
+				// um mousemove sem movimento (a lista rolou por baixo): nada muda
+				await page.evaluate((l) => Array.from(document.querySelectorAll(l + ' .combo-item:not(.is-on)'))[1].dispatchEvent(new MouseEvent('mousemove', { bubbles: true })), lista);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 0)], campo + ': sem movimento');
+				// o mouse anda: a dele, também depois de sair da lista
+				await sobre(page, lista, 1);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 1)], campo + ': o mouse');
+				await page.mouse.move(2, 2);
+				await page.waitForTimeout(250);
+				assert.deepStrictEqual(await realcadas(page, lista), [await nome(page, lista, 1)], campo + ': o mouse saiu');
+
+				const escolhida = await nome(page, lista, 1);
+
+				await page.press(campo, 'Enter');
+				await page.waitForTimeout(1200);
+
+				const depois = await page.inputValue(campo);
+
+				assert.ok(depois !== antes && (escolhida === 'nova pasta' || depois.includes(escolhida)), campo + ': ' + escolhida + ' → ' + depois);
+				await page.context().close();
+			}
+
+			// só o mouse por cima, sem setas: o Enter continua o do texto digitado
+			const page = await noCampo('domingao');
+
+			await sobre(page, '#atr-list', 2);
+			await page.press('#claq', 'Enter');
+			await page.waitForTimeout(600);
+			assert.ok(await page.evaluate(() => /DOMING/.test(document.querySelector('#atr-list .is-hover').textContent)), 'o Enter não foi o do texto');
+			assert.strictEqual((await realcadas(page, '#atr-list')).length, 1, 'a que o Enter marcou e a do mouse parado');
+			await page.context().close();
+		});
+
 		await check('CD5: outra atração colada por cima, ou outra pasta de output: nenhuma pasta da de antes entra', async () => {
 			for (const [abre, campo, lista] of [[noCampo, '#claq', '#atr-list'], [noEditor, '#ed-atracao', '#ed-atr-list']]) {
 				const page = await abre('domingao com huck/DANÇA DOS FAMOSOS/');
@@ -3956,6 +4027,81 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.ok(recusado.test(await avisoDoRodape(page)), 'output: ' + await avisoDoRodape(page));
 				assert.ok(await page.isVisible('#out-in'), 'o campo do output não apareceu');
 				await page.context().close();
+			}
+		});
+
+		await check('SE1: editor: outra atração só digitada não salva: o campo pede a escolha na lista; escolhida, salva na pasta dela', async () => {
+			const aberta = (page) => page.isVisible('#ed-atr-list');
+
+			for (const [texto, enter] of [['domingao com huck', false], ['domingao com huck', true], ['ZZZ QWE', false]]) {
+				const page = await noEditor(texto);
+
+				await contaGravacoes(page);
+				if (enter) {
+					await page.press('#ed-atracao', 'Enter'); // fica com o digitado e fecha a lista
+					await page.waitForTimeout(400);
+					await page.press('#ed-atracao', 'Enter');
+				} else await clica(page, '#ed-save');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await salvo(page), null, texto + ' gravou');
+				assert.ok(/escolha a atração do projeto/.test(await avisoDoRodape(page)), texto + ' ' + enter + ': o aviso é "' + await avisoDoRodape(page) + '"');
+				assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'ed-atracao');
+				assert.ok(await aberta(page), 'a lista não abriu');
+
+				// a escolha: a do índice (o Tab) ou, sem ela, o chip do tipo da atração nova
+				if (/ZZZ/.test(texto)) await page.locator('#ed-atr-list .tipo-chip', { hasText: 'PROGRAMAS' }).first().click();
+				else await page.press('#ed-atracao', 'Tab');
+				await page.waitForTimeout(1500);
+				await clica(page, '#ed-save');
+				await page.waitForTimeout(1500);
+
+				const foi = await salvo(page);
+
+				assert.ok(foi && foi.vezes === 1 && foi.root.toUpperCase().includes(texto.toUpperCase()), texto + ': ' + JSON.stringify(foi));
+				await page.context().close();
+			}
+		});
+
+		await check('SE2: editor: a atração do projeto não mexida, ou digitada de novo, salva direto; depois de escolher outra, a pasta seria a dela', async () => {
+			const page = await open(browser, 'projetista.html?mock=created');
+			const [campo, root] = await page.evaluate(() => [document.getElementById('ed-atracao').value, document.getElementById('ed-root').value.replace(/\u200E/g, '')]);
+			const atracao = campo.split('/')[0];
+
+			await contaGravacoes(page);
+			await page.fill('#ed-atracao', 'domingao com huck');
+			await page.waitForTimeout(1200);
+			await page.fill('#ed-atracao', atracao.toLowerCase());
+			await clica(page, '#ed-save');
+			await page.waitForTimeout(1500);
+			assert.ok((await salvo(page)) && root.includes((await salvo(page)).root.split('/').slice(-2).join('/')), root + ' ' + JSON.stringify(await salvo(page)));
+			await page.context().close();
+
+			const outra = await noEditor('domingao com huck');
+
+			await contaGravacoes(outra);
+			await outra.press('#ed-atracao', 'Tab');
+			await outra.waitForTimeout(1500);
+			await outra.fill('#ed-atracao', atracao);
+			await clica(outra, '#ed-save');
+			await outra.waitForTimeout(1500);
+			assert.strictEqual(await salvo(outra), null);
+			await outra.context().close();
+		});
+
+		await check('CS15: o Esc com o Enter ou o Tab à espera das pastas: o digitado fica como está (output e editor)', async () => {
+			for (const tecla of ['Enter', 'Tab']) {
+				for (const [abre, campo, texto] of [[() => noOutput(), '#out-in', 'DANÇA DOS FAMOSOS/SEM'], [() => noEditor('domingao com huck/'), '#ed-atracao', 'domingao com huck/DANÇA DOS FAMOSOS/sem']]) {
+					const page = await abre();
+
+					await redeLenta(page, 1200);
+					await colar(page, campo, texto);
+					await page.press(campo, tecla);
+					await page.waitForTimeout(100);
+					await page.press(campo, 'Escape');
+					await page.waitForTimeout(4000);
+					assert.strictEqual(await page.inputValue(campo), texto, campo + ' ' + tecla);
+					await page.context().close();
+				}
 			}
 		});
 
@@ -4531,6 +4677,189 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await abreProjeto(page, '/Volumes/VFX/OUTRA/BBB 2027', '');
 			assert.strictEqual((await salvaNoEditor(page, 'BBB/CASA'))[0], BBB.path + '/CASA');
 			await page.context().close();
+		});
+
+		await check('AN9: o ano do volume ou das pastas de cima não é o da atração: o output dela tem o chip e vai para o ano novo', async () => {
+			const out = '/Volumes/OUT/SHOWS/BBB/2026';
+			const out27 = '/Volumes/OUT/SHOWS/BBB/2027';
+			const casos = [
+				['2026-12-15', '/Volumes/VFX/ON AIR 2021/BBB', '2026· este ano', '/Volumes/VFX/ON AIR 2021/BBB'],
+				['2027-01-05', '/Volumes/VFX/ON AIR 2021/BBB', '2026· ano passado', '/Volumes/VFX/ON AIR 2021/BBB'],
+				['2027-01-05', '/Volumes/VFX 2027/SHOWS/BBB', '2026· ano passado', '/Volumes/VFX 2027/SHOWS/BBB'],
+				['2027-01-05', '/Volumes/VFX/ON AIR 2021/BBB/BBB 2026', '2026· ano passado', '/Volumes/VFX/ON AIR 2021/BBB/BBB 2027'],
+				['2027-01-05', '/Volumes/VFX/SHOWS/2026/BBB', '2026· ano passado', '/Volumes/VFX/SHOWS/2027/BBB']
+			];
+
+			for (const [dia, pasta, chip, pasta27] of casos) {
+				const page = await comORelogio(dia, { name: 'BBB', path: pasta, out: out });
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: chip, pasta: pasta, output: out }, dia + pasta);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: pasta27, output: out27 }, dia + pasta + ' trocado');
+				await page.context().close();
+			}
+
+			// a pasta da atração com outro ano continua mandando, também com outro nome e com o ano na pasta de cima dela
+			for (const pasta of ['/Volumes/VFX/ON AIR 2026/BBB/BBB 2025', '/Volumes/VFX/SHOWS/BIG BROTHER 2025', '/Volumes/VFX/SHOWS/2025/BBB']) {
+				const page = await comORelogio('2027-01-05', { name: 'BBB', path: pasta, out: out });
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '', pasta: pasta, output: out }, pasta);
+				await page.context().close();
+			}
+		});
+
+		await check('AN10: no editor, a atração em duas pastas de ano no índice e o projeto noutra: as três na lista, cada uma escolhida vale', async () => {
+			const pasta = (ano) => BBB.path.replace('2026', ano);
+			const output = (ano) => BBB.out.replace('2026', ano);
+			const page = await comORelogio('2027-01-05', BBB);
+
+			await page.evaluate((b) => { window.OUTRAS = [b]; }, { name: 'BBB', path: pasta('2027'), out: output('2027') });
+			for (const ano of ['2025', '2026', '2027']) {
+				await abreProjeto(page, pasta('2025'), output('2025'));
+				await page.fill('#ed-atracao', 'BBB');
+				await page.waitForTimeout(1500);
+
+				const linhas = await page.$$eval('#ed-atr-list .combo-item', (its) => its.map((e) => (e.title || e.getAttribute('data-tip') || '').slice(-4)).filter(Boolean));
+
+				assert.deepStrictEqual(linhas, ['2025', '2027', '2026']);
+				await page.locator('#ed-atr-list .combo-item').nth(linhas.indexOf(ano)).click();
+				await page.waitForTimeout(1500);
+				await page.evaluate(() => document.getElementById('ed-save').click());
+				await page.waitForTimeout(1800);
+				assert.deepStrictEqual(await page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]), [pasta(ano), output(ano)], ano);
+			}
+			await page.context().close();
+		});
+
+		await check('AN12: a atração repetida na lista leva o ano da pasta ao lado do tipo (projeto novo e editor); a que não repete, não', async () => {
+			const page = await comORelogio('2027-01-05', BBB);
+			const nome = 'SHOW DA VIRADA COM UM NOME MUITO COMPRIDO MESMO QUE NAO CABE';
+			const notas = (lista) => page.$$eval(lista + ' .combo-item', (its) => its.map((e) => {
+				const ano = e.querySelector('.combo-meta-ano');
+				const meta = e.querySelector('.combo-meta');
+
+				return ano ? meta.textContent.replace(/\u00a0/g, ' ') + (ano.getBoundingClientRect().right <= meta.getBoundingClientRect().right + 1 && ano.scrollWidth <= ano.clientWidth ? '' : ' cortado') : '';
+			}).filter(Boolean));
+
+			await page.evaluate((n) => {
+				window.OUTRAS = [
+					{ name: 'BBB', path: '/Volumes/VFX/SHOWS/BBB/BBB 2027', out: '' },
+					{ name: 'BBB CASA', path: '/Volumes/VFX/SHOWS/BBB CASA 2027', out: '' },
+					{ name: n, path: '/Volumes/VFX/SHOWS/' + n + ' 2025', out: '' },
+					{ name: n, path: '/Volumes/VFX/SHOWS/' + n + ' 2026', out: '' }
+				];
+			}, nome);
+			await page.fill('#claq', 'BBB');
+			await page.waitForTimeout(1300);
+			assert.deepStrictEqual(await notas('#atr-list'), ['SHOWS · 2027', 'SHOWS · 2025', 'SHOWS · 2026']);
+			await abreProjeto(page, '/Volumes/VFX/OUTRA/BBB', '');
+			await page.fill('#ed-atracao', 'BBB');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual(await notas('#ed-atr-list'), ['SHOWS · 2027', 'SHOWS · 2025', 'SHOWS · 2026']);
+			await page.context().close();
+		});
+
+		await check('AN13: no editor, a mesma atração noutro ano: o output padrão vai junto, com a subpasta; o especial e o escolhido à mão ficam', async () => {
+			const pasta = (ano) => BBB.path.replace('2026', ano);
+			const out = (ano) => BBB.out.replace('2026', ano);
+			const page = await comORelogio('2027-01-05', BBB);
+			// escolhe o BBB do ano na lista do editor (e, com texto, as pastas abaixo) e devolve o output na tela
+			const escolhe = async (ano, resto) => {
+				await page.fill('#ed-atracao', 'BBB');
+				await page.waitForTimeout(1300);
+				await page.locator('#ed-atr-list .combo-item[title$="' + ano + '"], #ed-atr-list .combo-item[data-tip$="' + ano + '"]').first().click();
+				await page.waitForTimeout(1300);
+				if (resto) {
+					await page.fill('#ed-atracao', 'BBB/' + resto);
+					await page.waitForTimeout(1300);
+					await page.press('#ed-atracao', 'Enter');
+				} else await page.locator('#ed-atr-list .combo-item.is-on').click({ timeout: 500 }).catch(() => {});
+				await page.waitForTimeout(700);
+
+				return page.evaluate(() => document.getElementById('ed-output').title);
+			};
+			const casos = [
+				// [o output gravado, o quadro gravado, o que se escolhe abaixo, o output em 2027]
+				[out('2026'), '', '', out('2027')],
+				[out('2026') + '/PROMO', '', '', out('2027') + '/PROMO'],
+				[out('2026') + '/PROVA/PROMO', 'PROVA', 'CASA', out('2027') + '/CASA/PROMO'],
+				['/Volumes/ESPECIAL/ENTREGA', '', '', '/Volumes/ESPECIAL/ENTREGA'],
+				['/Volumes/ESPECIAL/ENTREGA', '', 'CASA', '/Volumes/ESPECIAL/ENTREGA'],
+				['/Volumes/ESPECIAL/BBB/2026', '', '', '/Volumes/ESPECIAL/BBB/2026']
+			];
+
+			// com e sem output no índice para a de 2027 (sem ele, o do tipo)
+			for (const out27 of [out('2027'), '']) {
+				await page.evaluate((b) => { window.OUTRAS = [b]; }, { name: 'BBB', path: pasta('2027'), out: out27 });
+				for (const [gravado, quadro, abaixo, esperado] of out27 ? casos : casos.slice(0, 2)) {
+					const nota = gravado + ' ' + out27;
+
+					await abreProjeto(page, '/Volumes/VFX/OUTRO', ''); // outro arquivo no meio: o editor relê o projeto
+					await abreProjeto(page, pasta('2026') + (quadro ? '/' + quadro : ''), gravado, quadro);
+					assert.strictEqual(await escolhe('2027', abaixo), out27 ? esperado : esperado.replace(out('2027'), '/Volumes/OUT/SHOWS/BBB 2027'), nota);
+					assert.strictEqual(await escolhe('2026', quadro), gravado, nota + ': de volta ao gravado');
+				}
+			}
+
+			// o escolhido à mão aqui fica
+			await abreProjeto(page, '/Volumes/VFX/OUTRO', '');
+			await abreProjeto(page, pasta('2026'), out('2026'));
+			await page.evaluate(() => { PAD_BRIDGE.pickFolder = () => '/Volumes/MAO'; });
+			await page.click('#ed-output');
+			assert.strictEqual(await escolhe('2027', ''), '/Volumes/MAO');
+			await page.evaluate(() => document.getElementById('ed-save').click());
+			await page.waitForTimeout(1800);
+			assert.deepStrictEqual(await page.evaluate(() => [window.PAD_MOCK_SAVE.root, window.PAD_MOCK_SAVE.output]), [pasta('2027'), '/Volumes/MAO']);
+			await page.context().close();
+		});
+
+		await check('AN11: o chip troca o ano só da pasta da atração para baixo: o volume e as pastas de cima ficam', async () => {
+			const vfx = '/Volumes/ON AIR 2026/SHOWS 2026/';
+			const out = '/Volumes/OUT 2026/SHOWS 2026/';
+
+			for (const [dia, nota] of [['2026-12-15', 'este ano'], ['2027-01-05', 'ano passado']]) {
+				let page = await comORelogio(dia, { name: 'BBB', path: vfx + 'BBB/BBB 2026', out: out + 'BBB/2026' });
+				const antes = { chip: '2026· ' + nota, pasta: vfx + 'BBB/BBB 2026', output: out + 'BBB/2026' };
+
+				assert.deepStrictEqual(await chipEPastas(page), antes, dia);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: vfx + 'BBB/BBB 2027', output: out + 'BBB/2027' }, dia);
+
+				// no editor, o projeto salvo já no ano novo: outra pasta nele fica nos mesmos volumes
+				await abreProjeto(page, vfx + 'BBB/BBB 2027', out + 'BBB/2027');
+				assert.deepStrictEqual(await salvaNoEditor(page, 'BBB/CASA'), [vfx + 'BBB/BBB 2027/CASA', out + 'BBB/2027/CASA'], dia);
+				await page.context().close();
+
+				// o ano só no volume e nas pastas de cima: o chip não mudaria nada, e não aparece
+				page = await comORelogio(dia, { name: 'BBB', path: vfx + 'BBB', out: out + 'BBB' });
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '', pasta: vfx + 'BBB', output: out + 'BBB' }, dia);
+				await page.context().close();
+			}
+
+			// a pasta com outro nome vai junto do output; a da atração é a última com o nome dela por inteiro
+			for (const [atracao, pasta, output, chip, pasta27, output27] of [
+				['BIG BROTHER', '/Volumes/VFX/SHOWS/BBB 2026/CASA', '/Volumes/OUT/SHOWS/2026', '2026· ano passado', '/Volumes/VFX/SHOWS/BBB 2027/CASA', '/Volumes/OUT/SHOWS/2027'],
+				['BIG BROTHER', '/Volumes/VFX/SHOWS/BBB 2026/CASA', '/Volumes/OUT/SHOWS/2027', '2026· ano passado', '/Volumes/VFX/SHOWS/BBB 2027/CASA', '/Volumes/OUT/SHOWS/2027'],
+				['BIG BROTHER', '/Volumes/ACERVO2026/ON AIR 2026/BIG BROTHER 2026', '/Volumes/OUT/2026/BIG BROTHER', '2026· ano passado', '/Volumes/ACERVO2026/ON AIR 2026/BIG BROTHER 2027', '/Volumes/OUT/2027/BIG BROTHER'],
+				['CASA', '/Volumes/VFX/CASA DE ARTE 2027/SHOWS/CASA/2026', '/Volumes/OUT/CASA/2026', '2026· ano passado', '/Volumes/VFX/CASA DE ARTE 2027/SHOWS/CASA/2027', '/Volumes/OUT/CASA/2027'],
+				['CASA', '/Volumes/VFX/CASA 2026/CENAS/CASA', '/Volumes/OUT/CASA/2026', '2026· ano passado', '/Volumes/VFX/CASA 2027/CENAS/CASA', '/Volumes/OUT/CASA/2027']
+			]) {
+				const page = await comORelogio('2027-01-05', { name: atracao, path: pasta, out: output });
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: chip, pasta: pasta, output: output }, pasta);
+				await trocaOAno(page);
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· trocado *', pasta: pasta27, output: output27 }, pasta + ' trocado');
+				await page.context().close();
+			}
+
+			// o tipo com {ano}: vem sozinha para este ano, do primeiro token do caminho do tipo para baixo
+			for (const [path, output] of [['{atracao}/{ano}', '{atracao}/{ano}'], ['ESPECIAIS {ano}/{atracao}', 'ESPECIAIS {ano}/{atracao}']]) {
+				const em = (raiz, padrao, ano) => raiz + padrao.replace('{ano}', ano).replace('{atracao}', 'BBB');
+				const page = await comORelogio('2027-01-05', { name: 'BBB', path: em(vfx, path, '2026'), out: em(out, output, '2026') }, [{ name: 'SHOWS', path: vfx + path, output: out + output, icon: 'tv' }]);
+
+				assert.deepStrictEqual(await chipEPastas(page), { chip: '2027· este ano', pasta: em(vfx, path, '2027'), output: em(out, output, '2027') });
+				await page.context().close();
+			}
 		});
 	} finally {
 		await browser.close();

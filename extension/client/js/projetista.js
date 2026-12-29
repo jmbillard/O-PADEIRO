@@ -56,7 +56,7 @@ projetos com o nome certo).
 	// card: o card do Trello escolhido (só aponta a atração: ADR 0001); cardNova: o card sem atração (a atração nova
 	// com o nome tirado da claquete, { name, base }); paraEsteAno: as pastas do ano passado que o chip do ano trouxe para
 	// este (noAnoDoProjeto); yearBy: 'card' quando o ano do projeto veio da claquete do card
-	var state = { screen: '', current: null, lookupTimer: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, paraEsteAno: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
+	var state = { screen: '', current: null, lookupSeq: 0, planTimer: null, planSeq: 0, busy: false, bases: [], card: null, cardNova: null, yearBy: '', aepsByDir: {}, filmFolders: {}, paraEsteAno: {}, turn: 0, shown: 0, waiting: [] }; // turn: a última leitura do projeto pedida; shown: a que está na tela
 
 	function $(id) {
 		return document.getElementById(id);
@@ -257,6 +257,7 @@ projetos com o nome certo).
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
 
 	var NODE_READ_MS = 5000; // a rede lenta: passou disso, a pasta fica sem as de dentro (o After nunca espera)
+	var PASTAS_ESPERA_MS = NODE_READ_MS + 1000; // o Enter e o Tab esperam as pastas do texto de agora (output, editor); depois, fica o digitado
 
 	function nodeFsOk() {
 		var fs = PAD_NODE.fs;
@@ -450,6 +451,11 @@ projetos com o nome certo).
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
 		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, digitado) : [], segs: all, path: path, naoLida: naoLida, recusado: temRecusado(novos), nomeRuim: temNomeRuim(novos) };
+	}
+
+	// a leitura que caiu por um defeito: como a pasta que não deu para ler (nada é gravado, e o próximo clique lê de novo)
+	function walkSemLeitura(base, o) {
+		return { base: base, levels: o.levels, here: base, hereName: '', info: null, shown: [], segs: [], path: base, naoLida: true, recusado: false, nomeRuim: false };
 	}
 
 	// o campo depois de escolher uma pasta da lista: ela entra no nível que a lista mostra (walk.levels), não no do campo,
@@ -681,7 +687,7 @@ projetos com o nome certo).
 
 	// a busca do lookup. com uma atração que existe já escolhida, a que falha ou não responde em 3 s não segura as pastas
 	// dela (vêm do disco): → null. a nova fica sem destino até a busca responder: sem ela, não dá para saber se já existe
-	async function buscaDoCampo(p, seq) {
+	async function buscaDoCampo(p, vez) {
 		if (!atracaoEscolhida(p) || flow.attr.isNewAttr) return searchAll(p.first);
 
 		try {
@@ -689,7 +695,7 @@ projetos com o nome certo).
 				setTimeout(resolve, 3000, null);
 			})]);
 		} catch (err) {
-			if (seq === state.lookupSeq) {
+			if (vez.vale()) {
 				state.buscaFalhou = true;
 				avisoDaBusca(err.message);
 			}
@@ -732,17 +738,103 @@ projetos com o nome certo).
 		return true;
 	}
 
-	function lookup() {
-		clearTimeout(state.lookupTimer);
+	// a busca do campo da claquete e, com a barra, as pastas da atração dele. o contexto da vez: as partes do campo (claqParts)
+	var leituraDoCampo = PAD_UTIL.leituraDoDigitado({
+		pausa: LOOKUP_MS,
+		// a busca e a atração do caminho entram já; as pastas, só no mostrar (até lá, a lista na tela é a de antes)
+		// → { comPastas, walk }
+		ler: async function (vez) {
+			var p = vez.contexto;
+			var res = await buscaDoCampo(p, vez);
+
+			if (!vez.vale()) return;
+
+			flow.matches = res ? res.matches : [];
+			if (res) {
+				flow.cards = res.cards;
+				tiraAvisoDaBusca(); // chegou depois de o Enter desistir
+				state.buscaFalhou = false;
+			}
+			if ((res && conferirNova(p)) || !p.deep) return { comPastas: false };
+
+			// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
+			var exact = flow.matches.filter(function (m) {
+				return aepName(m.name) === aepName(p.first);
+			});
+
+			// a outra pasta (do navegador) fica enquanto o começo do campo for o nome dela
+			var custom = flow.attr && (flow.attr.isCustom || flow.attr.isNewAttr || flow.attr.isFixed) && aepName(flow.attr.name) === aepName(p.first);
+
+			if (res && !custom && (!flow.attr || !flow.matches.some(function (m) {
+				return m.path === flow.attr.path;
+			}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
+			if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
+
+			var walk = flow.attr ? await walkDoCampo(flow.attr, p) : null;
+
+			// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
+			if (walk && !p.levels.length && vez.vale()) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
+
+			return { comPastas: true, walk: walk };
+		},
+		mostrar: function (lido, vez) {
+			var p = vez.contexto;
+
+			if (lido.comPastas) {
+				flow.walk = lido.walk;
+				avisaNomes();
+				if (state.campoDoDisco) campoComNomesDoDisco(p);
+				if (state.autoSettle && recolheSozinho(p)) return;
+			}
+			campoLido();
+		},
+		falhou: function (err, vez) {
+			flow.matches = [];
+			if (flow.walk && flow.walk.nomes !== nomesDoCampo(vez.contexto.parts.slice(1))) flow.walk = null; // eram as pastas do texto de antes
+			if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
+			state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
+			avisoDaBusca(err.message);
+			campoLido();
+		},
+		apagou: function () {
+			flow.matches = [];
+			renderAttractions();
+			updatePick();
+		}
+	});
+
+	function campoLido() {
+		state.procurando = false;
+		renderAttractions();
+		updatePick();
+	}
+
+	// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo card do Trello
+	// recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro. → true quando recolheu
+	function recolheSozinho(p) {
+		// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no projeto novo (o
+		// quadro com pastas dentro mostra as pastas)
+		var all = state.settleAll || (!!state.card && !state.cardNova);
+
+		state.autoSettle = false;
+		state.settleAll = false;
+		// o filme e o card recolhem mesmo sem a pasta ainda (o filme novo, A PRODUZIR): ela é criada com o projeto
+		if (!flow.attr || p.last || !(all || flow.attr.isFilm || (flow.walk && !(flow.walk.info && flow.walk.info.folders.length)))) return false;
+		collapseClaq(!state.claqClosed); // o Enter já recolheu: o foco fica onde a pessoa está
+
+		return true;
+	}
+
+	// pessoa: ela digitou (ou limpou o campo), e não a janela, que relê
+	function lookup(pessoa) {
 		showShape();
 		loadFilms(); // os filmes recentes entram na busca (baixados uma vez; de novo depois de 10 min)
 
-		var claq = $('claq').value.trim();
-		var seq = ++state.lookupSeq;
 		var p = claqParts();
 
+		state.lookupSeq++;
 		state.novaFor = aepName(p.first);
-		flow.claquete = claq;
+		flow.claquete = $('claq').value.trim();
 		state.claqClosed = false;
 		tiraAvisoDaBusca();
 		state.buscaFalhou = false;
@@ -759,86 +851,8 @@ projetos com o nome certo).
 		// o card escolhido vale enquanto o campo for a atração dele (ou o nome da atração nova tirado da claquete)
 		if (state.card && !(flow.attr ? aepName(flow.attr.name) === aepName(p.first) : state.cardNova && aepName(state.cardNova.name) === aepName(p.first))) clearCard();
 
-		if (!claq) {
-			state.lookupBusy = false;
-			flow.matches = [];
-			renderAttractions();
-			updatePick();
-			return;
-		}
-
-		state.lookupBusy = true; // até a resposta desta busca chegar (o Tab e o Enter esperam por ela)
-		state.lookupTimer = setTimeout(async function () {
-			state.lookupTimer = null;
-
-			try {
-				var res = await buscaDoCampo(p, seq);
-
-				if (seq !== state.lookupSeq) return;
-
-				flow.matches = res ? res.matches : [];
-				if (res) {
-					flow.cards = res.cards;
-					tiraAvisoDaBusca(); // chegou depois de o Enter desistir
-					state.buscaFalhou = false;
-				}
-
-				if (!(res && conferirNova(p)) && p.deep) {
-					// a atração do caminho: a clicada (se ainda está na lista), a de nome igual ou a única achada
-					var exact = flow.matches.filter(function (m) {
-						return aepName(m.name) === aepName(p.first);
-					});
-
-					// a outra pasta (do navegador) fica enquanto o começo do campo for o nome dela
-					var custom = flow.attr && (flow.attr.isCustom || flow.attr.isNewAttr || flow.attr.isFixed) && aepName(flow.attr.name) === aepName(p.first);
-
-					if (res && !custom && (!flow.attr || !flow.matches.some(function (m) {
-						return m.path === flow.attr.path;
-					}))) flow.attr = exact.length === 1 ? exact[0] : flow.matches.length === 1 ? flow.matches[0] : null;
-					if (flow.attr && flow.attr.noBase) flow.attr = null; // sem tipo: escolher na lista (vira atração nova)
-
-					var walk = flow.attr ? await walkDoCampo(flow.attr, p) : null;
-
-					// o primeiro nível abaixo da atração: os quadros de outros anos, como exemplos
-					if (walk && !p.levels.length) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
-					if (seq !== state.lookupSeq) return;
-					flow.walk = walk; // só agora: até aqui, a lista na tela é a de antes
-					avisaNomes();
-					if (state.campoDoDisco) campoComNomesDoDisco(p);
-
-					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
-					// card do Trello recolhem sempre: o que vale são os .aep (JÁ NA PASTA), não as pastas de dentro
-					if (state.autoSettle) {
-						// escolhida pelo card do Trello: recolhe mesmo com pastas. o chip do card sem atração segue como no
-						// projeto novo (o quadro com pastas dentro mostra as pastas)
-						var all = state.settleAll || (!!state.card && !state.cardNova);
-
-						var fechado = state.claqClosed; // o Enter já recolheu: o foco fica onde a pessoa está
-
-						state.autoSettle = false;
-						state.settleAll = false;
-						// o filme e o card recolhem mesmo sem a pasta ainda (o filme novo, A PRODUZIR): ela é criada com o projeto
-						if (flow.attr && !p.last && (all || flow.attr.isFilm || (flow.walk && !(flow.walk.info && flow.walk.info.folders.length)))) {
-							state.lookupBusy = false;
-
-							return collapseClaq(!fechado);
-						}
-					}
-				}
-			} catch (err) {
-				if (seq !== state.lookupSeq) return;
-				flow.matches = [];
-				if (flow.walk && flow.walk.nomes !== nomesDoCampo(p.parts.slice(1))) flow.walk = null; // eram as pastas do texto de antes
-				if (flow.attr && flow.attr.isNewAttr && !flow.attr.conferida && !flow.attr.cardAtr) flow.attr.semConferir = true;
-				state.buscaFalhou = true; // sem saber o que já existe, o Enter não cria nada: procura de novo (claqEnter)
-				avisoDaBusca(err.message);
-			}
-
-			state.procurando = false;
-			renderAttractions();
-			updatePick();
-			if (seq === state.lookupSeq) state.lookupBusy = false;
-		}, LOOKUP_MS);
+		if (pessoa) leituraDoCampo.digitou($('claq').value, p);
+		else leituraDoCampo.le($('claq').value, p, true);
 	}
 
 	// procura de novo com o campo como está (recolhido, continua recolhido)
@@ -853,7 +867,7 @@ projetos com o nome certo).
 
 	// a busca que estava no ar não vale mais, e nenhuma outra começa: ninguém espera por ela. → o número da que vale
 	function dropLookup() {
-		state.lookupBusy = false;
+		leituraDoCampo.larga();
 
 		return ++state.lookupSeq;
 	}
@@ -1737,11 +1751,10 @@ projetos com o nome certo).
 			// a atração que já tem pasta de projeto no índice: a pasta dela, como está (BBB/BBB 2026), no ano do
 			// projeto; o tipo só dá o ícone e, sem output no índice, o output
 			if (m.path && m.path !== m.out) {
-				var yearly = yearlyBase(base);
-				var here = noAnoDoProjeto(m.path, m.path, m.out, yearly);
-				var outHere = m.out ? noAnoDoProjeto(m.out, m.path, m.out, yearly) : indexOut(base, name, here);
+				var here = noAnoDoProjeto(m.path, m.name, m.path, m.out, base);
+				var outHere = m.out ? noAnoDoProjeto(m.out, m.name, m.path, m.out, base) : indexOut(base, name, here);
 
-				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearly) });
+				return Object.assign({}, m, { oldPath: m.path, oldOut: m.out || '', path: here, display: displayPath(here), out: outHere, base: base, tipo: base ? base.label : m.tipo, fromIndex: true, yearFolder: yearFolderOf(here, name, yearlyBase(base)) });
 			}
 
 			if (!base) return Object.assign({}, m, { oldPath: m.path, path: '', display: 'escolha o tipo', noBase: true });
@@ -1754,23 +1767,18 @@ projetos com o nome certo).
 
 	// a pasta da atração do índice (oldPath e oldOut) é a do ano passado? num tipo com {ano}, não: ela já vem sozinha para
 	// o ano do projeto
-	function doAnoPassado(oldPath, oldOut, yearly) {
+	function doAnoPassado(name, oldPath, oldOut, base) {
 		var now = new Date().getFullYear();
-		var onde = ondeOAno(oldPath, oldOut);
+		var onde = ondeOAno(name, oldPath, oldOut);
 
-		return !yearly && temAno(onde, now - 1) && !temAno(onde, now);
+		return !yearlyBase(base) && temAno(onde, now - 1) && !temAno(onde, now);
 	}
 
-	// de onde sai o ano da atração do índice: a pasta manda; sem ano nenhum nela, o output
-	function ondeOAno(oldPath, oldOut) {
-		return anosDe(oldPath).length ? oldPath : oldOut || '';
-	}
+	// de onde sai o ano da atração do índice: a pasta dela manda; sem ano nenhum nela, o output
+	function ondeOAno(name, oldPath, oldOut) {
+		var dela = ATR.pastasDoAno(oldPath, name).dela;
 
-	// os anos (20xx) escritos num caminho
-	function anosDe(path) {
-		return (String(path || '').match(/(?:^|[^0-9])20\d\d(?![0-9])/g) || []).map(function (m) {
-			return Number(m.slice(-4));
-		});
+		return ATR.anosDe(dela).length ? dela : ATR.pastasDoAno(oldOut, name, null, true).dela;
 	}
 
 	function temAno(path, y) {
@@ -1779,15 +1787,19 @@ projetos com o nome certo).
 
 	// path (a pasta ou o output da atração do índice) no ano do projeto. na virada do ano, a pasta do ano passado fica
 	// como está até o clique no chip do ano (state.paraEsteAno, pela pasta do índice), que leva os dois para este ano
-	function noAnoDoProjeto(path, oldPath, oldOut, yearly) {
+	function noAnoDoProjeto(path, name, oldPath, oldOut, base) {
 		var now = new Date().getFullYear();
+		var yearly = yearlyBase(base);
+		var p = ATR.pastasDoAno(path, name, base, path !== oldPath);
 
-		if (!doAnoPassado(oldPath, oldOut, yearly)) {
+		if (!doAnoPassado(name, oldPath, oldOut, base)) {
+			var dela = ATR.pastasDoAno(oldPath, name).dela;
+
 			// a pasta de outro ano fica, e o output também: os dois nunca vão para anos diferentes
-			return !yearly && anosDe(oldPath).length && !temAno(oldPath, now) ? path : ATR.shiftYear(path, yearly);
+			return !yearly && ATR.anosDe(dela).length && !temAno(dela, now) ? path : p.antes + ATR.shiftYear(p.dela, yearly);
 		}
 
-		return state.paraEsteAno[oldPath] ? ATR.swapYear(path, now - 1, now, true) : path;
+		return state.paraEsteAno[oldPath] ? p.antes + ATR.swapYear(p.dela, now - 1, now, true) : path;
 	}
 
 	// o ano trocado no projeto novo (pelo chip ou pelo card) é só daquele projeto: outro projeto novo, o pedido da janela
@@ -1801,7 +1813,8 @@ projetos com o nome certo).
 	}
 
 	// as atrações da busca do editor: a do projeto aberto, com a pasta gravada nele igual à do índice fora o ano (o projeto em
-	// BBB 2027, o índice em BBB 2026), fica no ano da pasta gravada. escolher a mesma atração não leva o projeto para outro ano
+	// BBB 2027, o índice em BBB 2026), fica no ano da pasta gravada. escolher a mesma atração não leva o projeto para outro ano.
+	// com mais de uma no índice (BBB 2026 e BBB 2027), elas ficam como estão, e a da pasta gravada entra antes
 	function noAnoDoEditado(matches) {
 		var saved = state.edSaved;
 		var gravada = saved.pasta ? semProjetos(saved.pasta) : '';
@@ -1813,29 +1826,53 @@ projetos com o nome certo).
 			return daPasta(m) && semProjetos(m.path) === gravada;
 		})) return matches;
 
-		return matches.map(function (m) {
-			var troca = daPasta(m) ? trocaDoAno(m.path, saved.pasta, gravada) : null;
+		var noAnoDela = matches.map(function (m) {
+			var troca = daPasta(m) ? trocaDoAno(m, saved.pasta, gravada) : null;
 
-			if (!troca) return m;
+			if (!troca) return null;
 
 			var here = troca(m.path);
 
-			return Object.assign({}, m, { path: here, display: displayPath(here), out: troca(m.out || '') }, m.yearFolder ? { yearFolder: yearFolderOf(here, m.name.toUpperCase(), true) } : {});
+			return Object.assign({}, m, { path: here, display: displayPath(here), out: troca(m.out || '', true) }, m.yearFolder ? { yearFolder: yearFolderOf(here, m.name.toUpperCase(), true) } : {});
+		});
+		var trocadas = noAnoDela.filter(Boolean);
+
+		if (trocadas.length > 1) return [trocadas[0]].concat(matches);
+
+		return matches.map(function (m, i) {
+			return noAnoDela[i] || m;
 		});
 	}
 
-	// a troca de um ano por outro que leva path à pasta gravada (com ou sem o ano curto junto), ou null
-	function trocaDoAno(path, pasta, gravada) {
+	// a atração escolhida no editor é a do projeto aberto, noutro ano que não o da pasta gravada? o output é o desse ano também
+	function noutroAno(m) {
+		var saved = state.edSaved || {};
+		var gravada = saved.pasta ? semProjetos(saved.pasta) : '';
+
+		return !!gravada && !m.isFilm && !!m.path && aepName(m.name) === saved.atracao && semProjetos(m.path) !== gravada && !!trocaDoAno(m, saved.pasta, gravada);
+	}
+
+	// a troca de um ano por outro que leva a pasta da atração à gravada (com ou sem o ano curto junto), ou null: só da pasta da
+	// atração para baixo (ATR.pastasDoAno) ou, se o ano gravado difere numa pasta de cima, no caminho todo depois do volume
+	function trocaDoAno(m, pasta, gravada) {
 		var achada = null;
 
-		anosDe(path).forEach(function (de) {
-			anosDe(pasta).forEach(function (para) {
-				[true, false].forEach(function (curto) {
-					var troca = function (p) {
-						return ATR.swapYear(p, de, para, curto);
-					};
+		ATR.anosDe(m.path).forEach(function (de) {
+			ATR.anosDe(pasta).forEach(function (para) {
+				[false, true].forEach(function (deCima) {
+					[true, false].forEach(function (curto) {
+						var leva = function (a, b) {
+							return function (path, saida) {
+								var p = deCima ? ATR.semVolume(path) : ATR.pastasDoAno(path, m.name, m.base, saida);
 
-					if (!achada && semProjetos(troca(path)) === gravada) achada = troca;
+								return p.antes + ATR.swapYear(p.dela, a, b, curto);
+							};
+						};
+						var troca = leva(de, para);
+
+						troca.volta = leva(para, de); // da gravada para a da atração
+						if (!achada && semProjetos(troca(m.path)) === gravada) achada = troca;
+					});
 				});
 			});
 		});
@@ -2073,7 +2110,7 @@ projetos com o nome certo).
 		var input = $('claq');
 
 		// a nova escolhida com a busca falhando: procura de novo por trás (conferirNova)
-		if (flow.attr && flow.attr.semConferir && !state.lookupBusy) lookup();
+		if (flow.attr && flow.attr.semConferir && !leituraDoCampo.noAr()) lookup();
 		input.value = input.value.replace(/\/+\s*$/, '');
 		flow.claquete = input.value.trim();
 		state.claqClosed = true;
@@ -2116,6 +2153,7 @@ projetos com o nome certo).
 				if (!flow.attr) {
 					// mais de uma atração com esse nome: escolher qual (as pastas aparecem depois)
 					var found = flow.matches.slice(0, LIST_MAX);
+					var ano = ATR.anoDasRepetidas(flow.matches);
 
 					list.appendChild(ATR.group(found.length ? 'escolha a atração' : 'nenhuma atração com esse nome'));
 					found.forEach(function (match) {
@@ -2125,7 +2163,7 @@ projetos com o nome certo).
 							$('claq').value = match.name.toUpperCase() + '/' + claqParts().parts.slice(1).join('/'); // o campo de agora (a lista pode ser a de antes)
 							flow.attr = match;
 							lookup();
-						}, match.display));
+						}, match.display, ano(match)));
 
 						if (igual) marcaLinha(row, match);
 					});
@@ -2142,7 +2180,7 @@ projetos com o nome certo).
 						flow.attr = escolhida; // o começo do campo pode ter mudado com a lista ainda na tela
 						flow.walk = null;
 						collapseClaq(true);
-					}, flow.attr.display));
+					}, flow.attr.display, ATR.anoDasRepetidas(flow.matches)(flow.attr)));
 					list.appendChild(ATR.sep());
 					if (!flow.walk && !state.buscaFalhou) list.appendChild(ATR.group('procurando as pastas…'));
 					else if (flow.walk) hint = levelRows(list, flow.walk, p.last, enterLevel, enterLevel);
@@ -2201,7 +2239,10 @@ projetos com o nome certo).
 
 		if (!marcada && state.marcarParecida) marcada = list.querySelector('.is-parecida');
 		else if (!marcada) marcada = marcadaDeAntes(panel, list);
-		if (marcada) marcada.classList.add('is-hover');
+		if (marcada) {
+			marcada.classList.add('is-hover');
+			PAD_COMBO.teclado(document); // o mouse parado em cima de outra não realça uma segunda
+		}
 
 		var marcou = state.marcarParecida && marcada;
 
@@ -2346,6 +2387,7 @@ projetos com o nome certo).
 
 		// ATRAÇÕES, também a que tem card seu
 		var attrs = atracoesDaLista(text, res, cards);
+		var ano = ATR.anoDasRepetidas(attrs);
 		var parecida = null;
 
 		if (attrs.length) {
@@ -2360,7 +2402,7 @@ projetos com o nome certo).
 				});
 
 				var marcada = !parecida && !!h.parecida && chaveDaAtracao(m) === h.parecida;
-				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), notaDaLinha(m, marcada), false, pick, m.display));
+				var row = list.appendChild(ATR.row(matchIcon(m), m.name.toUpperCase(), notaDaLinha(m, marcada), false, pick, m.display, ano(m)));
 
 				if (!marcada) return;
 				parecida = m;
@@ -3022,12 +3064,11 @@ projetos com o nome certo).
 		var out;
 
 		if (a.fromIndex && a.oldPath) {
-			var yearly = yearlyBase(a.base);
-			var here = noAnoDoProjeto(a.oldPath, a.oldPath, a.oldOut, yearly);
+			var here = noAnoDoProjeto(a.oldPath, a.name, a.oldPath, a.oldOut, a.base);
 
-			out = a.oldOut ? noAnoDoProjeto(a.oldOut, a.oldPath, a.oldOut, yearly) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
+			out = a.oldOut ? noAnoDoProjeto(a.oldOut, a.name, a.oldPath, a.oldOut, a.base) : a.base && a.base.outPattern ? indexOut(a.base, name, here) : a.out;
 
-			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearly) });
+			return Object.assign({}, a, { path: here, display: displayPath(here), out: out, yearFolder: yearFolderOf(here, name, yearlyBase(a.base)) });
 		}
 		if (a.newOrg && a.base) {
 			var path = fillPattern(a.base.pattern, name, a.base.label);
@@ -3061,7 +3102,7 @@ projetos com o nome certo).
 		// segue sem o destino: procura de novo por trás, e ele aparece quando a busca responder
 		if (falhou && !flow.walk) lookup();
 		// a atração já escolhida e nada depois da barra (ou a busca que falhou): as pastas que ainda não chegaram não mudam nada
-		else if (state.lookupBusy && !(escolhida && (!p.last || falhou))) return enterComALista();
+		else if (leituraDoCampo.noAr() && !(escolhida && (!p.last || falhou))) return enterComALista();
 
 		if (p.deep) {
 			if (!flow.attr) return; // escolher a atração na lista
@@ -3070,8 +3111,11 @@ projetos com o nome certo).
 
 			if (first) {
 				$('claq').value = p.parts.slice(0, -1).join('/') + '/' + first;
-				return lookupNow().then(function () {
-					claqEnter(true);
+				lookup();
+
+				// a pausa e até 3 s da resposta
+				return leituraDoCampo.espera(LOOKUP_MS + 40 + 3000).then(function (res) {
+					if (res !== 'largada') claqEnter(true);
 				});
 			}
 			state.claqClosed = true;
@@ -3112,23 +3156,21 @@ projetos com o nome certo).
 		var pend = state.enterPendente = { texto: $('claq').value, tab: !!depois }; // o de antes, se havia, deixa de esperar
 
 		setTimeout(function () {
-			if (state.enterPendente !== pend || !state.lookupBusy || state.claqClosed || state.screen !== 'claquete') return;
+			if (state.enterPendente !== pend || !leituraDoCampo.noAr() || state.claqClosed || state.screen !== 'claquete') return;
 			state.procurando = true;
 			renderAttractions();
 		}, ESPERA_VISTA_MS);
-		waitUntil(function () {
-			return state.enterPendente !== pend || !state.lookupBusy;
-		}, ENTER_ESPERA_MS).then(function () {
+		leituraDoCampo.espera(ENTER_ESPERA_MS, true).then(function (res) {
 			if (state.enterPendente !== pend) return;
 
 			var vale = $('claq').value === pend.texto && !state.claqClosed && state.screen === 'claquete';
 
 			largaEnter();
-			if (vale && !state.lookupBusy) {
+			if (!vale || res === 'largada') return;
+			if (res !== 'demorou') {
 				(depois || claqEnter)(true);
 				if (pend.enter) claqEnter(true); // o Enter que veio depois do Tab
-			}
-			else if (vale) {
+			} else {
 				// não respondeu: como a busca que falhou (o Enter de novo procura de novo). se ela ainda chegar, a lista entra
 				state.buscaFalhou = true;
 				flow.matches = [];
@@ -3142,14 +3184,15 @@ projetos com o nome certo).
 	// ninguém mais espera a lista: a de antes volta ao lugar do "procurando…"
 	function largaEnter() {
 		state.enterPendente = null;
+		leituraDoCampo.desiste();
 		if (!state.procurando) return;
 		state.procurando = false;
 		if (state.screen === 'claquete') renderAttractions();
 	}
 
-	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms (a leitura das pastas na rede lenta: NODE_READ_MS)
+	// espera test() ficar verdadeiro, de 40 em 40 ms, até ms
 	function waitUntil(test, ms) {
-		var end = Date.now() + (ms || NODE_READ_MS + 1000);
+		var end = Date.now() + ms;
 
 		return new Promise(function (resolve) {
 			var tick = function () {
@@ -3158,21 +3201,6 @@ projetos com o nome certo).
 			};
 
 			tick();
-		});
-	}
-
-	// a busca de agora (o Enter não espera a pausa da digitação, mas espera a resposta: até 3 s)
-	function lookupNow() {
-		var tries = 0;
-
-		return new Promise(function (resolve) {
-			var wait = function () {
-				if ((state.lookupTimer || state.lookupBusy) && ++tries < 75) return setTimeout(wait, 40);
-				resolve();
-			};
-
-			lookup();
-			setTimeout(wait, LOOKUP_MS + 40);
 		});
 	}
 
@@ -3751,11 +3779,11 @@ projetos com o nome certo).
 		var monthly = attr.isFixed && base && (MONTH_TOKENS.test(base.pattern) || MONTH_TOKENS.test(base.filePattern || ''));
 
 		// a pasta do ano passado, na virada: o chip diz o ano da pasta, e o clique vai e volta (só nesta atração)
-		if (!monthly && attr.fromIndex && doAnoPassado(attr.oldPath, attr.oldOut, yearlyBase(base))) {
+		if (!monthly && attr.fromIndex && doAnoPassado(attr.name, attr.oldPath, attr.oldOut, base)) {
 			var trouxe = !!state.paraEsteAno[attr.oldPath];
 
 			// a pasta escolhida à mão (ou a do PROMeiro) é de outro ano: o chip não diz o do índice
-			if (flow.pick.custom && !temAno(flow.pick.path, trouxe ? now : now - 1)) return;
+			if (flow.pick.custom && !temAno(ATR.pastasDoAno(flow.pick.path, attr.name, base).dela, trouxe ? now : now - 1)) return;
 
 			box.appendChild(ruleChip(CAL_SVG, String(trouxe ? now : now - 1), trouxe ? 'trocado' : 'ano passado', 'o ano da pasta: clique para trocar (o que passou, o de agora)', trouxe, function () {
 				state.paraEsteAno[attr.oldPath] = !trouxe;
@@ -3789,9 +3817,9 @@ projetos com o nome certo).
 		if (attr.isCustom) return false;
 		if (attr.fromIndex && attr.oldPath) {
 			// no tipo com {ano}, também a pasta de um ano que passou (vem para o do projeto)
-			if (yearlyBase(attr.base)) return anosDe(attr.oldPath + ' ' + (attr.oldOut || '')).length > 0;
+			if (yearlyBase(attr.base)) return ATR.anosDe(ATR.pastasDoAno(attr.oldPath, attr.name, attr.base).dela + ' ' + ATR.pastasDoAno(attr.oldOut, attr.name, attr.base, true).dela).length > 0;
 
-			return temAno(ondeOAno(attr.oldPath, attr.oldOut), new Date().getFullYear());
+			return temAno(ondeOAno(attr.name, attr.oldPath, attr.oldOut), new Date().getFullYear());
 		}
 
 		return yearlyBase(attr.base);
@@ -3814,7 +3842,7 @@ projetos com o nome certo).
 		var p = claqParts();
 
 		state.pickKey = null;
-		if (state.lookupBusy && p.deep) return lookupDeNovo(); // a leitura no ar é da pasta de antes
+		if (leituraDoCampo.noAr() && p.deep) return lookupDeNovo(); // a leitura no ar é da pasta de antes
 		if (flow.attr && p.deep && flow.walk) {
 			var vez = refazDestino(rePick);
 			var walk = await walkDoCampo(flow.attr, p);
@@ -4279,38 +4307,31 @@ projetos com o nome certo).
 		return state.outCustom || fillWhat(state.plan && state.plan.output) || '';
 	}
 
-	function outParts() {
-		var parts = $('out-in').value.replace(/^\s*\/+/, '').split('/');
+	function outParts(texto) {
+		var parts = (texto == null ? $('out-in').value : texto).replace(/^\s*\/+/, '').split('/');
 
 		return { levels: parts.slice(0, -1), last: parts[parts.length - 1].trim(), parts: parts };
 	}
 
-	function outLookup(open) {
-		clearTimeout(state.outTimer);
+	// as pastas da subpasta digitada. o contexto da vez é a pasta de partida; sem nada digitado, as pastas dela
+	var leituraDoOutput = PAD_UTIL.leituraDoDigitado({
+		pausa: 60,
+		vazio: function () {
+			return false;
+		},
+		ler: async function (vez) {
+			var o = outParts(vez.texto);
+			var walk = await walkPath(vez.contexto, o.levels, o.last, true);
 
-		var seq = state.outSeq = (state.outSeq || 0) + 1;
-		var base = outBase();
+			walk.dono = vez.contexto;
 
-		state.outOpen = open !== false;
-		state.outBusy = false;
-		if (!base || state.outSkip) {
-			state.outWalk = null;
-			return renderOut();
-		}
+			return walk;
+		},
+		mostrar: function (walk, vez) {
+			var o = outParts(vez.texto);
 
-		state.outBusy = true;
-		state.outTimer = setTimeout(async function () {
-			var typed = $('out-in').value;
-			var o = outParts();
-			var walk = await walkPath(base, o.levels, o.last, true);
-
-			walk.dono = base;
-
-			if (seq !== state.outSeq) return;
-			state.outBusy = false;
-			if (!flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
+			if (!flow.pick) return leituraDoOutput.larga(); // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
-			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
 			avisaNomes();
 
 			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
@@ -4322,7 +4343,35 @@ projetos com o nome certo).
 				}
 			}
 			renderOut();
-		}, 60);
+		},
+		// a pasta que não dá para ler não cai aqui (o walk vem com naoLida): só um defeito. conta como ela, e o Criar não grava
+		falhou: function (err, vez) {
+			state.outAutoSettle = false;
+			state.outWalk = walkSemLeitura(vez.contexto, outParts(vez.texto));
+			state.outWalk.dono = vez.contexto;
+			renderOut();
+		}
+	});
+
+	// pessoa: ela digitou (e não a janela, que relê)
+	function outLookup(open, pessoa) {
+		var base = outBase();
+		var typed = $('out-in').value;
+
+		state.outOpen = open !== false;
+		if (!base || state.outSkip) {
+			outWalkSai();
+			return renderOut();
+		}
+		if (pessoa) leituraDoOutput.digitou(typed, base);
+		else leituraDoOutput.le(typed, base, true);
+	}
+
+	// a lista do output na tela é a deste texto?
+	function outDoTexto(texto) {
+		var lida = leituraDoOutput.lida();
+
+		return !!state.outWalk && !!lida && lida.texto === texto;
 	}
 
 	// uma pasta da lista (clique ou Enter): entra nela e, com pastas dentro, mostra o nível de dentro; sem pastas, volta
@@ -4342,7 +4391,7 @@ projetos com o nome certo).
 	// a lista do output era de outra pasta de partida (outra pasta…, outra atração): não vale mais
 	function outWalkSai() {
 		state.outWalk = null;
-		state.outWalkFor = null;
+		leituraDoOutput.larga();
 	}
 
 	// "outra pasta…": o navegador de pastas, aberto na pasta do output (ou na mais perto que existe)
@@ -4370,8 +4419,8 @@ projetos com o nome certo).
 		avisaNomes(true);
 		// com a lista fechada, só quando há subpasta digitada: ela vai para a pasta de agora
 		if (base && state.outWalk && state.outWalk.dono !== base && (open || outDigitado())) {
-			outWalkSai();
-			outLookup(!!state.outOpen); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…")
+			state.outWalk = null;
+			outLookup(!!state.outOpen); // as pastas da base de agora (sem redesenhar aqui: a lista diz "procurando…"); o Enter à espera segue
 		}
 
 		var walk = state.outWalk;
@@ -4474,7 +4523,9 @@ projetos com o nome certo).
 
 		if (!digitado || state.outSkip || !outBase()) return true;
 
-		return !!state.outWalk && state.outWalk.dono === outBase() && nomesDoCampo(String(state.outWalkFor || '').split('/')) === digitado;
+		var lida = leituraDoOutput.lida();
+
+		return !!state.outWalk && state.outWalk.dono === outBase() && !!lida && nomesDoCampo(lida.texto.split('/')) === digitado;
 	}
 
 	// o output que vai para o projeto: a pasta de partida + as subpastas (as novas são criadas)
@@ -4511,7 +4562,7 @@ projetos com o nome certo).
 
 	// nada no ar: a escolha, o plano e (comOutput) a subpasta do output são os do texto de agora
 	function projetoLido(comOutput) {
-		return !state.lookupBusy && !destinoNoAr() && !(flow.pick && (state.planBusy || !state.plan)) && !(flow.pick && comOutput && !outLido());
+		return !leituraDoCampo.noAr() && !destinoNoAr() && !(flow.pick && (state.planBusy || !state.plan)) && !(flow.pick && comOutput && !outLido());
 	}
 
 	// uma pasta com o nome digitado dentro não deu para ler: não se sabe se ele existe
@@ -4559,14 +4610,14 @@ projetos com o nome certo).
 		var planPedido = false;
 
 		state.demorou = false;
-		if ((deNovo && state.lookupBusy) || (!state.lookupBusy && projetoNaoLido(false))) lookupDeNovo();
+		if ((deNovo && leituraDoCampo.noAr()) || (!leituraDoCampo.noAr() && projetoNaoLido(false))) lookupDeNovo();
 		else if (deNovo && destinoNoAr() && state.refazendo.deNovo) state.refazendo.deNovo();
 		else if (deNovo && flow.pick && state.planBusy) planCriar();
-		if (deNovo) state.outBusy = false;
+		if (deNovo && !outLido()) leituraDoOutput.larga();
 		if (projetoNaoLido(comOutput)) outWalkSai();
 
 		var res = await esperaLeitura(texto, function () {
-			if (state.lookupBusy || destinoNoAr()) return false;
+			if (leituraDoCampo.noAr() || destinoNoAr()) return false;
 			if (!flow.pick) return true;
 			if (!state.plan && !state.planBusy) {
 				if (planPedido) return true; // o plano falhou de novo: o aviso dele já está no rodapé
@@ -4575,7 +4626,7 @@ projetos com o nome certo).
 			}
 			if (!state.plan || state.planBusy) return false;
 			if (!comOutput || outLido()) return true;
-			if (!state.outBusy) outLookup(!!state.outOpen);
+			if (!leituraDoOutput.noAr()) outLookup(!!state.outOpen);
 
 			return false;
 		});
@@ -4824,9 +4875,7 @@ projetos com o nome certo).
 		if (state.editorKey !== key) {
 			state.editorKey = key;
 			// os campos são outros: a busca do projeto de antes não vale, e o Enter só salva depois de a pessoa mexer
-			clearTimeout(state.edTimer);
-			state.edSeq = (state.edSeq || 0) + 1;
-			state.edBusy = false;
+			leituraDoEditor.larga();
 			soltaEspera(); // o Salvar à espera era do projeto de antes
 			state.edAuto = false;
 			state.edInteragiu = false;
@@ -4837,14 +4886,13 @@ projetos com o nome certo).
 			state.edAttr = null;
 			state.edCard = null;
 			state.edWalk = null;
-			state.edWalkFor = null;
 			state.edLevelsDone = !!cur.quadro;
 			state.edRoot = cur.root || '';
 			state.edOutput = cur.output || '';
 			state.edOutputAuto = false; // o output veio da atração escolhida aqui (e segue a subpasta), não do projeto nem da mão
 			state.edOutputHand = false; // o output escolhido à mão aqui: trocar a atração não muda
 			// o gravado no projeto (quadro: o último nível, o começo do nome do .aep; pasta: a da atração, sem o quadro)
-			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '', pasta: pastaDaAtracao(cur) };
+			state.edSaved = { atracao: aepName(cur.atracao || ''), quadro: aepName(String(cur.quadro || '').split('/').pop()), output: cur.output || '', root: cur.root || '', niveis: String(cur.quadro || '').split('/').filter(Boolean), pasta: pastaDaAtracao(cur) };
 			semAnoTrocado(); // o projeto novo que estava sendo montado saiu da tela
 			$('ed-designer').value = cur.designer;
 			$('ed-atr-list').hidden = true;
@@ -4890,6 +4938,7 @@ projetos com o nome certo).
 
 	function edMarcar() {
 		state.edBase = edEstado();
+		state.edPastaDe = state.edCampoDe = aepName(edParts().first); // a atração do campo, e a da pasta do projeto
 	}
 
 	function edPendente() {
@@ -5241,8 +5290,9 @@ projetos com o nome certo).
 		var now = state.current ? String(state.current.fileName || '').replace(/\.aep$/i, '') : '';
 		var span = $('ed-file').querySelector('span');
 
-		// a atração foi digitada ou escolhida: o "escolha a atração" não vale mais (com a barra, só a escolhida)
-		if (name && (!edParts().deep || state.edAttr || state.edLevelsDone) && /PAD_090/.test($('proj-status').textContent)) status('');
+		// a atração foi digitada ou escolhida: o "escolha a atração" não vale mais (com a barra, só a escolhida). com o texto que
+		// o Salvar recusou (edAvisoDe), fica
+		if (name && (edParts().deep ? state.edAttr || state.edLevelsDone : !edSoDigitada() || $('ed-atracao').value !== state.edAvisoDe) && /PAD_090/.test($('proj-status').textContent)) status('');
 		span.textContent = '';
 		span.appendChild(el('b', null, name || '…'));
 		span.appendChild(document.createTextNode('.aep'));
@@ -5251,96 +5301,136 @@ projetos com o nome certo).
 
 	// a busca da atração no editor: a mesma do projeto novo (searchAll) e a mesma lista (pickGroups: NO TRELLO,
 	// FILMES, ATRAÇÕES e a NOVA); auto (o nome do arquivo) já marca a primeira. com a barra: a atração (a clicada, a
-	// de nome igual ou a única achada) e as pastas do nível digitado
-	function edLookup(text, auto) {
-		clearTimeout(state.edTimer);
+	// de nome igual ou a única achada) e as pastas do nível digitado. o contexto da vez: { p (null na auto), first (o que se
+	// busca), auto, soPastas (o Enter completou o nome: a atração já é a certa, e as pastas são aceitas) }
+	var leituraDoEditor = PAD_UTIL.leituraDoDigitado({
+		pausa: LOOKUP_MS,
+		vazio: function (vez) {
+			return !aepName(vez.contexto.first);
+		},
+		ler: async function (vez) {
+			var c = vez.contexto;
 
-		var seq = state.edSeq = (state.edSeq || 0) + 1;
-		var p = auto ? null : edParts();
-		var typed = $('ed-atracao').value;
-		var first = p ? p.first : text;
+			if (!c.soPastas) await edBusca(vez);
+			if (!vez.vale() || !c.p || !c.p.deep || !state.edAttr) return null;
 
-		state.edBusy = false;
-		state.edAuto = !!auto; // a busca sozinha no ar: o Enter não salva antes de a atração dela aparecer
+			return walkDoCampo(state.edAttr, c.p);
+		},
+		mostrar: function (walk, vez) {
+			var c = vez.contexto;
 
-		if (!p || !p.deep) {
-			if (!(state.edAttr && p && aepName(state.edAttr.name) === aepName(first) && state.edPicked)) state.edAttr = null;
-			state.edWalk = null;
-			state.edWalkFor = null;
-		} else if (state.edWalk && !walkVale(state.edWalk, p)) {
-			state.edWalk = null; // outra atração colada por cima: as pastas da de antes saem já
-			state.edWalkFor = null;
-			edRenderList();
-		}
-		if (!aepName(first)) {
-			state.edAuto = false;
-			state.edRes = { matches: [], cards: [] };
-			edRenderList();
-			return;
-		}
-
-		state.edBusy = true; // até a lista deste texto chegar (o Salvar e o Enter esperam por ela)
-		state.edTimer = setTimeout(async function () {
-			var res;
-			var falhou = false;
-
-			try {
-				res = await searchAll(first);
-				res.matches = noAnoDoEditado(res.matches);
-			} catch (err) {
-				falhou = true;
-				res = { matches: [], cards: [] };
-			}
-
-			if (seq !== state.edSeq) return;
-
-			state.edRes = res;
-			state.edAuto = false;
-			state.edFalhou = falhou;
-			if (!p || !p.deep) state.edBusy = false;
-
-			if (p && p.deep) {
-				var exact = res.matches.filter(function (m) {
-					return aepName(m.name) === aepName(p.first);
-				});
-				// a atração nova (dos chips) e o tipo fixo ficam enquanto o começo do campo for o nome deles
-				// (e a escolhida, com a busca que falhou: as pastas dela vêm do disco)
-				var custom = state.edAttr && (falhou || state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
-
-				if (!custom && (!state.edAttr || !res.matches.some(function (m) {
-					return m.path === state.edAttr.path;
-				}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
-
-				var walk = state.edAttr ? await walkDoCampo(state.edAttr, p) : null;
-
-				if (seq !== state.edSeq) return;
-				state.edBusy = false;
+			if (c.p && c.p.deep) {
 				state.edWalk = walk;
-				state.edWalkFor = typed; // o texto que esta lista lê (o Enter e o Tab conferem)
 				avisaNomes();
+				if (c.soPastas) return edAcceptLevels();
 				if (state.edAutoSettle) {
 					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
-					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
+					var settle = !c.p.last && walk && (all || !(walk.info && walk.info.folders.length));
 
 					state.edAutoSettle = false;
 					state.edSettleAll = false;
 					// só a atração (o chip do tipo, sem pasta abaixo): fica escolhida, como na lista
-					if (settle && !state.edWalk.segs.length) return edPick(state.edAttr);
+					if (settle && !walk.segs.length) return edPick(state.edAttr);
 					if (settle && edAcceptLevels()) return;
 				}
 			}
 
-			state.edWalkFor = typed;
-
-			if (auto && res.matches.length) {
-				edPick(res.matches[0], text);
+			if (c.auto && state.edRes.matches.length) {
+				edPick(state.edRes.matches[0], c.first);
 
 				return edMarcar(); // a atração que a busca sozinha marcou não é edição da pessoa
 			}
 			// a busca sozinha (o nome do arquivo) sem nenhuma atração: a lista não abre, ficam o nome e o aviso
-			if (auto) state.edTyped = true;
+			if (c.auto) state.edTyped = true;
 			edRenderList();
-		}, LOOKUP_MS);
+		},
+		// a busca que falha e a pasta que não dá para ler não caem aqui (edFalhou, naoLida): só um defeito. conta como elas, e
+		// o Salvar não grava
+		falhou: function (err, vez) {
+			var p = vez.contexto.p;
+
+			state.edAuto = false;
+			state.edFalhou = true;
+			state.edAutoSettle = false;
+			state.edSettleAll = false;
+			if (p && p.deep) {
+				state.edLevelsDone = false;
+				state.edWalk = walkSemLeitura(state.edAttr ? state.edAttr.path : '', p);
+				state.edWalk.dono = aepName(p.first);
+			}
+			edRenderList();
+		},
+		apagou: function () {
+			leituraDoEditor.larga(); // sem atração no campo, nenhuma lista foi lida
+			state.edAuto = false;
+			state.edRes = { matches: [], cards: [] };
+			edRenderList();
+		}
+	});
+
+	// a busca (edRes) e, com a barra, a atração dela (edAttr). a que falha não lança: fica sem achadas, com o edFalhou
+	async function edBusca(vez) {
+		var p = vez.contexto.p;
+		var res;
+		var falhou = false;
+
+		try {
+			res = await searchAll(vez.contexto.first);
+			res.matches = noAnoDoEditado(res.matches);
+		} catch (err) {
+			falhou = true;
+			res = { matches: [], cards: [] };
+		}
+
+		if (!vez.vale()) return;
+
+		state.edRes = res;
+		state.edAuto = false;
+		state.edFalhou = falhou;
+		if (!p || !p.deep) return;
+
+		var exact = res.matches.filter(function (m) {
+			return aepName(m.name) === aepName(p.first);
+		});
+		// a atração nova (dos chips) e o tipo fixo ficam enquanto o começo do campo for o nome deles
+		// (e a escolhida, com a busca que falhou: as pastas dela vêm do disco)
+		var custom = state.edAttr && (falhou || state.edAttr.isNewAttr || state.edAttr.isFixed || state.edAttr.isCustom) && aepName(state.edAttr.name) === aepName(p.first);
+
+		if (!custom && (!state.edAttr || !res.matches.some(function (m) {
+			return m.path === state.edAttr.path;
+		}))) state.edAttr = exact.length === 1 ? exact[0] : res.matches.length === 1 ? res.matches[0] : null;
+	}
+
+	// auto: a busca sozinha (text: o nome do arquivo). pessoa: ela digitou (e não a janela, que relê)
+	function edLookup(text, auto, pessoa) {
+		var typed = $('ed-atracao').value;
+		var p = auto ? null : edParts();
+		var c = { p: p, first: p ? p.first : text, auto: !!auto };
+
+		state.edAuto = !!auto; // a busca sozinha no ar: o Enter não salva antes de a atração dela aparecer
+
+		if (!p || !p.deep) {
+			if (!(state.edAttr && p && aepName(state.edAttr.name) === aepName(c.first) && state.edPicked)) state.edAttr = null;
+			edWalkSai();
+		} else if (state.edWalk && !walkVale(state.edWalk, p)) {
+			edWalkSai(); // outra atração colada por cima: as pastas da de antes saem já
+			edRenderList();
+		}
+		if (pessoa) leituraDoEditor.digitou(typed, c);
+		else leituraDoEditor.le(typed, c, true);
+	}
+
+	// as pastas da lista eram de outra atração (ou o campo não tem mais a barra): nenhuma leitura feita vale
+	function edWalkSai() {
+		state.edWalk = null;
+		leituraDoEditor.larga();
+	}
+
+	// a lista do editor na tela é a deste texto?
+	function edDoTexto(texto) {
+		var lida = leituraDoEditor.lida();
+
+		return !!lida && lida.texto === texto;
 	}
 
 	function edRenderList() {
@@ -5356,6 +5446,7 @@ projetos com o nome certo).
 			if (p.deep) {
 				if (!state.edAttr) {
 					var m = res.matches.slice(0, LIST_MAX);
+					var ano = ATR.anoDasRepetidas(res.matches);
 
 					list.appendChild(ATR.group(m.length ? 'escolha a atração' : 'nenhuma atração com esse nome'));
 					m.forEach(function (match) {
@@ -5363,7 +5454,7 @@ projetos com o nome certo).
 							state.edAttr = match;
 							$('ed-atracao').value = match.name.toUpperCase() + '/' + p.parts.slice(1).join('/');
 							edLookup($('ed-atracao').value, false);
-						}, match.display));
+						}, match.display, ano(match)));
 					});
 					return;
 				}
@@ -5376,7 +5467,7 @@ projetos com o nome certo).
 				// clicar na atração escolhida fica só com ela (sem pasta abaixo), como no projeto novo
 				list.appendChild(ATR.row(matchIcon(state.edAttr), state.edAttr.name.toUpperCase(), state.edAttr.tipo || '', true, function () {
 					edPick(escolhida);
-				}, escolhida.display));
+				}, escolhida.display, ATR.anoDasRepetidas(res.matches)(escolhida)));
 				list.appendChild(ATR.sep());
 				if (!state.edWalk) return list.appendChild(ATR.group('procurando as pastas…'));
 				levelRows(list, state.edWalk, p.last, edEnterLevel, edEnterLevel);
@@ -5509,13 +5600,14 @@ projetos com o nome certo).
 		var segs = walk.segs;
 
 		state.edLevelsDone = true;
+		state.edPastaDe = aepName(attr.name);
 		state.edRoot = segs.length ? walk.path : attr.path;
 		pathValue($('ed-root'), displayPath(state.edRoot));
 		$('ed-atracao').value = attr.name.toUpperCase() + segs.map(function (s) {
 			return '/' + s.name.toUpperCase();
 		}).join('');
 		// o output segue a subpasta, dentro da pasta de output da atração (o escolhido à mão fica)
-		edOutputOf(outWithSegs(attr.out, segs), aepName(attr.name), segs.length > 0);
+		edOutputOf(attr, segs);
 		edRenderList();
 		edFile();
 
@@ -5537,31 +5629,85 @@ projetos com o nome certo).
 		$('ed-atracao').value = match.name.toUpperCase();
 		if (typed && !$('ed-what').value && rest.indexOf(atr + ' ') === 0) $('ed-what').value = rest.slice(atr.length + 1);
 		if (match.path) {
+			state.edPastaDe = atr;
 			state.edRoot = match.path;
 			pathValue($('ed-root'), displayPath(match.path));
 		}
-		edOutputOf(match.out || '', atr);
+		edOutputOf(match, []);
 		edRenderList();
 		edFile();
 	}
 
-	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, como no projeto novo),
-	// a não ser que tenha sido escolhido à mão aqui. de volta à atração gravada sem pasta abaixo (ou sem output nela),
-	// volta o output gravado. sem output na atração, fica sem output
-	function edOutputOf(out, atr, deeper) {
+	// a atração ou a pasta trocada no editor: o output vira o dela (com as pastas abaixo da atração, segs, como no projeto novo),
+	// a não ser que tenha sido escolhido à mão aqui. de volta à pasta gravada, ou à atração gravada sem pasta abaixo (ou sem
+	// output nela), volta o output gravado. a mesma atração noutro ano: outputDoAno. sem output na atração, fica sem output
+	function edOutputOf(m, segs) {
 		if (state.edOutputHand) return;
 
 		var saved = state.edSaved || { atracao: '', output: '' };
+		var out = outWithSegs(m.out || '', segs);
 
-		if (saved.atracao && atr === saved.atracao && saved.output && !(deeper && out)) {
-			state.edOutput = saved.output;
-			state.edOutputAuto = false;
-		} else {
-			// sem output na atração nova, fica sem output (nunca o da atração de antes)
-			state.edOutput = out || '';
-			state.edOutputAuto = !!out;
+		if (saved.output && aepName(m.name) === saved.atracao) {
+			if (noutroAno(m)) out = outputDoAno(m, segs) || saved.output;
+			else if (!segs.length || !out || semProjetos(state.edRoot) === semProjetos(saved.root)) out = saved.output;
 		}
+		// o gravado fica como está; sem output na atração nova, fica sem output (nunca o da atração de antes)
+		state.edOutput = out;
+		state.edOutputAuto = !!out && out !== saved.output;
 		pathValue($('ed-output'), displayPath(state.edOutput));
+	}
+
+	// a mesma atração noutro ano: o output padrão dela (o do ano gravado, com as pastas do quadro) vai para o ano escolhido, e
+	// a subpasta que ele tinha a mais fica (…/2026/PROMO → …/2027/PROMO). '' com um output fora do padrão: esse não muda
+	function outputDoAno(m, segs) {
+		var saved = state.edSaved;
+		var gravada = semProjetos(saved.pasta);
+		var troca = trocaDoAno(m, saved.pasta, gravada);
+		// o output da atração no ano gravado: o do índice, se ele tem essa pasta, ou o da escolhida com o ano trocado
+		var padroes = ((state.edRes && state.edRes.matches) || []).filter(function (x) {
+			return !x.isFilm && aepName(x.name) === saved.atracao && !!x.path && semProjetos(x.path) === gravada;
+		}).map(function (x) {
+			return x.out;
+		}).concat(troca(m.out || '', true)).filter(Boolean);
+
+		for (var i = 0; i < padroes.length; i++) {
+			var resto = pastasDepoisDe(saved.output, padroes[i]);
+
+			if (resto) {
+				var quadro = saved.niveis;
+				var segue = quadro.length > 0 && quadro.every(function (nome, n) {
+					return aepName(resto[n]) === aepName(nome);
+				});
+				// a escolhida sem output no índice: o do ano gravado, no ano dela
+				var out = m.out || troca.volta(padroes[i], true);
+
+				// o output que seguia o quadro segue o de agora; o que não seguia fica com a subpasta dele
+				if (segue || !resto.length) out = outWithSegs(out, segs);
+
+				return (segue ? resto.slice(quadro.length) : resto).reduce(joinPath, out);
+			}
+		}
+
+		return '';
+	}
+
+	// as pastas de path depois de base ([] quando são a mesma), ou null se path não está nela
+	function pastasDepoisDe(path, base) {
+		var alvo = PAD_CAMINHOS.chave(String(base).replace(/[\\\/]+$/, ''));
+		var resto = [];
+
+		path = String(path).replace(/[\\\/]+$/, '');
+		while (path) {
+			if (PAD_CAMINHOS.chave(path) === alvo) return resto;
+
+			var m = /^(.*?)[\\\/]+([^\\\/]+)$/.exec(path);
+
+			if (!m) return null;
+			resto.unshift(m[2]);
+			path = m[1];
+		}
+
+		return null;
 	}
 
 	// o caminho no campo, mostrando o fim (a parte que muda); a marca LTR no começo deixa a barra inicial (/Volumes/…) no lugar
@@ -5608,7 +5754,7 @@ projetos com o nome certo).
 
 	// as pastas digitadas no campo já foram lidas? (as aceitas, e o campo sem elas, não esperam nada)
 	function edLido() {
-		return !edParts().deep || !!state.edLevelsDone || state.edWalkFor === $('ed-atracao').value;
+		return !edParts().deep || !!state.edLevelsDone || edDoTexto($('ed-atracao').value);
 	}
 
 	function botaoSalvar() {
@@ -5616,6 +5762,15 @@ projetos com o nome certo).
 
 		$('ed-save').textContent = ocupado ? 'Salvando…' : 'Salvar';
 		$('ed-save').disabled = ocupado;
+	}
+
+	// outra atração só digitada, sem escolher na lista? a pasta e o output na tela ainda são os de antes: o nome mudaria e o
+	// projeto ficaria na pasta antiga. a do projeto (ou a que a busca sozinha marcou), não mexida ou digitada de novo, vale
+	function edSoDigitada() {
+		var first = aepName(edParts().first);
+		var escolhida = state.edPicked || (state.edLevelsDone && state.edAttr && aepName(state.edAttr.name) === first);
+
+		return !!first && !escolhida && !(first === state.edCampoDe && first === state.edPastaDe);
 	}
 
 	// → true quando o Salvar pode seguir com o que está no campo. antes das pastas do texto de agora, ele espera por elas;
@@ -5626,15 +5781,15 @@ projetos com o nome certo).
 		};
 		var res = 'pronto';
 
-		if (state.demorou) state.edBusy = false;
+		if (state.demorou && !edLido()) leituraDoEditor.larga(); // a que não voltou é pedida de novo
 		state.demorou = false;
 		if (semResposta()) {
-			state.edWalkFor = null; // falhou: lê de novo
+			leituraDoEditor.larga(); // falhou: lê de novo
 			state.edLevelsDone = false;
 		}
 		if (!edLido()) res = await esperaLeitura('Salvando…', function () {
 			if (edLido()) return true;
-			if (!state.edBusy) edLookup($('ed-atracao').value, false);
+			if (!leituraDoEditor.noAr()) edLookup($('ed-atracao').value, false);
 
 			return false;
 		});
@@ -5652,10 +5807,11 @@ projetos com o nome certo).
 		}
 
 		// as pastas digitadas e ainda não aceitas: fica o digitado (o que existe é usado, o resto é novo)
-		if (!edParts().deep || state.edLevelsDone || edAcceptLevels()) return true;
-		// outra atração, que a busca não achou (ou achou mais de uma): a pasta e o output na tela ainda são os de antes
-		if (aepName(edParts().first) === state.edSaved.atracao) return true;
+		if (edParts().deep ? state.edLevelsDone || edAcceptLevels() : !edSoDigitada()) return true;
+		// outra atração, só digitada ou, com a barra, que a busca não achou (ou achou mais de uma)
+		if (edParts().deep && aepName(edParts().first) === state.edSaved.atracao) return true;
 		state.edTyped = false;
+		state.edAvisoDe = $('ed-atracao').value;
 		edRenderList();
 		status('#PAD_090 - escolha a atração do projeto.', 'error');
 		$('ed-atracao').focus();
@@ -5935,14 +6091,27 @@ projetos com o nome certo).
 	function comboKeys(id, listId, complete, pending) {
 		var list = $(listId);
 		// a atração já escolhida (no topo da lista das pastas) fica fora: as setas andam pelas opções (os chips
-		// dos tipos da atração nova também)
-		var items = function () {
+		// dos tipos da atração nova também). o mouse, com uma marcada, leva a marca também para ela
+		var rows = function () {
 			return Array.prototype.filter.call(list.querySelectorAll('.combo-item, .tipo-chip'), function (it) {
-				return it.offsetParent !== null && !(it.classList.contains('combo-item') && it.classList.contains('is-on'));
+				return it.offsetParent !== null;
+			});
+		};
+		var items = function () {
+			return rows().filter(function (it) {
+				return !(it.classList.contains('combo-item') && it.classList.contains('is-on')) || it.classList.contains('is-hover');
 			});
 		};
 
 		PAD_COMBO.keys($(id), {
+			list: list,
+			rows: rows,
+			markRow: function (row) {
+				state.tiposSemAtracoes = false;
+				rows().forEach(function (it) {
+					it.classList.toggle('is-hover', it === row);
+				});
+			},
 			isOpen: function () {
 				return !list.hidden;
 			},
@@ -6033,7 +6202,7 @@ projetos com o nome certo).
 			var p = claqParts();
 
 			// digitou e deu Tab antes de a busca responder: espera a resposta, como o Enter, e completa com o que ela achar
-			if (state.lookupBusy) {
+			if (leituraDoCampo.noAr()) {
 				enterComALista(function () {
 					if ((state.buscaFalhou && !atracaoEscolhida(claqParts())) || !claqComplete()) $('claq').focus(); // nada para completar: o foco fica no campo
 				});
@@ -6049,11 +6218,11 @@ projetos com o nome certo).
 		};
 
 		comboKeys('claq', 'atr-list', claqComplete, function () {
-			return !!state.lookupBusy;
+			return leituraDoCampo.noAr();
 		});
 		// o output e o editor: só com a lista do texto de agora; antes dela, o Tab espera a leitura (completar com a de
 		// antes apagaria o que se digitou depois). outro texto ou outro campo no meio da espera: não vale mais
-		var tabComALista = function (id, atual, procura, completa) {
+		var tabComALista = function (id, leitura, atual, procura, completa) {
 			var typed = $(id).value;
 
 			if (atual(typed)) return completa();
@@ -6062,12 +6231,10 @@ projetos com o nome certo).
 			var pend = state.tabPendente = { id: id, texto: typed, depois: null }; // depois: o Enter que veio logo a seguir (depoisDoTab)
 
 			procura(typed);
-			waitUntil(function () {
-				return state.tabPendente !== pend || atual(typed) || $(id).value !== typed;
-			}).then(function () {
+			leitura.espera(PASTAS_ESPERA_MS, true).then(function (res) {
 				if (state.tabPendente !== pend) return;
 				state.tabPendente = null;
-				if ($(id).value !== typed || document.activeElement !== $(id)) return;
+				if (res === 'largada' || $(id).value !== typed || document.activeElement !== $(id)) return;
 				if (atual(typed)) completa();
 				if (pend.depois) pend.depois();
 			});
@@ -6078,8 +6245,8 @@ projetos com o nome certo).
 		comboKeys('out-in', 'out-list', function () {
 			if (!outBase()) return false;
 
-			return tabComALista('out-in', function (typed) {
-				return !!state.outWalk && state.outWalkFor === typed && state.outWalk.dono === outBase();
+			return tabComALista('out-in', leituraDoOutput, function (typed) {
+				return outDoTexto(typed) && state.outWalk.dono === outBase();
 			}, function () {
 				outLookup(true);
 			}, function () {
@@ -6101,9 +6268,7 @@ projetos com o nome certo).
 		};
 
 		comboKeys('ed-atracao', 'ed-atr-list', function () {
-			return tabComALista('ed-atracao', function (typed) {
-				return state.edWalkFor === typed;
-			}, function (typed) {
+			return tabComALista('ed-atracao', leituraDoEditor, edDoTexto, function (typed) {
 				edLookup(typed, false);
 			}, edComplete);
 		});
@@ -6174,14 +6339,16 @@ projetos com o nome certo).
 				if (!$('claq-combo').contains(document.activeElement)) closeRecentes();
 			}, 150);
 		});
-		$('claq').addEventListener('input', lookup);
+		$('claq').addEventListener('input', function () {
+			lookup(true);
+		});
 		// o × no fim do campo: limpa e volta para o começo (a busca e a animação das pastas)
 		$('claq-clear').addEventListener('click', function () {
 			var input = $('claq');
 
 			input.value = '';
 			flow.attr = null;
-			lookup();
+			lookup(true);
 			input.focus();
 		});
 		$('claq-back').addEventListener('click', leaveManualNew);
@@ -6294,7 +6461,7 @@ projetos com o nome certo).
 		// o output: digitar (e as barras) abre as pastas; Enter fica com o digitado; de novo, cria
 		$('out-in').addEventListener('input', function () {
 			tiraMarca('out-list');
-			outLookup(true);
+			outLookup(true, true);
 		});
 		$('out-in').addEventListener('focus', function () {
 			state.outSkip = false;
@@ -6313,12 +6480,9 @@ projetos com o nome certo).
 			var typed = $('out-in').value;
 
 			// a lista do texto de agora (a leitura sai depois da tecla e lê a rede): nunca a de antes
-			if (outBase() && !state.outSkip && state.outWalkFor !== typed) {
+			if (outBase() && !state.outSkip && !outDoTexto(typed)) {
 				outLookup(state.outOpen);
-				await waitUntil(function () {
-					return state.outWalkFor === typed || $('out-in').value !== typed;
-				});
-				if ($('out-in').value !== typed) return;
+				if (await leituraDoOutput.espera(PASTAS_ESPERA_MS, true) === 'largada' || $('out-in').value !== typed) return;
 			}
 
 			var o = outParts();
@@ -6335,6 +6499,7 @@ projetos com o nome certo).
 		$('out-in').addEventListener('keydown', function (e) {
 			if (e.key !== 'Escape') return;
 			e.preventDefault();
+			leituraDoOutput.desiste(); // o Enter ou o Tab à espera não completa mais
 			outEdit(false);
 		});
 		$('out-card').addEventListener('click', function () {
@@ -6347,8 +6512,8 @@ projetos com o nome certo).
 		$('out-open').addEventListener('click', async function () {
 			// a subpasta de agora, não a da última leitura
 			if (!outLido()) {
-				if (!state.outBusy) outLookup(!!state.outOpen);
-				await waitUntil(outLido);
+				if (!leituraDoOutput.noAr()) outLookup(!!state.outOpen);
+				await leituraDoOutput.espera(PASTAS_ESPERA_MS);
 				if (!outLido()) return;
 			}
 			openOutput(outTarget().output);
@@ -6404,7 +6569,7 @@ projetos com o nome certo).
 			state.edPicked = '';
 			if (aepName(edParts().first) !== state.edSaved.atracao) state.edKeep = ''; // as pastas não trocam o nome
 			tiraMarca('ed-atr-list');
-			edLookup(this.value, false);
+			edLookup(this.value, false, true);
 			edFile();
 		});
 		// Esc ou clique fora do campo e da lista: a lista fecha e fica o digitado (como o Enter); digitar abre de novo
@@ -6415,6 +6580,7 @@ projetos com o nome certo).
 		};
 
 		$('ed-atracao').addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') leituraDoEditor.desiste(); // o Enter ou o Tab à espera não completa mais
 			if (e.key !== 'Escape' || $('ed-atr-list').hidden) return;
 			e.preventDefault();
 			e.stopPropagation();
@@ -6435,18 +6601,15 @@ projetos com o nome certo).
 
 			var typed = $('ed-atracao').value;
 			// digitou e deu Enter antes de a lista abrir: é o Enter da lista, não o que salva
-			var antesDaLista = !mod && !!state.edBusy && !state.edAuto && !state.edTyped && !state.edLevelsDone && !state.edPicked;
+			var antesDaLista = !mod && leituraDoEditor.noAr() && !state.edAuto && !state.edTyped && !state.edLevelsDone && !state.edPicked;
 
 			if ($('ed-atr-list').hidden && !antesDaLista) return enterSalva(e);
 
 			// a lista do texto de agora (a busca e, com a barra, a leitura das pastas): nunca a de antes
-			if ((edParts().deep || antesDaLista) && aepName(edParts().first) && state.edWalkFor !== typed) {
-				if (!state.edBusy) edLookup(typed);
-				await waitUntil(function () {
-					return state.edWalkFor === typed || $('ed-atracao').value !== typed;
-				});
-				if ($('ed-atracao').value !== typed) return;
-				if (state.edWalkFor !== typed) {
+			if ((edParts().deep || antesDaLista) && aepName(edParts().first) && !edDoTexto(typed)) {
+				if (!leituraDoEditor.noAr()) edLookup(typed);
+				if (await leituraDoEditor.espera(PASTAS_ESPERA_MS, true) === 'largada' || $('ed-atracao').value !== typed) return;
+				if (!edDoTexto(typed)) {
 					// não respondeu: fica o digitado, e o Salvar espera pelas pastas dele
 					state.edTyped = true;
 
@@ -6459,21 +6622,10 @@ projetos com o nome certo).
 
 			// o nome pela metade: a primeira pasta da lista
 			if (first) {
-				clearTimeout(state.edTimer);
-
-				var seq = state.edSeq = (state.edSeq || 0) + 1;
-
-				state.edBusy = true;
 				$('ed-atracao').value = p.parts.slice(0, -1).join('/') + '/' + first;
+				leituraDoEditor.le($('ed-atracao').value, { p: edParts(), first: p.first, soPastas: true });
 
-				return walkPath(state.edAttr.path, p.levels, first).then(function (walk) {
-					if (seq !== state.edSeq) return; // digitou de novo, ou o projeto é outro
-					state.edBusy = false;
-					walk.dono = aepName(p.first);
-					state.edWalk = walk;
-					avisaNomes();
-					edAcceptLevels();
-				});
+				return;
 			}
 			// com a barra: fica o caminho digitado (o que existe é usado, o resto é novo)
 			if (p.deep && edAcceptLevels()) return;

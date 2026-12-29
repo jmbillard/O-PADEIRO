@@ -478,7 +478,7 @@ banco) e troca as escolhidas no projeto inteiro (um Ctrl+Z desfaz).
 
 					// só o mouse que se mexe de verdade marca: a lista que rola por baixo dele (as setas) não rouba a marca do teclado
 					it.addEventListener('mousemove', function (e) {
-						if (!e.movementX && !e.movementY) return;
+						if (!PAD_COMBO.mexeu(e)) return;
 
 						if (marked !== f) mark(f);
 						realcar(f);
