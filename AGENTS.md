@@ -24,6 +24,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   achar a causa, ou um script de teste), o gestor para e passa a um subagente, com o que já descobriu.
 - Mudança de interface: mockup primeiro, aprovado antes de implementar.
 - Respostas em português.
+- Quando precisar do usuário, o gestor abre a caixa de perguntas (`AskUserQuestion`), com opções prontas e a
+  recomendada primeiro. Pergunta escrita só no meio da mensagem não vale como feita: ele não acompanha o texto na
+  velocidade em que os agentes trabalham. O que não depende dele, o gestor decide e segue.
 
 ## Regras do código
 
