@@ -409,6 +409,7 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 	// segundo plano: se algo mudou, a lista se atualiza sozinha. 'force' (botão atualizar) relê com o loader.
 	async function loadTree(force) {
 		var prod = state.productions[state.production];
+		var loadId = ++state.loadId; // também sem produção: a leitura no ar era da que saiu
 
 		state.loading = true;
 		state.mountTried = false;
@@ -421,10 +422,10 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 
 		if (!prod) {
 			state.loading = false;
+			setRefreshing(false);
 			return;
 		}
 
-		var loadId = ++state.loadId;
 		var cached = force ? null : await readTreeCache(prod);
 
 		await loadLists();
@@ -1919,13 +1920,16 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		setPickerLocked(busy || runIsOpen());
 	}
 
-	async function startFill() {
+	// o texto do campo, pronto para o host
+	function textoDasVersoes() {
 		// a letra e o acento juntos num caractere só (É, não E + ´): texto colado de PDFs, nomes de arquivo do macOS
 		// e alguns sistemas vem com o acento separado, que a fonte do template pode não ter (o After Effects desenha
 		// esse pedaço na fonte padrão, a Myriad)
-		var text = $('input').value.normalize ? $('input').value.normalize('NFC') : $('input').value;
+		return $('input').value.normalize ? $('input').value.normalize('NFC') : $('input').value;
+	}
 
-		if (!state.info || !state.info.hasInputLayers || text.trim() === '' || state.busy) return;
+	async function startFill() {
+		if (!state.info || !state.info.hasInputLayers || textoDasVersoes().trim() === '' || state.busy) return;
 
 		if (state.fontsChecking) return;
 
@@ -1941,7 +1945,11 @@ Toda a conversa com o After Effects passa por PAD_BRIDGE.call (bridge.js → hos
 		}
 
 		// outro template escolhido (ou nenhum) enquanto as fontes eram conferidas: o texto era para o de antes
-		if (!state.info || state.info.uri !== uri || state.busy) return;
+		if (!state.info || state.info.uri !== uri || state.busy || state.editor) return;
+
+		var text = textoDasVersoes(); // só agora: a pessoa pode ter mexido no texto durante a conferência
+
+		if (text.trim() === '') return;
 
 		clearNotices();
 		setBusy(true);

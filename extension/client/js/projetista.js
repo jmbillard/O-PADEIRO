@@ -220,16 +220,37 @@ projetos com o nome certo).
 
 	var NOME_DE_PASTA_AVISO = 'o nome da pasta não leva \\ : * ? " < > | nem ponto no fim, e o Windows reserva CON, NUL, COM1…: o que não vale ficou de fora';
 
-	// o aviso dos nomes digitados que perderam algum caractere (ou não valem: .., CON…); sem nenhum, o aviso sai
-	function folderNameNote(texts) {
-		var bad = texts.some(function (t) {
+	// algum dos nomes digitados perdeu um caractere ou não vale (.., CON…)?
+	function temNomeRuim(nomes) {
+		return nomes.some(function (t) {
 			var r = PAD_NOME_DE_PASTA.limpar(t);
 
 			return t && (r.tirados || r.recusado);
 		});
+	}
 
-		if (bad) status(NOME_DE_PASTA_AVISO, 'warn');
-		else if ($('proj-status').textContent === NOME_DE_PASTA_AVISO) status('');
+	// algum dos nomes de pasta nova não vale inteiro (.., CON, só ?*)? ele fica fora do caminho, e gravar cairia na pasta de cima
+	function temRecusado(nomes) {
+		return nomes.some(function (t) {
+			return !!String(t).trim() && !folderName(t);
+		});
+	}
+
+	// o aviso dos nomes ruins, pelas pastas lidas dos campos da tela aberta (cada campo tem o seu walk: um não apaga o aviso
+	// do outro). sem nenhum, ele sai. soTira: não põe o aviso (só a leitura de um campo o põe), para não cobrir outro
+	function avisaNomes(soTira) {
+		var ruim = state.screen === 'editor' ? edParts().deep && state.edWalk && state.edWalk.nomeRuim
+			: (claqParts().deep && flow.walk && flow.walk.nomeRuim) || (outDigitado() && !state.outSkip && state.outWalk && state.outWalk.nomeRuim);
+
+		if (ruim) {
+			if (!soTira) status(NOME_DE_PASTA_AVISO, 'warn');
+		} else if ($('proj-status').textContent === NOME_DE_PASTA_AVISO) status('');
+	}
+
+	// o Criar ou o Salvar com um nome assim: nada é gravado, o aviso dele aparece e o foco vai para o campo
+	function avisaRecusado(id) {
+		status(NOME_DE_PASTA_AVISO, 'warn');
+		$(id).focus();
 	}
 
 	/* ---------- as pastas lidas pelo Node do painel (ADR 0003): o host só converte o caminho e filtra os nomes ---------- */
@@ -297,7 +318,8 @@ projetos com o nome certo).
 	}
 
 	// as pastas de um nível (lidas na hora, uma vez por caminho). plain: o output (sem tirar a estrutura do coletar)
-	async function listFolders(path, plain) {
+	// campo: de quem é o aviso de não deu para ler (tiraAvisoDaPasta): 'projeto', 'output' ou 'etiqueta' (a das pastas novas)
+	async function listFolders(path, plain, campo) {
 		var cache = state.folderCache || (state.folderCache = {});
 		var key = (plain ? 'p|' : 'a|') + path;
 
@@ -314,7 +336,10 @@ projetos com o nome certo).
 				// não deu para ler: não quer dizer que a pasta não existe (o aviso, uma vez por pasta)
 				var falhas = state.pastasQueFalharam || (state.pastasQueFalharam = {});
 
-				if (!falhas[key]) status(err.message, 'error');
+				if (!falhas[key]) {
+					status(err.message, 'error');
+					(state.avisoDaPasta || (state.avisoDaPasta = {}))[campo || (plain ? 'output' : 'projeto')] = $('proj-status').textContent;
+				}
 				falhas[key] = true;
 
 				return { root: '', rootName: '', exists: false, folders: [], slow: true };
@@ -323,6 +348,20 @@ projetos com o nome certo).
 		}
 
 		return cache[key];
+	}
+
+	// o caminho do campo foi lido inteiro: o aviso da pasta dele que não deu para ler sai, e o da etiqueta, que é do mesmo
+	// caminho (outro aviso no lugar fica; o mesmo texto, com a pasta do outro campo ainda sem ler, também; o da busca que
+	// falhou, coberto por ele, volta)
+	function tiraAvisoDaPasta(campo) {
+		var avisos = state.avisoDaPasta || {};
+		var textos = [avisos[campo], avisos.etiqueta];
+		var agora = $('proj-status').textContent;
+
+		delete avisos[campo];
+		delete avisos.etiqueta;
+		if (!agora || textos.indexOf(agora) < 0 || avisos.projeto === agora || avisos.output === agora) return;
+		status(state.avisoDaBusca || '', state.avisoDaBusca ? 'error' : '');
 	}
 
 	function matchFolders(list, text) {
@@ -346,7 +385,7 @@ projetos com o nome certo).
 	// o Enter num nível com o nome pela metade: a primeira pasta da lista (FIN → FINAL). '' quando o digitado já é uma
 	// pasta (ou um exemplo) ou nada bate: aí fica o digitado. criar a pasta com o nome pela metade é na "nova pasta"
 	function firstLevelName(walk, last) {
-		if (!walk || !last || exactFolder(walk.info && walk.info.folders, last) || exactFolder(walk.examples, last)) return '';
+		if (!walk || !aepName(last) || exactFolder(walk.info && walk.info.folders, last) || exactFolder(walk.examples, last)) return '';
 
 		var first = walk.shown[0] || matchFolders(walk.examples, last)[0];
 
@@ -357,7 +396,9 @@ projetos com o nome certo).
 	// digitado. o que existe é usado; o que não existe é novo (e o que vem depois dele também).
 	// → { base (a pasta de partida), levels (parts), here (a do último nível fechado), hereName, info (as pastas dela; null: nova),
 	//     shown (as que batem com last), segs [{ name, isNew }] (com last), path (o destino, com last), naoLida (um dos nomes
-	//     é de uma pasta que não deu para ler: não se sabe se ele existe, e o Criar e o Salvar não gravam) }
+	//     é de uma pasta que não deu para ler: não se sabe se ele existe, e o Criar e o Salvar não gravam), recusado (um dos
+	//     nomes novos não vale e ficou fora do caminho: também não gravam), nomeRuim (um deles perdeu
+	//     um caractere ou não vale: quem guarda o walk do campo chama o avisaNomes) }
 	async function walkPath(base, parts, last, plain) {
 		var info = await listFolders(base, plain);
 		var here = info.root || base;
@@ -398,13 +439,16 @@ projetos com o nome certo).
 
 		if (last && lastSlow) naoLida = true;
 		if (!lastHit && !lastSlow) novos.push(last || '');
-		folderNameNote(novos);
+		if (!(info && info.slow)) tiraAvisoDaPasta(plain ? 'output' : 'projeto');
+
+		var digitado = last;
+
 		if (!lastHit && !lastName) last = '';
 
 		var path = !last ? here : lastHit ? lastHit.path : joinPath(here, lastName);
 		var all = !last ? segs : segs.concat([{ name: lastHit ? lastHit.name : lastName, isNew: !lastHit && !lastSlow }]);
 
-		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, last) : [], segs: all, path: path, naoLida: naoLida };
+		return { base: info && !segs.length ? info.root || base : base, levels: parts, here: here, hereName: hereName, info: info, shown: info ? matchFolders(info.folders, digitado) : [], segs: all, path: path, naoLida: naoLida, recusado: temRecusado(novos), nomeRuim: temNomeRuim(novos) };
 	}
 
 	// o campo depois de escolher uma pasta da lista: ela entra no nível que a lista mostra (walk.levels), não no do campo,
@@ -559,12 +603,13 @@ projetos com o nome certo).
 		var n = 0;
 
 		while (n < 6 && parts.length - n > 3) {
-			var info = await listFolders(parts.slice(0, parts.length - n).join('/'), true);
+			var info = await listFolders(parts.slice(0, parts.length - n).join('/'), true, 'etiqueta');
 
 			if (info && info.slow) return null;
 			if (!info || info.exists !== false || !info.root) break;
 			n++;
 		}
+		tiraAvisoDaPasta('etiqueta');
 
 		return n;
 	}
@@ -754,6 +799,7 @@ projetos com o nome certo).
 					if (walk && !p.levels.length) walk.examples = await quadroExamples(flow.attr, walk.info ? walk.info.folders : []);
 					if (seq !== state.lookupSeq) return;
 					flow.walk = walk; // só agora: até aqui, a lista na tela é a de antes
+					avisaNomes();
 					if (state.campoDoDisco) campoComNomesDoDisco(p);
 
 					// escolhida na lista: sem pastas dentro, não há o que mostrar (recolhe). o filme e a atração escolhida pelo
@@ -2728,6 +2774,7 @@ projetos com o nome certo).
 
 		if (seq !== state.lookupSeq) return;
 		flow.walk = walk;
+		avisaNomes();
 		destinoRefeito(vez);
 		updatePick();
 	}
@@ -3085,6 +3132,7 @@ projetos com o nome certo).
 
 	// o destino mudou: o plano (o nome do .aep, o que já existe, o output) é refeito
 	function updatePick() {
+		avisaNomes(true); // o campo que tinha o nome ruim mudou
 		var pick = currentPick();
 		var key = pick ? [pick.name, pick.path, pick.quadro || ''].join('|') : '';
 
@@ -3646,6 +3694,7 @@ projetos com o nome certo).
 
 			if (!destinoRefeito(vez)) return; // outra troca (ou outro texto) no meio: vale a leitura dela
 			flow.walk = walk;
+			avisaNomes();
 		}
 		updatePick();
 	}
@@ -4131,6 +4180,7 @@ projetos com o nome certo).
 			if (!flow.pick) return; // a escolha saiu enquanto as pastas eram lidas
 			state.outWalk = walk;
 			state.outWalkFor = typed; // o texto que esta lista lê (o Enter confere)
+			avisaNomes();
 
 			// escolhida na lista: sem pastas dentro, a barra sai e volta a linha do output
 			if (state.outAutoSettle) {
@@ -4186,6 +4236,7 @@ projetos com o nome certo).
 		var open = !!state.outOpen && !!flow.pick;
 		var hint = '';
 
+		avisaNomes(true);
 		// com a lista fechada, só quando há subpasta digitada: ela vai para a pasta de agora
 		if (base && state.outWalk && state.outWalk.dono !== base && (open || outDigitado())) {
 			outWalkSai();
@@ -4411,6 +4462,21 @@ projetos com o nome certo).
 		$('claq').focus();
 	}
 
+	// o campo ('claq' ou 'out-in') com um nome de pasta que não vale, ou ''. a pasta do projeto escolhida à mão não vem do campo
+	function campoRecusado() {
+		if (!flow.pick) return '';
+		if (!flow.pick.custom && claqParts().deep && flow.walk && flow.walk.recusado) return 'claq';
+
+		return !state.outSkip && outBase() && outDigitado() && state.outWalk && state.outWalk.recusado ? 'out-in' : '';
+	}
+
+	function mostraRecusado() {
+		var campo = campoRecusado();
+
+		if (campo === 'out-in') outEdit(true); // recolhido, o campo do output não aparece
+		avisaRecusado(campo);
+	}
+
 	/* ---------- criar ---------- */
 
 	function createArgs() {
@@ -4540,10 +4606,12 @@ projetos com o nome certo).
 
 			if (leitura === 'demorou') return semLeitura('criado');
 			if (!leitura || (flow.pick && !state.plan)) return; // cancelada, ou o plano falhou (o aviso dele está no rodapé)
+			if (campoRecusado()) return mostraRecusado();
 			// a leitura achou o .aep deste nome: ele fica marcado, e é a pessoa que decide (abrir ou criar um novo)
 			if (state.openFile) return;
 		}
 		if (!flow.pick) return pedeAtracao();
+		if (campoRecusado()) return mostraRecusado();
 		if (state.plan && state.plan.unread) return; // o Enter: o botão ainda espera a leitura da pasta (readExisting)
 
 		var done = false;
@@ -5113,6 +5181,7 @@ projetos com o nome certo).
 				state.edBusy = false;
 				state.edWalk = walk;
 				state.edWalkFor = typed; // o texto que esta lista lê (o Enter e o Tab conferem)
+				avisaNomes();
 				if (state.edAutoSettle) {
 					var all = state.edSettleAll; // o chip do tipo no passo o-que-e: recolhe mesmo com pastas
 					var settle = !p.last && state.edWalk && (all || !(state.edWalk.info && state.edWalk.info.folders.length));
@@ -5297,7 +5366,7 @@ projetos com o nome certo).
 		var attr = state.edAttr;
 		var walk = state.edWalk;
 
-		if (!attr || !walk) return false;
+		if (!attr || !walk || walk.recusado) return false; // recusado: o texto fica como está, e o Salvar não grava
 
 		var segs = walk.segs;
 
@@ -5434,6 +5503,12 @@ projetos com o nome certo).
 		if (!res) return false;
 		if (res === 'demorou' || semResposta()) {
 			semLeitura('salvo');
+
+			return false;
+		}
+
+		if (edParts().deep && !state.edLevelsDone && (state.edAttr && state.edWalk ? state.edWalk.recusado : temRecusado(edParts().rest))) {
+			avisaRecusado('ed-atracao');
 
 			return false;
 		}
@@ -6254,6 +6329,7 @@ projetos com o nome certo).
 					state.edBusy = false;
 					walk.dono = aepName(p.first);
 					state.edWalk = walk;
+					avisaNomes();
 					edAcceptLevels();
 				});
 			}

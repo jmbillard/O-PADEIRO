@@ -95,7 +95,9 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
   - CS1 a CS9: o Criar, o Abrir e o Salvar com a leitura do texto de agora no ar: esperam por ela e valem uma vez só; o
     texto trocado na espera é o que vale; outra tela ou outro projeto cancela; a leitura que falha ou não volta não grava
     nada e avisa (#PAD_194); a subpasta do output vai junto; e o Enter logo depois do Tab vale depois de ele completar;
-  - CS10: a sequência de cliques rápidos numa pasta vale um clique só.
+  - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
+  - CS11 a CS13: o nome de pasta que não vale (CON) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
+    quando ela é lida; o aviso do nome é do campo que o tem.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
     projeto (ou Salvar, no editor), nem depois de desistir.
@@ -3841,6 +3843,119 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 					assert.strictEqual(g.vezes, 1);
 					await page.context().close();
 				}
+			}
+		});
+
+		await check('CS11: um nome de pasta que não vale (CON) no campo, no editor ou no output: Criar e Salvar não gravam na de cima, e o aviso dele aparece', async () => {
+			const recusado = /o Windows reserva CON/;
+
+			for (const [abre, campo, botao, gravou] of [[noQuadro, '#claq', '#criar-go', criado], [noQuadroDoEditor, '#ed-atracao', '#ed-save', salvo]]) {
+				// logo depois de digitar (também no meio do caminho); com a leitura já feita; e recolhido com o Enter
+				for (const [texto, modo] of [['CON', 'logo'], ['CON/ABC', 'logo'], ['CON', 'lido'], ['NUL', 'enter'], ['?*', 'enter']]) {
+					const page = await abre();
+					const cena = campo + ' · ' + texto + ' · ' + modo;
+
+					await redeLenta(page, 300);
+					await colar(page, campo, 'domingao com huck/' + texto);
+					if (modo === 'enter') await page.press(campo, 'Enter');
+					if (modo !== 'logo') await page.waitForTimeout(1800);
+					await clica(page, botao);
+					await page.waitForTimeout(2500);
+					assert.strictEqual(await gravou(page), null, cena + ': ' + JSON.stringify(await gravou(page)));
+					assert.ok(recusado.test(await avisoDoRodape(page)), cena + ': ' + await avisoDoRodape(page));
+					assert.ok(!await page.isDisabled(botao), cena + ': o botão não voltou');
+
+					// trocado por um nome que vale: grava, e nele
+					await colar(page, campo, 'domingao com huck/ABC');
+					await clica(page, botao);
+					await page.waitForTimeout(2500);
+
+					const g = await gravou(page);
+
+					assert.ok(g && /\/ABC$/.test(g.path || g.root), cena + ': ' + JSON.stringify(g));
+					await page.context().close();
+				}
+			}
+
+			for (const modo of ['logo', 'enter']) {
+				const page = await noOutput();
+
+				await contaGravacoes(page);
+				await page.type('#out-in', 'NUL');
+				if (modo === 'enter') {
+					await page.press('#out-in', 'Enter');
+					await page.waitForTimeout(900);
+				}
+				await clica(page, '#criar-go');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await criado(page), null, 'output · ' + modo);
+				assert.ok(recusado.test(await avisoDoRodape(page)), 'output: ' + await avisoDoRodape(page));
+				assert.ok(await page.isVisible('#out-in'), 'o campo do output não apareceu');
+				await page.context().close();
+			}
+		});
+
+		await check('CS13: o aviso do nome de pasta é do campo que tem o nome: abrir o output não o apaga, e ele sai com o nome corrigido', async () => {
+			const recusado = /o que não vale ficou de fora/;
+			const page = await noQuadro();
+
+			await colar(page, '#claq', 'domingao com huck/S.O.S*');
+			await page.waitForTimeout(1300);
+			assert.ok(recusado.test(await avisoDoRodape(page)));
+			await page.press('#claq', 'Escape');
+			await page.click('#out-card');
+			await page.waitForTimeout(900);
+			assert.ok(recusado.test(await avisoDoRodape(page)), 'o output apagou o aviso do campo do projeto');
+			// os dois ruins, um corrigido: o do outro fica
+			await colar(page, '#out-in', 'A?B');
+			await page.waitForTimeout(900);
+			await colar(page, '#claq', 'domingao com huck/SOS');
+			await page.waitForTimeout(1300);
+			assert.ok(recusado.test(await avisoDoRodape(page)), 'o do output saiu junto');
+			await page.click('#out-card', { force: true }).catch(() => { });
+			await colar(page, '#out-in', 'AB');
+			await page.waitForTimeout(1300);
+			assert.strictEqual(await avisoDoRodape(page), '', 'ficou sem nenhum nome ruim');
+			await page.context().close();
+		});
+
+		await check('CS12: o aviso da pasta que não deu para ler sai quando ela é lida, sem levar outro aviso', async () => {
+			for (const [abre, campo] of [[noQuadro, '#claq'], [noQuadroDoEditor, '#ed-atracao'], [noOutput, '#out-in']]) {
+				const page = await abre();
+
+				await page.evaluate(() => {
+					const real = window.PAD_MOCK_HOST.call;
+
+					window.QUEBRADA = true;
+					window.PAD_MOCK_HOST.call = async function (method) {
+						if (method === 'projectFolders' && window.QUEBRADA) throw new Error('EIO: i/o error');
+
+						return real.apply(this, arguments);
+					};
+				});
+				const base = campo === '#out-in' ? 'VIDEOSHOW/' : 'premio rede globo/';
+
+				if (campo === '#out-in') await page.evaluate(() => { document.getElementById('out-in').value = ''; });
+				await colar(page, campo, base + 'a');
+				await page.waitForTimeout(1500);
+				assert.ok(/EIO.*PAD_099/.test(await avisoDoRodape(page)), campo + ', sem o aviso: ' + await avisoDoRodape(page));
+				await page.evaluate(() => { window.QUEBRADA = false; });
+				await colar(page, campo, base + 'ab');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await avisoDoRodape(page), '', campo + ', o aviso ficou');
+
+				// outro aviso que entrou no lugar dele fica
+				await page.evaluate(() => { window.QUEBRADA = true; });
+				await colar(page, campo, campo === '#out-in' ? 'SEM LER/b' : 'chef de alto nivel/b');
+				await page.waitForTimeout(1500);
+				await page.evaluate(() => {
+					window.QUEBRADA = false;
+					document.getElementById('proj-status').textContent = 'outra coisa';
+				});
+				await colar(page, campo, campo === '#out-in' ? 'SEM LER/bc' : 'chef de alto nivel/bc');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await avisoDoRodape(page), 'outra coisa', campo);
+				await page.context().close();
 			}
 		});
 

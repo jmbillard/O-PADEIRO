@@ -102,12 +102,14 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	function convertFrom(from) {
 		clearTimeout(state.timer);
 		status('');
+
+		var seq = ++state.seq; // já aqui, e não no fim da pausa: a resposta no ar é do texto de antes
+
 		state.convertendo = from; // até a resposta, o outro campo ainda é o do caminho de antes
 
 		state.timer = setTimeout(async function () {
 			var source = $(from === 'mac' ? 'cv-mac' : 'cv-win');
 			var target = $(from === 'mac' ? 'cv-win' : 'cv-mac');
-			var seq = ++state.seq;
 
 			if (source.value.trim() === '') {
 				target.value = '';
@@ -134,14 +136,20 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		}, 220);
 	}
 
-	// o campo id já é o do caminho de agora? o copiar e o abrir logo depois de digitar esperam a conversão
-	function convertido(id) {
+	// o campo id já é o do caminho de agora? o copiar e o abrir logo depois de digitar esperam a conversão, até 5 s. feito: o
+	// que não aconteceu se ela demorar mais (copiado, aberto), para o aviso
+	function convertido(id, feito) {
 		return new Promise(function (resolve) {
 			var fim = Date.now() + 5000;
 			var tick = function () {
 				var espera = state.convertendo && id !== 'cv-' + state.convertendo;
 
-				if (!espera || Date.now() > fim) return resolve(!espera);
+				if (!espera) return resolve(true);
+				if (Date.now() > fim) {
+					status('#PAD_195 - a conversão demorou: nada foi ' + feito + '. tente de novo.', true);
+
+					return resolve(false);
+				}
 				setTimeout(tick, 40);
 			};
 
@@ -219,7 +227,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	async function copyField(id, btn, label) {
 		var field = $(id);
 
-		if (state.convertendo && !await convertido(id)) return;
+		if (state.convertendo && !await convertido(id, 'copiado')) return;
 		if (field.value === '') return;
 
 		var copied = false;
@@ -251,7 +259,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	async function openFolder() {
 		var id = state.os === 'Mac' ? 'cv-mac' : 'cv-win';
 
-		if (state.convertendo && !await convertido(id)) return;
+		if (state.convertendo && !await convertido(id, 'aberto')) return;
 		openPath($(id).value);
 	}
 

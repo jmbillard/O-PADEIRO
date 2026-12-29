@@ -17,6 +17,7 @@ mock-host.js (não é o After de verdade):
   - o clique duplo de verdade n'O GARIMPEIRO, n'O CONFEITEIRO e na janela de templates: abre, lê, pergunta e importa uma vez;
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
     CONFEITEIRO espera a lista do texto de agora; o template que respondeu depois de a pessoa trocar não é o preenchido;
+    a conversão que demora avisa; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
   NODE_PATH=$(npm root -g) node extension/scripts/test-organizacao.js
@@ -1000,6 +1001,182 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			await page.waitForTimeout(1500);
 			assert.deepStrictEqual(await page.evaluate(() => window.COPIADO), ['/Volumes/ARTE/AGORA']);
 			assert.deepStrictEqual((await chamadas(page, 'openConvertedPath')).map((c) => c.args.text), ['/Volumes/ARTE/AGORA']);
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (ADAPTADOR): a conversão que passa de 5 s avisa que nada foi copiado nem aberto, e depois copia o de agora', async () => {
+			const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'convertPaths') await new Promise((r) => { window.SOLTA = r; });
+
+					return real.call(this, method, args);
+				};
+				window.COPIADO = [];
+				document.execCommand = () => {
+					window.COPIADO.push(document.activeElement.value);
+
+					return true;
+				};
+			});
+			await page.fill('#cv-win', '\\\\srv\\ARTE\\AGORA');
+			for (const [faz, texto] of [[() => page.click('#cv-copy-mac'), 'copiado'], [() => page.press('#cv-win', 'Enter'), 'aberto']]) {
+				await faz();
+				await page.waitForTimeout(5400);
+				assert.strictEqual(await page.textContent('#cv-status'), 'a conversão demorou: nada foi ' + texto + '. tente de novo · PAD_195');
+			}
+			assert.deepStrictEqual([await page.evaluate(() => window.COPIADO), (await chamadas(page, 'openConvertedPath')).length], [[], 0]);
+			await page.evaluate(() => window.SOLTA());
+			await page.waitForTimeout(300);
+			await page.click('#cv-copy-mac');
+			await page.waitForTimeout(300);
+			assert.deepStrictEqual(await page.evaluate(() => window.COPIADO), ['/Volumes/ARTE/AGORA']);
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (ADAPTADOR): a digitação invalida na hora a conversão no ar (o copiar logo depois, e o outro campo digitado)', async () => {
+			const lento = () => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'convertPaths') await new Promise((r) => setTimeout(r, 800));
+
+					return real.call(this, method, args);
+				};
+				window.COPIADO = [];
+				document.execCommand = () => {
+					window.COPIADO.push(document.activeElement.value);
+
+					return true;
+				};
+			};
+			// a resposta de AAA (220 + 800 ms) chega na pausa da digitação de BBB
+			let page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			await page.evaluate(lento);
+			await page.evaluate(async () => {
+				const digita = (id, t) => {
+					const i = document.getElementById(id);
+
+					i.value = t;
+					i.dispatchEvent(new Event('input', { bubbles: true }));
+				};
+
+				digita('cv-mac', '/Volumes/VFX/AAA');
+				await new Promise((r) => setTimeout(r, 930));
+				digita('cv-mac', '/Volumes/VFX/BBB');
+				await new Promise((r) => setTimeout(r, 150));
+				document.getElementById('cv-copy-win').click();
+			});
+			await page.waitForTimeout(1600);
+			assert.deepStrictEqual((await page.evaluate(() => window.COPIADO)).map((t) => t.split('\\').pop()), ['BBB']);
+			await page.context().close();
+
+			// digitando no Windows com a conversão do Mac no ar: o digitado fica
+			page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+			await page.evaluate(lento);
+
+			const campos = await page.evaluate(async () => {
+				const win = document.getElementById('cv-win');
+				const mac = document.getElementById('cv-mac');
+				const digita = (i, t) => {
+					i.value = t;
+					i.dispatchEvent(new Event('input', { bubbles: true }));
+				};
+
+				digita(mac, '/Volumes/VFX/AAA');
+				await new Promise((r) => setTimeout(r, 930));
+				digita(win, '\\\\srv\\ARTE\\DIGITADO');
+				await new Promise((r) => setTimeout(r, 1600));
+
+				return [win.value, mac.value];
+			});
+
+			assert.deepStrictEqual(campos, ['\\\\srv\\ARTE\\DIGITADO', '/Volumes/ARTE/DIGITADO']);
+			await page.context().close();
+		});
+
+		await check('templates: o Preencher usa o texto que está no campo quando a conferência das fontes termina', async () => {
+			const page = await abrir(browser, 'index.html?mock', { width: 1100, height: 900 });
+			const linha = page.locator('.tree-item > .tree-row:visible', { hasText: 'TARJA SIMPLES' }).first();
+
+			for (let i = 0; i < 8 && !await linha.count(); i++) {
+				await page.locator('.tree-folder:not(.is-open) > .tree-row:visible').first().click();
+				await page.waitForTimeout(500);
+			}
+			await linha.click();
+			await page.waitForTimeout(900);
+			await page.fill('#input', 'ANTES');
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					if (method === 'templateFonts') await new Promise((r) => setTimeout(r, 900));
+
+					return real.call(this, method, args);
+				};
+			});
+			// apagado durante a conferência: não há o que preencher
+			await page.click('#btn-fill');
+			await page.fill('#input', '');
+			await page.waitForTimeout(1500);
+			assert.strictEqual((await chamadas(page, 'fillBegin')).length, 0, 'preencheu o texto apagado');
+			await page.fill('#input', 'ANTES');
+			await page.click('#btn-fill');
+			await page.waitForTimeout(200);
+			await page.fill('#input', 'AGORA');
+			await page.waitForTimeout(1500);
+			assert.deepStrictEqual((await chamadas(page, 'fillBegin')).map((c) => c.args.text), ['AGORA']);
+			await page.context().close();
+		});
+
+		await check('templates: sem nenhuma produção, a leitura que estava no ar não repõe a lista da que saiu', async () => {
+			const page = await abrir(browser, 'index.html?mock', { width: 1100, height: 900 });
+
+			// vai a outra produção e volta: a lista vem da cópia na hora, e a pasta é relida por trás
+			const troca = (n) => page.evaluate((i) => {
+				const sel = document.getElementById('production');
+
+				sel.value = Array.from(sel.options).filter((o) => o.value)[i].value;
+				sel.dispatchEvent(new Event('change', { bubbles: true }));
+			}, n);
+
+			await page.waitForTimeout(3000);
+			await troca(1);
+			await page.waitForTimeout(4000);
+			await page.evaluate(() => {
+				const real = window.PAD_MOCK_HOST.call;
+
+				window.LIDAS = 0;
+				window.SOLTA = false;
+				window.PAD_MOCK_HOST.call = async function (method, args) {
+					const res = await real.call(this, method, args);
+
+					if (method === 'listDir') {
+						// presa até a lista da produção sair
+						while (!window.SOLTA) await new Promise((r) => setTimeout(r, 40));
+						window.LIDAS++;
+						// a pasta mudou desde a cópia: a lista é redesenhada
+						if (res.entries && res.entries.length) res.entries = res.entries.slice(0, -1);
+					}
+					if (method === 'configuracaoDaEquipe') return Object.assign({}, res, { productions: [], localProductions: [] });
+
+					return res;
+				};
+			});
+			await troca(0);
+			await page.waitForSelector('#btn-refresh.is-refreshing');
+			assert.ok(await page.locator('#tree .tree-row').count(), 'sem a lista da cópia');
+			await page.evaluate(() => { window.PAD_MOCK_LIST = { stamp: 2000 }; }); // a configuração mudou: nenhuma produção
+			await page.waitForFunction(() => !document.querySelectorAll('#tree .tree-row').length, null, { timeout: 15000 });
+			await page.evaluate(() => { window.SOLTA = true; });
+			await page.waitForTimeout(4000);
+			assert.ok(await page.evaluate(() => window.LIDAS) > 0, 'nenhuma leitura estava no ar');
+			assert.strictEqual(await page.locator('#tree .tree-row').count(), 0, 'a lista da produção que saiu voltou');
+			assert.ok(!await page.locator('#btn-refresh.is-refreshing').count(), 'o atualizar continuou girando');
 			await page.context().close();
 		});
 
