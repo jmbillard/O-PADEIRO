@@ -1130,7 +1130,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	function picker(root, opts) {
 		opts = opts || {};
 
-		var st = { matches: [], picked: null, choice: '', bases: null, lendoBases: null, pickedBase: null, edited: false }; // lendoBases: a leitura dos tipos, uma só
+		var st = { matches: [], picked: null, choice: '', bases: null, falha: '', lendoBases: null, pickedBase: null, edited: false }; // falha: o erro da busca que falhou; lendoBases: a leitura dos tipos, uma só
 		var field = el('div', 'has-field-icon atr-field combo-field');
 		var input = el('input', 'cfg-input');
 		var list = el('div', 'combo-panel atr-list');
@@ -1278,7 +1278,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			resize(list, function () {
 				list.textContent = '';
-				list.appendChild(group(shown.length ? 'atrações' : 'nenhuma atração com esse nome'));
+				list.appendChild(group(st.falha || (shown.length ? 'atrações' : 'nenhuma atração com esse nome')));
 				shown.forEach(function (m, i) {
 					list.appendChild(comboRow(iconFor(m, st.bases), m.name.toUpperCase(), m.tipo || '', st.choice === 'm' + i, function () {
 						choose('m' + i);
@@ -1318,6 +1318,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 		function mostraAsAchadas(matches) {
 			st.matches = matches;
+			st.falha = '';
 			render();
 			ensureBases(); // a lista não espera os tipos
 			if (st.choice === 'new' && st.bases) updateNova();
@@ -1338,11 +1339,19 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				return (await findAttractions(vez.texto)).matches;
 			},
 			mostrar: mostraAsAchadas,
-			falhou: function () {
-				mostraAsAchadas([]); // calada: a lista fica só com a nova atração
+			// "nenhuma atração" levaria a criar uma que já existe
+			falhou: function (err) {
+				var codigo = /PAD_[A-Z0-9_]+$/.exec(PAD_UTIL.errorText(err && err.message));
+
+				st.matches = [];
+				st.falha = 'não deu para buscar as atrações · ' + codigo[0];
+				render();
+				ensureBases();
+				if (st.choice === 'new' && st.bases) updateNova();
 			},
 			apagou: function () {
 				st.matches = [];
+				st.falha = '';
 				render();
 			}
 		});
@@ -1461,6 +1470,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 			// uma atração já gravada (ex: a config do template): fica escolhida, sem lista
 			set: function (atr) {
 				st.matches = [];
+				st.falha = '';
 				st.choice = '';
 				st.edited = false;
 				busca.larga(); // a busca que estava no ar era do texto de antes

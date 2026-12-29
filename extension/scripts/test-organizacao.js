@@ -18,6 +18,7 @@ mock-host.js (não é o After de verdade):
   - a leitura atrasada: o copiar e o Enter d'O ADAPTADOR esperam a conversão do caminho de agora; o Enter na atração d'O
     CONFEITEIRO e do editor de config d'A FORMA espera a lista do texto de agora, e não os tipos de projeto (só a nova atração precisa deles); o template que respondeu depois de a pessoa trocar não é o preenchido;
     a conversão que demora avisa, e apagar o caminho limpa o outro campo na hora; o Preencher usa o texto de agora; sem produção, a lista da que saiu não volta;
+  - no mesmo seletor, a busca que falha diz que não deu para buscar, com o código, e não que a atração não existe;
   - no mesmo seletor, o Enter vale para a última linha usada, setas ou mouse; só o mouse por cima não escolhe;
   - o Enter preso não atravessa a confirmação da migração; o clique duplo no ↻ d'O CONFEITEIRO não limpa o formulário.
 
@@ -1207,6 +1208,29 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				});
 
 				assert.deepStrictEqual(visto, [['projectLookup', 'projectLookup'], ['premio', 'PRÊMIO REDE GLOBO'], ['chef', 'CHEF DE ALTO NÍVEL']]);
+				await page.context().close();
+			});
+
+			await check('a busca que falha (' + janela + '): a lista diz que não deu para buscar, com o código, e não que a atração não existe', async () => {
+				const page = await SELETORES[janela]();
+
+				await prende(page);
+				const visto = await page.evaluate(async () => {
+					const out = [];
+					const titulo = () => document.querySelector('.atr-list .combo-group').textContent;
+
+					for (const cai of [true, false, true]) {
+						ESCREVE('zzz' + PRESAS.length);
+						await ESPERA(200);
+						PRESAS[PRESAS.length - 1][cai ? 'erra' : 'solta']();
+						await ESPERA(300);
+						out.push(titulo());
+					}
+
+					return out;
+				});
+
+				assert.deepStrictEqual(visto, ['não deu para buscar as atrações · PAD_058', 'nenhuma atração com esse nome', 'não deu para buscar as atrações · PAD_058']);
 				await page.context().close();
 			});
 
