@@ -295,7 +295,7 @@ Tempo medido num contêiner de 4 núcleos. `NODE_PATH=$(npm root -g)` nas de nav
 | `check-glossario` | 3 s | código, telas e documentos |
 | `test-desempenho` | 89 s | conta as chamadas ao host, as idas ao disco e os pedidos na fila: a ponte, a carga do host, os pedidos, a árvore de templates, as fontes do projeto, os ícones e as listas |
 | `check-corners`, `check-footers`, `check-focus-crop` | mais de 170 s cada | todas as telas de `ui-states.js`: rodar em segundo plano, uma por vez |
-| `check-overlap`, `check-scroll-corners`, `check-selecao` | não medido | idem (o `check-selecao` confere o realce do texto selecionado nos campos) |
+| `check-overlap`, `check-scroll-corners`, `check-selecao` | não medido | idem (o `check-selecao` confere o realce do texto selecionado nos campos e o da linha com o mouse ou a seta nas listas) |
 | `test-salvar-por-secao` | 1 s | O PRODUTOR sem navegador: a base de cada seção só avança com a tela (casos e cenas ao acaso, com três pessoas), a data das faixas e o rascunho (mapa de drives trocado, armazenamento cheio) |
 | `test-janela-de-configuracao` | 60 s | O PRODUTOR no navegador com o mock: exportar, o conflito por seção, o rascunho e o foco ao salvar |
 | `test-forminha` | 2 min | A FORMINHA no navegador com o mock: o separador, a dica, os blocos, o foco, o mínimo e o desfazer do lote |
