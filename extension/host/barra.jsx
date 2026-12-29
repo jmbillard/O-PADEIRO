@@ -236,18 +236,21 @@ function padHoraDoArquivo(file, busca) {
 }
 
 // o volume está no ar? no Mac, o que saiu pode deixar a pasta vazia em /Volumes: com a primeira pasta do caminho, ou com
-// alguma coisa dentro, é ele mesmo
+// alguma coisa dentro, é ele mesmo. no Windows, a raiz do compartilhamento pode dizer que não existe com ele no ar (sem
+// permissão nela, só nas pastas de dentro): a primeira pasta decide
 function padVolumeMontado(volume, caminho) {
+	var base = volume.replace(/\/$/, ''); // a letra vem com a barra (L:/)
+	var primeira = /^\/([^\/]+)\//.exec(caminho.substr(base.length));
 	var raiz = new Folder(padLiteralPath(volume));
+	var mac = /^\/Volumes\//.test(volume);
 
-	if (!raiz.exists) return false;
-	if (!/^\/Volumes\//.test(volume)) return true;
+	if (raiz.exists) {
+		if (!mac) return true;
+	} else if (mac) return false;
 
-	var primeira = /^\/([^\/]+)\//.exec(caminho.substr(volume.length));
+	if (primeira && new Folder(padLiteralPath(base + '/' + primeira[1])).exists) return true;
 
-	if (primeira && new Folder(padLiteralPath(volume + '/' + primeira[1])).exists) return true;
-
-	return (raiz.getFiles() || []).length > 0;
+	return mac && (raiz.getFiles() || []).length > 0;
 }
 
 // a data mais nova da lista, ou null

@@ -1157,6 +1157,24 @@ test('Copiar output: sem a hora na fila, o volume fora do ar é perguntado uma v
 		espera = () => 0;
 		ctx.PAD_PERGUNTAR_MS = tempo;
 
+		// no Windows, a raiz do compartilhamento (ou da letra) pode dizer que não existe com o volume no ar: a primeira pasta
+		// do caminho decide. só o volume fora do ar conta como sem hora
+		[['//srv/share', true], ['L:', true], ['//srv/caiu', false], ['M:', false]].forEach(([volume, noAr]) => {
+			let feitas = 0;
+			const file = { fsName: (volume + '/PROMO/SUMIU.mov').replace(/\//g, '\\'), get exists() { feitas++; return false; } };
+			const RealFolder = ctx.Folder;
+
+			ctx.Folder = function (p) { return { exists: noAr && String(p).replace(/\\/g, '/') === volume + '/PROMO', getFiles: () => null }; };
+			try {
+				const hora = ctx.padHoraDoArquivo(file, { datas: {}, volumes: {} });
+
+				ok(noAr ? hora === null : hora !== hora, volume + ' (' + (noAr ? 'no ar' : 'fora do ar') + '): ' + hora);
+				ok(feitas === 1, volume + ': ' + feitas + ' perguntas pelo arquivo');
+			} finally {
+				ctx.Folder = RealFolder;
+			}
+		});
+
 		// 30 sequências apagadas da mesma pasta: uma lista, com o filtro do que elas têm em comum; uma só: o nome dela
 		igual(roda(varios(30, (i) => seq('SUMIU ' + (10 + i), pasta)).concat(item('M1.mov', pasta))), 'M1 · 0', 'apagadas');
 		igual(listas.join(), 'SUMIU *.png', 'as listas');

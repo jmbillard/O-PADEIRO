@@ -18,6 +18,9 @@ caminhos, o que cabe, a geometria) vem da regra regras/ultimo-render.js (PAD_ULT
                                             se cala (15 s sem ler nada): enquanto ele lê, não há prazo
                                             a sequência de imagens (CHAMADA_[#####].png): os quadros da pasta, numa
                                             linha só (o tamanho somado, a data do primeiro; quadros: quantos)
+                                            disco(caminhos, andamento): preenche o objeto enquanto lê: prontos
+                                            (por caminho), quadros e deQuadros (os lidos e o total das sequências já
+                                            listadas) e cancelar() (para de ler; a Promise termina na hora)
   PAD_COPIAR_OUTPUT.desenhar(sistema, arquivos) → o <canvas> (1600 de largura; a altura pelo número de arquivos)
   PAD_COPIAR_OUTPUT.copiarTexto(texto)   → Promise 'sistema' | 'navegador' | 'baixado' (o clique esquerdo: só o texto)
   PAD_COPIAR_OUTPUT.copiarImagem(canvas) → Promise 'sistema' | 'navegador' | 'baixado' (o clique direito: só a imagem)
@@ -60,10 +63,19 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 	var BATIDA = 3000; // ms: em batidas, e não numa espera só, o painel que ficou parado (o computador dormiu) não fecha tudo
 	var MUDO = 5; // 15 s sem ler nada
 
-	function disco(caminhos) {
+	function disco(caminhos, andamento) {
 		var volumes = {};
 		var abertos = 0;
 		var relogio = null;
+
+		andamento = andamento || {};
+		andamento.prontos = [];
+		andamento.quadros = andamento.deQuadros = 0;
+		andamento.cancelar = function () {
+			Object.keys(volumes).forEach(function (nome) {
+				volumes[nome].fechar();
+			});
+		};
 
 		function bate() {
 			Object.keys(volumes).forEach(function (nome) {
@@ -110,7 +122,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 			return v;
 		}
 
-		var lidos = Promise.all(caminhos.map(function (caminho) {
+		var lidos = Promise.all(caminhos.map(function (caminho, i) {
 			var seq = R.sequencia(nomeDe(caminho));
 			var v = volume(volumeDe(caminho));
 			var lido;
@@ -129,7 +141,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 					return v.pastas[pasta];
 				}).then(function (nomes) {
-					return lerSequencia(pasta, seq, nomes, v);
+					return lerSequencia(pasta, seq, nomes, v, andamento);
 				}).catch(ilegivel);
 			} else {
 				lido = lerArquivo(caminho, v).catch(ilegivel);
@@ -139,7 +151,11 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 				if (!--v.faltam) v.pronto();
 
 				return res;
-			}), v.fim]);
+			}), v.fim]).then(function (res) {
+				andamento.prontos[i] = true;
+
+				return res;
+			});
 		}));
 
 		if (abertos) relogio = setTimeout(bate, BATIDA);
@@ -181,12 +197,14 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 
 	// os quadros da sequência na pasta (o nome com os dígitos no lugar do marcador), lidos aos poucos: uma sequência
 	// longa tem milhares de quadros na rede. poucos por vez: a rede lê 2 juntos, e quem espera a vaga desiste em 60 s
-	function lerSequencia(pasta, seq, nomes, v) {
+	function lerSequencia(pasta, seq, nomes, v, andamento) {
 		var meus = (nomes || []).filter(function (n) {
 			return R.quadroDaSequencia(seq, n);
 		});
 		var lidos = [];
 		var i = 0;
+
+		andamento.deQuadros += meus.length;
 
 		function lote() {
 			var parte = meus.slice(i, i + v.quadros());
@@ -197,6 +215,7 @@ No navegador de teste, sem Node: o navigator.clipboard (o texto ou a imagem); se
 			return Promise.all(parte.map(function (n) {
 				return lerArquivo(pasta + '/' + n, v);
 			})).then(function (res) {
+				andamento.quadros += res.length;
 				res.forEach(function (r) {
 					if (r.existe) lidos.push(r);
 				});

@@ -14,6 +14,7 @@ No navegador (Chromium) com o mock-host.js no lugar do After (não é teste no A
   - encolhida à mão, a barra rola pelo eixo dela e o Tab até um botão fora da tela rola até ele;
   - Copiar output com a fila cheia: 30 comps com dois arquivos cada entram todas, nos dois modos; a 31ª fica de fora com o
     aviso; com 30 arquivos fora do disco, o aviso (um nome e quantos mais) cabe na barra;
+  - Copiar output lento: passados 3 s, a contagem no aviso e o clique que cancela;
   - o tour (bar.html?mock=nosetup): o texto do passo não fica cortado, as duas linhas dos cliques
     aparecem inteiras nos passos das ferramentas (e, em pé, com
     vão entre elas), o Esc sai (como o "pular" de cada passo) e a
@@ -500,6 +501,92 @@ const EPOCAS = { 'dia comum': '2026-07-15', gorro: '2026-12-10', fogos: '2026-12
 
 			await page.context().close();
 			assert.deepStrictEqual(r, ['texto copiado: 2 renders do último lote · 2 arquivos\nnão deu para ler (ETIMEDOUT) e ficou de fora: DOMINGAO COM HUCK CHAMADA 2.mov · PAD_126', false, 'texto copiado: 2 renders do último lote · 3 arquivos', false]);
+		});
+
+		await check('Copiar output lento: aos 3 s o aviso conta os renders (ou os quadros), o clique cancela sem copiar e o seguinte começa do zero', async () => {
+			for (const [w, h, seq] of [[1400, 86], [360, 86], [86, 900], [360, 86, true], [86, 900, true]]) {
+				const onde = w + ' × ' + h + (seq ? ', sequência' : '') + ': ';
+				const page = await open(browser, 'bar.html?mock=fila30', w, h);
+
+				await page.evaluate((s) => {
+					const host = PAD_MOCK_HOST.call;
+					const conta = window.conta = { presos: [], lidos: 0, livres: s ? 1200 : 24, copias: 0, montagens: 0, trocas: 0 };
+
+					if (s) {
+						PAD_MOCK_HOST.call = async function (m) {
+							const res = await host.apply(this, arguments);
+
+							if (m === 'ultimoRender') {
+								res.itens = [res.item];
+								res.arquivos = [Object.assign(res.arquivos[0], { nome: 'A_[#####].png', caminho: '/Volumes/V/A_[#####].png', item: res.item.indice })];
+							}
+
+							return res;
+						};
+						PAD_NODE.readdir = async () => Array.from({ length: 5000 }, (x, i) => 'A_' + ('0000' + i).slice(-5) + '.png');
+					}
+					PAD_NODE.stat = () => new Promise((r) => {
+						const vai = () => r({ isFile: true, size: 10, birthtimeMs: 5, mtimeMs: 5 });
+
+						if (conta.lidos++ < conta.livres) vai();
+						else conta.presos.push(vai);
+					});
+					PAD_COPIAR_OUTPUT.copiarTexto = async () => { conta.copias++; return 'sistema'; };
+					new MutationObserver((l) => l.forEach((x) => { if (x.target.id === 'toast' && x.addedNodes.length) conta.montagens++; else conta.trocas++; }))
+						.observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true });
+				}, !!seq);
+
+				const ve = () => page.evaluate(() => {
+					const t = document.getElementById('toast');
+					const q = t.getBoundingClientRect();
+
+					return { aviso: t.hidden ? '' : t.querySelector('.toast-text').textContent, cabe: t.hidden || (q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth), ocupado: document.getElementById('btn-copiar-output').classList.contains('is-busy'), copias: conta.copias };
+				});
+				const clica = (detail) => page.evaluate((d) => document.getElementById('btn-copiar-output').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })), detail);
+
+				await clica(1);
+				await clica(2);
+				await page.waitForTimeout(2500);
+				await clica(1); // antes do aviso: não cancela
+				assert.deepStrictEqual(await ve(), { aviso: '', cabe: true, ocupado: true, copias: 0 }, onde + 'antes dos 3 s');
+				await page.waitForFunction(() => !document.getElementById('toast').hidden, null, { polling: 20 });
+				await clica(1); // o clique que já vinha
+				await page.waitForTimeout(900);
+
+				const texto = (n) => 'lendo os arquivos: ' + n + '\nclique de novo para cancelar';
+
+				assert.deepStrictEqual(await ve(), { aviso: texto(seq ? 'quadro 1.200 de 5.000' : '12 de 30'), cabe: true, ocupado: true, copias: 0 }, onde + 'o aviso');
+				if (process.env.CAPTURA) await page.screenshot({ path: process.env.CAPTURA + '/andamento-' + w + 'x' + h + (seq ? '-sequencia' : '') + '.png' });
+				assert.strictEqual(await page.evaluate(() => document.querySelector('#toast [aria-hidden]').textContent), seq ? 'quadro 1.200 de 5.000' : '12 de 30', onde + 'o leitor de tela não lê os números');
+
+				// mais leituras: só o número muda
+				await page.evaluate(() => { conta.montagens = conta.trocas = 0; conta.livres += 4; conta.presos.splice(0, 4).forEach((f) => f()); });
+				await page.waitForTimeout(1200);
+				if (!seq) assert.strictEqual((await ve()).aviso, texto('14 de 30'), onde + 'a contagem anda');
+				assert.strictEqual(await page.evaluate(() => conta.montagens), 0, onde + 'o aviso foi remontado');
+
+				// o duplo clique que cancela não começa outra; o seguinte, sim. o clique é o do mouse, no lugar do botão: na
+				// barra apertada, o aviso está em cima dele
+				await page.evaluate(() => document.getElementById('btn-copiar-output').scrollIntoView({ block: 'center', inline: 'center' }));
+
+				const q = await page.evaluate(() => { const r = document.getElementById('btn-copiar-output').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+
+				await page.mouse.dblclick(q[0], q[1]);
+				await page.waitForTimeout(300);
+				assert.deepStrictEqual(await ve(), { aviso: 'cancelado: nada foi copiado.', cabe: true, ocupado: false, copias: 0 }, onde + 'cancelado');
+
+				const antes = await page.evaluate(() => conta.lidos);
+
+				await page.evaluate(() => { conta.livres = Infinity; conta.presos.splice(0).forEach((f) => f()); });
+				await page.waitForTimeout(700);
+				assert.deepStrictEqual([await page.evaluate(() => conta.lidos), (await ve()).copias], [antes, 0], onde + 'continuou lendo depois do cancelar');
+				await clica(1);
+				await page.waitForFunction(() => conta.copias === 1);
+				await page.waitForTimeout(100);
+				assert.ok(/^texto copiado/.test((await ve()).aviso), onde + (await ve()).aviso);
+				assert.strictEqual(await page.evaluate(() => conta.lidos) - antes, seq ? 5000 : 60, onde + 'não começou do zero');
+				await page.context().close();
+			}
 		});
 
 		await check('Copiar output: o aviso cabe na barra com nomes longos, com o teto e com tudo junto', async () => {

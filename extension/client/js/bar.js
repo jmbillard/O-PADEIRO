@@ -90,6 +90,7 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		close.setAttribute('aria-label', 'fechar aviso');
 		close.addEventListener('click', hide);
 
+		box.onclick = null; // o do andamento (lerComAndamento)
 		box.className = 'bar-toast' + (kind ? ' is-' + kind : '');
 		box.textContent = '';
 		box.appendChild(dot);
@@ -239,12 +240,88 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		return texto;
 	}
 
+	// a leitura do Copiar output: passados 3 s, o aviso mostra quantos renders do lote já foram lidos (de um só, os quadros da
+	// sequência) e o clique no botão cancela. → Promise do que foi lido, ou null: cancelado
+	var ANDAMENTO = 3000;
+
+	function lerComAndamento(arquivos) {
+		var btn = $('btn-copiar-output');
+		var andamento = {};
+		var cancelado = false;
+		var numero = null;
+		var relogio = setTimeout(mostra, ANDAMENTO);
+
+		function contagem() {
+			var itens = {}; // o indice do item → todos os arquivos dele já foram lidos?
+
+			arquivos.forEach(function (a, i) {
+				itens[a.item] = itens[a.item] !== false && !!andamento.prontos[i];
+			});
+
+			var total = Object.keys(itens);
+			var n = function (x) { return x.toLocaleString('pt-BR'); };
+
+			if (total.length === 1 && andamento.deQuadros) return 'quadro ' + n(andamento.quadros) + ' de ' + n(andamento.deQuadros);
+
+			return total.filter(function (k) { return itens[k]; }).length + ' de ' + total.length;
+		}
+
+		// o aviso é montado uma vez: depois só o número muda. o leitor de tela lê o texto uma vez, sem os números
+		function mostra() {
+			var segundo = PAD_UTIL.segundoClique();
+			var texto;
+
+			toast(null, 'lendo os arquivos: ', 24 * 3600 * 1000);
+			texto = $('toast').querySelector('.toast-text');
+			numero = texto.appendChild(el('span', '', contagem()));
+			numero.setAttribute('aria-hidden', 'true');
+			texto.appendChild(document.createTextNode('\nclique de novo para cancelar'));
+
+			segundo.armar(); // o clique que já vinha, sem ver o aviso, não cancela
+			btn._cancelar = function (e) {
+				if (!segundo.vale(e)) return;
+				cancelado = true;
+				btn._cancelar = null;
+				andamento.cancelar();
+			};
+			// na barra apertada o aviso fica em cima do botão: o clique nele também cancela (o × só fecha)
+			$('toast').onclick = function (e) {
+				if (btn._cancelar && !e.target.closest('.toast-close')) btn._cancelar(e);
+			};
+			relogio = setInterval(function () {
+				var agora = contagem();
+
+				if (numero.textContent !== agora) numero.textContent = agora;
+			}, 500);
+		}
+
+		return PAD_COPIAR_OUTPUT.disco(arquivos.map(function (a) {
+			return a.caminho;
+		}), andamento).then(function (lidos) {
+			clearTimeout(relogio);
+			clearInterval(relogio);
+			btn._cancelar = null;
+			if (!cancelado) {
+				if (numero && numero.isConnected) numero.parentNode.textContent = 'copiando…';
+
+				return lidos;
+			}
+
+			// o segundo clique de um duplo no cancelar não começa outra cópia
+			btn._pausa = PAD_UTIL.segundoClique();
+			btn._pausa.armar();
+
+			return null;
+		});
+	}
+
 	// O CONTINUÍSTA (Copiar output): modo 'texto' (o clique esquerdo) ou 'imagem' (o direito)
 	async function copiarOutput(modo) {
 		var res = await call('ultimoRender');
-		var lidos = await PAD_COPIAR_OUTPUT.disco(res.arquivos.map(function (a) {
-			return a.caminho;
-		}));
+		var lidos = await lerComAndamento(res.arquivos);
+
+		if (!lidos) return toast(null, 'cancelado: nada foi copiado.');
+
 		var existem = [];
 		var faltam = [];
 		var ilegiveis = []; // a pasta sem permissão, o disco com erro, a rede que caiu: não se sabe se o arquivo existe
@@ -741,13 +818,19 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 		})[0] || null;
 	}
 
-	// Executa a ação do botão com feedback de "ocupado" e erro no aviso.
-	async function run(btn, handler) {
+	// Executa a ação do botão com feedback de "ocupado" e erro no aviso. e: o evento do clique (opcional).
+	// btn._cancelar: a ação em andamento aceita o clique que cancela; btn._pausa: acabou de ser cancelada
+	async function run(btn, handler, e) {
 		if (!handler) return;
 		if (handler.opensWindow) return handler(); // abrir a janela não espera a outra ação do botão (e vale apagado)
 		if (btn.classList.contains('is-off')) return; // apagado (ex: o coletar sem projeto salvo): só o que abre janela
-		if (btn.classList.contains('is-busy')) return;
+		if (btn.classList.contains('is-busy')) {
+			if (btn._cancelar) btn._cancelar(e);
+			return;
+		}
+		if (btn._pausa && !btn._pausa.vale(e)) return;
 
+		btn._pausa = null;
 		btn.classList.add('is-busy');
 
 		try {
@@ -762,14 +845,14 @@ pelo ⋯ do painel de templates e pelo botão da rede.
 
 	// clique = primeira ação, na hora (o duplo clique não abre mais a configuração: muita gente dá 2 cliques por reflexo)
 	function bind(btn, left, right) {
-		btn.addEventListener('click', function () {
-			run(btn, left);
+		btn.addEventListener('click', function (e) {
+			run(btn, left, e);
 		});
 
 		// clique direito = segunda ação (sem o menu de contexto do navegador)
 		btn.addEventListener('contextmenu', function (e) {
 			e.preventDefault();
-			run(btn, right);
+			run(btn, right, e);
 		});
 
 		// no teclado: Shift+Enter faz a segunda ação
