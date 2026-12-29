@@ -543,6 +543,86 @@ function fakeDoc(html) {
 			assert.deepStrictEqual([b1.res, b2.res, e2.res], ['pronta', 'pronta', 'pronta']);
 		});
 
+		await test('espera: digitar de novo o mesmo texto (colar por cima) larga a do Enter, e só ela; a releitura da janela, le(), não', async () => {
+			const c = cena();
+
+			c.l.digitou('a');
+			const botao = c.ouve(c.l.espera(0));
+			const enter = c.ouve(c.l.espera(0, true));
+
+			c.l.le('a');
+			await c.respira();
+			assert.strictEqual(enter.res, '');
+			c.l.digitou('a');
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res], ['', 'largada']);
+		});
+
+		await test('espera: desiste() larga só a do Enter; a leitura continua, entra, e o botão recebe "pronta"', async () => {
+			const c = cena();
+
+			c.l.desiste(); // sem nada no ar, nada acontece
+			c.l.le('a');
+			const botao = c.ouve(c.l.espera(0));
+			const enter = c.ouve(c.l.espera(5000, true));
+
+			c.l.desiste();
+			await c.respira();
+			assert.deepStrictEqual([botao.res, enter.res, c.l.noAr(), c.relogios()], ['', 'largada', true, 0]);
+			await c.responde(0, 1);
+			assert.deepStrictEqual([botao.res, c.saiu], ['pronta', ['mostrou a=1']]);
+		});
+
+		await test('vazio que lança conta como falha: a vez é a nova, a resposta velha não entra e ninguém fica preso', async () => {
+			for (const faz of ['le', 'digitou']) {
+				const c = cena({ vazio: (vez) => { if (vez.texto === 'b') throw new Error('sem contexto'); return false; } });
+
+				c.l.le('a');
+				const botao = c.ouve(c.l.espera(0));
+
+				c.l[faz]('b');
+				assert.deepStrictEqual([c.saiu, c.l.noAr(), c.l.vez().texto], [[], true, 'b'], 'nunca dentro da chamada');
+				await c.responde(0, 1);
+				await c.anda(200);
+				assert.deepStrictEqual([c.saiu, botao.res, c.l.noAr(), c.lidos.length, c.relogios()], [['falhou b: sem contexto'], 'falhou', false, 1, 0]);
+			}
+		});
+
+		await test('vazio que chama a leitura de dentro: vale a vez de fora, a última, e quem espera recebe a resposta dela', async () => {
+			for (const [dentro, texto] of [[(l) => l.digitou('x'), 'b'], [(l) => l.le('x'), 'b'], [(l) => l.larga(), 'b'], [(l) => l.le('x'), '']]) {
+				let c = null;
+				let uma = true;
+
+				c = cena({ vazio: (vez) => { if (vez.texto === texto && uma) { uma = false; dentro(c.l); } return !vez.texto; } });
+				c.l.le('a');
+				const vez = c.l.le(texto);
+				const e = c.ouve(c.l.espera(0));
+
+				assert.ok(c.l.vez() === vez, String(dentro));
+				for (let i = 0; i < c.lidos.length; i++) await c.responde(i, i);
+				await c.anda(500);
+				assert.deepStrictEqual([e.res, c.l.noAr(), c.l.lida() === vez], ['pronta', false, true], String(dentro));
+				assert.deepStrictEqual(c.saiu, [texto ? 'mostrou b=' + (c.lidos.length - 1) : 'apagou'], String(dentro));
+			}
+		});
+
+		await test('espera chamada dentro do vazio: é da vez que vai começar, não da de antes', async () => {
+			let c = null;
+			let e = null;
+
+			c = cena({ vazio: (vez) => { e = c.ouve(c.l.espera(0)); return !vez.texto; } });
+			for (const texto of ['a', 'b']) {
+				c.l.le(texto);
+				await c.respira();
+				assert.strictEqual(e.res, '', texto);
+				await c.responde(c.lidos.length - 1, 1);
+				assert.strictEqual(e.res, 'pronta', texto);
+			}
+			c.l.le('');
+			await c.respira();
+			assert.strictEqual(e.res, 'pronta');
+		});
+
 		await test('leitura: larga() solta quem espera, a resposta no ar some e a lida volta a ser null', async () => {
 			const c = cena();
 

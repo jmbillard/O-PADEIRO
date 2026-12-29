@@ -1113,6 +1113,56 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 				assert.deepStrictEqual(visto, [['chef', ['nova atração'], false], ['', []], ['chef', true], ['DOMINGÃO COM HUCK', []]]);
 				await page.context().close();
 			});
+
+			await check('leitura atrasada (' + janela + '): sair do seletor e voltar larga o Enter, colar por cima o mesmo texto também, e a busca superada não lê os tipos', async () => {
+				const page = await SELETORES[janela]();
+
+				await prende(page);
+				const visto = await page.evaluate(async () => {
+					const out = [];
+
+					// a primeira busca, superada pelo texto seguinte: só a de agora pede os tipos
+					window.PRENDE_TIPOS = true;
+					ESCREVE('chef');
+					await ESPERA(200);
+					ESCREVE('domingao');
+					await ESPERA(200);
+					PRESAS[0].solta();
+					await ESPERA(300);
+					out.push(PRESAS.map((x) => x.method));
+					window.PRENDE_TIPOS = false;
+					PRESAS.slice(1).forEach((x) => x.solta());
+					await ESPERA(800);
+					window.PRESAS = [];
+
+					// sai, passa dos 120 ms e volta antes da resposta: a lista aparece, sem escolher
+					ESCREVE('premio');
+					ENTER();
+					await ESPERA(200);
+					const daBusca = document.activeElement;
+
+					daBusca.blur();
+					await ESPERA(200);
+					daBusca.focus();
+					PRESAS[0].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA()[0]]);
+
+					// o mesmo texto de novo, depois do Enter
+					ESCREVE('chef');
+					ENTER();
+					ESCREVE('chef');
+					await ESPERA(200);
+					PRESAS[1].solta();
+					await ESPERA(300);
+					out.push([VALOR(), LISTA()[0]]);
+
+					return out;
+				});
+
+				assert.deepStrictEqual(visto, [['projectLookup', 'projectLookup'], ['premio', 'PRÊMIO REDE GLOBO'], ['chef', 'CHEF DE ALTO NÍVEL']]);
+				await page.context().close();
+			});
 		}
 
 		await check('leitura atrasada (CONFEITEIRO): recomeçar com a busca no ar larga o Enter, e a lista dela não aparece', async () => {
@@ -1333,6 +1383,53 @@ const foco = (page) => page.evaluate(() => (document.activeElement && document.a
 			});
 
 			assert.deepStrictEqual(visto, { apagado: [true, '', ''], copiado: ['\\\\srv\\ARTE\\PELICULA'], mac: '/Volumes/ARTE/PELICULA' });
+			await page.context().close();
+		});
+
+		await check('leitura atrasada (ADAPTADOR): o campo a copiar que passa a ser o digitado não espera a conversão nem dá o "demorou", e só vale quando a pessoa para', async () => {
+			const page = await abrir(browser, 'converter.html?mock', { width: 720, height: 400 });
+
+			const visto = await page.evaluate(async () => {
+				const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+				const real = window.PAD_MOCK_HOST.call;
+				const [mac, win] = ['cv-mac', 'cv-win'].map((id) => document.getElementById(id));
+				const digita = (i, t) => {
+					i.value = t;
+					i.dispatchEvent(new Event('input', { bubbles: true }));
+				};
+				const copiado = [];
+				const status = () => document.getElementById('cv-status').textContent;
+				const out = [];
+
+				window.PAD_MOCK_HOST.call = function (method, args) {
+					return method === 'convertPaths' ? new Promise(() => { }) : real.call(this, method, args); // a conversão nunca chega
+				};
+				document.execCommand = () => copiado.push(document.activeElement.value) > 0;
+
+				// parou de digitar: copia logo, sem a conversão
+				digita(mac, '/Volumes/VFX/AAA');
+				document.getElementById('cv-copy-win').click();
+				await espera(100);
+				digita(win, '\\\\srv\\ARTE\\P');
+				await espera(400);
+				out.push(copiado.splice(0), status());
+
+				// ainda digitando quando os 5 s passam: nem o "demorou" nem o meio do texto
+				digita(mac, '/Volumes/VFX/BBB');
+				document.getElementById('cv-copy-win').click();
+				await espera(300);
+				for (let i = 0; i < 52; i++) {
+					digita(win, '\\\\srv\\ARTE\\' + 'Q'.repeat(i + 1));
+					await espera(100);
+				}
+				out.push(copiado.slice(), status());
+				await espera(400);
+				out.push(copiado.map((t) => t.length), status());
+
+				return out;
+			});
+
+			assert.deepStrictEqual(visto, [['\\\\srv\\ARTE\\P'], 'caminho Windows copiado.', [], '', [63], 'caminho Windows copiado.']);
 			await page.context().close();
 		});
 

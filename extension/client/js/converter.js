@@ -102,6 +102,8 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	var conversao = PAD_UTIL.leituraDoDigitado({
 		pausa: 220,
 		ler: function (vez) {
+			parouDeDigitar('cv-' + vez.contexto);
+
 			return call('convertPaths', { text: vez.texto, from: vez.contexto });
 		},
 		mostrar: function (res, vez) {
@@ -118,6 +120,31 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 		}
 	});
 
+	var aEspera = []; // o copiar e o abrir à espera: { id, solta }, soltos se a pessoa digitar no próprio campo id e parar
+
+	function parouDeDigitar(id) {
+		aEspera.forEach(function (e) {
+			if (e.id === id) e.solta('pronta');
+		});
+	}
+
+	// a conversão (5 s), ou a pessoa digitar no campo id e parar: aí o texto dele já é o de agora, sem conversão
+	async function convertidoOuDigitado(id) {
+		var e = { id: id, solta: null };
+
+		var digitado = new Promise(function (resolve) {
+			e.solta = resolve;
+		});
+
+		aEspera.push(e);
+
+		var res = await Promise.race([conversao.espera(5000), digitado]);
+
+		aEspera.splice(aEspera.indexOf(e), 1);
+
+		return res;
+	}
+
 	function poeNoOutro(vez, path) {
 		$(vez.contexto === 'mac' ? 'cv-win' : 'cv-mac').value = path;
 		renderCrumbs();
@@ -132,9 +159,18 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 	// o copiar e o abrir logo depois de digitar esperam a conversão, até 5 s (o campo digitado não espera: já é o de agora).
 	// → o campo id já é o do caminho de agora? feito: o que não aconteceu se ela demorar mais (copiado, aberto), para o aviso
 	async function convertido(id, feito) {
-		if (id === 'cv-' + conversao.vez().contexto) return true;
+		var digitando = function () {
+			return id === 'cv-' + conversao.vez().contexto;
+		};
 
-		var res = await conversao.espera(5000);
+		if (digitando()) return true;
+
+		var res;
+
+		// passou dos 5 s no meio da digitação do próprio campo: espera a pessoa parar
+		do {
+			res = await convertidoOuDigitado(id);
+		} while (res === 'demorou' && digitando());
 
 		if (res === 'demorou') {
 			status('#PAD_195 - a conversão demorou: nada foi ' + feito + '. tente de novo.', true);

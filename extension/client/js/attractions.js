@@ -1306,7 +1306,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 				try {
 					return (await findAttractions(vez.texto)).matches;
 				} finally {
-					await ensureBases(); // os tipos entram na lista (os ícones) e na nova atração, também sem a busca
+					if (vez.vale()) await ensureBases(); // os tipos entram na lista (os ícones) e na nova atração, também sem a busca
 				}
 			},
 			mostrar: mostraAsAchadas,
@@ -1342,6 +1342,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		root.addEventListener('focusout', function () {
 			setTimeout(function () {
 				if (root.contains(document.activeElement)) return;
+				busca.desiste(); // saiu: o Enter à espera não escolhe mais, nem se a pessoa voltar
 				if (st.choice === 'new') return;
 
 				list.hidden = true;

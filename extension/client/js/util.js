@@ -1062,23 +1062,25 @@
 	//       mostrar: function (valor, vez) { … },     // mostrar, falhou e apagou: só para a vez de agora, e uma vez cada
 	//       falhou: function (err, vez) { … },        // obrigatório: calar a falha é uma escolha escrita. também mostra o defeito do mostrar
 	//       apagou: function (vez) { … },             // opcional: o texto ficou vazio (na hora, sem pausa e sem ler)
-	//       vazio: function (vez) { … }               // opcional: o que conta como vazio (só espaços, por padrão)
+	//       vazio: function (vez) { … }               // opcional: o que conta como vazio (só espaços, por padrão). o que ele lançar é falha
 	//   });
-	//   busca.digitou(texto, contexto) → vez   // lê depois da pausa. a vez muda já na tecla: a resposta no ar não entra mais
-	//   busca.le(texto, contexto) → vez        // lê já (a releitura, a comp que mudou)
+	//   busca.digitou(texto, contexto) → vez   // a pessoa mexeu: lê depois da pausa. a vez muda já na tecla: a resposta no ar não entra mais
+	//   busca.le(texto, contexto) → vez        // a janela relê, já (a comp que mudou, os filmes que chegaram)
 	//   busca.larga() → vez                    // nada a ler: a de antes não vale mais, e quem espera é solto
+	//   busca.desiste()                        // a pessoa saiu do campo: larga só a espera do Enter (desteTexto); a leitura segue
 	//   busca.noAr(), busca.vez(), busca.lida() // na pausa ou lendo; a de agora; a última respondida (null: nenhuma, ou largada)
 	//   await busca.espera(prazo, desteTexto)  // 'pronta' | 'falhou' | 'demorou' | 'largada', depois do mostrar. prazo 0: sem prazo
 	// vez: { texto, contexto, falhou, vale() }; o contexto é o que a leitura precisa além do texto (de qual campo, a pasta).
-	// o prazo é da espera: estourado, a leitura continua, e a resposta entra. desteTexto (o Enter): digitar outro texto, ou
-	// outra espera dessas, larga esta; sem ele (o botão), ela segue até a resposta do texto novo
+	// o prazo é da espera: estourado, a leitura continua, e a resposta entra. desteTexto (o Enter): o digitou (mesmo que seja
+	// o mesmo texto, colado por cima), o le de outro texto, o desiste ou outra espera dessas larga esta; o le do mesmo texto,
+	// não. sem ele (o botão), a espera segue até a resposta do texto novo
 	function leituraDoDigitado(o) {
 		if (!o.falhou) throw new Error('leituraDoDigitado: falta o falhou');
 
 		var vez = null;
 		var lida = null;
 		var noAr = false;
-		var mostrando = false; // dentro do mostrar, do falhou ou do apagou: quem espera só é solto no fim dele
+		var ocupada = false; // dentro do mostrar, do falhou, do apagou ou do vazio: quem espera só é solto no fim dele
 		var timer = null;
 		var esperas = [];
 
@@ -1107,7 +1109,7 @@
 			return lida.falhou ? 'falhou' : 'pronta';
 		}
 
-		function nova(texto, contexto) {
+		function cria(texto, contexto) {
 			var v = {
 				texto: texto,
 				contexto: contexto,
@@ -1117,11 +1119,13 @@
 				}
 			};
 
+			return v;
+		}
+
+		function troca(v) {
 			clearTimeout(timer);
 			marcaNoAr(false);
 			vez = v;
-
-			return v;
 		}
 
 		// o defeito da janela não vira uma rejeição sem dono nem prende quem espera: sai à parte, como erro da página
@@ -1142,12 +1146,12 @@
 		function fim(v, falhou, fn) {
 			if (!v.vale()) return;
 
-			var dentro = mostrando;
+			var dentro = ocupada;
 
 			marcaNoAr(false); // antes de mostrar: ele pode começar outra leitura, e quem espera segue esperando
 			v.falhou = falhou;
 			lida = v;
-			mostrando = true;
+			ocupada = true;
 
 			var defeito = tenta(fn);
 
@@ -1155,13 +1159,13 @@
 			if (defeito && !falhou && v.vale()) tenta(function () {
 				o.falhou(defeito.err, v);
 			});
-			mostrando = dentro;
+			ocupada = dentro;
 			if (!dentro && !noAr) solta(resultado());
 		}
 
-		function ler(v) {
+		function ler(v, fn) {
 			new Promise(function (resolve) {
-				resolve(o.ler(v)); // o que ele lançar na hora também é falha
+				resolve(fn(v)); // o que ele lançar na hora também é falha
 			}).then(function (valor) {
 				fim(v, false, function () {
 					o.mostrar(valor, v);
@@ -1173,14 +1177,35 @@
 			});
 		}
 
-		function comeca(texto, contexto, pausa) {
-			var v = nova(texto, contexto);
-
+		function largaOEnter(menosO) {
 			solta('largada', function (e) {
-				return e.desteTexto && e.texto !== texto;
+				return e.desteTexto && e.texto !== menosO;
 			});
+		}
 
-			if (o.vazio ? o.vazio(v) : !String(texto).trim()) {
+		function comeca(texto, contexto, pessoa) {
+			var v = cria(texto, contexto);
+			var pausa = pessoa ? o.pausa : 0;
+			var leitura = o.ler;
+			var dentro = ocupada;
+			var vazio = false;
+
+			// antes de trocar a vez: o que o vazio fizer com a leitura fica para trás, e vale esta
+			ocupada = true;
+			try {
+				vazio = o.vazio ? o.vazio(v) : !String(texto).trim();
+			} catch (err) {
+				pausa = 0;
+				leitura = function () {
+					throw err;
+				};
+			}
+			ocupada = dentro;
+
+			troca(v);
+			largaOEnter(pessoa ? undefined : texto);
+
+			if (vazio) {
 				fim(v, false, function () {
 					if (o.apagou) o.apagou(v);
 				});
@@ -1190,16 +1215,17 @@
 
 			marcaNoAr(true);
 			if (pausa) timer = setTimeout(function () {
-				ler(v);
+				ler(v, leitura);
 			}, pausa);
-			else ler(v);
+			else ler(v, leitura);
 
 			return v;
 		}
 
 		function larga() {
-			var v = nova('');
+			var v = cria('');
 
+			troca(v);
 			lida = null;
 			solta('largada');
 
@@ -1208,12 +1234,15 @@
 
 		return {
 			digitou: function (texto, contexto) {
-				return comeca(texto, contexto, o.pausa);
+				return comeca(texto, contexto, true);
 			},
 			le: function (texto, contexto) {
-				return comeca(texto, contexto, 0);
+				return comeca(texto, contexto, false);
 			},
 			larga: larga,
+			desiste: function () {
+				largaOEnter();
+			},
 			noAr: function () {
 				return noAr;
 			},
@@ -1224,13 +1253,11 @@
 				return lida;
 			},
 			espera: function (prazo, desteTexto) {
-				if (!noAr && !mostrando) return Promise.resolve(resultado());
-				if (desteTexto) solta('largada', function (e) {
-					return e.desteTexto;
-				});
+				if (!noAr && !ocupada) return Promise.resolve(resultado());
+				if (desteTexto) largaOEnter();
 
 				return new Promise(function (resolve) {
-					var e = { texto: vez.texto, desteTexto: !!desteTexto, resolve: resolve, timer: null };
+					var e = { texto: vez ? vez.texto : '', desteTexto: !!desteTexto, resolve: resolve, timer: null };
 
 					if (prazo) e.timer = setTimeout(function () {
 						solta('demorou', function (x) {
