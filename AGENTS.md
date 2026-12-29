@@ -26,6 +26,9 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
 - Precisou de uma decisão do usuário: abrir a tela de perguntas com opções (`AskUserQuestion`), com o contexto na própria
   pergunta e a recomendada primeiro; juntar as pendentes numa tela só. Nunca deixar a pergunta só no texto.
 - Respostas em português.
+- Quando precisar do usuário, o gestor abre a caixa de perguntas (`AskUserQuestion`), com opções prontas e a
+  recomendada primeiro. Pergunta escrita só no meio da mensagem não vale como feita: ele não acompanha o texto na
+  velocidade em que os agentes trabalham. O que não depende dele, o gestor decide e segue.
 
 ## Regras do código
 
