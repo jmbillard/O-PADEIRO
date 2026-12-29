@@ -154,6 +154,18 @@ body.bar-page {
   position: relative;
 }
 
+/* o respiro da ponta direita com a barra apertada: o Chromium 88 (o After 2022) não soma o padding do fim no que rola, e
+   o pãozinho encostava na borda (com os fogos, que vão até ela, não). onde o padding já conta, nada muda */
+.bar-logo::after {
+  position: absolute;
+  right: calc(var(--bar-pad) * -1);
+  bottom: 0;
+  width: var(--bar-pad);
+  height: 1px;
+  content: "";
+  pointer-events: none;
+}
+
 .xmas-hat {
   display: none;
   transform-box: view-box;
@@ -921,6 +933,10 @@ body.bar-page {
   /* o pãozinho fica no meio: a borda da janela é a metade do que sobra */
   .bar-fx {
     right: calc((100% - 100vw) / 2);
+  }
+
+  .bar-logo::after {
+    content: none;
   }
 
   .bar-main {

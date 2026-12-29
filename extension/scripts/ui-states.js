@@ -604,6 +604,12 @@ const CHECKS = [
 		await p.waitForTimeout(800);
 	}],
 	['busca', 'finder.html?mock'],
+	['busca: textos', 'finder.html?mock', async (p) => {
+		await p.click('#tab-texts');
+		await p.fill('#q-texts', 'a');
+		await p.waitForSelector('.text-row');
+		await p.waitForTimeout(400);
+	}],
 	// modo local: a cópia do índice na hora (com a data em cima dos resultados), sem tentar a rede
 	['busca: modo local', 'finder.html?mock=modolocal', async (p) => {
 		await p.fill('#q-paths', 'globo reporter');
@@ -618,6 +624,14 @@ const CHECKS = [
 		await p.setViewportSize({ width: 720, height: h });
 	}],
 	['fontes do projeto', 'fonts.html?mock'],
+	// a lista das fontes que podem entrar no lugar de uma
+	['fontes do projeto: a lista das fontes', 'fonts.html?mock', async (p) => {
+		await p.waitForSelector('.fw-head');
+		await p.locator('.fw-head').first().click();
+		await p.locator('.fw-swap input').first().click();
+		await p.waitForSelector('.fw-items button');
+		await p.waitForTimeout(400);
+	}],
 	['coletar', 'catador.html?mock'],
 	// o filtro: o nome da situação só na etiqueta ligada (aqui, só neste computador; as outras ficam no sinal e no número)
 	['coletar: filtro só neste computador', 'catador.html?mock', async (p) => {

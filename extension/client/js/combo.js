@@ -51,6 +51,7 @@ dropdown.js.
 		var at = o.current();
 		var first = o.first == null ? -1 : o.first;
 
+		teclado(e.currentTarget.ownerDocument);
 		if (o.wrap) {
 			if (down) at = at < n - 1 ? at + 1 : 0;
 			else at = at > 0 ? at - 1 : n - 1;
@@ -59,6 +60,22 @@ dropdown.js.
 		}
 
 		o.mark(at);
+	}
+
+	// as setas andando: o mouse parado em cima da lista não realça uma segunda linha (.is-teclado, attractions.css), até
+	// ele se mexer de verdade (a lista que rola por baixo dele também solta um mousemove, sem movimento)
+	function teclado(doc) {
+		var root = doc.documentElement;
+
+		if (root.classList.contains('is-teclado')) return;
+
+		root.classList.add('is-teclado');
+		doc.addEventListener('mousemove', function solta(e) {
+			if (!e.movementX && !e.movementY) return;
+
+			root.classList.remove('is-teclado');
+			doc.removeEventListener('mousemove', solta);
+		});
 	}
 
 	window.PAD_COMBO = { keys: keys };
