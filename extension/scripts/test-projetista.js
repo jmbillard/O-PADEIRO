@@ -97,7 +97,7 @@ Cada caso reproduz um achado da auditoria d'O PROJETISTA no navegador, com o moc
     texto trocado na espera é o que vale; outra tela ou outro projeto cancela; a leitura que falha ou não volta não grava
     nada e avisa (#PAD_194); a subpasta do output vai junto; e o Enter logo depois do Tab vale depois de ele completar;
   - CS10: a sequência de cliques rápidos numa pasta vale um clique só;
-  - CS11 a CS13: o nome de pasta que não vale (CON) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
+  - CS11 a CS14: o nome de pasta que não vale (CON, ..) não grava na pasta de cima; o aviso da pasta que não deu para ler sai
     quando ela é lida; o aviso do nome é do campo que o tem.
   - só o clique cria: o Enter, a "nova pasta", a "outra pasta…", a troca de atração e o pedido da janela PROMeiro só
     montam o caminho; nenhuma chamada que cria (projectCreate, projectSave) vai ao host antes do clique em Criar
@@ -3938,6 +3938,61 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 				assert.strictEqual(await criado(page), null, 'output · ' + modo);
 				assert.ok(recusado.test(await avisoDoRodape(page)), 'output: ' + await avisoDoRodape(page));
 				assert.ok(await page.isVisible('#out-in'), 'o campo do output não apareceu');
+				await page.context().close();
+			}
+		});
+
+		await check('CS14: "..", "." ou só "?*" (o nome que some inteiro) também não gravam na pasta de cima; só espaços ou a barra continuam sem subpasta', async () => {
+			const recusado = /o que não vale ficou de fora/;
+
+			for (const [abre, campo, botao, gravou] of [[noQuadro, '#claq', '#criar-go', criado], [noQuadroDoEditor, '#ed-atracao', '#ed-save', salvo]]) {
+				for (const [texto, modo] of [['..', 'logo'], ['.', 'enter'], ['ABC/..', 'enter']]) {
+					const page = await abre();
+
+					await colar(page, campo, 'domingao com huck/' + texto);
+					if (modo === 'enter') await page.press(campo, 'Enter');
+					if (modo === 'enter') await page.waitForTimeout(1500);
+					await clica(page, botao);
+					await page.waitForTimeout(2000);
+					assert.strictEqual(await gravou(page), null, campo + ' · ' + texto + ': ' + JSON.stringify(await gravou(page)));
+					assert.ok(recusado.test(await avisoDoRodape(page)), campo + ' · ' + texto + ': ' + await avisoDoRodape(page));
+					await page.context().close();
+				}
+			}
+
+			// lido: antes, uma subpasta que vale já foi lida, e o texto novo só acrescenta o nome ruim
+			for (const [texto, modo] of [['..', 'logo'], ['.', 'enter'], ['?*', 'espera'], ['ABC/..', 'lido']]) {
+				const page = await noOutput();
+
+				await contaGravacoes(page);
+				if (modo === 'lido') {
+					await colar(page, '#out-in', 'ABC');
+					await page.waitForTimeout(900);
+				}
+				await colar(page, '#out-in', texto);
+				if (modo === 'enter') await page.press('#out-in', 'Enter');
+				if (modo === 'enter' || modo === 'espera') {
+					await page.waitForTimeout(900);
+					assert.ok(recusado.test(await avisoDoRodape(page)), 'output, ao digitar · ' + texto + ': ' + await avisoDoRodape(page));
+				}
+				await clica(page, '#criar-go');
+				await page.waitForTimeout(1500);
+				assert.strictEqual(await criado(page), null, 'output · ' + texto + ': ' + JSON.stringify(await criado(page)));
+				assert.ok(recusado.test(await avisoDoRodape(page)), 'output · ' + texto + ': ' + await avisoDoRodape(page));
+				await page.context().close();
+			}
+
+			for (const texto of ['  ', '/', ' / ']) {
+				const page = await noOutput();
+
+				await contaGravacoes(page);
+				await colar(page, '#out-in', texto);
+				await clica(page, '#criar-go');
+				await page.waitForTimeout(1800);
+
+				const g = await criado(page);
+
+				assert.ok(g && /\/DOMINGAO COM HUCK(\/\d+)?$/.test(g.output), 'sem subpasta · "' + texto + '": ' + JSON.stringify(g) + ' · ' + await avisoDoRodape(page));
 				await page.context().close();
 			}
 		});

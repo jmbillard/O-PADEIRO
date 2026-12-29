@@ -305,9 +305,63 @@ Instalar / atualizar:
 		return '';
 	}
 
+	// As janelas que um manifest registra: as linhas do <MainPath> e o nome da página de cada uma
+	function mainPaths(xml) {
+		return xml.match(/<MainPath>\.\/client\/[^<]+<\/MainPath>/g) || [];
+	}
+
+	function pageOf(mainPath) {
+		return mainPath.replace(/^<MainPath>\.\/client\//, '').replace(/<\/MainPath>$/, '');
+	}
+
+	// O texto de uma instalação inteira (o manifest e todas as páginas dele, cada uma até o fim e da mesma versão), ou ''.
+	// as páginas de uma versão só mudam no nome da página: outra diferença é de uma gravação que parou no meio
+	function wholeCopy(folder) {
+		var manifest = new File(folder.fsName + '/CSXS/manifest.xml');
+		var xml = manifest.exists ? readText(manifest) : '';
+		var pages = mainPaths(xml);
+		var version = '';
+
+		if (!pages.length || !/<\/ExtensionManifest>\s*$/.test(xml)) return '';
+
+		for (var i = 0; i < pages.length; i++) {
+			var file = new File(folder.fsName + '/client/' + pageOf(pages[i]));
+			var html = file.exists ? readText(file).split(jsString(pageOf(pages[i]))).join('') : '';
+
+			if (!/<\/html>\s*$/i.test(html)) return '';
+			if (i > 0 && html !== version) return '';
+			version = html;
+		}
+
+		return xml + version;
+	}
+
 	// O carregador: o manifest da rede e, para cada janela, uma página que abre a página de verdade na rede. a instalação
-	// de antes só sai depois que a nova está inteira na pasta de passagem, ao lado. → [os erros]
+	// de antes só sai depois que a nova está inteira na pasta de passagem, ao lado. a pasta de passagem que ficou de uma
+	// instalação que parou no meio pode ser a única inteira: ela volta para o lugar ou, se não der, só sai depois que a nova
+	// entrar (a passagem desta vez leva o outro nome). → [os erros]
 	function installExtension() {
+		var stage = new Folder(dest.fsName + '.nova'); // a passagem desta vez
+		var spare = new Folder(dest.fsName + '.nova2'); // a que ficou de outra vez
+		var before = wholeCopy(dest);
+		var kept = new File(dest.fsName + '/CSXS/manifest.xml').exists;
+
+		if (!before && stage.exists && (!spare.exists || wholeCopy(stage))) {
+			stage = spare;
+			spare = new Folder(dest.fsName + '.nova');
+		}
+		if (!new Folder(dest.fsName).exists && spare.exists && new Folder(spare.fsName).rename(EXT_ID)) {
+			before = wholeCopy(dest);
+			kept = before != '';
+		}
+		// a instalação de agora está inteira: a que sobrou só repete as janelas no menu
+		if (before) {
+			removeExtensionFolder(stage);
+			removeExtensionFolder(spare);
+		}
+
+		kept = kept ? ' a instalação de antes continua como estava.' : '';
+
 		var manifest = new File(src.fsName + '/CSXS/manifest.xml');
 		var stub = new File(src.fsName + '/loader/stub.html');
 
@@ -315,8 +369,7 @@ Instalar / atualizar:
 
 		var xml = readText(manifest);
 		var template = readText(stub);
-		var pages = xml.match(/<MainPath>\.\/client\/[^<]+<\/MainPath>/g) || [];
-		var kept = new File(dest.fsName + '/CSXS/manifest.xml').exists ? ' a instalação de antes continua como estava.' : '';
+		var pages = mainPaths(xml);
 
 		// a rede pode cair entre o 'existe' e a leitura: o texto vem vazio ou cortado
 		if (!pages.length || !/<\/ExtensionManifest>\s*$/.test(xml)) return ['não foi possível ler ' + manifest.fsName + ' inteiro (a rede caiu?). tente de novo.' + kept];
@@ -329,7 +382,7 @@ Instalar / atualizar:
 		if (debugText) files.push({ path: '/.debug', text: debugText });
 
 		for (var i = 0; i < pages.length; i++) {
-			var page = pages[i].replace(/^<MainPath>\.\/client\//, '').replace(/<\/MainPath>$/, '');
+			var page = pageOf(pages[i]);
 			var html = template
 				.replace(/__PADEIRO_ROOT__/g, function () {
 					return jsString(src.fsName);
@@ -342,8 +395,6 @@ Instalar / atualizar:
 		}
 
 		files.push({ path: '/CSXS/manifest.xml', text: xml }); // por último: sem ele, o After não vê a pasta
-
-		var stage = new Folder(dest.fsName + '.nova');
 
 		removeExtensionFolder(stage);
 
@@ -365,13 +416,23 @@ Instalar / atualizar:
 
 			return ['não foi possível tirar o link ' + dest.fsName + ' (apague à mão e instale de novo).' + kept];
 		}
-		if (!left.exists && new Folder(stage.fsName).rename(EXT_ID)) return [];
 
-		// a pasta de antes não saiu inteira (em uso, no Windows) ou a nova não trocou de nome: grava direto. se falhar, a de
-		// passagem fica: tem tudo, o After também a lê, e a próxima instalação a tira
-		failed = writeExtension(dest, files);
-		if (failed) return ['não foi possível gravar ' + failed + ' (em uso ou sem permissão?). feche o After Effects, abra e instale de novo.'];
-		removeExtensionFolder(stage);
+		// a pasta de antes não saiu inteira (em uso, no Windows) ou a nova não trocou de nome: grava direto
+		if (left.exists || !new Folder(stage.fsName).rename(EXT_ID)) {
+			failed = writeExtension(dest, files);
+
+			if (failed) {
+				var intact = before != '' && wholeCopy(dest) === before;
+
+				// a de antes ficou inteira: a de passagem sai, para as janelas não aparecerem duas vezes. senão, a de passagem
+				// é a inteira e fica: o After também a lê
+				removeExtensionFolder(intact ? stage : spare);
+
+				return ['não foi possível gravar ' + failed + ' (em uso ou sem permissão?). feche o After Effects, abra e instale de novo.' + (intact ? kept : '')];
+			}
+			removeExtensionFolder(stage);
+		}
+		removeExtensionFolder(spare);
 
 		return [];
 	}

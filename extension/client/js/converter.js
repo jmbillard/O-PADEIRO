@@ -125,6 +125,8 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 
 				target.value = from === 'mac' ? res.win : res.mac;
 				state.convertendo = '';
+				if (state.demorou && $('cv-status').textContent === state.demorou) status(''); // chegou: o "demorou" não vale mais
+				state.demorou = '';
 				renderCrumbs();
 			} catch (err) {
 				if (seq !== state.seq) return;
@@ -147,6 +149,7 @@ pede (botão 'pastas', clique direito). Copiar e abrir a pasta ficam dentro dos 
 				if (!espera) return resolve(true);
 				if (Date.now() > fim) {
 					status('#PAD_195 - a conversão demorou: nada foi ' + feito + '. tente de novo.', true);
+					state.demorou = $('cv-status').textContent;
 
 					return resolve(false);
 				}

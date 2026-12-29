@@ -583,26 +583,40 @@ const INSTALADO = EXTENSOES + '/com.jmbillard.opadeiro.panel';
 const MANIFEST = '<ExtensionManifest ExtensionBundleId="com.jmbillard.opadeiro">\n<MainPath>./client/index.html</MainPath>\n<MainPath>./client/bar.html</MainPath>\n</ExtensionManifest>\n';
 const STUB = '<html><script>var ROOT = __PADEIRO_ROOT__; var PAGE = __PADEIRO_PAGE__;</script></html>\n';
 
+// a instalação de antes: outra versão do carregador, com uma página a mais
+const MANIFEST_ANTES = MANIFEST.replace('</ExtensionManifest>', '<MainPath>./client/velha.html</MainPath>\n</ExtensionManifest>');
+const PAGINA_ANTES = (p) => '<html>antes "' + p + '"</html>\n';
+
+function poeAntes(pasta) {
+	['', '/CSXS', '/client'].forEach(function (f) { disk.folders[pasta + f] = true; });
+	put(pasta + '/CSXS/manifest.xml', MANIFEST_ANTES);
+	['index.html', 'bar.html', 'velha.html'].forEach(function (p) { put(pasta + '/client/' + p, PAGINA_ANTES(p)); });
+}
+
 function apagarPasta(p) {
 	[disk.files, disk.folders].forEach(function (o) {
 		Object.keys(o).forEach(function (f) { if (f === p || f.indexOf(p + '/') === 0) delete o[f]; });
 	});
 }
 
-function instala(prepara, mac) {
+// cada operação de arquivo do instalador passa pela falha(op, caminho): true não faz nada, 'corta' grava ou lê a metade
+let falha = null;
+
+// segue: instala no disco como está, sem montar o cenário (tentar de novo)
+function instala(prepara, mac, segue) {
 	const src = readSource(INSTALADOR);
 	const code = src.slice(src.indexOf('\tfunction quote('), src.indexOf('\tfunction enableDebugMode('));
 	const proto = { open: File.prototype.open, read: File.prototype.read, write: File.prototype.write, remove: Folder.prototype.remove, exists: Object.getOwnPropertyDescriptor(File.prototype, 'exists') };
 
-	apagarPasta('/rede');
-	apagarPasta('/userdata');
-	['/userdata', EXTENSOES, INSTALADO, INSTALADO + '/CSXS', INSTALADO + '/client', REDE_EXT].forEach(function (f) { disk.folders[f] = true; });
-	put(REDE_EXT + '/CSXS/manifest.xml', MANIFEST);
-	put(REDE_EXT + '/loader/stub.html', STUB);
-	put(REDE_EXT + '/.debug', '<debug/>');
-	put(INSTALADO + '/CSXS/manifest.xml', 'manifest de antes');
-	put(INSTALADO + '/client/index.html', 'página de antes');
-	put(INSTALADO + '/client/velha.html', 'página que saiu');
+	if (!segue) {
+		apagarPasta('/rede');
+		apagarPasta('/userdata');
+		['/userdata', EXTENSOES, REDE_EXT].forEach(function (f) { disk.folders[f] = true; });
+		put(REDE_EXT + '/CSXS/manifest.xml', MANIFEST);
+		put(REDE_EXT + '/loader/stub.html', STUB);
+		put(REDE_EXT + '/.debug', '<debug/>');
+		poeAntes(INSTALADO);
+	}
 
 	// como no After: o rename troca só o nome, na mesma pasta, e recusa o nome que existe
 	Folder.prototype.rename = function (nome) {
@@ -622,7 +636,7 @@ function instala(prepara, mac) {
 		// eslint-disable-next-line no-new-func
 		return new Function('EXT_ID', 'OLD_IDS', 'IS_MAC', 'dest', 'src', 'userData', 'File', 'Folder', 'system', code + '\nreturn installExtension();')(
 			'com.jmbillard.opadeiro.panel', [], mac !== false, new Folder(INSTALADO), new Folder(REDE_EXT), '/userdata', File, Folder,
-			{ callSystem: function (cmd) { const m = /^rm -rf "(.*)"$/.exec(cmd); if (m) apagarPasta(m[1]); return ''; } });
+			{ callSystem: function (cmd) { const m = /^rm -rf "(.*)"$/.exec(cmd); if (m && !(falha && falha('rm', m[1]))) apagarPasta(m[1]); return ''; } });
 	} finally {
 		File.prototype.open = proto.open;
 		File.prototype.read = proto.read;
@@ -639,7 +653,7 @@ function dados(p) {
 }
 
 function comoAntes() {
-	ok(dados(INSTALADO + '/CSXS/manifest.xml') === 'manifest de antes' && dados(INSTALADO + '/client/index.html') === 'página de antes', 'a instalação de antes mudou: ' + JSON.stringify([dados(INSTALADO + '/CSXS/manifest.xml'), dados(INSTALADO + '/client/index.html')]));
+	ok(dados(INSTALADO + '/CSXS/manifest.xml') === MANIFEST_ANTES && dados(INSTALADO + '/client/index.html') === PAGINA_ANTES('index.html'), 'a instalação de antes mudou: ' + JSON.stringify([dados(INSTALADO + '/CSXS/manifest.xml'), dados(INSTALADO + '/client/index.html')]));
 	ok(!disk.folders[INSTALADO + '.nova'] && !dados(INSTALADO + '.nova/CSXS/manifest.xml'), 'sobrou a pasta de passagem');
 }
 
@@ -689,20 +703,182 @@ test('instalador: a pasta de antes que não sai (Windows, em uso) ou não troca 
 	instalouInteiro(instala(function () { Folder.prototype.rename = function () { return false; }; }));
 });
 
-test('instalador: nem a troca nem a gravação direta: o erro aparece, e a nova fica inteira na pasta de passagem', function () {
+// a de antes, misturada com a nova, não é mais a inteira
+test('instalador: a gravação direta para no meio e mistura a de antes com a nova: a nova fica inteira na pasta de passagem', function () {
 	const errors = instala(function () {
 		const open = File.prototype.open;
 
 		Folder.prototype.rename = function () { return false; };
 		const write = File.prototype.write;
-		const preso = function (f) { return f.fsName.indexOf(INSTALADO + '/') === 0; };
+		const preso = function (f) { return f.fsName === INSTALADO + '/client/bar.html'; };
 
 		File.prototype.open = function (mode) { return mode === 'w' && preso(this) ? false : open.apply(this, arguments); };
 		File.prototype.write = function (t) { return preso(this) ? false : write.call(this, t); };
 	});
 
 	ok(errors.length === 1 && /não foi possível gravar/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+	ok(!/continua como estava/.test(errors[0]), 'a de antes mudou: ' + errors[0]);
 	ok(dados(INSTALADO + '.nova/CSXS/manifest.xml') === MANIFEST, 'a nova não ficou');
+});
+
+class Fechou extends Error { }
+
+function comFalhas(quem) {
+	const guardadas = [];
+	const troca = function (proto, nome, op, corta) {
+		const real = proto[nome];
+
+		guardadas.push([proto, nome, real]);
+		proto[nome] = function (a) {
+			const r = falha && falha(typeof op === 'function' ? op(a) : op, this.fsName);
+
+			if (r === 'corta' && corta) return corta.call(this, real, a);
+
+			return r ? (op === 'ler' ? '' : false) : real.apply(this, arguments);
+		};
+	};
+
+	troca(File.prototype, 'open', (m) => 'abrir-' + m);
+	troca(File.prototype, 'read', 'ler', function (real) { const t = real.call(this); return t.slice(0, t.length / 2); });
+	troca(File.prototype, 'write', 'gravar', function (real, t) { return real.call(this, t.slice(0, t.length / 2)); });
+	troca(File.prototype, 'remove', 'apagar');
+	troca(Folder.prototype, 'create', 'criar');
+	troca(Folder.prototype, 'remove', 'apagar');
+	// como no After: não abre para gravar onde a pasta não existe, não lê sem abrir, e não apaga a pasta com algo dentro
+	const abrir = File.prototype.open, ler = File.prototype.read, gravar = File.prototype.write, apagar = Folder.prototype.remove;
+
+	File.prototype.open = function (m) { this.aberto = (m !== 'w' || !!disk.folders[this.path]) && abrir.call(this, m); return this.aberto; };
+	File.prototype.read = function () { return this.aberto ? ler.call(this) : ''; };
+	File.prototype.write = function (t) { return this.aberto ? gravar.call(this, t) : false; };
+	Folder.prototype.remove = function () { return this.getFiles().length ? false : apagar.call(this); };
+
+	try {
+		return quem();
+	} finally {
+		guardadas.forEach(function (g) { g[0][g[1]] = g[2]; });
+		falha = null;
+	}
+}
+
+// o rename é posto pelo instala: a falha dele entra no prepara
+function renomeiaComFalha() {
+	const rename = Folder.prototype.rename;
+
+	Folder.prototype.rename = function (nome) { return falha && falha('renomear', this.fsName) ? false : rename.call(this, nome); };
+}
+
+// a pasta tem o manifest e as páginas dele, inteiros e da mesma versão? → 'nova', 'antes' ou ''
+function versaoInteira(pasta) {
+	const m = dados(pasta + '/CSXS/manifest.xml');
+	const pagina = (p) => STUB.replace('__PADEIRO_ROOT__', '"' + REDE_EXT + '"').replace('__PADEIRO_PAGE__', '"' + p + '"');
+
+	if (m === MANIFEST && ['index.html', 'bar.html'].every((p) => dados(pasta + '/client/' + p) === pagina(p))) return 'nova';
+	if (m === MANIFEST_ANTES && ['index.html', 'bar.html', 'velha.html'].every((p) => dados(pasta + '/client/' + p) === PAGINA_ANTES(p))) return 'antes';
+
+	return '';
+}
+
+const PASTAS = [INSTALADO, INSTALADO + '.nova', INSTALADO + '.nova2'];
+const inteiras = () => PASTAS.map(versaoInteira).filter(Boolean);
+const naNormal = () => JSON.stringify(Object.keys(disk.files).filter((f) => f.indexOf(INSTALADO + '/') === 0).sort().map((f) => [f, dados(f)]));
+const PARTIDAS = {
+	limpa: function () { apagarPasta(INSTALADO); },
+	'atualização': function () { },
+	'só a .nova': function () { apagarPasta(INSTALADO); poeAntes(INSTALADO + '.nova'); },
+	'as duas': function () { poeAntes(INSTALADO + '.nova'); },
+	'só a .nova2, e uma .nova pela metade': function () { apagarPasta(INSTALADO); poeAntes(INSTALADO + '.nova2'); put(INSTALADO + '.nova/client/index.html', '<ht'); ['', '/client'].forEach((f) => { disk.folders[INSTALADO + '.nova' + f] = true; }); },
+	'a de antes misturada, e a .nova': function () { poeAntes(INSTALADO + '.nova'); put(INSTALADO + '/client/index.html', '<html>outra "index.html"</html>'); }
+};
+
+// a falha em cada operação, uma a uma: só nela (falha, corta, o After fecha), sempre naquele caminho, ou em tudo o que mexe
+// no disco dali em diante (o disco que encheu, a permissão que saiu)
+test('instalador: a falha em cada operação, de cada ponto de partida (Mac e Windows): sempre sobra uma cópia inteira, e tentar de novo instala', function () {
+	const erros = {};
+	let rodadas = 0;
+
+	comFalhas(function () {
+		[true, false].forEach(function (mac) {
+			Object.keys(PARTIDAS).forEach(function (partida) {
+				const prepara = function () { renomeiaComFalha(); PARTIDAS[partida](); tinha = inteiras().length > 0; normal = naNormal(); };
+				let n = 0;
+				let tinha = false;
+				let normal = '';
+				let total = 0;
+
+				falha = function () { n++; };
+				instalouInteiro(instala(prepara, mac));
+				total = n;
+				ok(total > 20, partida + ': só ' + total + ' operações');
+
+				for (let k = 1; k <= total; k++) {
+					['falha', 'corta', 'fecha', 'sempre nela', 'tudo dali em diante'].forEach(function (modo) {
+						let alvo = '';
+						let errors = null;
+
+						n = 0;
+						falha = function (op, caminho) {
+							n++;
+							if (n === k) alvo = op + ' ' + caminho;
+							if (modo === 'tudo dali em diante') return n >= k && !/^(ler|abrir-r)$/.test(op);
+							if (modo === 'sempre nela') return alvo === op + ' ' + caminho;
+							if (n === k && modo === 'fecha') throw new Fechou();
+
+							return n === k && (modo === 'corta' ? 'corta' : true);
+						};
+						try {
+							errors = instala(prepara, mac);
+						} catch (err) {
+							if (!(err instanceof Fechou)) throw err;
+						}
+						falha = null;
+						rodadas++;
+
+						const cena = [mac ? 'Mac' : 'Windows', partida, modo, alvo.replace(EXTENSOES + '/com.jmbillard.opadeiro', '…')].join(' · ');
+						const anota = function (oque) { (erros[oque] = erros[oque] || []).push(cena); };
+						const agora = inteiras();
+
+						if (tinha && !agora.length) anota('ficou sem nenhuma cópia inteira');
+						if (errors && !errors.length && versaoInteira(INSTALADO) !== 'nova') anota('diz que instalou, e não está inteiro');
+						if (errors && errors.length && /continua como estava/.test(errors[0]) && versaoInteira(INSTALADO) !== 'antes' && naNormal() !== normal) anota('diz que a de antes continua, e não continua');
+						// com o disco recusando tudo, a que sobra não tem como sair
+						if (errors && errors.length && versaoInteira(INSTALADO) && agora.length > 1 && modo !== 'tudo dali em diante') anota('o erro deixou duas inteiras');
+
+						try {
+							instalouInteiro(instala(renomeiaComFalha, mac, true));
+							ok(!disk.folders[INSTALADO + '.nova2'], 'sobrou a .nova2');
+						} catch (err) {
+							anota('tentar de novo não recupera (' + err.message.slice(0, 80) + ')');
+						}
+					});
+				}
+			});
+		});
+	});
+
+	ok(!Object.keys(erros).length, Object.keys(erros).map((e) => e + ': ' + erros[e].length + ' de ' + rodadas + '\n  ' + erros[e].slice(0, 4).join('\n  ')).join('\n'));
+	console.log('  (' + rodadas + ' rodadas)');
+});
+
+test('instalador: só a .nova inteira, e o disco cheio: ela volta para o lugar e continua funcionando (Mac e Windows)', function () {
+	[true, false].forEach(function (mac) {
+		const errors = instala(function () { PARTIDAS['só a .nova'](); File.prototype.write = function () { return false; }; }, mac);
+
+		ok(errors.length === 1 && /continua como estava/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+		comoAntes();
+	});
+});
+
+test('instalador: a de antes não sai nem aceita gravação: a .nova sai, e o erro diz que a de antes continua (Mac e Windows)', function () {
+	[true, false].forEach(function (mac) {
+		comFalhas(function () {
+			falha = function (op, caminho) { return !/^(ler|abrir-r)$/.test(op) && (caminho + '/').indexOf(INSTALADO + '/') === 0; };
+
+			const errors = instala(renomeiaComFalha, mac);
+
+			ok(errors.length === 1 && /em uso ou sem permissão/.test(errors[0]) && /a instalação de antes continua como estava/.test(errors[0]), 'erros: ' + JSON.stringify(errors));
+			comoAntes();
+		});
+	});
 });
 
 test('instalador: a de antes é um link que não saiu (o repositório de quem desenvolve): nada é gravado dentro dele', function () {
