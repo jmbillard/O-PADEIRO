@@ -372,6 +372,39 @@ const shown = (page, id) => page.$eval('#' + id, (e) => !e.hidden && e.textConte
 			await page.context().close();
 		});
 
+		// o título do filme em campo próprio (jmbillard/TEXTAO#648): o 'atr' é o título hoje e a sessão depois da troca
+		await check('P10c: a Produção do filme é achada pelo filmeTitulo e, sem ele, pelo atr', async () => {
+			const page = await open(browser, 'projetista.html?mock', {
+				fn: () => {
+					let promeiro;
+
+					Object.defineProperty(window, 'PAD_PROMEIRO', {
+						configurable: true,
+						get: () => promeiro,
+						set: (v) => {
+							v.productions = async () => [
+								{ producao: 'pComTitulo', claq: 'SESSAO INVENTADA 5/12 SP', atr: 'Sessão Inventada', filmeTitulo: 'Encanto', fil: true },
+								{ producao: 'pSemTitulo', claq: 'SESSAO DE EXEMPLO 6/12 SP', atr: 'O Farol Inventado', fil: true }
+							];
+							promeiro = v;
+						}
+					});
+				},
+				arg: null
+			});
+
+			const achadas = await page.evaluate(async () => [await window.PAD_ATTRACTIONS.filmProduction('Encanto'), await window.PAD_ATTRACTIONS.filmProduction('O Farol Inventado')]);
+
+			assert.deepStrictEqual(achadas, ['pComTitulo', 'pSemTitulo']);
+			await page.click('#claq');
+			await page.type('#claq', 'encanto', { delay: 15 });
+			await page.waitForTimeout(1600);
+			await page.locator('#atr-list .combo-item', { hasText: 'SESSAO INVENTADA 5/12' }).first().click();
+			await page.waitForTimeout(1500);
+			assert.ok(/ENCANTO \(2021\)/.test(await page.$eval('#claq-path', (e) => e.title)), 'o card não levou à pasta do filme: ' + await page.$eval('#claq-path', (e) => e.title));
+			await page.context().close();
+		});
+
 		await check('P11: editor: o output acompanha a atração trocada; o escolhido à mão fica', async () => {
 			const output = (p) => p.$eval('#ed-output', (e) => e.value.replace(/\u200E/g, ''));
 			const pick = async (p, text) => {

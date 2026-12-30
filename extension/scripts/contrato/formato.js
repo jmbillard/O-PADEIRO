@@ -88,6 +88,7 @@ module.exports = {
 				red: { tipo: 'string', opcional: true },
 				ed: { tipo: 'string', opcional: true },
 				fil: { tipo: 'boolean', opcional: true },
+				filmeTitulo: { tipo: 'string', opcional: true },
 				fim: { tipo: 'boolean', opcional: true }
 			},
 			teams: {

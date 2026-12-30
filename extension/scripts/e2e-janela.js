@@ -663,7 +663,14 @@ async function capturar(page, nome) {
 		assert.equal(await page.locator('.pr-caixa-in:not(.duas) > .pr-caixa-desfazer').count(), 1, 'uma frase só: o Desfazer na linha dela');
 		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
 		assert.deepEqual(await pe(page), ['Devolver à Entrada', 'Abrir projeto', 'Preencher templates'], 'a Entregue: sem o Entreguei');
-		assert.equal(await page.locator('.artes .b[data-acao], .artes button.cx').count(), 0, 'a Entregue: as artes e o fogo não mudam');
+		assert.equal(await page.locator('.artes .b[data-acao]').count(), 0, 'a Entregue: as artes não se marcam');
+		assert.equal(await page.locator('.artes button.cx').count(), 3, 'a Entregue: a complexidade ainda muda');
+		assert.equal(await fogoDe(2), 'fogo n3');
+		await page.click('.artes li:nth-child(2) button.cx');
+		await quieta(page);
+		assert.equal(await fogoDe(2), 'fogo n1');
+		assert.equal((await promeiro.producao(host.guardada.chave, show)).artes[1].fogo, 1);
+		assert.equal(await texto(page.locator('.pr-rotulo')), 'SP · ENTREGUE');
 		assert.deepEqual(promeiro.escritas().slice(1), ['PUT /cards/' + card(1) + ' saidaSP'], 'o card foi para a saída da praça');
 		await capturar(page, 'entregue-largo-claro');
 		passo('Entreguei com artes por marcar (AMANHÃ, DOMINGO): entrega sem perguntar e o card vai para a saída');

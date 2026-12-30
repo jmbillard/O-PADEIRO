@@ -27,6 +27,7 @@ Os cards já vêm no índice da busca (`GET …/webhook/buscar`, o campo `trello
 | `des` | o designer do card, o nome completo (`Clarice Valadares`): O PROJETISTA mostra e compara com o login da máquina (o **seu**). |
 | `st` | o status do card (`PRODUZINDO`, `EM APROVAÇÃO`…): vira a etiqueta da linha. sem status, sem etiqueta. |
 | `fil` | `true` nos cards de filme: o card vai para o filme cujo `trello` (no [webhook dos filmes](webhook-filmes.md)) é o link dele; sem o filme na lista dos recentes, fica de fora. |
+| `filmeTitulo` | só nas Produções do PROMeiro: o título do filme. O padeiro lê ele ao procurar a Produção do filme e, sem ele, o `atr`. |
 | `card` | o id do card no Trello: é por ele que o card de filme acha o filme (o id está no link do `trello` do filme). |
 
 - **Não quebra a versão anterior:** são campos novos; o padeiro de antes ignora. O webhook continua mandando **todos**
