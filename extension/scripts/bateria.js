@@ -57,6 +57,7 @@ const CHECAGENS = [
 	{ script: 'test-coletar-e-migrar', tempo: 4, cobre: HOST },
 	{ script: 'test-configuracao-da-equipe', tempo: 4, cobre: HOST.concat(INSTALADOR) },
 	{ script: 'test-arquivista-no-host', tempo: 4, cobre: HOST.concat(js('files util')) },
+	{ script: 'test-importar-aaf', tempo: 1, cobre: HOST.concat(js('aaf'), 'extension/scripts/aaf/**') },
 	{ script: 'test-mac-e-windows', tempo: 7, cobre: HOST.concat('extension/client/css/**', js('bar bridge keys util'), pagina('index light productions'), 'extension/scripts/install-*') },
 
 	// ----- pedaços do painel, no Node -----
@@ -68,7 +69,7 @@ const CHECAGENS = [
 
 	// ----- as janelas, no navegador -----
 	{ script: 'test-desempenho', tempo: 100, navegador: true, sozinha: true, cobre: ['extension/client/icons/**'].concat(js('mock-host modo-de-teste app arvore-de-templates bridge copiar-output finder fontbank fonts local-index projetista util bar catador'), regra('ultimo-render pasta-lixo'), ['extension/host/loader.jsx', 'extension/host/templates.jsx', 'extension/host/fontes.jsx', 'extension/host/env.jsx', 'extension/host/lib/disco.js']) },
-	{ script: 'test-barra', tempo: 210, navegador: true, cobre: MOCK.concat(MANIFEST, js('bar copiar-output icons promeiro tour'), css('bar tour'), pagina('bar'), regra('ultimo-render')) },
+	{ script: 'test-barra', tempo: 210, navegador: true, cobre: MOCK.concat(MANIFEST, js('aaf aepversion bar copiar-output icons promeiro tour'), css('bar tour'), pagina('bar'), regra('ultimo-render')) },
 	{ script: 'test-fontes-e-foco', tempo: 40, navegador: true, cobre: MOCK.concat(js('bar combo clique-duplo dropdown fontbank fonts keys tooltip'), css('fonts'), pagina('fonts'), regra('fontes-do-projeto')) },
 	{ script: 'test-janela-de-configuracao', tempo: 155, navegador: true, cobre: MOCK.concat(js('janela-de-configuracao sortable'), 'extension/client/js/configuracao/**', css('janela-de-configuracao'), pagina('productions'), regra('juntar-secoes')) },
 	{ script: 'test-categoria', tempo: 15, navegador: true, cobre: MOCK.concat(js('janela-de-configuracao configuracao/tipos-de-projeto combo'), pagina('productions')) },

@@ -238,7 +238,8 @@ Fazer um template novo a partir da comp aberta.
 _Avoid_: A FORMA (para a ação)
 
 **Importar**:
-Trazer um template ou um `.aep` para o projeto aberto, como está, sem preencher.
+Trazer um template ou um `.aep` para o projeto aberto, como está, sem preencher; ou recriar nele, em comps, as sequências
+de um AAF do Premiere ou do Avid.
 
 **Input**:
 O texto digitado para preencher um template, com os blocos de todas as peças.
@@ -409,7 +410,7 @@ Minhas) e a Produção aberta, com Abrir projeto, Preencher templates, as artes,
 | renomear (comps e outputs) | O ETIQUETADOR |
 | organizar | O CONTRARREGRA |
 | arquivos | O ARQUIVISTA |
-| importar AEP (versões do After) | O VERSIONADOR |
+| importar (versões do After e AAF) | O VERSIONADOR |
 | pastas (e o conversor de caminhos) | O ADAPTADOR |
 | copiar output (o último render na área de transferência) | O CONTINUÍSTA |
 | buscar | O ACESSORISTA |
