@@ -13,6 +13,11 @@ arquivos que rodam no After (host/, as regras compartilhadas de regras/, o insta
 De passagem, acha também:
 - a sintaxe que o ExtendScript (ES3) não lê (let, const, arrow function, template string…): o arquivo inteiro deixa
   de carregar, com um erro pouco claro;
+- em host/ e regras/, as palavras reservadas do ES3, também as que ele só guardou para o futuro (final, int, char,
+  class, enum, native, goto…), como nome de variável, função, parâmetro, catch, propriedade com ponto (a.final) ou chave
+  sem aspas ({ final: 1 }). O navegador e o typescript aceitam a maioria; no After, "Illegal use of reserved word" e o
+  host inteiro não carrega (um 'var final' no barra.jsx: PAD_067, sem dizer a causa). Com aspas (a['final'], { 'final': 1 })
+  pode. A que o typescript também recusa (var class) sai como erro de sintaxe, assim como uma chave a mais;
 - em host/ e regras/, as funções do ES5 em diante que o ExtendScript não tem (forEach, map, filter, Object.keys,
   Object.create, Array.isArray, Date.now, JSON…): no navegador funcionam, no After dão "… is not a function" só na
   hora em que a linha roda. A que o host define antes (o polyfill: String.prototype.trim no PROT lib.js, o JSON do
@@ -32,7 +37,7 @@ uso: node extension/scripts/check-ternary.js   (sai com 1 se achar algum)
 
 const fs = require('fs');
 const path = require('path');
-const { ROOT, loadTypescript, readText, hostFiles } = require('./read-source');
+const { ROOT, loadTypescript, readText, readSource, hostFiles } = require('./read-source');
 
 const ts = loadTypescript('check-ternary');
 
@@ -53,6 +58,7 @@ const targets = files(path.join(ROOT, 'host'))
 const found = [];
 const es3 = [];
 const es5 = [];
+const reservadas = [];
 const conhecidos = [];
 
 // as exceções conhecidas (veja o começo): o arquivo e o começo da linha do ternário
@@ -131,6 +137,48 @@ function funcaoEs5(node) {
 	return '';
 }
 
+// as palavras reservadas do ES3 (ECMA-262, 3ª edição, 7.5): as da linguagem, as guardadas para o futuro e os literais
+const RESERVADAS = ('break case catch continue default delete do else finally for function if in instanceof new return switch this throw try typeof var void while with '
+	+ 'abstract boolean byte char class const debugger double enum export extends final float goto implements import int interface long native package private protected public short static super synchronized throws transient volatile '
+	+ 'null true false').split(' ');
+
+// as palavras reservadas usadas como nome num código sem as linhas de #include → [{ linha, texto }]
+function palavrasReservadas(codigo) {
+	const src = ts.createSourceFile('codigo.js', codigo, ts.ScriptTarget.ES5, true, ts.ScriptKind.JS);
+	const out = src.parseDiagnostics.map(function (d) {
+		return { linha: src.getLineAndCharacterOfPosition(d.start).line + 1, texto: 'erro de sintaxe: ' + ts.flattenDiagnosticMessageText(d.messageText, ' ') };
+	});
+
+	// todo nome é um Identifier: a variável, a função, o parâmetro, o catch, a propriedade com ponto e a chave sem aspas
+	(function walk(node) {
+		if (node.kind === ts.SyntaxKind.Identifier && RESERVADAS.indexOf(node.text) >= 0) {
+			out.push({ linha: src.getLineAndCharacterOfPosition(node.getStart()).line + 1, texto: node.text });
+		}
+		ts.forEachChild(node, walk);
+	})(src);
+
+	return out;
+}
+
+// a prova, a cada vez que a checagem roda: o que ela tem de acusar e o que tem de deixar passar
+const PROVAS = {
+	acusa: ['var final = null;', 'function native() {}', 'function f(int) {}', 'try { f(); } catch (char) {}', 'a.final = 1;', 'a = { final: 1 };', 'var class = 1;', 'var enum = 1;', 'goto = 1;', 'a.default();', 'f(); };'],
+	passa: ["a['final'] = { 'final': 1 };", 'var finalComum = 1; // final', "var s = 'int char'; var r = /final/;", 'switch (a) { default: delete a.b; }', 'if (this.a === null) throw true;']
+};
+
+PROVAS.acusa.forEach(function (codigo) {
+	if (!palavrasReservadas(codigo).length) reservadas.push('a prova falhou: devia acusar  ' + codigo);
+});
+PROVAS.passa.forEach(function (codigo) {
+	if (palavrasReservadas(codigo).length) reservadas.push('a prova falhou: não devia acusar  ' + codigo);
+});
+
+targets.filter(rodaNoHost).forEach(function (file) {
+	palavrasReservadas(readSource(file)).forEach(function (r) {
+		reservadas.push(path.relative(path.join(ROOT, '..'), file) + ':' + r.linha + '  ' + r.texto);
+	});
+});
+
 targets.forEach(function (file) {
 	const text = readText(file);
 	const src = ts.createSourceFile(file, text, ts.ScriptTarget.ES5, true, ts.ScriptKind.JS);
@@ -200,6 +248,11 @@ if (es5.length) {
 	es5.forEach((f) => console.log('  ' + f));
 }
 
-if (found.length || es3.length || es5.length) process.exit(1);
+if (reservadas.length) {
+	console.log((found.length || es3.length || es5.length ? '\n' : '') + 'palavra reservada do ES3 usada como nome, ou erro de sintaxe (o host inteiro não carrega no After: use outro nome, ou aspas na propriedade):\n');
+	reservadas.forEach((f) => console.log('  ' + f));
+}
 
-console.log('nenhum ternário encadeado, sintaxe fora do ES3 ou função do ES5 sem polyfill no host e nas regras (' + targets.length + ' arquivos).');
+if (found.length || es3.length || es5.length || reservadas.length) process.exit(1);
+
+console.log('nenhum ternário encadeado, sintaxe fora do ES3, palavra reservada como nome ou função do ES5 sem polyfill no host e nas regras (' + targets.length + ' arquivos).');
