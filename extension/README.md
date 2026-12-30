@@ -94,7 +94,6 @@ O-PADEIRO/
    │  ├─ files.jsx               → O ARQUIVISTA
    │  ├─ duplicar.jsx            → duplicar a comp aberta
    │  ├─ confeiteiro.jsx         → criador de templates
-   │  ├─ importar-aaf.jsx        → o AAF do Premiere e do Avid (lido pelo client/js/aaf.js) recriado em comps
    │  ├─ barra.jsx               → as ações da barra sem tela própria (outputs, último render, renomear, etiquetas, organizar, versões)
    │  ├─ brand.jsx               → o logo
    │  ├─ api.jsx                 → PADX_call (a porta de entrada do painel) e os métodos do ambiente

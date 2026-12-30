@@ -1974,17 +1974,6 @@ Use '?mock=slow' para respostas mais lentas e '?mock=fail' para simular erros.
 			return { name: a.name };
 		},
 
-		importAaf: function (a) {
-			var clipes = 0;
-			var embutidas = a.aaf.midias.filter(function (m) { return m.embutida; }).length;
-
-			a.aaf.comps.forEach(function (c) {
-				c.video.concat(c.audio).forEach(function (faixa) { clipes += faixa.length; });
-			});
-
-			return { name: a.name, comps: a.aaf.comps.length, clipes: clipes, faltam: a.aaf.midias.length - embutidas, recusadas: 0, embutidas: embutidas, semMidia: 0, cortados: 0, cortadas: 0, meiaTaxa: 0 };
-		},
-
 		// O VERSIONADOR: ?mock=unsaved simula um projeto nunca salvo
 		versionInfo: function () {
 			if (mode === 'unsaved') return { major: 25, version: '25.2x45', path: '', name: '', folder: '', dirty: true };

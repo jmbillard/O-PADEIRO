@@ -72,7 +72,7 @@ Toda página carrega `styles.css`, `componentes.css`, `theme.css`, `motion`, `to
 | O CONTRARREGRA (organizar) | `labels` | `labels.html` | `labels.js` | `labels` | `barra.jsx` (`tags*`, `organize*`) | `README.md` (organizar) |
 | O ACESSORISTA (buscar) | `finder` | `finder.html` | `finder.js`, `search-index.js` | `finder`, `loader` | `finder.jsx`, `lib/acessorista.js` | `docs/acessorista.md` |
 | O ADAPTADOR (conversor de caminhos) | `converter` | `converter.html` | `converter.js` | `converter` | `finder.jsx` (`convertPaths`) | `docs/conversor.md` |
-| O VERSIONADOR (versão do After) | `versioner` | `versioner.html` | `versioner.js`, `aepversion.js` | `versioner` | `barra.jsx` (`version*`, `importAep`), `importar-aaf.jsx` | `docs/versionador.md` |
+| O VERSIONADOR (versão do After) | `versioner` | `versioner.html` | `versioner.js`, `aepversion.js` | `versioner` | `barra.jsx` (`version*`) | `docs/versionador.md` |
 | O PRODUTOR (configuração) | `productions` | `productions.html` | `janela-de-configuracao.js`, `configuracao/*.js` | `janela-de-configuracao`, `loader` | `janela-de-configuracao.jsx`, `configuracao.jsx` | `docs/producoes.md` |
 | PROMeiro · produções | `promeiro` | `promeiro.html` | `promeiro-janela.js`, `promeiro.js` | `promeiro` (só ele) | `promeiro.jsx` | `docs/webhook-trello.md` |
 
@@ -99,7 +99,6 @@ grava com `promeiroPedir` (o `para` é `buscar`, `conversor`, `configuracao`, `p
 | `fontbank.js` | conferir e copiar fontes pelo Node |
 | `promeiro.js` | a chave do Padeiro, a fila dos avisos, `PAD_PROMEIRO.project` |
 | `aepversion.js` | trocar a versão no cabeçalho do `.aep` |
-| `aaf.js` | ler o AAF do Premiere e do Avid (o importar da barra): o arquivo composto, os objetos e o modelo simples que o `importar-aaf.jsx` recria em comps |
 | `arvore-de-templates.js` | as subpastas de templates pelo Node, com a mesma lista do `PADX.listDir`, numa ordem só (`byName`); o que ele não sabe repetir vem do host |
 | `icons/_snapshot.js` | retrato dos ícones (o navegador e a primeira abertura), gerado por `scripts/build-icons.js`; a pasta é conferida por trás (`checkIcons`, `util.js`) |
 
@@ -296,7 +295,6 @@ o navegador: o `rodar.js --tudo --quais` mostra os tempos. Aqui, o assunto de ca
 | `test-arquivos-do-host` | os arquivos do host (o coletar, a configuração da equipe, abrir pasta, o instalador) num disco na memória |
 | `test-coletar-e-migrar` | os passos do coletar e da migração, com outro projeto aberto no meio, o desfazer da migração e o Salvar d'O PROJETISTA no host |
 | `test-configuracao-da-equipe` | gravar e ler a configuração da equipe num disco que falha; as gravações do host |
-| `test-importar-aaf` | importar um AAF: o `aaf.js` contra os exemplos de `scripts/aaf/` (refeitos pelo `gerar.py`) e contra arquivos cortados e embaralhados; e o `importar-aaf.jsx` num After de mentira, no Mac e no Windows |
 | `test-arquivista-no-host` | O ARQUIVISTA: o `files.js` com o host de verdade em `vm`, num disco que cai e volta: parar, continuar, desfazer, outro projeto aberto e cenas ao acaso de semente fixa |
 | `test-mac-e-windows` | o host com o sistema trocado (a linha do `callSystem`, `File.name` codificado, a pasta com `%` no nome, as fontes no Windows), as teclas e os atalhos, o CSS acima do Chromium 88, os instaladores de desenvolvimento |
 | `test-contraste-e-setas` | 4,5:1 do texto pelas variáveis de cor, nos dois temas e em alguns temas de cores; a seta de voltar e a de desfazer |
