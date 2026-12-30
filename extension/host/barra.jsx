@@ -359,16 +359,16 @@ function padHoraPelaLista(falta, listar, busca) {
 		if (busca.ms <= 0) return NaN;
 
 		var comeco = null;
-		var final = null;
+		var fimComum = null;
 
 		for (var i = 0; i < listar.length; i++) {
 			if (listar[i].item.fim != null || listar[i].pasta.fsName != pasta) continue;
 			comeco = comeco == null ? listar[i].seq.prefixo : padComecoComum(comeco, listar[i].seq.prefixo);
-			final = final == null ? listar[i].seq.sufixo : padAoContrario(padComecoComum(padAoContrario(final), padAoContrario(listar[i].seq.sufixo)));
+			fimComum = fimComum == null ? listar[i].seq.sufixo : padAoContrario(padComecoComum(padAoContrario(fimComum), padAoContrario(listar[i].seq.sufixo)));
 		}
 
 		var antes = new Date().getTime();
-		var achados = falta.pasta.getFiles((comeco + '*' + final).replace(/[^\x20-\x7e]+/g, '*')) || []; // o acento junto ou separado: *
+		var achados = falta.pasta.getFiles((comeco + '*' + fimComum).replace(/[^\x20-\x7e]+/g, '*')) || []; // o acento junto ou separado: *
 		var nomes = [];
 
 		for (var a = 0; a < achados.length; a++) {
