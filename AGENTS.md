@@ -45,7 +45,8 @@ Extensão CEP do After Effects da equipe de arte da Globo Promo: o painel em HTM
   `ui-states.js`. O que já existia e quebra uma regra fica como exceção conhecida, comentada no começo do script da checagem.
 - **Host (ExtendScript, ES3):** sem ternário encadeado, sem sintaxe moderna e sem as funções do ES5 que o
   ExtendScript não tem (`forEach`, `map`, `Object.keys`, `Array.from`…, fora as que o host define antes), também em
-  `extension/regras/`. A função ou o `PADX.*` chamado e não definido só dá erro no After na hora em que a linha roda, e a
+  `extension/regras/`. Palavra reservada do ES3 (`final`, `int`, `char`, `class`…) não vira nome de variável, função,
+  parâmetro ou propriedade: o host inteiro deixa de carregar (`#PAD_067`), e o `check-ternary.js` acusa. A função ou o `PADX.*` chamado e não definido só dá erro no After na hora em que a linha roda, e a
   função global definida duas vezes vale a última: o `check-funcoes-do-host.js` acha as duas. Código `#PAD_xxx` novo ou mudado
   entra na tabela do README, com mensagem do mesmo sentido.
   As checagens do host leem o código pelo pacote `typescript` (`npm i -g typescript`): sem ele, saem com erro.

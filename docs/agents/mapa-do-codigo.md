@@ -288,7 +288,7 @@ o navegador: o `rodar.js --tudo --quais` mostra os tempos. Aqui, o assunto de ca
 | script (`extension/scripts/`) | cobre |
 | --- | --- |
 | `check-bateria`, `test-rodar` | a tabela inteira (todo script nela, todo arquivo do painel, do host e das regras coberto); o `rodar.js` com checagens de mentira |
-| `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | análise do texto do host e das regras (os códigos `#PAD_xxx` contra a tabela do README) |
+| `check-alertas`, `check-ternary`, `check-funcoes-do-host`, `check-codigos-de-erro` | análise do texto do host e das regras (no `check-ternary`, também a sintaxe fora do ES3 e as palavras reservadas como nome; os códigos `#PAD_xxx` contra a tabela do README) |
 | `check-glossario` | código, telas e documentos |
 | `test-regras` | todas as regras e as entradas de `REGRAS` |
 | `test-preenchimento`, `test-montagem`, `test-scripts-de-template`, `test-avisos-do-host` | o host de verdade em `vm`, com After, Mac ou disco de mentira: o `fillBegin`/`fillStep`/`fillFinish` e o que o desfazer do lote apaga (`duplicarDesfazer`); o projeto novo (`projectPlan`, `padNewProjectPlan`) e os volumes; os `_script.js`; os avisos do coletar |
