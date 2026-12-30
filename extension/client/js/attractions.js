@@ -586,7 +586,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 
 			// producao: a Produção do PROMeiro (o aviso do Padeiro volta com ela); '' no card do webhook
 			// link: o link curto do card (shortLink ou shortUrl), quando a lista traz (o 'trello' do filme recente é ele)
-			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), link: String(c.shortUrl || c.shortLink || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
+			return { claq: String(c.claq), red: c.red || '', ed: c.ed || '', des: String(c.des || '').trim(), st: String(c.st || '').trim(), card: String(c.card || ''), link: String(c.shortUrl || c.shortLink || ''), at: c.at ? String(c.at) : '', time: isNaN(time) ? 0 : time, atr: c.atr ? aepName(c.atr) : '', fil: !!c.fil, filmeTitulo: c.filmeTitulo ? String(c.filmeTitulo) : '', producao: c.producao ? String(c.producao) : '', words: aepName(c.claq).split(' ').filter(Boolean) };
 		}).sort(function (a, b) {
 			return b.time - a.time; // o mais novo primeiro
 		});
@@ -598,8 +598,9 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	//      curto do card quando a lista dos cards traz (c.link);
 	//   2. o nome do filme que o pedido da janela PROMeiro manda (c.filme);
 	//   3. no card de filme (c.fil) sem link que case: o título do filme escrito na claquete (S.VESP 23/12 A CASA DO
-	//      LAGO), o mais longo que couber; ou a sessão do card (c.atr, a atração) com o dia da claquete igual ao da
-	//      exibição (S.TARDE 17/12 → o filme da Sessão da Tarde de 17/12), quando só um filme bate
+	//      LAGO), o mais longo que couber; o título que a Produção do PROMeiro traz (c.filmeTitulo); ou a sessão do card
+	//      (c.atr, a atração) com o dia da claquete igual ao da exibição (S.TARDE 17/12 → o filme da Sessão da Tarde de
+	//      17/12), quando só um filme bate
 	function cardFilm(c, films) {
 		films = films || [];
 
@@ -612,14 +613,18 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		})[0];
 
 		if (byLink) return byLink;
-		if (c.filme) {
-			return films.filter(function (f) {
-				return filmKey(f.name) === filmKey(c.filme);
-			})[0] || null;
-		}
+		if (c.filme) return filmByTitle(c.filme, films);
 		if (!c.fil) return null;
 
-		return filmInClaq(c, films) || filmBySessionDay(c, films);
+		return filmInClaq(c, films) || filmByTitle(c.filmeTitulo, films) || filmBySessionDay(c, films);
+	}
+
+	function filmByTitle(title, films) {
+		if (!title) return null;
+
+		return films.filter(function (f) {
+			return filmKey(f.name) === filmKey(title);
+		})[0] || null;
 	}
 
 	// o título do filme sem o ano entre parênteses (O FAROL (2019) → O FAROL), para comparar
@@ -705,8 +710,8 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 	}
 
 	// a Produção do filme (o aviso do Padeiro ao abrir ou criar o projeto do filme, jmbillard/TEXTAO#141): a do PROMeiro
-	// com o título do filme na atração ou no começo da claquete → o id dela, ou '' (sem a chave ligada, fora do ar ou
-	// sem Produção). não espera mais que um instante pela lista
+	// com o título do filme no 'filmeTitulo' (sem ele, na atração, 'atr') ou no começo da claquete → o id dela, ou ''
+	// (sem a chave ligada, fora do ar ou sem Produção). não espera mais que um instante pela lista
 	async function filmProduction(name) {
 		var key = aepName(name);
 
@@ -717,7 +722,7 @@ achadas e a "nova atração" (nome + tipo), abrindo embaixo. → window.PAD_ATTR
 		})]);
 
 		var hit = (fromPromeiro.films || []).filter(function (c) {
-			return aepName(c.atr || '') === key || (aepName(c.claq || '') + ' ').indexOf(key + ' ') === 0;
+			return aepName(c.filmeTitulo || c.atr || '') === key || (aepName(c.claq || '') + ' ').indexOf(key + ' ') === 0;
 		})[0];
 
 		return hit ? String(hit.producao) : '';

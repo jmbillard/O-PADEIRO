@@ -29,7 +29,7 @@ Entreguei:
     host (promeiroPedir). A caixinha diz "Você pegou a Produção" e, quando O PROJETISTA responde, "Projeto criado: …"
     ou "Abrindo: …";
   - a arte: um clique na bolinha marca ou desmarca (só quem está na Produção); o fogo: um clique sobe um nível (manda
-    o nível pedido, à prova de repetição), menos na Entregue;
+    o nível pedido, à prova de repetição), também na Entregue;
   - Entreguei entrega e pronto, sem perguntar das artes por marcar (Entregue vale como pronto: jmbillard/TEXTAO#382);
   - a caixinha: o que aconteceu, o Desfazer (pegar, entregar e voltar) e o × na ponta direita. Com duas frases ("Projeto
     criado: …" e "Você pegou a Produção."), cada uma fica numa linha e o Desfazer vai na do pegar;
@@ -294,8 +294,8 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 	// o risco à mão no meio das letras (a arte feita), um de três traços
 	var RISCOS = ['M3 6 C 30 9, 60 4, 98 7', 'M2 7 C 28 5, 62 8.5, 98 5.5', 'M2 6.5 C 25 8.5, 55 4.5, 98 7'];
 
-	// marca: quem está na Produção marca a arte (a bolinha vira botão); classifica: o fogo sobe com um clique
-	function arte(a, k, marca, classifica) {
+	// marca: quem está na Produção marca a arte (a bolinha vira botão). o fogo sobe com um clique, de qualquer designer
+	function arte(a, k, marca) {
 		var nivel = [1, 2, 3].indexOf(a.fogo) >= 0 ? a.fogo : null;
 		var nome = a.feita ? '<span class="pr-risco">' + esc(a.nome) + '<svg viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><path d="' + RISCOS[k % 3] + '"/></svg></span>' : esc(a.nome);
 		var tip = a.feita ? 'feita' + (a.marcada && a.marcada.por ? ' · marcada por ' + a.marcada.por : '') : 'arte ' + (k + 1);
@@ -303,8 +303,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		var cx = '<span class="cx-vaga"></span>';
 
 		if (marca) tip = a.feita ? tip + ' · clique para voltar a fazer' : 'marcar a arte ' + (k + 1) + ' como feita';
-		if (nivel && classifica) cx = '<button type="button" class="cx" data-acao="fogo" data-k="' + k + '" aria-label="complexidade ' + NIVEL[nivel] + ': clique sobe um nível" title="complexidade: ' + NIVEL[nivel] + ' · clique sobe um nível">' + fogo(nivel) + '</button>';
-		else if (nivel) cx = '<span class="cx" role="img" aria-label="complexidade ' + NIVEL[nivel] + '" title="complexidade: ' + NIVEL[nivel] + '">' + fogo(nivel) + '</span>';
+		if (nivel) cx = '<button type="button" class="cx" data-acao="fogo" data-k="' + k + '" aria-label="complexidade ' + NIVEL[nivel] + ': clique sobe um nível" title="complexidade: ' + NIVEL[nivel] + ' · clique sobe um nível">' + fogo(nivel) + '</button>';
 
 		return '<li class="' + (a.feita ? 'feita' : '') + '"><div class="arte-linha"><span class="b" title="' + esc(tip) + '"' + b + '><span class="num">' + (k + 1) + '</span>' + ic.check + '</span><span class="txt"><b>' + nome + '</b></span></div>' + cx + '</li>';
 	}
@@ -368,7 +367,6 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		var conta = { feitas: artes.filter(function (a) { return a.feita; }).length, total: artes.length };
 		var rotulo = [p.praca, ETAPA[p.etapa] || p.etapa].filter(Boolean).join(' · ');
 		var marca = !!p.comVoce && p.etapa !== 'entregue';
-		var classifica = p.etapa !== 'entregue';
 
 		return '<div class="pr-folha-rolar"><div class="pr-cab">' +
 			'<span class="linha">' + voltar + '<span class="pr-rotulo">' + esc(rotulo) + '</span></span>' +
@@ -377,7 +375,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 			estadoDe(p) +
 			'</div><div><p class="pr-conta-artes">Artes <small>' + (artes.length ? conta.feitas + ' de ' + conta.total : '') + '</small></p>' +
 			(artes.length ? '<ol class="artes">' + artes.map(function (a, k) {
-				return arte(a, k, marca, classifica);
+				return arte(a, k, marca);
 			}).join('') + '</ol>' : '<p class="pr-nada">sem artes no roteiro</p>') +
 			'</div></div>' + pe(p);
 	}
@@ -953,7 +951,7 @@ janela lê a Produção de cada uma em Produzindo (é onde o designer fica) para
 		var p = aberta();
 		var a = p && p.artes && p.artes[k];
 
-		if (!a || p.etapa === 'entregue' || [1, 2, 3].indexOf(a.fogo) < 0) return;
+		if (!a || [1, 2, 3].indexOf(a.fogo) < 0) return;
 
 		return busy(async function () {
 			var nivel = a.fogo === 3 ? 1 : a.fogo + 1;

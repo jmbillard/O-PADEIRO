@@ -968,11 +968,12 @@ projetos com o nome certo).
 
 	/* ---------- os cards do Trello (o grupo NO TRELLO) ---------- */
 
-	// o card bate com o digitado: cada palavra digitada é o começo de uma palavra da claquete, da atração ou do filme
+	// o card bate com o digitado: cada palavra digitada é o começo de uma palavra da claquete, da atração ou do filme (o
+	// título que a Produção traz ou o dos recentes)
 	function cardHits(c, text) {
 		var words = aepName(text).split(' ').filter(Boolean);
 		var film = cardFilm(c);
-		var hay = aepName([c.claq, c.atr, film ? film.name : ''].join(' ')).split(' ');
+		var hay = aepName([c.claq, c.atr, c.filmeTitulo, film ? film.name : ''].join(' ')).split(' ');
 
 		return words.join('').length >= 2 && words.every(function (w) {
 			return hay.some(function (h) {
